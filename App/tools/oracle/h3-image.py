@@ -30,6 +30,13 @@ The recipe is the publisher's: 6 distilled steps, one PDD head per step, no guid
                                                                 -> witness-w8a8-h3-image-trajectory-compact-<size>
     h3-image.py dit-w8a8 [--size …]            the same in bfloat16, every int8 layer by ComfyUI's default int8 product
                                                (the Compact's bar)       -> witness-w8a8-h3-image-dit-compact-<size>
+    h3-image.py vae [--size 512|768x512|2048]  the publisher's VAE decoder (diffusers 0.43, its keys mapped by diffusers'
+                                               own converter), tiled as published, in float32, on the 512² trajectory's
+                                               final latent repeated over the size's grid: the picture in [0, 1] before
+                                               the 8-bit truncation                -> goldens-h3-image-vae-<size>
+    h3-image.py vae-witness [--size …]         the same in float64                -> witness-h3-image-vae-f64-<size>
+    h3-image.py vae-bf16 [--size …]            the same in bfloat16, the float32-pinned modules kept so
+                                                                                  -> witness-bf16-h3-image-vae-<size>
 
 There is no Standard: the bf16 encoder and DiT are never installed by the app (`H3ImageModules.swift`), so the Compact is
 judged against its own int8 references.
@@ -617,13 +624,125 @@ def stage_trajectory_w8a8(size: str):
           {"size": i.name, "dtype": "bfloat16", "int8": products.describe(), "inputs": f"goldens-h3-image-trajectory-compact-{i.name}"})
 
 
+# ------------------------------------------------------------------ the VAE's decoder
+
+#: diffusers' converter of the original MiniMax-H3 checkpoints, in its repository's `scripts/`, not in the wheel: the
+#: publisher's `vae/` keeps the original keys, and this is how diffusers maps them onto `AutoencoderKLMiniMaxH3Image`.
+#: Read, not run: `vae_key` transcribes its `convert_video_vae_key` (with `reorder_interleaved_qkv`), `VAE_CONFIG` its
+#: `MINIMAX_H3_IMAGE_VAE_CONFIG`; the file's sha256 goes into the golden's manifest.
+DIFFUSERS_CONVERTER = dict(repo="huggingface/diffusers", ref="v0.43.0", file="scripts/convert_minimax_h3_to_diffusers.py",
+                           sha256="60df79bb8e8fe08a8f87032872dae74e71bd267bbe502bf4674ca9971cee1fdf")
+VAE_CONFIG = dict(in_channels=3, out_channels=3, latent_channels=24, block_out_channels=[128, 256, 256, 512, 512, 1024],
+                  layers_per_block=2, spatial_downsample_factors=[2, 2, 2, 2, 1, 1], temporal_downsample_factors=[1, 2, 2, 1, 1, 1],
+                  norm_num_groups=32, norm_eps=1e-06, spatial_padding_mode="reflect", decoder_num_layers=24,
+                  decoder_num_attention_heads=16, decoder_attention_head_dim=64, decoder_num_register_tokens=4,
+                  decoder_ffn_mult=4, decoder_rope_theta=100.0, decoder_rope_dim_ratio=0.5, decoder_norm_eps=1e-05)
+#: The pipeline's `pixel_mean` and `pixel_std` (`MiniMaxH3ImageModularPipeline`): ImageNet's.
+PIXEL_MEAN, PIXEL_STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
+
+
+def vae_key(key: str, tensor: torch.Tensor) -> list[tuple[str, torch.Tensor]]:
+    """One original key to the diffusers key(s) it maps to (`convert_video_vae_key`): `decoder.mask_token` dropped (the
+    masked-autoencoding objective's, never read); `attn.to_qkv`, laid head by head `[q k v]`, split into `to_q`, `to_k`,
+    `to_v`; `x_embedder` -> `proj_in`, `attn.to_out` -> `attn.to_out.0`, `ff.w1` -> `ff.net.0.proj` with its halves
+    `[gate; up]` swapped (diffusers' SwiGLU reads `[up; gate]`), `ff.w2` -> `ff.net.2`; the encoder's CompVis names onto
+    diffusers'."""
+    if key == "decoder.mask_token":
+        return []
+    heads, dim = VAE_CONFIG["decoder_num_attention_heads"], VAE_CONFIG["decoder_attention_head_dim"]
+    if ".attn.to_qkv." in key:
+        q, k, v = tensor.reshape(heads, 3 * dim, *tensor.shape[1:]).split(dim, dim=1)
+        prefix, suffix = key.split(".attn.to_qkv.")
+        return [(f"{prefix}.attn.{name}.{suffix}", t.reshape(heads * dim, *tensor.shape[1:]).contiguous())
+                for name, t in (("to_q", q), ("to_k", k), ("to_v", v))]
+    target = key
+    if target.startswith("encoder.down."):
+        level, rest = target.removeprefix("encoder.down.").split(".", 1)
+        rest = rest.replace("block.", "resnets.", 1).replace("nin_shortcut.", "conv_shortcut.", 1).replace("downsample.", "downsamplers.0.", 1)
+        target = f"encoder.down_blocks.{level}.{rest}"
+    for old, new in (("decoder.x_embedder.", "decoder.proj_in."), (".attn.to_out.", ".attn.to_out.0."),
+                     (".ff.w1.", ".ff.net.0.proj."), (".ff.w2.", ".ff.net.2.")):
+        target = target.replace(old, new)
+    if ".ff.w1." in key:
+        gate, up = tensor.chunk(2, dim=0)
+        return [(target, torch.cat([up, gate], dim=0).contiguous())]
+    return [(target, tensor)]
+
+
+def load_vae(dtype: torch.dtype):
+    """**The publisher's VAE** (`vae/`, the original keys), each key mapped as diffusers' converter maps it (`vae_key`),
+    into `AutoencoderKLMiniMaxH3Image` configured as its `convert_image_vae` configures it, every key loaded (strict). Tiling on,
+    as published (256 px, overlap at least 64, linear blend). In bfloat16, the modules `_keep_in_fp32_modules` names stay
+    float32, as `from_pretrained(torch_dtype=torch.bfloat16)` keeps them (`model_loading_utils`: a name among a
+    parameter's dotted parts)."""
+    import json
+    from diffusers.models.autoencoders.autoencoder_kl_minimax_h3_image import AutoencoderKLMiniMaxH3Image
+    from safetensors import safe_open
+    root = common.snapshot(REPOSITORY, ["vae"])
+    source = json.loads((root / "vae" / "config.json").read_text())
+    config = dict(VAE_CONFIG, latents_mean=source["latents_mean"], latents_std=source["latents_std"])
+    state = {}
+    with safe_open(str(root / "vae" / "diffusion_pytorch_model.safetensors"), framework="pt") as f:
+        for key in f.keys():
+            state.update(vae_key(key, f.get_tensor(key)))
+    model = AutoencoderKLMiniMaxH3Image(**config)
+    model.load_state_dict(state, strict=True)
+    if dtype == torch.bfloat16:
+        keep = model._keep_in_fp32_modules
+        for name, parameter in model.named_parameters():
+            parameter.data = parameter.data.to(torch.float32 if any(m in name.split(".") for m in keep) else dtype)
+    else:
+        model.to(dtype)
+    assert model.use_tiling and model.tile_sample_min_height == 256 and model.tile_sample_min_overlap_height == 64
+    return model.eval(), {"vae": {"repo": REPOSITORY, "revision": common.REVISIONS[REPOSITORY], "folder": "vae"},
+                          "converter": {k: DIFFUSERS_CONVERTER[k] for k in ("repo", "ref", "file", "sha256")}}
+
+
+def vae_latent(size: str) -> tuple[torch.Tensor, str]:
+    """The 512² trajectory's final latent `[24, 32, 32]`, repeated over the latent grid of `size` (`H/16 × W/16`): a
+    latent the DiT made, at any size the tiles reach. Returns it and the size's name."""
+    height, width, name = common.parse_size(size)
+    lh, lw = height // 16, width // 16
+    final = common.read_golden(OUT, "goldens-h3-image-trajectory-compact-512", "h3-image.py trajectory --size 512")["latent_final"]
+    side = final.shape[1]
+    latent = final.repeat(1, -(-lh // side), -(-lw // side))[:, :lh, :lw].contiguous()
+    return latent, name
+
+
+def decoded(model, latent: torch.Tensor, dtype: torch.dtype) -> torch.Tensor:
+    """**The pipeline's decoder step** (`MiniMaxH3ImageDecodeStep`): `latent · std + mean` in float32 (float64 for the
+    witness), `vae.decode` (its tiles), then `· pixel_std + pixel_mean`, clamped to [0, 1]: the picture `[3, H, W]` before
+    the pipeline's 8-bit truncation."""
+    wide = torch.float64 if dtype == torch.float64 else torch.float32
+    mean = torch.tensor(model.config.latents_mean, dtype=wide).view(1, -1, 1, 1)
+    std = torch.tensor(model.config.latents_std, dtype=wide).view(1, -1, 1, 1)
+    image = model.decode(latent[None].to(wide) * std + mean, return_dict=False)[0]
+    pixel_mean = torch.tensor(PIXEL_MEAN, dtype=wide).view(1, -1, 1, 1)
+    pixel_std = torch.tensor(PIXEL_STD, dtype=wide).view(1, -1, 1, 1)
+    return (image.to(wide) * pixel_std + pixel_mean).clamp(0, 1)[0]
+
+
+def stage_vae(size: str, dtype: torch.dtype):
+    """The decoder on `vae_latent(size)`: float32 -> goldens-h3-image-vae-<size> (`latent`, `image`); float64 ->
+    witness-h3-image-vae-f64-<size>; bfloat16 -> witness-bf16-h3-image-vae-<size> (`image`)."""
+    latent, name = vae_latent(size)
+    model, recipe = load_vae(dtype)
+    image = decoded(model, latent, dtype)
+    print(f"  {name}: latent {list(latent.shape)}, image {list(image.shape)} mean {float(image.double().mean()):.4f}", flush=True)
+    stem = {torch.float32: "goldens-h3-image-vae", torch.float64: "witness-h3-image-vae-f64",
+            torch.bfloat16: "witness-bf16-h3-image-vae"}[dtype] + f"-{name}"
+    payload = {"latent": latent, "image": image.float()} if dtype == torch.float32 else {"image": image.float()}
+    write(stem, payload, {"size": name, "dtype": str(dtype).removeprefix("torch."), **recipe,
+                          "input": "goldens-h3-image-trajectory-compact-512 latent_final, repeated over the grid"})
+
+
 def main() -> None:
     global OUT
     common.unbuffered()
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("stage", choices=["tokenizer", "text", "text-w8a8", "refiner", "refiner-bf16", "tables", "dit", "dit-w8a8", "trajectory", "trajectory-w8a8"])
+    p.add_argument("stage", choices=["tokenizer", "text", "text-w8a8", "refiner", "refiner-bf16", "tables", "dit", "dit-w8a8", "trajectory", "trajectory-w8a8", "vae", "vae-witness", "vae-bf16"])
     p.add_argument("--variant", choices=["compact"], help="text, text-w8a8: the Compact's published int8 encoder (required)")
-    p.add_argument("--size", default="512", help="dit, dit-w8a8, trajectory, trajectory-w8a8: 512, or WIDTHxHEIGHT (768x512: the orientation counter-test)")
+    p.add_argument("--size", default="512", help="dit, dit-w8a8, trajectory, trajectory-w8a8, vae, vae-witness, vae-bf16: 512, or WIDTHxHEIGHT (768x512: the orientation counter-test)")
     p.add_argument("--long", action="store_true", help="text, text-w8a8, refiner, refiner-bf16: the long prompt (844 tokens)")
     p.add_argument("--goldens", help="output folder (default: $SILICONED_GOLDENS, else ./goldens)")
     args = p.parse_args()
@@ -637,7 +756,9 @@ def main() -> None:
      "text-w8a8": lambda: stage_text_w8a8(args.long), "refiner": lambda: stage_refiner(args.long, torch.float32),
      "refiner-bf16": lambda: stage_refiner(args.long, torch.bfloat16), "tables": stage_tables,
      "dit": lambda: stage_dit(args.size), "dit-w8a8": lambda: stage_dit_w8a8(args.size),
-     "trajectory": lambda: stage_trajectory(args.size), "trajectory-w8a8": lambda: stage_trajectory_w8a8(args.size)}[args.stage]()
+     "trajectory": lambda: stage_trajectory(args.size), "trajectory-w8a8": lambda: stage_trajectory_w8a8(args.size),
+     "vae": lambda: stage_vae(args.size, torch.float32), "vae-witness": lambda: stage_vae(args.size, torch.float64),
+     "vae-bf16": lambda: stage_vae(args.size, torch.bfloat16)}[args.stage]()
 
 
 if __name__ == "__main__":

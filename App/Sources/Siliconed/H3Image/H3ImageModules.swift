@@ -69,6 +69,9 @@ package enum H3ImagePublished {
             // Not an LFS object: the Hub knows it by its git blob.
             PublishedFile(publisher, "tokenizer/tokenizer.json", at: "composants/h3-image/tokenizer/tokenizer.json",
                           bytes: 7_032_403, gitBlob: "c6cc1014128b19d1fc46b1d30a23e3b1d35db421"),
+            // The publisher's own, float32 (the encoder beside the decoder: the edits will read it), original keys.
+            PublishedFile(publisher, "vae/diffusion_pytorch_model.safetensors", at: "composants/h3-image/vae.safetensors",
+                          bytes: 2_336_964_672, sha256: "a7c8bb1e181865e7cf87c29d3d6bc728d944ce4862b92d0e1cbdcc36b3b180b2"),
             PublishedFile(comfy, "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
                           at: "minimax_h3_image_pruned_int8_convrot.safetensors",
                           bytes: 20_979_314_802, sha256: "83eb140f1ff95c068f8a6886e6d3f3d0d4ab2e07bb2fe6d2ef992a51146ee622"),

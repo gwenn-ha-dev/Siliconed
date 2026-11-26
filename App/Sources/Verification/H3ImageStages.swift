@@ -4,14 +4,14 @@ import Siliconed
 
 // **MiniMax-H3-Image, stage by stage** — `siliconed check h3-image <stage>`.
 //
-//     tokenizer → text → text-long → refiner → refiner-long → tables → dit → trajectory → pace → (vae, render: as the port reaches them)
+//     tokenizer → text → text-long → refiner → refiner-long → tables → dit → trajectory → pace → vae → (render: as the port reaches it)
 //
 // The goldens are written by `tools/oracle/h3-image.py` under `h3-image/` in the goldens folder, in its own environment
 // (diffusers 0.43, `tools/oracle/requirements-h3.txt`). The tokenizer is the installed family's
 // (`store/composants/h3-image/tokenizer`), never a download folder.
 
 enum H3ImageStages {
-    static let all: [Stage] = [tokenizer, text, textLong, refiner, refinerLong, tables, dit, trajectory, pace]
+    static let all: [Stage] = [tokenizer, text, textLong, refiner, refinerLong, tables, dit, trajectory, pace, vae]
 
     static let model = "h3-image"
 
@@ -241,7 +241,48 @@ enum H3ImageStages {
         }
     }
 
+    // MARK: - The VAE's decoder
+
+    /// The decoder on a latent the DiT made: the 512² trajectory's last, repeated over the grid of a larger size — the
+    /// tiles are the same at every size, what changes is how many and how much they overlap (80 and 64 px at 2048, 128
+    /// at 512).
+    static let vae = Stage(
+        model: model, name: "vae",
+        proves: "the VAE's ViT decoder tiled as published (tiles of 256 px, overlaps of at least 64 blended linearly, the RoPE relative to the tile) on the 512² trajectory's final latent repeated over the size's grid: the picture in [0, 1] before the 8-bit truncation, plane by plane; at h ≠ w, the orientation counter-test",
+        sizes: ["2048", "512", "768x512"],
+        oracle: "tools/oracle/h3-image.py vae --size {size}; vae-witness --size {size}; vae-bf16 --size {size}", weights: ["VAE"],
+        rule: "per plane, at the fp64 witness: no further from it than diffusers decoding in bf16, + 25 %; at h ≠ w, the transposed picture must deviate"
+    ) { invocation in
+        let report = Report(title: "\(model) vae \(invocation.size)")
+        let goldens = try invocation.goldens.open("h3-image/goldens-h3-image-vae-\(invocation.size).safetensors")
+        let witness = try invocation.goldens.open("h3-image/witness-h3-image-vae-f64-\(invocation.size).safetensors")
+        let half = try invocation.goldens.half("h3-image/witness-bf16-h3-image-vae-\(invocation.size).safetensors",
+                                               script: "tools/oracle/h3-image.py vae-bf16 --size \(invocation.size)")
+        guard let entry = goldens.entries["latent"], let latent = goldens.float32("latent"), let expected = goldens.float32("image") else {
+            throw Skip("\(goldens.path): latent or image missing")
+        }
+        let (h, w) = (entry.shape[1], entry.shape[2])
+        let path = try vaePath(), values = Array(latent)
+        let image = try blocking { () async throws -> [Float] in
+            let decoder = try await H3ImageVAEDecoder.open(path: path, latentHeight: h, latentWidth: w, budget: MemoryBudget.machineCeiling())
+            defer { decoder.close() }
+            print("h3-image vae: " + decoder.described)
+            return try await decoder.picture(values)
+        }
+        report.add(Judge.planes("image RGB", engine: image, oracle: expected, witness: witness.float32("image"),
+                                reference: half.float32("image").map(Array.init), planes: 3))
+        if let m = Judge.orientation(image, expected, height: 16 * h, width: 16 * w) { report.add(m) }
+        return report
+    }
+
     // MARK: -
+
+    /// The installed family's VAE.
+    static func vaePath() throws -> String {
+        do { return try Library.processWide.component(.h3Image, "vae.safetensors") } catch {
+            throw Skip("VAE missing: siliconed install h3-image")
+        }
+    }
 
     /// The installed family's DiT, the Compact's (its map's line printed).
     static func ditFile() throws -> SafeTensors {
