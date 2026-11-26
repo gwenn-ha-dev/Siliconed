@@ -272,6 +272,7 @@ final class RemoteControl {
 
     static func stageName(_ item: Engine.Stage) -> String {
         switch item {
+        case .writing: "writing"
         case .text: "text"
         case .image: "image"
         case .denoising: "denoising"

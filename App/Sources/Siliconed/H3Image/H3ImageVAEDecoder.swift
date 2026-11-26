@@ -200,10 +200,6 @@ package final class H3ImageVAEDecoder {
         return d
     }
 
-    /// **What `open` would specialize**, nothing allocated (`Layers.prepare`): the same at every size.
-    package static func prepare(path: String) throws -> [Preparation] {
-        try Layers.prepare(declaration(), files: [try SafeTensors(path)], budget: MemoryBudget.machineCeiling())
-    }
 
     // MARK: - The run
 
@@ -227,14 +223,20 @@ package final class H3ImageVAEDecoder {
         (latent, decoded, picture) = buffers
     }
 
+    /// What the CPU holds beside the stage at `latentHeight × latentWidth` (`latent`, `decoded`, `picture`), in floats.
+    static func held(latentHeight: Int, latentWidth: Int) -> Int {
+        latentChannels * latentHeight * latentWidth + 2 * split(latentWidth * factor).starts.count * 3 * tile * tile
+            + 3 * latentHeight * factor * latentWidth * factor
+    }
+
     /// The decoder of latents `latentHeight × latentWidth` from the VAE at `path`, its stage planned under `budget`.
     package static func open(path: String, latentHeight: Int, latentWidth: Int, budget: Int) async throws -> H3ImageVAEDecoder {
         guard let device = MTLCreateSystemDefaultDevice() else { throw ProgramError("no Metal device") }
         let file = try SafeTensors(path)
         let kernel = try file.floats("post_quant_conv.weight"), kernelBias = try file.floats("post_quant_conv.bias")
-        let tileValues = 3 * tile * tile, across = split(latentWidth * factor).starts.count
+        let across = split(latentWidth * factor).starts.count
         let buffers = ([Float](repeating: 0, count: latentChannels * latentHeight * latentWidth),
-                       [[Float]](repeating: [Float](repeating: 0, count: tileValues), count: 2 * across),
+                       [[Float]](repeating: [Float](repeating: 0, count: 3 * tile * tile), count: 2 * across),
                        [Float](repeating: 0, count: 3 * latentHeight * factor * latentWidth * factor))
         let layers = try await Layers.open(device, declaration(), files: [file], budget: budget)
         return H3ImageVAEDecoder(file: file, latentHeight: latentHeight, latentWidth: latentWidth, layers: layers,
@@ -350,4 +352,32 @@ package final class H3ImageVAEDecoder {
 
     /// Everything let go.
     package func close() { layers.close() }
+}
+
+// MARK: - The render's decoder
+
+/// **The decoder as a render opens it** (`RenderLoop`): judged before the DiT, opened beside its last evaluation. The
+/// render's grid is the DiT's, a cell of 32 px (`LatentSpace.h3Image`); the VAE's latent is twice as fine, `[24, 2h, 2w]`,
+/// the layout the DiT writes and reads.
+extension H3ImageVAEDecoder: LatentDecoder {
+    package struct Admitted: Sendable {
+        let path: String, latentHeight: Int, latentWidth: Int, budget: Int
+    }
+
+    package static func admit(path: String, latentHeight: Int, latentWidth: Int, budget: Int) throws -> Admitted {
+        let (h, w) = (2 * latentHeight, 2 * latentWidth)
+        // Over the floor the DiT gives back, plus what the CPU holds beside the stage: made before its plan.
+        try Layers.admit(declaration(), files: [try SafeTensors(path)], budget: budget,
+                         floor: Stage.restingFloor() + 4 * held(latentHeight: h, latentWidth: w))
+        return Admitted(path: path, latentHeight: h, latentWidth: w, budget: budget)
+    }
+
+    package static func open(_ a: Admitted) async throws -> H3ImageVAEDecoder {
+        try await open(path: a.path, latentHeight: a.latentHeight, latentWidth: a.latentWidth, budget: a.budget)
+    }
+
+    /// The same at every size (`Layers.prepare`): one batch of tiles.
+    package static func prepare(path: String, latentHeight: Int, latentWidth: Int, budget: Int) throws -> [Preparation] {
+        try Layers.prepare(declaration(), files: [try SafeTensors(path)], budget: budget)
+    }
 }

@@ -53,6 +53,7 @@ extension RemoteControl {
     ///   renders it changes from the next one on (`add --preview` and `--no-preview` still decide for one job).
     /// - `debug-live`: the Machine window's Debug Live, this Mac's (`AppState.debugLive`): the renders asked from then on
     ///   record their trace, which `trace` reads; off at every launch.
+    /// - `short-prompts`: Settings › Prompt Lab's Write Out Short Prompts, this Mac's.
     func setToggle(_ toggle: SetOrder.Toggle, _ on: Bool?) -> [String: Any] {
         let (key, read, write): (String, () -> Bool, (Bool) -> Void) = switch toggle {
         case .neuralEngine: ("neural_engine", { self.local.neuralEngine }, { self.local.neuralEngine = $0 })
@@ -60,6 +61,7 @@ extension RemoteControl {
         case .updates: ("updates", { Updates.shared.atLaunch }, { Updates.shared.atLaunch = $0 })
         case .preview: ("preview", { self.app.previews }, { self.app.previews = $0 })
         case .debugLive: ("debug_live", { self.local.debugLive }, { self.local.debugLive = $0 })
+        case .shortPrompts: ("short_prompts", { LabModel.shared.writesShortPrompts }, { LabModel.shared.writesShortPrompts = $0 })
         }
         let previous = read()
         if let on { write(on) }

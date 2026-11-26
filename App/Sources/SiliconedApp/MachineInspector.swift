@@ -495,6 +495,7 @@ private struct TimeAxis: View, Equatable {
 
     private static func short(_ stage: Engine.Stage) -> LocalizedStringKey {
         switch stage {
+        case .writing: "Writer"
         case .text: "Text"
         case .image: "Image"
         case .denoising: "DiT"

@@ -160,6 +160,7 @@ extension AppState {
         let images = sentImages
         guard let v = speeds[Speed.key(identifier, format, references: images, lora: withLoRA)] else { return nil }
         switch stage {
+        case .writing: return nil
         case .text: return v.text
         case .image: return v.image
         case .decoding: return v.decoding

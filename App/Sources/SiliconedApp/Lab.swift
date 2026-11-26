@@ -320,6 +320,20 @@ final class LabModel {
     }
     static let instructionsKey = "writerInstructions"
 
+    /// **A short prompt written out before its render** (`Request.rewrite`), for a model that reads only a detailed description
+    /// of the whole image (`FamilyTraits.shortPrompt`): on unless switched off, as the publisher's own service does it.
+    var writesShortPrompts = UserDefaults.standard.object(forKey: LabModel.shortPromptsKey) as? Bool ?? true {
+        didSet { UserDefaults.standard.set(writesShortPrompts, forKey: Self.shortPromptsKey) }
+    }
+    static let shortPromptsKey = "writesShortPrompts"
+
+    /// What a render of `identifier` sends the writer for a short prompt: the Rewrite instruction of its family, the user's
+    /// if they wrote one; `nil` when the switch is off. The engine writes only for a family that declares the threshold.
+    func shortPromptInstruction(_ identifier: String) -> String? {
+        guard writesShortPrompts, let family = Family(rawValue: String(identifier.prefix { $0 != "/" })) else { return nil }
+        return instructions.instruction(for: family, .rewrite)
+    }
+
     /// The system turn for a gesture: Rewrite reads a text, Describe an image.
     func instruction(for family: Family, _ input: LabInput) -> String {
         instructions.instruction(for: family, input.gesture)

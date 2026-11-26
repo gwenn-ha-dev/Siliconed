@@ -36,6 +36,7 @@ extension EngineError {
         case .tooManyPromptVariants: return "too_many_prompt_variants"
         case .promptReservedText: return "prompt_reserved_text"
         case .promptTooLong: return "prompt_too_long"
+        case .promptTooShort: return "prompt_too_short"
         case .gridRefused: return "grid_refused"
         case .tooManyGridCells: return "too_many_grid_cells"
         case .strengthOutOfRange: return "strength_out_of_range"
@@ -127,6 +128,8 @@ extension EngineError {
             return "The prompt contains \(text), a control token of the model's text encoder."
         case let .promptTooLong(tokens, max):
             return "The prompt is \(tokens) tokens long: this model reads at most \(max)."
+        case let .promptTooShort(tokens, min):
+            return "The prompt is \(tokens) tokens long: this model reads a detailed description of at least \(min)."
         case .gridRefused(let reason):
             switch reason {
             case .emptyAxis: return "An axis of the grid has no value."
@@ -223,6 +226,7 @@ extension EngineError {
         case .tooManyPromptVariants: return "Remove a group, or some alternatives."
         case .promptReservedText(let text): return "Remove \(text) from the prompt."
         case .promptTooLong: return "Shorten the prompt."
+        case .promptTooShort: return "Write the prompt out, or switch on Write Out Short Prompts (Settings › Prompt Lab)."
         case .gridRefused(let reason):
             switch reason {
             case .groupNotOnAxis: return "Make every group an axis, or write its braces as \\{ and \\}."

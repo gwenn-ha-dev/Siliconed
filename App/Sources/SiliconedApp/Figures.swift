@@ -48,6 +48,7 @@ enum Figures {
 extension Engine.Stage {
     var label: String {
         switch self {
+        case .writing: String(localized: "Writing the prompt")
         case .text: String(localized: "Encoding the prompt")
         case .image: String(localized: "Encoding the image")
         case .denoising: String(localized: "Denoising")

@@ -48,6 +48,7 @@ extension RemoteControlHelp {
       set memory [GB|default]                  Memory Limit of Settings › Macs: the most a render holds (B); alone, reads it
       set preview [on|off]                     Preview every step, in the DiT box: the image taking shape after each step; alone, reads it
       set debug-live [on|off]                  Debug Live, in the Machine window: the next renders record their trace; alone, reads it
+      set short-prompts [on|off]               Write Out Short Prompts: a model that needs a detailed prompt has a short one written out first
       compiled [erase]                         what Core AI compiled for this Mac weighs; erase: erases it, as Settings › Macs does
       history [N]                              the session's images (most recent first)
       save i7 [i8 …] DEST [--format F]         writes images (.png/.jpg/.heic file, or folder in png|jpeg|heic)
@@ -143,6 +144,7 @@ extension RemoteControlHelp {
       set memory [Go|default]                  Limite de mémoire, de Réglages › Mac : le plus qu'un rendu tient (B) ; seul, la lit
       set preview [on|off]                     Aperçu à chaque pas, dans la boîte du DiT : l'image qui se forme après chaque pas ; seul, le lit
       set debug-live [on|off]                  Debug live, dans la fenêtre Machine : les rendus suivants enregistrent leur trace ; seul, le lit
+      set short-prompts [on|off]               Écrire les prompts courts : un modèle qui veut un prompt détaillé fait d'abord écrire un court
       compiled [erase]                         ce que Core AI a compilé pour ce Mac pèse ; erase : l'efface, comme Réglages › Mac
       history [N]                              les images de la session (la plus récente d'abord)
       save i7 [i8 …] DEST [--format F]         écrit des images (fichier .png/.jpg/.heic, ou dossier en png|jpeg|heic)

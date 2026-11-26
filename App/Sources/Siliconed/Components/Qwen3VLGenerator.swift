@@ -20,6 +20,9 @@ import SiliCore
 ///   - **Two stop tokens** (`generation_config.eos_token_id`: `<|im_end|>`, `<|endoftext|>`): the engine's flag is the
 ///     first, the client's word ends on either. The stop token is kept in the output, as `generate` keeps it.
 ///   - **Greedy**, whatever the published `generation_config.json` samples with: ties to the lowest identifier.
+///   - **A presence penalty** (`presence`), when asked: every token already written has its logit lowered by it before the
+///     argmax, as vLLM's `presence_penalty` does over the output. Qwen publishes 1.5 for this model (its README, "Generation
+///     Hyperparameters", VL) against the loops a long answer falls into; still greedy, the same text for the same request.
 ///   - **The caches' room is rounded up** (256 rows): one decode asset serves every prompt of a size.
 package final class Qwen3VLGenerator {
     /// The sequence to continue: its identifiers (each picture's `<|image_pad|>` repeated over its slots), which rows
@@ -65,11 +68,12 @@ package final class Qwen3VLGenerator {
     /// **Continues `prompt`** by at most `limit` tokens. `each` is handed every token as it is written and ends the
     /// run by answering `false` (a cancellation, a loop seen); a stop token ends it too. Computed exactly, whatever the
     /// Neural Engine switch: two tokens a rounding apart are two texts.
-    package func generate(_ prompt: Prompt, limit: Int, stops: [Int], each: @escaping (Int) -> Bool = { _ in true }) throws -> Output {
+    package func generate(_ prompt: Prompt, limit: Int, stops: [Int], presence: Float = 0,
+                          each: @escaping (Int) -> Bool = { _ in true }) throws -> Output {
         let started = Date()
         let pictures = try towerRows(prompt)
         timings.vision = Date().timeIntervalSince(started)
-        return try blocking { try await self.decoding(prompt, pictures: pictures, limit: limit, stops: stops, each: each) }
+        return try blocking { try await self.decoding(prompt, pictures: pictures, limit: limit, stops: stops, presence: presence, each: each) }
     }
 
     /// **The decoding**: every layer read at every token (the stage keeps all of them where B holds them, else reads
@@ -78,7 +82,8 @@ package final class Qwen3VLGenerator {
     /// the cache (`layerModule(.cached)`: the cache's rows and the token's own, those past it masked), its keys and values
     /// written to the cache's row, the head, the argmax. A token's calls go on the stream unwaited, one wait at the
     /// head's end: the next token's row is the CPU's.
-    func decoding(_ prompt: Prompt, pictures: [String: [Float]], limit: Int, stops: [Int], each: @escaping (Int) -> Bool) async throws -> Output {
+    func decoding(_ prompt: Prompt, pictures: [String: [Float]], limit: Int, stops: [Int], presence: Float = 0,
+                  each: @escaping (Int) -> Bool) async throws -> Output {
         guard let last = prompt.ids.last, prompt.ids.count > 1, limit > 0, !stops.isEmpty else {
             throw ProgramError("nothing to continue: a prompt of two tokens, a limit and a stop token at least")
         }
@@ -113,14 +118,17 @@ package final class Qwen3VLGenerator {
         masked[capacity] = 0
         for r in 0..<length { masked[r] = 0 }
         var tokens: [Int] = [], stopped = false, next = last
+        var written = Set<Int>()
         let ends = Set(stops)
         for step in 0..<limit {
             let row = length + step
             try await encoder.token(layers, a, next, position: row + shift, masked: masked, table: table, file: file)
             try await head.run(layers, values: try await encoder.decode(layers, a, row: row))
             await head.read(layers, rows: 1, into: &logits)
+            if presence != 0 { for t in written { logits[t] -= presence } }
             next = Qwen3Head.argmax(logits[...])
             tokens.append(next)
+            written.insert(next)
             masked[row] = 0
             if ends.contains(next) { stopped = true; break }
             if !each(next) { break }

@@ -143,7 +143,7 @@ private struct ImageDetails: View {
         let rendered = entry.enlarged == nil && entry.cropped == nil
         VStack(alignment: .leading, spacing: 12) {
             Text(r.prompt).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-            // Named subjects: what the model read, under what was typed — to understand a miss.
+            // Named subjects, a short prompt written out: what the model read, under what was typed — to understand a miss.
             if let model = r.modelPrompt {
                 DisclosureGroup("Model Prompt") {
                     Text(model).font(.caption).foregroundStyle(Palette.secondary).textSelection(.enabled)

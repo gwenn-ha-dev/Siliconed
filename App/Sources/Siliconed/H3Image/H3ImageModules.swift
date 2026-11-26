@@ -1,20 +1,34 @@
-// MiniMax-H3-Image as the app reads it: its published files, its sheet, its traits.
-//
-// The port goes stage by stage (the tokenizer, the encoder to layer 50, the refiner and the AdaLN table, the DiT block,
-// the six steps, the VAE's decoder); until the chain exists, the family is installed and recognized, and a render says
-// so (`EngineError.notOnEngine`).
+// MiniMax-H3-Image as the app reads it: its modules, its published files, its sheet, its traits.
 
 import Foundation
 
 extension LatentSpace {
-    /// The H3 image VAE as the DiT sees it: 24 channels at ×16, patched 2×2 into **96**, a cell of 32 pixels. The preview's
-    /// projection is not fitted yet: a step's preview is grey.
-    package static let h3Image = LatentSpace(name: "VAE MiniMax-H3-Image", channels: 96, factor: 32,
-                                             preview: PreviewProjection(weights: [Float](repeating: 0, count: 96 * 3), bias: [0, 0, 0]))
+    /// The H3 image VAE as the DiT sees it: 24 channels at ×16, patched 2×2 into **96**, a cell of 32 pixels. The render's
+    /// latent stays laid out as the VAE's grid (`H3ImageRender`): the preview reads its 24 channels there, one pixel per
+    /// 16 px (`PreviewProjection.h3Image`).
+    package static let h3Image = LatentSpace(name: "VAE MiniMax-H3-Image", channels: 96, factor: 32, preview: .h3Image)
 }
 
 extension TextFormat {
     package static let h3Image = TextFormat("qwen3-vl-32b · prompt alone · hidden_states[50]")
+}
+
+/// Qwen3-VL-32B to layer 50, the prompt alone (`H3ImageText`): the Compact's int8 file, Comfy-Org's.
+package struct H3ImageTextModule: TextModule {
+    package var map: String
+    package var tokenizer: String
+    package var output: TextFormat { .h3Image }
+    package var name: String { "Qwen3-VL-32B" }
+
+    package init(map: String, tokenizer: String) { self.map = map; self.tokenizer = tokenizer }
+}
+
+/// The publisher's VAE decoder, f32, tiled (`H3ImageVAEDecoder`).
+package struct H3ImageDecodingModule: DecodingModule {
+    package var path: String
+    package var space: LatentSpace { .h3Image }
+    package var name: String { "VAE MiniMax-H3-Image" }
+    package init(path: String) { self.path = path }
 }
 
 /// The MiniMax-H3-Image DiT under its six distilled steps, without guidance. Each step has its own output head (PDD,
@@ -111,7 +125,31 @@ extension FamilyTraits {
         // A token is 32 × 32 px: the VAE's 16 times the DiT's 2 × 2 patch.
         sideMultiple: 32,
         agreement: Agreement(notice: H3ImageLicense.notice, text: H3ImageLicense.text),
-        model: { library, card, _ in throw EngineError.notOnEngine(model: card.id) },
-        render: { _, _, _, model, _, _ in throw EngineError.notOnEngine(model: model.identifier) },
-        prepare: { _, _, _ in [] })
+        // The publisher's own expander writes every prompt out, and the API does it unasked (H3-Image-Context-IR): the model
+        // reads a detailed description of the whole image. At 2048², seed 42 (26/11), the same subject at 11, 47 and 92 tokens
+        // came with faulty hands and a melted brooch, at 168 and 236 clean; 200 leaves a margin over the clean, and stays under
+        // what the writer is asked for (`H3ImageWriterStyle`), so a written prompt is never written again. Under 150 the
+        // encoder is never handed a prompt: refused when it is not written out.
+        shortPrompt: .init(below: 200, floor: 150) { prompt, model in
+            guard let text = model.chain.text as? H3ImageTextModule else { return Int.max }
+            return try Tokenizer(directory: text.tokenizer).encode(prompt).count
+        },
+        model: { try Model.h3Image(in: $0, card: $1, dit: $2) },
+        render: RenderLoop.render(H3ImageRender.Parts.self),
+        prepare: RenderLoop.preparation(H3ImageRender.Parts.self))
+}
+
+extension Model {
+    /// MiniMax-H3-Image, the Compact. ⚖️ MiniMax-H3-Image Community License (`ModelCard.h3Image`).
+    package static func h3Image(in b: Library) throws(EngineError) -> Model {
+        try building(ModelCard.h3Image.id) { try h3Image(in: b, card: .h3Image, dit: b.ditMap(.h3Image)) }
+    }
+
+    package static func h3Image(in b: Library, card: ModelCard, dit: String, encoder: String? = nil) throws -> Model {
+        Model(card: card, library: b, chain: try Chain(
+                   text: H3ImageTextModule(map: try map(encoder ?? b.encoderMap(.h3Image), b),
+                                           tokenizer: try b.component(.h3Image, "tokenizer")),
+                   denoising: H3ImageDenoisingModule(map: try map(dit, b)),
+                   decoding: H3ImageDecodingModule(path: try b.component(.h3Image, "vae.safetensors"))))
+    }
 }

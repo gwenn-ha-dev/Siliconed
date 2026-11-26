@@ -39,6 +39,7 @@ extension RemoteControlHelp {
         silicontrol set memory [GB|default]
         silicontrol set preview [on|off]
         silicontrol set debug-live [on|off]
+        silicontrol set short-prompts [on|off]
 
         Settings' switches, the DiT box's « Preview every step » and the Machine window's « Debug Live », from the terminal. Each goes through the
         function its switch calls, so the choice is written and the window follows, exactly as a click.
@@ -95,6 +96,12 @@ extension RemoteControlHelp {
         step's busy fractions. Off, nothing of it is recorded. It is read as a render is asked: turned on during one, it
         records from the next. This Mac's, for what it computes.
 
+        SHORT-PROMPTS is Settings › Prompt Lab's « Write Out Short Prompts », on by default: a model that reads only a detailed
+        description of the whole image has a prompt shorter than its threshold written out by the writer first, as its
+        render's first stage (« writing » in « status »); the image keeps the prompt typed, and the one written beside it
+        ("model_prompt"). Off, every prompt is rendered as typed. "on" or "off"; alone, it is read. This Mac's
+        preference, for the renders queued next.
+
         Answer: {"ok": true, "option": "size-scales", "enabled": true, "previous": false,
                  "beta": {"more_solvers": false, "steps": false, "size_scales": true, "negative_lora": false}}
                 {"ok": true, "neural_engine": true, "previous": false}
@@ -104,8 +111,9 @@ extension RemoteControlHelp {
                 {"ok": true, "memory": {"budget_bytes": 12884901888, "chosen": true, …}, "previous": {…}}
                 {"ok": true, "preview": false, "previous": true}
                 {"ok": true, "debug_live": true, "previous": false}
+                {"ok": true, "short_prompts": false, "previous": true}
         FAILURES: usage (set alone or an unknown subcommand, the message gives every usage; an unknown Beta option, "hint"
-        lists them; neural-engine, glass, updates, preview or debug-live other than on, off; a memory out of this Mac's range), write
+        lists them; neural-engine, glass, updates, preview, debug-live or short-prompts other than on, off; a memory out of this Mac's range), write
         (save-images: not a folder).
         """, fr: """
         silicontrol set beta [OPTION on|off]
@@ -116,6 +124,7 @@ extension RemoteControlHelp {
         silicontrol set memory [Go|default]
         silicontrol set preview [on|off]
         silicontrol set debug-live [on|off]
+        silicontrol set short-prompts [on|off]
 
         Les interrupteurs des Réglages, l'« Aperçu à chaque pas » de la boîte du DiT et le « Debug live » de la fenêtre Machine, depuis le terminal. Chacun
         passe par la fonction que son interrupteur appelle : le choix est écrit et la fenêtre suit, exactement comme un clic.
@@ -177,6 +186,12 @@ extension RemoteControlHelp {
         enregistré. Il se lit quand un rendu est demandé : allumé pendant l'un, il enregistre à partir du suivant. Celui de
         ce Mac, pour ce qu'il calcule.
 
+        SHORT-PROMPTS, c'est « Écrire les prompts courts » de Réglages › Atelier, allumé par défaut : un modèle qui ne lit
+        qu'une description détaillée de toute l'image a un prompt plus court que son seuil écrit d'abord par le rédacteur,
+        comme premier étage de son rendu (« writing » dans « status ») ; l'image garde le prompt tapé, et l'écrit à côté
+        ("model_prompt"). Éteint, chaque prompt est rendu tel que tapé. « on » ou « off » ; seul, il
+        est lu. Une préférence de ce Mac, pour les rendus mis en file ensuite.
+
         Réponse : {"ok": true, "option": "size-scales", "enabled": true, "previous": false,
                    "beta": {"more_solvers": false, "steps": false, "size_scales": true, "negative_lora": false}}
                   {"ok": true, "neural_engine": true, "previous": false}
@@ -186,8 +201,9 @@ extension RemoteControlHelp {
                   {"ok": true, "memory": {"budget_bytes": 12884901888, "chosen": true, …}, "previous": {…}}
                   {"ok": true, "preview": false, "previous": true}
                   {"ok": true, "debug_live": true, "previous": false}
+                  {"ok": true, "short_prompts": false, "previous": true}
         ÉCHECS : usage (set seul ou une sous-commande inconnue, le message donne tous les usages ; une option Bêta inconnue,
-        "hint" les liste ; neural-engine, glass, updates, preview ou debug-live autre que on, off ; une mémoire hors de la plage de ce
+        "hint" les liste ; neural-engine, glass, updates, preview, debug-live ou short-prompts autre que on, off ; une mémoire hors de la plage de ce
         Mac), write (save-images : pas un dossier).
         """),
 

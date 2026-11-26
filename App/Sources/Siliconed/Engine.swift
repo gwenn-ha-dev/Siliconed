@@ -170,6 +170,10 @@ package final class Engine: Sendable {
         package var footprints: Footprints
         /// The prompt's own tokens, its template's left out.
         package let tokens: Int
+        /// **The prompt as typed**, when the render wrote it out (`Request.rewrite`): `prompt` is then the writer's, the one
+        /// the model read. The image's metadata says the typed one (`prompt`, `parameters`: what « Reuse » gives back, and the
+        /// writer, greedy, writes the same again) and the model's beside it (`model_prompt`), as a named subject's rewrite.
+        package var typed: String? = nil
         /// **More detail** (`Request.detail`); `normal` writes nothing in the metadata.
         package var detail: Detail = .normal
         /// **The update rule** (`Request.solver`); `euler` writes nothing in the metadata.
@@ -195,7 +199,7 @@ package final class Engine: Sendable {
         /// same render again for Civitai (`Infotext`), with the app's version: identical renders of
         /// one version stay identical files.
         package var metadata: [String: String] {
-            var m = ["prompt": prompt, "seed": "\(seed)", "model": model, "steps": "\(steps)",
+            var m = ["prompt": typed ?? prompt, "seed": "\(seed)", "model": model, "steps": "\(steps)",
                      "format": "\(image.width)x\(image.height)",
                      "Software": "Siliconed"]
             if let strength {
@@ -203,6 +207,7 @@ package final class Engine: Sendable {
                 m["image"] = "source not included"
             }
             if detail != .normal { m["detail"] = detail.rawValue }
+            if typed != nil { m[NamedSubjects.modelPromptKey] = prompt }
             if solver != .euler { m["solver"] = solver.rawValue }
             // `seed` stays the origin's: the variations turn its noise, in order (`Variation.text`).
             if !variations.isEmpty { m["variation"] = Variation.text(variations) }
@@ -235,7 +240,7 @@ package final class Engine: Sendable {
                 return Infotext.LoRA(name: origin?.name ?? (entry.path as NSString).lastPathComponent,
                                      strength: entry.strength, sha256: origin?.sha256)
             }
-            return Infotext.text(prompt: prompt, steps: steps, sampler: solver, seed: seed,
+            return Infotext.text(prompt: typed ?? prompt, steps: steps, sampler: solver, seed: seed,
                                  width: image.width, height: image.height, model: modelName ?? model,
                                  strength: strength, loras: lora,
                                  civitaiModelVersion: isImportedModel ? nil : Infotext.civitaiModelVersion(model: model),
@@ -335,12 +340,14 @@ package final class Engine: Sendable {
 
     /// A render's stages, as `Event.stage` announces them.
     package enum Stage: String, Sendable, Codable, CaseIterable {
+        /// A short prompt written out by the writer (`Request.rewrite`), before the render's plan: announced only when it runs.
+        case writing
         case text, image, denoising, decoding
     }
 
     /// **Progress, for whoever wants to display it.** The engine emits, it does not format.
     ///
-    /// The order of a successful render: `start`, then `stage(.text)` … `text`, [`stage(.image)`
+    /// The order of a successful render: [`stage(.writing)` … `written`, when a short prompt is written out], `start`, then `stage(.text)` … `text`, [`stage(.image)`
     /// … `encoding`], then for each image of the batch `stage(.denoising)` and its `step`s (and
     /// `preview`s if requested), then for each `stage(.decoding)`, `decoding`, `image`; an image lost
     /// ends in `unusable` instead (one whose latent is not finite, right after its steps, never decoded). A stage is
@@ -353,6 +360,9 @@ package final class Engine: Sendable {
         /// encoder and the decoder. `image`: the index in the batch (0 for the text and the input
         /// image, which run only once).
         case stage(Stage, image: Int)
+        /// **The prompt the render reads**, written by the writer from the one typed (`Stage.writing`, `Request.rewrite`):
+        /// before `start`, once a batch.
+        case written(String)
         /// `tokens`: the prompt's own, its template's left out (`Render.tokens`).
         /// `cached`: the conditioning was read back from `RenderCache` — its seconds are the cache's, not
         /// the encoder's, and say nothing of the next prompt.
@@ -442,7 +452,7 @@ package final class Engine: Sendable {
                 // and the time remaining no longer counts it.
                 done += Progress.decodingWeights
                 decodingsDone += 1
-            case .stage, .preview, .image, .unusable, .warning, .held, .memory: break
+            case .stage, .written, .preview, .image, .unusable, .warning, .held, .memory: break
             }
         }
     }

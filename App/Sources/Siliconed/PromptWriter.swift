@@ -22,7 +22,8 @@ import Foundation
 ///   - **The text is cumulative**, and never ends inside a character (`UTF8Stream`).
 ///   - **A loop is cut** (`RepetitionGuard`): an exact cycle of the last tokens ends the run, the text keeping one
 ///     turn of it.
-///   - **Greedy**, whatever the model's `generation_config.json` recommends: the same text for the same request.
+///   - **Greedy**, whatever the model's `generation_config.json` recommends: the same text for the same request — under
+///     Qwen's published presence penalty (`Limits.presence`), which keeps a long answer from going round in circles.
 package final class PromptWriter: @unchecked Sendable {
     /// **What a family's encoder needs to write**, declared in the family's folder (`FamilyTraits.writer`): the
     /// encoder's file (its head and final norm in it), the tokenizer's folder, and the model's shape.
@@ -70,8 +71,18 @@ package final class PromptWriter: @unchecked Sendable {
         package var promptTokens = 2048
         /// The tokens the answer may take.
         package var newTokens = 768
+        /// **The presence penalty** (`Qwen3VLGenerator.generate`): Qwen's for Qwen3-VL-8B (its README, "Generation
+        /// Hyperparameters", VL: 1.5). Greedy alone, a rewrite for MiniMax-H3-Image of « a 30 year old woman posing in a
+        /// library » ran its last 350 words round one cycle of 170 tokens to the limit (26/11), too long a turn for the loop
+        /// guard (`RepetitionGuard`) to see.
+        package var presence: Float = 1.5
         package init() {}
         package init(promptTokens: Int, newTokens: Int) { (self.promptTokens, self.newTokens) = (promptTokens, newTokens) }
+
+        /// **A short prompt written out inside a render** (`rewrite(_:instruction:cancellation:)`): about 450 tokens, past
+        /// the 200 to 260 words the instruction asks for, so that an answer that runs over is cut at its last sentence
+        /// rather than carrying on.
+        package static let render = Limits(promptTokens: 2048, newTokens: 450)
     }
 
     private let source: Source
@@ -125,6 +136,35 @@ package final class PromptWriter: @unchecked Sendable {
         }
     }
 
+    /// **A short prompt written out inside a render** (`Engine.Stage.writing`): on the engine queue, under the machine's lock
+    /// the render already holds — `write` would wait behind the render that calls it. The finished text, its loop cut as
+    /// `write`'s; the session let go before the render's own stages open.
+    func rewrite(_ text: String, instruction: String, cancellation: Cancellation) throws -> String {
+        dispatchPrecondition(condition: .onQueue(Engine.file))
+        var written = "", tokens = 0
+        try run(.rewrite(text: text, instruction: instruction), cancellation: cancellation) {
+            if case .finished(let t, let n) = $0 { (written, tokens) = (t, n) }
+        }
+        return tokens >= limits.newTokens ? Self.wholeSentences(written) : written
+    }
+
+    /// **A text cut at its last sentence's end** (`.`, `!` or `?`, a closing quote after it kept): an answer the limit
+    /// stopped in mid-sentence. A text with no sentence's end stays whole.
+    package static func wholeSentences(_ text: String) -> String {
+        let closers: Set<Character> = ["\"", "'", "”", "’", ")"]
+        var end: String.Index?
+        var i = text.startIndex
+        while i < text.endIndex {
+            if ".!?".contains(text[i]) {
+                var j = text.index(after: i)
+                while j < text.endIndex, closers.contains(text[j]) { j = text.index(after: j) }
+                if j == text.endIndex || text[j].isWhitespace { end = j }
+            }
+            i = text.index(after: i)
+        }
+        return end.map { String(text[..<$0]) } ?? text
+    }
+
     /// Stops the run in flight at its next token, and the runs still waiting.
     package func cancel() { lock.withLock { Array(pending.values) }.forEach { $0.cancel() } }
 
@@ -159,7 +199,7 @@ package final class PromptWriter: @unchecked Sendable {
         var stream = UTF8Stream(), text = ""
         // The identifiers written (the stop and special tokens apart), for the loop guard.
         var written: [Int] = [], loop: Int?, first = true
-        let output = try generator.generate(prompt, limit: limits.newTokens, stops: stops) { id in
+        let output = try generator.generate(prompt, limit: limits.newTokens, stops: stops, presence: limits.presence) { id in
             if first { first = false; emit(.loading(1)) }
             guard !cancellation.isCancelled else { return false }
             guard !tokenizer.specialIdentifiers.contains(id) else { return true }

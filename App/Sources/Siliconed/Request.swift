@@ -66,6 +66,11 @@ package struct Request: Sendable, Equatable {
     /// the text, the images and the render cache's keys do not see it. In a batch, each seed is turned
     /// by the same variations.
     package var variations: [Variation] = []
+    /// **The writer's instruction for a short prompt** (the system turn, `PromptWriterInstructions`): a family that reads
+    /// only a detailed description of the whole image (`FamilyTraits.shortPrompt`) has a prompt under its threshold
+    /// written out first, as the render's own first stage (`Engine.Stage.writing`), and renders that. `nil`: the prompt
+    /// as typed, whatever its length.
+    package var rewrite: String? = nil
 
     /// The most steps a request may ask for. The Turbo models are distilled for 6 to 8; the cap is
     /// there for what does not come from the stepper — a PNG's metadata, `silicontrol --steps`, the
@@ -87,6 +92,8 @@ package struct Request: Sendable, Equatable {
         case detail(model: String)
         /// A prompt longer than its encoder reads, counted without the template (`admitPrompt`).
         case promptTooLong(tokens: Int, max: Int)
+        /// A prompt shorter than the model's text encoder is ever handed (`FamilyTraits.ShortPrompt.floor`).
+        case promptTooShort(tokens: Int, min: Int)
         package var description: String {
             switch self {
             case let .references(n, max) where max == 0:
@@ -99,6 +106,8 @@ package struct Request: Sendable, Equatable {
             case .detail(let model): return "\(model) does not offer Detail"
             case let .promptTooLong(tokens, max):
                 return "the prompt is \(tokens) tokens long, this model reads at most \(max): shorten it"
+            case let .promptTooShort(tokens, min):
+                return "the prompt is \(tokens) tokens long, this model reads at least \(min): write it out"
             }
         }
     }

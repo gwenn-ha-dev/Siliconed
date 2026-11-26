@@ -4,14 +4,14 @@ import Siliconed
 
 // **MiniMax-H3-Image, stage by stage** — `siliconed check h3-image <stage>`.
 //
-//     tokenizer → text → text-long → refiner → refiner-long → tables → dit → trajectory → pace → vae → (render: as the port reaches it)
+//     tokenizer → text → text-long → refiner → refiner-long → tables → dit → trajectory → pace → vae → render
 //
 // The goldens are written by `tools/oracle/h3-image.py` under `h3-image/` in the goldens folder, in its own environment
 // (diffusers 0.43, `tools/oracle/requirements-h3.txt`). The tokenizer is the installed family's
 // (`store/composants/h3-image/tokenizer`), never a download folder.
 
 enum H3ImageStages {
-    static let all: [Stage] = [tokenizer, text, textLong, refiner, refinerLong, tables, dit, trajectory, pace, vae]
+    static let all: [Stage] = [tokenizer, text, textLong, refiner, refinerLong, tables, dit, trajectory, pace, vae, render]
 
     static let model = "h3-image"
 
@@ -272,6 +272,37 @@ enum H3ImageStages {
         report.add(Judge.planes("image RGB", engine: image, oracle: expected, witness: witness.float32("image"),
                                 reference: half.float32("image").map(Array.init), planes: 3))
         if let m = Judge.orientation(image, expected, height: 16 * h, width: 16 * w) { report.add(m) }
+        return report
+    }
+
+    // MARK: - The render
+
+    /// **The app's render against the reference's**: the Compact's own, diffusers in float32 on the dequantized int8
+    /// weights (the trajectory at that size, then the decoder), so the bar is the one of Z-Image's renders, judged.
+    static let render = Stage(
+        model: model, name: "render",
+        proves: "the app's render (Engine.render: tokenizer, encoder to layer 50, refiner, 6 steps, tiled decoder) from the reference prompt and seed: the reference's final picture, truncated to 8 bits as the pipeline truncates it",
+        sizes: ["2048"], options: ["--png"],
+        oracle: "tools/oracle/h3-image.py trajectory --size {size}; render --size {size}", weights: ["text encoder", "DiT", "VAE"],
+        rule: "the same picture: PSNR past 25 dB against diffusers in float32 on the dequantized int8 weights (a bound written before the run, Z-Image's)"
+    ) { invocation in
+        let report = Report(title: "\(model) render compact \(invocation.size)")
+        let stem = "h3-image/goldens-h3-image-render-\(invocation.size)"
+        let goldens = try invocation.goldens.open(stem + ".safetensors")
+        let manifest = try invocation.goldens.manifest(stem)
+        guard let prompt = manifest["prompt"] as? String, let seed = manifest["seed"] as? NSNumber, let image = goldens.float32("image") else {
+            throw Skip("\(goldens.path): the prompt, seed or image is missing")
+        }
+        // The pipeline's picture: [0, 1] truncated to 8 bits, read in [−1, 1] as the app's.
+        let expected = image.map { 2 * (Float(UInt8(min(max($0, 0), 1) * 255)) / 255) - 1 }
+        let library = Library.processWide
+        let path = try MapCheck.use(library.map(Family.h3Image.ditMap(.compact)), golden: .eightBit)
+        let model = try Model.h3Image(in: library, card: .h3Image, dit: path, encoder: library.map(Family.h3Image.encoderMap(.compact)))
+        let started = Date()
+        let render = try Engine().render(Request(prompt, width: invocation.width, height: invocation.height,
+                                                 seed: seed.uint64Value, steps: 6), model: model)
+        try report.rendered(render, since: started, invocation)
+        expected.withUnsafeBufferPointer { report.judgePicture(render.image.pixels, $0, compact: false) }
         return report
     }
 

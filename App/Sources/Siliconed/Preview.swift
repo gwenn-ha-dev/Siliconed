@@ -62,10 +62,14 @@ package struct PreviewProjection: Sendable, Hashable {
     /// `[channel][r, g, b]`, C × 3, one row per channel.
     package let weights: [Float]
     package let bias: [Float]
+    /// **Its pixels a side per latent cell**: 1 where the latent is laid out as the space's cells, 2 where the render's
+    /// latent is a VAE's grid twice as fine under a 2×2 patch (MiniMax-H3-Image: 24 channels at ×16 under 96 at ×32) — the
+    /// preview projects the VAE's channels over its own grid, `cell`² finer than the step's.
+    package let cell: Int
 
-    package init(weights: [Float], bias: [Float]) {
+    package init(weights: [Float], bias: [Float], cell: Int = 1) {
         precondition(weights.count % 3 == 0 && bias.count == 3, "projection: 3 columns and 3 biases")
-        self.weights = weights; self.bias = bias
+        self.weights = weights; self.bias = bias; self.cell = cell
     }
 
     package var channels: Int { weights.count / 3 }

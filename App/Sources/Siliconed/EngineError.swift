@@ -101,6 +101,9 @@ package enum EngineError: Error, Equatable, Sendable, Codable, LocalizedError, C
     case promptReservedText(text: String)
     /// A prompt longer than the model reads: `tokens` counted, `max` at most (`Request.maximumPromptTokens`).
     case promptTooLong(tokens: Int, max: Int)
+    /// A prompt shorter than the model reads, its writer not asked or not there (`FamilyTraits.ShortPrompt.floor`): `tokens`
+    /// counted, `min` at least.
+    case promptTooShort(tokens: Int, min: Int)
     /// An XY grid (`RenderGrid`) whose axes do not make a grid (see `GridRefusal`).
     case gridRefused(reason: GridRefusal)
     /// An XY grid of more cells than `max` (`RenderGrid.maxCells`): one render per cell.

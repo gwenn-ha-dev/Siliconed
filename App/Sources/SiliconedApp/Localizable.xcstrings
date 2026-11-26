@@ -5397,6 +5397,46 @@
         }
       }
     },
+    "8-bit weights published by Comfy-Org: the image model and the text encoder (int8 convrot). Tokenizer and VAE are the publisher’s." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "8-Bit-Gewichte, von Comfy-Org veröffentlicht: Bildmodell und Text-Encoder (int8 convrot). Tokenizer und VAE stammen vom Herausgeber."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pesos de 8 bits publicados por Comfy-Org: el modelo de imagen y el codificador de texto (int8 convrot). El tokenizador y el VAE son los del editor."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poids 8 bits publiés par Comfy-Org : le modèle d’image et l’encodeur de texte (int8 convrot). Tokenizer et VAE sont ceux de l’éditeur."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pesi a 8 bit pubblicati da Comfy-Org: il modello d’immagine e l’encoder di testo (int8 convrot). Tokenizer e VAE sono quelli dell’editore."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comfy-Orgが公開している8ビットの重み：画像モデルとテキストエンコーダー（int8 convrot）。トークナイザーとVAEは公開元のものです。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comfy-Org 发布的 8 位权重：图像模型和文本编码器（int8 convrot）。分词器和 VAE 来自发布方。"
+          }
+        }
+      }
+    },
     "8-bit weights published by Comfy-Org: the image model and the text encoder (int8 convrot). VAE and tokenizer as in the Standard version." : {
       "localizations" : {
         "de" : {
@@ -6153,6 +6193,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已发布的模型或 LoRA。"
+          }
+        }
+      }
+    },
+    "A model that reads only a detailed description has a short prompt written out by the writer, as its render’s first stage." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Modell, das nur eine ausführliche Beschreibung liest, lässt einen kurzen Prompt zuerst vom Schreiber ausformulieren, als erste Stufe seines Renderns."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un modelo que solo lee una descripción detallada hace que el redactor desarrolle un prompt corto, como primera etapa de su render."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un modèle qui ne lit qu’une description détaillée fait écrire un prompt court par le rédacteur, comme premier étage de son rendu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un modello che legge solo una descrizione dettagliata fa sviluppare un prompt breve dal redattore, come prima fase del suo rendering."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "詳しい説明しか読まないモデルでは、短いプロンプトをライターが書き広げます。レンダリングの最初の段階です。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只读取详细描述的模型，会先由写作模型把简短的提示词写完整，作为渲染的第一阶段。"
           }
         }
       }
@@ -16181,6 +16261,46 @@
         }
       }
     },
+    "Every prompt is rendered as typed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder Prompt wird so gerendert, wie er eingegeben wurde."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada prompt se renderiza tal como se escribió."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque prompt est rendu tel que tapé."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ogni prompt viene renderizzato così come è stato scritto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべてのプロンプトを入力したとおりにレンダリングします。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每个提示词都按输入原样渲染。"
+          }
+        }
+      }
+    },
     "Exchange the columns and the rows" : {
       "localizations" : {
         "de" : {
@@ -20689,6 +20809,46 @@
         }
       }
     },
+    "Large, detailed images from a long description, 2048 pixels and up. Made for the Macs with the most memory." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Große, detailreiche Bilder aus einer langen Beschreibung, ab 2048 Pixeln. Für die Macs mit dem meisten Arbeitsspeicher."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imágenes grandes y detalladas a partir de una descripción larga, desde 2048 píxeles. Para los Mac con más memoria."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De grandes images détaillées à partir d’une longue description, dès 2048 pixels. Pour les Mac qui ont le plus de mémoire."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Immagini grandi e dettagliate da una descrizione lunga, a partire da 2048 pixel. Per i Mac con più memoria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "長い説明文から、2048ピクセル以上の大きく精細な画像を生成します。メモリの多いMac向けです。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "根据长描述生成 2048 像素起的大幅精细图像。适合内存最大的 Mac。"
+          }
+        }
+      }
+    },
     "Last Image" : {
       "localizations" : {
         "de" : {
@@ -21845,6 +22005,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "占用内存"
+          }
+        }
+      }
+    },
+    "MiniMax-H3-Image Community (commercial under $1M, territorial exclusions)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax-H3-Image Community (kommerziell unter 1 Mio. $, Gebietsausschlüsse)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax-H3-Image Community (comercial por debajo de 1 M$, exclusiones territoriales)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax-H3-Image Community (commercial sous 1 M$, exclusions territoriales)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax-H3-Image Community (commerciale sotto 1 M$, esclusioni territoriali)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax-H3-Image Community（年間売上100万ドル未満は商用可、地域による除外あり）"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax-H3-Image Community（年收入低于 100 万美元可商用，部分地区除外）"
           }
         }
       }
@@ -29121,6 +29321,46 @@
         }
       }
     },
+    "Renders" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renderings"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renders"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rendus"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rendering"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "レンダリング"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "渲染"
+          }
+        }
+      }
+    },
     "Renders for others on “%@”: %lld" : {
       "localizations" : {
         "de" : {
@@ -36083,6 +36323,46 @@
         }
       }
     },
+    "The image keeps both: the prompt written, which renders it again, and the one typed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Bild behält beide: den ausformulierten Prompt, der es erneut rendert, und den eingegebenen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La imagen conserva ambos: el prompt desarrollado, que la vuelve a renderizar, y el que se escribió."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’image garde les deux : le prompt écrit, qui la rend de nouveau, et celui tapé."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’immagine conserva entrambi: il prompt sviluppato, che la rigenera, e quello digitato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像には両方が残ります。もう一度同じ画像を出す書き広げたプロンプトと、入力したプロンプトです。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "图像会同时保留两者：可再次渲染出它的完整提示词，以及你输入的提示词。"
+          }
+        }
+      }
+    },
     "The image model and the text encoder in the publisher’s precision (bf16), downloaded from Comfy-Org’s copy; the VAE and the tokenizer from Qwen’s. Each is the publisher’s file, value for value." : {
       "localizations" : {
         "de" : {
@@ -36645,6 +36925,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "许可证要求部署该模型的人对其生成的内容进行过滤（第 4.2 条）。Siliconed 不做任何过滤：安装该模型并接受其许可证，即表示你承担这一责任。"
+          }
+        }
+      }
+    },
+    "The license is granted outside the European Union, the United Kingdom, the Republic of Korea and the United States (I.3), and asks whoever makes the model available to others for safeguards against its prohibited uses (IV.5). Siliconed applies no filter: by installing the model and accepting its license, you take on that responsibility." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Lizenz gilt außerhalb der Europäischen Union, des Vereinigten Königreichs, der Republik Korea und der Vereinigten Staaten (I.3) und verlangt von allen, die das Modell anderen zur Verfügung stellen, Schutzmaßnahmen gegen seine verbotenen Verwendungen (IV.5). Siliconed wendet keinen Filter an: Wer das Modell installiert und seine Lizenz akzeptiert, übernimmt diese Verantwortung."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La licencia se concede fuera de la Unión Europea, el Reino Unido, la República de Corea y los Estados Unidos (I.3), y pide a quien pone el modelo a disposición de otros salvaguardas contra sus usos prohibidos (IV.5). Siliconed no aplica ningún filtro: al instalar el modelo y aceptar su licencia, asumes esa responsabilidad."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La licence est accordée hors de l’Union européenne, du Royaume-Uni, de la République de Corée et des États-Unis (I.3), et demande à qui met le modèle à disposition d’autrui des garde-fous contre ses usages interdits (IV.5). Siliconed n’applique aucun filtre : en installant le modèle et en acceptant sa licence, vous en prenez la responsabilité."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La licenza è concessa al di fuori dell’Unione europea, del Regno Unito, della Repubblica di Corea e degli Stati Uniti (I.3) e chiede a chi mette il modello a disposizione di altri misure di salvaguardia contro i suoi usi vietati (IV.5). Siliconed non applica alcun filtro: installando il modello e accettandone la licenza, te ne assumi la responsabilità."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このライセンスは欧州連合、英国、大韓民国、米国以外で付与され（第I.3条）、モデルを他者に提供する者には、禁止された用途に対する安全措置が求められています（第IV.5条）。Siliconedはフィルタを適用しません：モデルをインストールしてライセンスに同意することで、その責任はあなたが負います。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该许可证在欧盟、英国、大韩民国和美国以外授予（第 I.3 条），并要求向他人提供该模型的人针对其禁止用途采取防护措施（第 IV.5 条）。Siliconed 不做任何过滤：安装该模型并接受其许可证，即表示你承担这一责任。"
           }
         }
       }
@@ -37365,6 +37685,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "提示词太长：%@ 个词元，此模型最多读取 %@ 个。"
+          }
+        }
+      }
+    },
+    "The prompt is too short: %@ tokens, this model reads a detailed description of %@ at least." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Prompt ist zu kurz: %@ Token, dieses Modell liest eine ausführliche Beschreibung von mindestens %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El prompt es demasiado corto: %@ tokens, y este modelo lee una descripción detallada de al menos %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le prompt est trop court : %@ jetons, ce modèle lit une description détaillée d’au moins %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il prompt è troppo corto: %@ token, questo modello legge una descrizione dettagliata di almeno %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロンプトが短すぎます：%@トークン、このモデルは少なくとも%@トークンの詳しい説明を読みます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提示词太短：%@ 个词元，此模型读取至少 %@ 个词元的详细描述。"
           }
         }
       }
@@ -43439,6 +43799,46 @@
         }
       }
     },
+    "Write Out Short Prompts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kurze Prompts ausformulieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desarrollar los prompts cortos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écrire les prompts courts"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sviluppare i prompt brevi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "短いプロンプトを書き広げる"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "扩写简短提示词"
+          }
+        }
+      }
+    },
     "Write a prompt first: Rewrite starts from it" : {
       "localizations" : {
         "de" : {
@@ -43639,6 +44039,86 @@
         }
       }
     },
+    "Write the prompt out, or switch on Write Out Short Prompts in Settings › Prompt Lab." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Formuliere den Prompt aus, oder schalte „Kurze Prompts ausformulieren“ unter Einstellungen › Prompt-Labor ein."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desarrolla el prompt, o activa «Desarrollar los prompts cortos» en Ajustes › Laboratorio de prompts."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Développez le prompt, ou allumez « Écrire les prompts courts » dans Réglages › Atelier de prompts."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sviluppa il prompt, oppure attiva «Sviluppare i prompt brevi» in Impostazioni › Laboratorio dei prompt."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロンプトを書き広げるか、「設定」›「プロンプトラボ」で「短いプロンプトを書き広げる」をオンにしてください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请把提示词写完整，或在“设置”›“提示词实验室”中打开“扩写简短提示词”。"
+          }
+        }
+      }
+    },
+    "Writer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schreiber"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redactor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rédacteur"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redattore"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライター"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写作模型"
+          }
+        }
+      }
+    },
     "Writes what the image shows into the text, at the caret." : {
       "localizations" : {
         "de" : {
@@ -43675,6 +44155,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "把图像所示内容写入文本的光标处。"
+          }
+        }
+      }
+    },
+    "Writing the prompt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prompt wird ausformuliert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribiendo el prompt"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écriture du prompt"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrittura del prompt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロンプトを書いています"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在写提示词"
           }
         }
       }
@@ -50310,6 +50830,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "缺少提示词"
+          }
+        }
+      }
+    },
+    "the prompt written out" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "der ausformulierte Prompt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "el prompt desarrollado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "le prompt écrit"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "il prompt sviluppato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き広げたプロンプト"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "扩写后的提示词"
           }
         }
       }

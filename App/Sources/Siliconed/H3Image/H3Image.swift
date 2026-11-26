@@ -15,6 +15,13 @@ package enum H3ImageText {
     package static func identifiers(_ prompt: String, tokenizer: Tokenizer) -> [Int] {
         Array(tokenizer.encode(prompt).prefix(length))
     }
+
+    /// `identifiers` for a render: the whole prompt, **refused past `Request.maximumPromptTokens`**, never truncated.
+    package static func admitted(_ prompt: String, tokenizer: Tokenizer) throws -> [Int] {
+        let ids = tokenizer.encode(prompt)
+        try Request.admitPrompt(tokens: ids.count, max: Request.maximumPromptTokens)
+        return ids
+    }
 }
 
 extension Qwen3Encoder.Config {

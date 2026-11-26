@@ -81,6 +81,14 @@ package struct RenderInputs<Text: TextModule, Denoising: DenoisingModule, Encodi
     }
 }
 
+/// **The image encoder of a family that starts from no image** (`RenderInputs`' `Encoding`): none exists, and a request
+/// that brings one finds no encoder in the chain (`EngineError.notOnEngine`), its denoiser having refused it first
+/// (`DenoisingModule.check`).
+package enum NoImageEncoding: ImageEncodingModule {
+    package var name: String { switch self {} }
+    package var space: LatentSpace { switch self {} }
+}
+
 /// **A family's DiT as the loop runs it**: let go when the loop drops it, behind the decoder (`Leaving`).
 package protocol RenderDenoiser: AnyObject {
     /// The derivative the solver walks for `latent` at the told σ: the family's time (the solver's integer timestep
@@ -227,15 +235,16 @@ package enum RenderLoop {
                            seconds: Date().timeIntervalSince(stepStart), latentGridHeight: height, latentGridWidth: width))
                 if request.previews {
                     let projection = space.preview
+                    let (ph, pw) = (height * projection.cell, width * projection.cell)
                     let rgba = derivative.withUnsafeBufferPointer { v in
                         if let estimate = walk.estimate {
-                            return projection.apply(x: estimate, v: v.baseAddress!, sigma: 0, height: height, width: width)
+                            return projection.apply(x: estimate, v: v.baseAddress!, sigma: 0, height: ph, width: pw)
                         }
                         return latent.withUnsafeBufferPointer {
-                            projection.apply(x: $0.baseAddress!, v: v.baseAddress!, sigma: schedule[step + 1], height: height, width: width)
+                            projection.apply(x: $0.baseAddress!, v: v.baseAddress!, sigma: schedule[step + 1], height: ph, width: pw)
                         }
                     }
-                    emit(.preview(Engine.Preview(image: n, index: done, total: plan.evaluations, height: height, width: width, rgba: rgba)))
+                    emit(.preview(Engine.Preview(image: n, index: done, total: plan.evaluations, height: ph, width: pw, rgba: rgba)))
                 }
             }
             timings.denoising = Date().timeIntervalSince(denoisingStart)

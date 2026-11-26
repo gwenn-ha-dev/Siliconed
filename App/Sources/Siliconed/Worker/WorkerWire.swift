@@ -21,7 +21,7 @@ import Foundation
 /// `version` goes up with any change to what crosses below; the hello's own shape never changes — every build reads it
 /// first.
 package struct WorkerHello: Codable, Sendable, Equatable {
-    package static let version = 10
+    package static let version = 11
     package var protocolVersion: Int
 
     package init(protocolVersion: Int = WorkerHello.version) { self.protocolVersion = protocolVersion }
@@ -131,6 +131,7 @@ package struct RenderOrder: Codable, Sendable, Equatable {
     package var detail: Detail
     package var solver: Solver
     package var variations: [Variation]
+    package var rewrite: String?
     /// The starting image, already fitted to the format (`Request.image`); the references, as they are.
     package var image: WorkerImage?
     package var references: [WorkerImage]
@@ -158,7 +159,7 @@ package struct RenderOrder: Codable, Sendable, Equatable {
         let order = RenderOrder(prompt: request.prompt, width: request.width, height: request.height, seed: request.seed,
                                 steps: request.steps, loras: request.loras, strength: request.strength,
                                 previews: request.previews, detail: request.detail, solver: request.solver,
-                                variations: request.variations,
+                                variations: request.variations, rewrite: request.rewrite,
                                 image: request.image.map(carried), references: request.references.map(carried),
                                 seeds: seeds, model: model, library: WorkerLibrary(library), neuralEngine: neuralEngine,
                                 keeping: keeping?.path, trace: trace)
@@ -180,6 +181,7 @@ package struct RenderOrder: Codable, Sendable, Equatable {
         r.detail = detail
         r.solver = solver
         r.variations = variations
+        r.rewrite = rewrite
         return r
     }
 
@@ -218,6 +220,7 @@ package struct WorkerLibrary: Codable, Sendable, Equatable {
 package enum WorkerEvent: Codable, Sendable {
     case start(startStep: Int, startSigma: Float, evaluations: Int, seeds: [UInt64], stages: [Engine.Stage])
     case stage(Engine.Stage, image: Int)
+    case written(String)
     case text(tokens: Int, tokenizer: Double, encoder: Double, cached: Bool)
     case encoding(seconds: Double)
     case step(image: Int, index: Int, total: Int, sigma: Float, seconds: Double, latentGridHeight: Int, latentGridWidth: Int)
@@ -236,6 +239,7 @@ package enum WorkerEvent: Codable, Sendable {
             return (.start(startStep: p.denoising.startStep, startSigma: p.denoising.startSigma,
                            evaluations: p.denoising.evaluations, seeds: p.seeds, stages: p.stages), nil)
         case let .stage(s, image): return (.stage(s, image: image), nil)
+        case .written(let w): return (.written(w), nil)
         case let .text(tokens, tokenizer, encoder, cached):
             return (.text(tokens: tokens, tokenizer: tokenizer, encoder: encoder, cached: cached), nil)
         case .encoding(let s): return (.encoding(seconds: s), nil)
@@ -268,6 +272,7 @@ package enum WorkerEvent: Codable, Sendable {
             return .start(Engine.Plan(denoising: DenoisingPlan(startStep: startStep, startSigma: startSigma, evaluations: evaluations),
                                       seeds: seeds, stages: stages))
         case let .stage(s, image): return .stage(s, image: image)
+        case .written(let w): return .written(w)
         case let .text(tokens, tokenizer, encoder, cached):
             return .text(tokens: tokens, tokenizer: tokenizer, encoder: encoder, cached: cached)
         case .encoding(let s): return .encoding(seconds: s)
@@ -316,6 +321,7 @@ package struct WorkerRender: Codable, Sendable {
     package var timings: Engine.Timings
     package var footprints: Engine.Footprints
     package var tokens: Int
+    package var typed: String?
     package var detail: Detail
     package var solver: Solver
     package var variations: [Variation]
@@ -327,7 +333,7 @@ package struct WorkerRender: Codable, Sendable {
         model = r.model; prompt = r.prompt; seed = r.seed; steps = r.steps; loras = r.loras
         image = WorkerImage(blob: blob, width: r.image.width, height: r.image.height, alpha: r.image.rgba != nil)
         evaluations = r.evaluations; strength = r.strength; startStep = r.startStep; startSigma = r.startSigma
-        timings = r.timings; footprints = r.footprints; tokens = r.tokens; detail = r.detail; solver = r.solver
+        timings = r.timings; footprints = r.footprints; tokens = r.tokens; typed = r.typed; detail = r.detail; solver = r.solver
         variations = r.variations; modelName = r.modelName; isImportedModel = r.isImportedModel
         loraOrigins = r.loraOrigins.map { Origin(name: $0.name, sha256: $0.sha256) }
     }
@@ -335,7 +341,7 @@ package struct WorkerRender: Codable, Sendable {
     func render(_ pixels: Data) throws -> Engine.Render {
         Engine.Render(model: model, prompt: prompt, seed: seed, steps: steps, loras: loras, image: try image.image(pixels),
                       evaluations: evaluations, strength: strength, startStep: startStep, startSigma: startSigma,
-                      timings: timings, footprints: footprints, tokens: tokens, detail: detail, solver: solver,
+                      timings: timings, footprints: footprints, tokens: tokens, typed: typed, detail: detail, solver: solver,
                       variations: variations, modelName: modelName, isImportedModel: isImportedModel,
                       loraOrigins: loraOrigins.map { Engine.Render.LoRAOrigin(name: $0.name, sha256: $0.sha256) })
     }

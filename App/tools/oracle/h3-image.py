@@ -37,6 +37,8 @@ The recipe is the publisher's: 6 distilled steps, one PDD head per step, no guid
     h3-image.py vae-witness [--size …]         the same in float64                -> witness-h3-image-vae-f64-<size>
     h3-image.py vae-bf16 [--size …]            the same in bfloat16, the float32-pinned modules kept so
                                                                                   -> witness-bf16-h3-image-vae-<size>
+    h3-image.py render [--size 2048]           the trajectory's final latent at that size through the decoder in float32
+                                                                                  -> goldens-h3-image-render-<size>
 
 There is no Standard: the bf16 encoder and DiT are never installed by the app (`H3ImageModules.swift`), so the Compact is
 judged against its own int8 references.
@@ -736,13 +738,26 @@ def stage_vae(size: str, dtype: torch.dtype):
                           "input": "goldens-h3-image-trajectory-compact-512 latent_final, repeated over the grid"})
 
 
+def stage_render(size: str):
+    """**The render's picture**: the `trajectory --size <size>` final latent through the decoder in float32, tiled as
+    published -> goldens-h3-image-render-<size> (`image`, `[3, H, W]` in [0, 1], before the 8-bit truncation)."""
+    _, _, name = common.parse_size(size)
+    latent = common.read_golden(OUT, f"goldens-h3-image-trajectory-compact-{name}", f"h3-image.py trajectory --size {size}")["latent_final"]
+    model, recipe = load_vae(torch.float32)
+    image = decoded(model, latent, torch.float32)
+    print(f"  {name}: latent {list(latent.shape)}, image {list(image.shape)} mean {float(image.double().mean()):.4f}", flush=True)
+    write(f"goldens-h3-image-render-{name}", {"image": image.float()},
+          {"size": name, "seed": SEED, "prompt": PROMPT, "dtype": "float32", **recipe,
+           "input": f"goldens-h3-image-trajectory-compact-{name} latent_final"})
+
+
 def main() -> None:
     global OUT
     common.unbuffered()
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("stage", choices=["tokenizer", "text", "text-w8a8", "refiner", "refiner-bf16", "tables", "dit", "dit-w8a8", "trajectory", "trajectory-w8a8", "vae", "vae-witness", "vae-bf16"])
+    p.add_argument("stage", choices=["tokenizer", "text", "text-w8a8", "refiner", "refiner-bf16", "tables", "dit", "dit-w8a8", "trajectory", "trajectory-w8a8", "vae", "vae-witness", "vae-bf16", "render"])
     p.add_argument("--variant", choices=["compact"], help="text, text-w8a8: the Compact's published int8 encoder (required)")
-    p.add_argument("--size", default="512", help="dit, dit-w8a8, trajectory, trajectory-w8a8, vae, vae-witness, vae-bf16: 512, or WIDTHxHEIGHT (768x512: the orientation counter-test)")
+    p.add_argument("--size", default="512", help="dit, dit-w8a8, trajectory, trajectory-w8a8, vae, vae-witness, vae-bf16, render: 512, or WIDTHxHEIGHT (768x512: the orientation counter-test)")
     p.add_argument("--long", action="store_true", help="text, text-w8a8, refiner, refiner-bf16: the long prompt (844 tokens)")
     p.add_argument("--goldens", help="output folder (default: $SILICONED_GOLDENS, else ./goldens)")
     args = p.parse_args()
@@ -758,7 +773,7 @@ def main() -> None:
      "dit": lambda: stage_dit(args.size), "dit-w8a8": lambda: stage_dit_w8a8(args.size),
      "trajectory": lambda: stage_trajectory(args.size), "trajectory-w8a8": lambda: stage_trajectory_w8a8(args.size),
      "vae": lambda: stage_vae(args.size, torch.float32), "vae-witness": lambda: stage_vae(args.size, torch.float64),
-     "vae-bf16": lambda: stage_vae(args.size, torch.bfloat16)}[args.stage]()
+     "vae-bf16": lambda: stage_vae(args.size, torch.bfloat16), "render": lambda: stage_render(args.size)}[args.stage]()
 
 
 if __name__ == "__main__":

@@ -73,8 +73,14 @@ extension Engine {
         }
         stages.changed = { tell() }
         return try CoreAI.under {
+            let (request, typed) = try written(request, model: model, cancellation: cancellation) { event in
+                if case .stage(let stage, _) = event { stages.begin(stage) }
+                onProgress?(event)
+                tell()
+            }
             @Sendable func stamped(_ render: Render) -> Render {
                 var render = render
+                render.typed = typed
                 render.strength = Render.strength(of: request)
                 render.loraOrigins = render.loras.map(Render.LoRAOrigin.init)
                 (render.footprints.stages, render.footprints.neuralEngine) = stages.held()
@@ -99,6 +105,38 @@ extension Engine {
             tell(final: true)
             return renders.map(stamped)
         }
+    }
+
+    /// **The request a render runs, its short prompt written out** (`Request.rewrite`, `FamilyTraits.shortPrompt`), and the
+    /// prompt as typed when it was: the render's first stage, once a batch, before the plan. The writer's session is let go
+    /// before the family's stages open: the two are never held together, each planned under B alone. **The text encoder is
+    /// never handed fewer tokens than the family's floor**: a prompt under it that is not written out (the switch off, no
+    /// writer installed, a text that comes back short) is refused before any computation of the family's. Between the
+    /// floor and the threshold, a prompt the writer cannot write goes as typed, and the render says so.
+    private func written(_ request: Request, model: Model, cancellation: Cancellation?,
+                         emit: (Event) -> Void) throws -> (Request, typed: String?) {
+        guard let short = model.card.family.traits.shortPrompt else { return (request, nil) }
+        let typed = try short.tokens(request.prompt, model)
+        guard typed < short.below else { return (request, nil) }
+        // The switch off says nothing more; a writer missing is said.
+        func asTyped(_ why: String?) throws -> (Request, typed: String?) {
+            guard typed >= short.floor else { throw Request.Failure.promptTooShort(tokens: typed, min: short.floor) }
+            if let why { emit(.warning(why)) }
+            return (request, nil)
+        }
+        guard let instruction = request.rewrite else { return try asTyped(nil) }
+        guard let writer = model.library.flatMap({ PromptWriter(library: $0, limits: .render) }) else {
+            return try asTyped("No writer is installed: the short prompt is rendered as typed.")
+        }
+        emit(.stage(.writing, image: 0))
+        let text = try writer.rewrite(request.prompt, instruction: instruction, cancellation: cancellation ?? Cancellation())
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let tokens = try short.tokens(text, model)
+        guard tokens >= short.floor else { throw Request.Failure.promptTooShort(tokens: tokens, min: short.floor) }
+        emit(.written(text))
+        var r = request
+        r.prompt = text
+        return (r, request.prompt)
     }
 }
 

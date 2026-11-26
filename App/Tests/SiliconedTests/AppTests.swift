@@ -138,9 +138,9 @@ final class AppTests: XCTestCase {
 
     /// Every space has its fitted coefficients, channels × 3, finite and non-zero.
     func testEverySpaceHasAProjection() throws {
-        for space in [LatentSpace.flux, .qwenImage, .flux2] {
+        for space in [LatentSpace.flux, .qwenImage, .flux2, .h3Image] {
             let p = try XCTUnwrap(space.preview)
-            XCTAssertEqual(p.channels, space.channels)
+            XCTAssertEqual(p.channels * p.cell * p.cell, space.channels)
             XCTAssertTrue(p.weights.allSatisfy(\.isFinite) && p.weights.contains { $0 != 0 })
         }
         XCTAssertNotEqual(LatentSpace.flux.preview, LatentSpace.qwenImage.preview)
