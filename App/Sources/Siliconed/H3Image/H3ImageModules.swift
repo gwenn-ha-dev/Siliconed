@@ -1,0 +1,114 @@
+// MiniMax-H3-Image as the app reads it: its published files, its sheet, its traits.
+//
+// The port goes stage by stage (the tokenizer, the encoder to layer 50, the refiner and the AdaLN table, the DiT block,
+// the six steps, the VAE's decoder); until the chain exists, the family is installed and recognized, and a render says
+// so (`EngineError.notOnEngine`).
+
+import Foundation
+
+extension LatentSpace {
+    /// The H3 image VAE as the DiT sees it: 24 channels at ×16, patched 2×2 into **96**, a cell of 32 pixels. The preview's
+    /// projection is not fitted yet: a step's preview is grey.
+    package static let h3Image = LatentSpace(name: "VAE MiniMax-H3-Image", channels: 96, factor: 32,
+                                             preview: PreviewProjection(weights: [Float](repeating: 0, count: 96 * 3), bias: [0, 0, 0]))
+}
+
+extension TextFormat {
+    package static let h3Image = TextFormat("qwen3-vl-32b · prompt alone · hidden_states[50]")
+}
+
+/// The MiniMax-H3-Image DiT under its six distilled steps, without guidance. Each step has its own output head (PDD,
+/// the published `pdd_fused_heads.safetensors`; one tensor in Comfy-Org's file), so the step count is the published one.
+package struct H3ImageDenoisingModule: DenoisingModule {
+    package var map: String
+    package var model: String { "h3-image" }
+    package var name: String { "DiT MiniMax-H3-Image" }
+    package var entry: TextFormat { .h3Image }
+    package var space: LatentSpace { .h3Image }
+    package var defaultSteps: Int { 6 }
+
+    package init(map: String) { self.map = map }
+
+    /// `pdd_config.json` as published: float32 values, the same at every size.
+    static let schedule: [Float] = [1.0, 0.9675236940383911, 0.8875485062599182, 0.75, 0.5327739119529724, 0.23200887441635132, 0]
+
+    /// The published schedule. An unsupported count gives it too: `check(steps:)` has refused that count before.
+    package func sigmas(steps: Int) -> [Float] { Self.schedule }
+
+    /// The published recipe as it stands: one evaluation per step, from the start to the end.
+    package func plan(height: Int, width: Int, steps: Int, start: Int) -> DenoisingPlan {
+        DenoisingPlan(startStep: start, startSigma: sigmas(steps: steps)[start], evaluations: steps - start)
+    }
+
+    /// One head per step: no other count. Its edits read references, not a starting image.
+    package func check(steps: Int, startImage: Bool) throws {
+        guard steps == defaultSteps else { throw EngineError.invalidSteps(steps: steps, allowed: [defaultSteps]) }
+        if startImage { throw EngineError.imageToImageUnsupported(model: model) }
+    }
+
+    package var acceptsStartImage: Bool { false }
+    package var detailBell: Detail.Bell? { nil }
+}
+
+// ── What the app reads ──────────────────────────────────────────────────────────────────────
+
+/// Where MiniMax-H3-Image is published, at the commits an installation takes. **The Compact alone**: the bf16 DiT and
+/// encoder would only be kept whole past 128 GB, and no Standard is declared (`Family.variants`).
+package enum H3ImagePublished {
+    /// The publisher's repository: the tokenizer, the license.
+    package static let publisher = Repository("MiniMaxAI/MiniMax-H3-Image", "8ced60068623def5b74b4d10558117cb61d6482d")
+    /// Comfy-Org's int8 `convrot` files: the DiT in its "pruned" form (the AdaLN as a rank-8 curve of the time) and
+    /// Qwen3-VL-32B cut after layer 50 — the same bytes as in Comfy-Org's MiniMax-H3 repository.
+    package static let comfy = Repository("Comfy-Org/MiniMax-H3-Image", "a70325ac34ca5c0c83df578bb5e02237460c1d8d")
+
+    /// The license and the model's card, pinned.
+    package static let licenses = [publisher.page("LICENSE"), publisher.page("README.md")]
+
+    package static let files: [Variant: [PublishedFile]] = [
+        .compact: [
+            // Not an LFS object: the Hub knows it by its git blob.
+            PublishedFile(publisher, "tokenizer/tokenizer.json", at: "composants/h3-image/tokenizer/tokenizer.json",
+                          bytes: 7_032_403, gitBlob: "c6cc1014128b19d1fc46b1d30a23e3b1d35db421"),
+            PublishedFile(comfy, "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+                          at: "minimax_h3_image_pruned_int8_convrot.safetensors",
+                          bytes: 20_979_314_802, sha256: "83eb140f1ff95c068f8a6886e6d3f3d0d4ab2e07bb2fe6d2ef992a51146ee622"),
+            PublishedFile(comfy, "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+                          at: "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+                          bytes: 27_141_342_152, sha256: "bc2ced0fbea64757fa9acddccfc0b3f4819d1dcf1da6c124d690d368be283923"),
+        ],
+    ]
+}
+
+extension ModelCard {
+    /// ⚖️ MiniMax-H3-Image Community License: commercial under $1M annual revenue and without a hosted service (IV.1),
+    /// "MiniMax-H3-Image" on the interface (IV.2), safeguards for whoever makes generation available (IV.5), and no use
+    /// outside its territory (I.3, IV.4).
+    package static let h3Image = ModelCard(
+        id: "h3-image", name: "MiniMax-H3-Image", family: .h3Image, map: nil,
+        license: License(text: "MiniMax-H3-Image Community (commercial < $1M, outside its excluded territories)",
+                         commercial: true, requiredFilter: true, urls: H3ImagePublished.licenses),
+        // `min_generation_area` is 2048²: a smaller canvas is rendered enlarged, then reduced. Every format here is
+        // above it, 3:4 and 9:16 by a row of tokens; 4096² is the publisher's best, about 16 Mpx (its README, "Sizes").
+        defaultSteps: 6, space: .h3Image, formats: [
+            RecommendedFormat(2048, 2048), RecommendedFormat(4096, 4096),
+            RecommendedFormat(1792, 2368), RecommendedFormat(1536, 2752),
+            RecommendedFormat(2368, 1792), RecommendedFormat(2752, 1536),
+        ])
+}
+
+extension FamilyTraits {
+    package static let h3Image = FamilyTraits(
+        name: "MiniMax-H3-Image",
+        ditMaps: [.compact: "minimax_h3_image_pruned_int8_convrot.safetensors"],
+        encoderMaps: [.compact: "qwen3vl_32b_minimax_h3_int8_convrot.safetensors"],
+        files: H3ImagePublished.files,
+        card: .h3Image,
+        presentation: .h3Image,
+        writerStyle: .h3Image,
+        // A token is 32 × 32 px: the VAE's 16 times the DiT's 2 × 2 patch.
+        sideMultiple: 32,
+        agreement: Agreement(notice: H3ImageLicense.notice, text: H3ImageLicense.text),
+        model: { library, card, _ in throw EngineError.notOnEngine(model: card.id) },
+        render: { _, _, _, model, _, _ in throw EngineError.notOnEngine(model: model.identifier) },
+        prepare: { _, _, _ in [] })
+}

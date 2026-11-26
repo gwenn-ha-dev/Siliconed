@@ -15,7 +15,7 @@ extension RemoteControlHelp {
                               {a|b|c} in it: one job per alternative (ALTERNATIVES below).
           512 | 1024 | WxH    format. 512 = 512x512, 1024 = 1024x1024; WxH = width x height
                               (832x1216 = portrait, the "formats" of « models »). Each side
-                              ≥ 512 and a multiple of 16 (32 for qwen-image-2.1), ≤ 8192
+                              ≥ 512 and a multiple of 16 (32 for qwen-image-2.1) (32 for h3-image), ≤ 8192
                               (≤ 2048 for anima); no area limit, the memory decides
                               ("insufficient_memory"). Default: 1024x1024.
           P:Q@1K | P:Q@2K     the same, as a proportion and a resolution: the app's Size in Two Scales,
@@ -127,7 +127,7 @@ extension RemoteControlHelp {
                               {a|b|c} dedans : un travail par alternative (ALTERNATIVES plus bas).
           512 | 1024 | WxH    format. 512 = 512x512, 1024 = 1024x1024 ; WxH = largeur x hauteur
                               (832x1216 = portrait, les "formats" de « models »). Chaque côté
-                              ≥ 512 et multiple de 16 (32 pour qwen-image-2.1), ≤ 8192
+                              ≥ 512 et multiple de 16 (32 pour qwen-image-2.1) (32 pour h3-image), ≤ 8192
                               (≤ 2048 pour anima) ; pas de limite de surface, la mémoire décide
                               ("insufficient_memory"). Défaut : 1024x1024.
           P:Q@1K | P:Q@2K     la même chose, en proportion et résolution : la Taille en deux échelles de

@@ -9,6 +9,7 @@ package enum Family: String, CaseIterable, Sendable, Codable {
     case krea2
     case mossImage = "moss-image"
     case qwenImage21 = "qwen-image-2.1"
+    case h3Image = "h3-image"
 
     package var traits: FamilyTraits {
         switch self {
@@ -17,6 +18,7 @@ package enum Family: String, CaseIterable, Sendable, Codable {
         case .krea2: return .krea2
         case .mossImage: return .mossImage
         case .qwenImage21: return .qwenImage21
+        case .h3Image: return .h3Image
         }
     }
 

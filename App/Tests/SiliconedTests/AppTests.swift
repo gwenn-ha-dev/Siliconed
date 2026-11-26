@@ -24,8 +24,9 @@ final class AppTests: XCTestCase {
     func testTheCardMatchesTheDenoiser() {
         let denoisers: [String: any DenoisingModule] = [
             "z-image": ZImageDenoisingModule(map: ""), "anima": AnimaDenoisingModule(map: ""), "krea2": Krea2DenoisingModule(map: ""),
-            "moss-image": MossImageDenoisingModule(map: "", turbo: ""), "qwen-image-2.1": QwenImage21DenoisingModule(map: "")]
-        XCTAssertEqual(Model.identifiers, ["z-image", "anima", "krea2", "moss-image", "qwen-image-2.1"])
+            "moss-image": MossImageDenoisingModule(map: "", turbo: ""), "qwen-image-2.1": QwenImage21DenoisingModule(map: ""),
+            "h3-image": H3ImageDenoisingModule(map: "")]
+        XCTAssertEqual(Model.identifiers, ["z-image", "anima", "krea2", "moss-image", "qwen-image-2.1", "h3-image"])
         for card in ModelCard.allCards {
             let d = denoisers[card.id]!
             XCTAssertEqual(card.defaultSteps, d.defaultSteps)

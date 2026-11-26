@@ -1,4 +1,5 @@
-"""The Compact DiTs as the oracle reads them: the oracle's weights for `--variant compact`.
+"""The Compact DiTs (and one text encoder, MiniMax-H3-Image's) as the oracle reads them: the oracle's weights for
+`--variant compact`.
 
 A Compact is a third party's file, ComfyUI's int8 `convrot` (Comfy-Org's Z-Image, Qwen-Image-2.1, Krea 2 and
 MOSS-Image, Bedovyy's Anima), pinned below as the app pins it (the family's `…Modules.swift`: repository,
@@ -56,13 +57,27 @@ SOURCES = {
                         file="diffusion_models/moss_image_sft_int8_convrot.safetensors", format="convrot",
                         sha256="b4d1475bc7eeffd7b809e82ea13a1fba1fb85c4e18365af3813722faa5c0fe4f"),
     },
+    # Not a DiT: the text encoder of MiniMax-H3-Image, Qwen3-VL-32B cut after its 50th layer (`H3ImageModules.swift`).
+    "h3-image-text": {
+        "compact": dict(repo="Comfy-Org/MiniMax-H3-Image", revision="a70325ac34ca5c0c83df578bb5e02237460c1d8d",
+                        file="text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors", format="convrot",
+                        sha256="bc2ced0fbea64757fa9acddccfc0b3f4819d1dcf1da6c124d690d368be283923"),
+    },
+    # Its DiT, the pruned file: the AdaLN in curve form (`adaln_t_table`), the PDD heads baked in.
+    "h3-image": {
+        "compact": dict(repo="Comfy-Org/MiniMax-H3-Image", revision="a70325ac34ca5c0c83df578bb5e02237460c1d8d",
+                        file="diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors", format="convrot",
+                        sha256="83eb140f1ff95c068f8a6886e6d3f3d0d4ab2e07bb2fe6d2ef992a51146ee622"),
+    },
 }
 VARIANTS = ("compact",)
 
 # Tensors of a published file that belong to no diffusers DiT: Anima's text adapter (the conditioner, not the
 # DiT) and the two tensors Krea left in its checkpoint, an easter egg the model never reads (`last.down` and
 # `last.up`, which the app does not read either). Dropped, and listed in the golden's manifest.
-OUTSIDE = ("llm_adapter.", "model.diffusion_model.llm_adapter.", "last.down.weight", "last.up.weight")
+OUTSIDE = ("llm_adapter.", "model.diffusion_model.llm_adapter.", "last.down.weight", "last.up.weight",
+           # The vision tower of an encoder's file: a prompt alone never enters it.
+           "visual.")
 
 
 def stem(base: str, variant: str | None) -> str:
@@ -104,6 +119,17 @@ def to_map_names(family: str, tensors: dict) -> dict:
             else:
                 out[k] = v
         return out
+    if family == "h3-image-text":
+        # transformers' `Qwen3VLModel` names: the language model under `language_model.`.
+        return {"language_model." + k.removeprefix("model."): v for k, v in tensors.items()}
+    if family == "h3-image":
+        # diffusers' converter (its `[q; k; v]` stacked, `fc1` as `[gate; value]` swapped for its SwiGLU). The curve form's
+        # tensors — `adaln_t_table`, every `adaln_proj`, the fused head bank `final_layer.video_out` — have no diffusers
+        # name: `h3-image.py` reads them from the file itself, as ComfyUI's recipe does.
+        from diffusers.loaders.single_file_utils import convert_minimax_h3_transformer_checkpoint_to_diffusers as convert
+        kept = {k: v for k, v in tensors.items()
+                if k != "adaln_t_table" and ".adaln_proj." not in k and not k.startswith(("final_layer.video_out.", "rope."))}
+        return convert(kept, {"num_attention_heads": 56, "attention_head_dim": 128}) if kept else {}
     if family == "z-image":
         from diffusers.loaders.single_file_utils import convert_z_image_transformer_checkpoint_to_diffusers
         return convert_z_image_transformer_checkpoint_to_diffusers(dict(tensors))
