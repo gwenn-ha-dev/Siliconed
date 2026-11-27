@@ -22,9 +22,11 @@ import SiliCore
 /// an overlap held, never the whole video (124 frames of 768 × 1344 would be 1.5 GB in f32).
 package final class H3VAEDecoder {
     /// The clip: 7 latent frames of 4 pixel frames (`vae/config.json`: 36 blocks of 2048, 32 heads, a SwiGLU of 8192,
-    /// the RoPE on (t, h, w) over 48 of 64 channels); 4 tiles a call, 7 188 rows.
+    /// the RoPE on (t, h, w) over 48 of 64 channels); 5 tiles a call, 8 985 rows. The formats H3 offers, 896 × 512 and
+    /// 1024 × 512, tile a clip in 15 (5 × 3): three full calls of 5, where 4 a call made four with a slot computed and
+    /// not read, 1/16 of the decoder (27/11, 1024 × 512 × 124: 28 calls of 1.94 s, 54.3 s).
     package static let vit = MiniMaxH3ViT(name: "MiniMax-H3's video VAE decoder", width: 2048, heads: 32, hidden: 8192,
-                                          depth: 36, frames: 7, patchT: 4, rotated: 48, batch: 4)
+                                          depth: 36, frames: 7, patchT: 4, rotated: 48, batch: 5)
     /// `tokens_chunk_size`: a clip starts every 5 latent frames; `frame_pre_padding`, `frame_overlap`.
     static let step = 5, leading = 3, overlap = 5
     /// A clip's pixel frames kept before its overlap: `5 · 4 − 3`.
