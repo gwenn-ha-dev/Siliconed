@@ -48,9 +48,15 @@ package struct H3DenoisingModule: DenoisingModule {
 
     package init(map: String) { self.map = map }
 
-    /// The video's σ, the file's `sigmas_video` (shift 12, the same at every size and length); the audio walks its own
-    /// (`audio_timesteps_t`, shift 3).
-    static let schedule: [Float] = [1.0, 0.988235, 0.972973, 0.952381, 0.923077, 0.878049, 0.8, 0.631579, 0]
+    /// The video's σ as the published scheduler gives them for the turbo's eight steps (`MiniMaxH3Scheduler`, shift 12,
+    /// `set_timesteps(9)`: the same at every size and length), in f32 — the file's `sigmas_video` prints them to six
+    /// digits; each step's t = 1 − σ is the file's `video_timesteps_t` to the bit (`MiniMaxH3Curve.times`), the point
+    /// the turbo's table was learned at.
+    static let schedule: [Float] = [1.0, 0.9882352948188782, 0.9729729890823364, 0.9523809552192688, 0.9230769276618958,
+                                    0.8780487775802612, 0.800000011920929, 0.6315789222717285, 0]
+    /// The audio's own σ, the audio scheduler's (shift 3): its t, the file's `audio_timesteps_t` to the bit.
+    static let audioSchedule: [Float] = [1.0, 0.9545454382896423, 0.8999999761581421, 0.8333333134651184, 0.75,
+                                         0.6428571343421936, 0.5, 0.30000001192092896, 0]
 
     /// The turbo's schedule. An unsupported count gives it too: `check(steps:)` has refused that count before.
     package func sigmas(steps: Int) -> [Float] { Self.schedule }
@@ -114,8 +120,9 @@ extension ModelCard {
         id: "h3", name: "MiniMax H3", family: .h3, map: nil,
         license: License(text: "MiniMax H3 Community (commercial < $20M, outside its excluded territories)",
                          commercial: true, requiredFilter: true, urls: H3Published.licenses),
-        // The publisher's default canvas, 5 s at 24 frames a second (124 frames): the minimum decided on 27/11.
-        defaultSteps: 8, space: .h3, formats: [RecommendedFormat(1344, 768)])
+        // 896 × 512, 5 s at 24 frames a second (124 frames): the minimum decided on 27/11, after the publisher's canvas
+        // (1344 × 768) measured at 153 s a step on the mini, the attention three quarters of it.
+        defaultSteps: 8, space: .h3, formats: [RecommendedFormat(896, 512)])
 }
 
 extension FamilyTraits {

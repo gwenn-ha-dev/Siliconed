@@ -3,10 +3,11 @@ import Foundation
 import Metal
 import SiliCore
 
-/// **MiniMax-H3-Image's text refiner, once a prompt** (`context_embedder` and `token_refiner`, read in diffusers 0.43's
-/// `transformer_minimax_h3_image.py`, the same in ComfyUI's `comfy/ldm/minimax/model.py`): the encoder's
-/// hidden_states[50] to the text's rows of the DiT's stream, in bf16 on the GPU — the Compact's file keeps these weights
-/// in bf16, as the reference runs them.
+/// **MiniMax-H3's text refiner, once a prompt**, H3-Image's and H3's under the same names in both DiTs
+/// (`context_embedder` and `token_refiner`, read in diffusers 0.43's `transformer_minimax_h3_image.py` and
+/// `transformer_minimax_h3.py`, the same in ComfyUI's `comfy/ldm/minimax/model.py`): the encoder's hidden_states[50] to
+/// the text's rows of the DiT's stream, in bf16 on the GPU — the Compact's files keep these weights in bf16, as the
+/// reference runs them.
 ///
 ///     hidden [T, 5120] ─ condition_proj (+ bias) ─ block ×2 ─ RMS(x) γ ─ [T, 5376]
 ///     block   x₁ = x + o(sdpa(RMS_head(q) γ_q, RMS_head(k) γ_k, v))         q k v = RMS(x) γ₁ · Wqkv
@@ -22,7 +23,7 @@ import SiliCore
 ///   - **The file fuses `[q; k; v]` stacked** and **`fc1` as `[gate; value]`**, SiLU on the first half (diffusers'
 ///     converter swaps them for its SwiGLU, which reads `[value; gate]`).
 ///   - **No GQA**: 56 heads of 128 on 5376 wide, the attention 7168 wide.
-package enum H3ImageRefiner {
+package enum MiniMaxH3Refiner {
     package static let width = 5376, text = 5120, heads = 56, hd = 128, hidden = 14336
     static let eps = 1e-5
     static let blocks = ["token_refiner.blocks.0.", "token_refiner.blocks.1."]
@@ -46,7 +47,7 @@ package enum H3ImageRefiner {
                     ("q_norm", [hd], .f32), ("k_norm", [hd], .f32), ("o", [d, inner], .bf16), ("norm2", [d], .f32),
                     ("fc1", [2 * hidden, d], .bf16), ("fc2", [d, hidden], .bf16)]
         case "final": return [("x", [rows, d], .bf16), ("final_norm", [d], .f32)]
-        default: preconditionFailure("h3-image refiner: no function \(function)")
+        default: preconditionFailure("MiniMax-H3 refiner: no function \(function)")
         }
     }
 
@@ -79,7 +80,7 @@ package enum H3ImageRefiner {
             m.outputs = [("y", b.binary(.add, x1, b.linear(h, a("fc2"))))]
         case "final":
             m.outputs = [("refined", normed(a("x"), "final_norm", axis: 1))]
-        default: preconditionFailure("h3-image refiner: no function \(function)")
+        default: preconditionFailure("MiniMax-H3 refiner: no function \(function)")
         }
         return m
     }
@@ -103,7 +104,7 @@ package enum H3ImageRefiner {
     /// **What the refiner needs** over palier `p`: the text's rows and the stream's, the refined rows apart (what the
     /// stage's last call writes), the mask; the two blocks a group each, the edges' weights resident.
     static func declaration(rows p: Int) -> Layers.Declaration {
-        var d = Layers.Declaration("MiniMax-H3-Image's text refiner on \(p) rows", rows: p)
+        var d = Layers.Declaration("MiniMax-H3's text refiner on \(p) rows", rows: p)
         d.perRow = [.init("text", width: text, .bfloat16), .init("x", width: width, .bfloat16, next: "y"),
                     .init("refined", width: width, .bfloat16, apart: true)]
         d.tensors = [.init("mask", bytes: p * 2)]
@@ -127,7 +128,7 @@ package enum H3ImageRefiner {
     /// before it, so that its floor counts it.
     package static func refine(_ hidden: HostTensor, file: SafeTensors, taps: Bool = false) async throws -> Refined {
         let n = hidden.shape[0]
-        precondition(hidden.shape == [n, text], "h3-image refiner: hidden \(hidden.shape)")
+        precondition(hidden.shape == [n, text], "MiniMax-H3 refiner: hidden \(hidden.shape)")
         let p = try Qwen3Encoder.palier(n)
         guard let device = MTLCreateSystemDefaultDevice() else { throw ProgramError("no Metal device") }
         var projected = [Float](repeating: 0, count: taps ? n * width : 0), block0 = projected

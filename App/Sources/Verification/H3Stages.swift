@@ -5,13 +5,13 @@ import Siliconed
 
 // **MiniMax H3 (the video), stage by stage** — `siliconed check h3 <stage>`.
 //
-//     vae, audio, movie
+//     vae, audio, movie, dit, pace
 //
 // The goldens are written by `tools/oracle/h3-video.py` under `h3/` in the goldens folder, in H3-Image's environment
 // (diffusers 0.43, `tools/oracle/requirements-h3.txt`).
 
 enum H3Stages {
-    static let all: [Stage] = [vae, audio, movie]
+    static let all: [Stage] = [vae, audio, movie, dit, pace]
 
     static let model = "h3"
 
@@ -133,6 +133,82 @@ enum H3Stages {
                                note: "\(Int(read.size.width)) × \(Int(read.size.height)) at \(read.fps)"))
         report.add(Judge.holds("no sound", read.audio == 0, note: "\(read.audio) audio tracks"))
         return report
+    }
+
+    // MARK: - The DiT
+
+    /// **One evaluation against diffusers'**, past step 0 so that the two streams read two points of the curve: 7
+    /// latent frames (22 frames: the rotary clock's 1, 4, 4, 4, 4 and its wrap), 32 × 48 (h ≠ w), 37 audio latents a
+    /// channel, H3-Image's reference prompt (the same encoder).
+    static let dit = Stage(
+        model: model, name: "dit",
+        proves: "one evaluation of the Compact's DiT (Wuli's 8-step turbo, sandpies' int8 file) at step 3, the video and the text at the video's t, the audio at its own, boundary by boundary: the refined text, both embeddings, block 0 inside out (attention, feed-forward), blocks 0, 1, 25 and 49, block 49's modulation rows (three modalities), the video's velocity per latent plane and the audio's per channel; the orientation counter-test",
+        sizes: ["768x512"],
+        oracle: "tools/oracle/h3-video.py dit --size {size}; dit-w8a8 --size {size}", weights: ["DiT"],
+        rule: "the rule against diffusers in float32 on the dequantized int8 weights (the curve form's recipe, ComfyUI's), with the W8A8 run beside it; model_out per latent plane, audio_out per channel; the orientation counter-test"
+    ) { invocation in
+        let report = Report(title: "\(model) dit compact \(invocation.size)", half: "W8A8")
+        let name = "\(invocation.size)-22"
+        let path = try MapCheck.use(Library.processWide.map(Family.h3.ditMap(.compact)), golden: .eightBit)
+        let goldens = try invocation.goldens.open("h3/goldens-h3-dit-compact-\(name).safetensors")
+        let manifest = try invocation.goldens.manifest("h3/goldens-h3-dit-compact-\(name)")
+        let half = try invocation.goldens.int8("h3/witness-w8a8-h3-dit-compact-\(name).safetensors",
+                                               script: "tools/oracle/h3-video.py dit-w8a8 --size \(invocation.size)")
+        let text = try invocation.goldens.open("h3-image/goldens-h3-image-text-compact.safetensors")
+        guard let latentEntry = goldens.entries["latent_in"], let latent = goldens.float32("latent_in"), let audio = goldens.float32("audio_in"),
+              let audioEntry = goldens.entries["audio_in"], let step = manifest["step"] as? Int,
+              let hiddenEntry = text.entries["hidden"], let hidden = text.float32("hidden") else {
+            throw Skip("\(goldens.path): the evaluation's inputs are missing")
+        }
+        let (frames, h, w, a) = (latentEntry.shape[1], latentEntry.shape[2], latentEntry.shape[3], audioEntry.shape[0] / 2)
+        // The boundaries' buffers, made before the DiT is planned, so that its floor counts them (Krea 2's).
+        let buffers = H3Denoiser.tapCounts(frames: frames, latentHeight: h, latentWidth: w, audio: a, text: hiddenEntry.shape[0]).mapValues { n in
+            let b = UnsafeMutableBufferPointer<Float>.allocate(capacity: n)
+            b.initialize(repeating: .nan)
+            return b
+        }
+        defer { buffers.values.forEach { $0.deallocate() } }
+        let (velocity, refined): ((video: [Float], audio: [Float]), [Float]) = try {
+            let denoiser = try H3Denoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), frames: frames,
+                                          latentHeight: h, latentWidth: w, audio: a, boundaries: true)
+            defer { denoiser.close() }
+            print("h3 dit: " + denoiser.described)
+            return (try denoiser.velocity(Array(latent), audio: Array(audio), step: step, taps: buffers), denoiser.text!)
+        }()
+        var out = Dictionary(uniqueKeysWithValues: buffers.map { ($0.key.rawValue, Array($0.value)) })
+        out["text_in"] = refined
+        for name in ["text_in"] + H3Tap.allCases.map(\.rawValue) {
+            report.add(goldens, name, out[name], half: half.float32(name).map(Array.init), columns: MiniMaxH3Refiner.width)
+        }
+        report.add(goldens, "audio_out", velocity.audio, half: half.float32("audio_out").map(Array.init), columns: 32)
+        if let expected = goldens.float32("model_out") {
+            report.add(goldens, "model_out", velocity.video, half: half.float32("model_out").map(Array.init), columns: h * w)
+            if let m = Judge.orientation(velocity.video, expected, height: h, width: w) { report.add(m) }
+        }
+        return report
+    }
+
+    // MARK: - The DiT's pace
+
+    /// The DiT as a render opens it, alone, at the minimum decided on 27/11 (896 × 512, 5 s: 124 frames, 37 latent
+    /// frames, 207 audio latents a channel; the publisher's 1344 × 768 beside): the refiner on seeded rows of 48 tokens (a palier of 512), then the
+    /// evaluations, each the step its index says (`e mod 8`).
+    static let pace = Stage(
+        model: model, name: "pace", proves: Pace.proves, sizes: ["896x512", "1344x768", "768x512"], options: ["--renders", "--evaluations"],
+        oracle: nil, weights: ["DiT"], rule: Pace.rule
+    ) { invocation in
+        let path = try MapCheck.use(Library.processWide.map(Family.h3.ditMap(.compact)), golden: .eightBit)
+        let (frames, h, w, audio, rows) = (37, invocation.height / 16, invocation.width / 16, 207, 48)
+        let hidden = HostTensor([rows, 5120], floats: Pace.noise(rows * 5120, seed: 1))
+        return try Pace.run(invocation, title: "\(model) pace compact \(invocation.size)") {
+            let d = try H3Denoiser(map: path, hidden: hidden, frames: frames, latentHeight: h, latentWidth: w, audio: audio)
+            print("h3 pace: " + d.described)
+            return d
+        } evaluate: { d, e, _ in
+            let v = try d.velocity(Pace.noise(24 * frames * h * w, seed: UInt64(e + 2)), audio: Pace.noise(2 * audio * 32, seed: UInt64(e + 100)),
+                                   step: e % 8)
+            return v.video + v.audio
+        }
     }
 
     // MARK: -

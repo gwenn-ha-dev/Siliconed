@@ -99,11 +99,11 @@ enum H3ImageStages {
         let half = try invocation.goldens.half("h3-image/witness-bf16-h3-image-refiner\(suffix).safetensors",
                                                script: "tools/oracle/h3-image.py refiner-bf16\(long ? " --long" : "")")
         guard let entry = text.entries["hidden"], let hidden = text.float32("hidden") else { throw Skip("\(text.path): no hidden") }
-        let out = try blocking { try await H3ImageRefiner.refine(HostTensor(entry.shape, floats: Array(hidden)), file: file, taps: true) }
+        let out = try blocking { try await MiniMaxH3Refiner.refine(HostTensor(entry.shape, floats: Array(hidden)), file: file, taps: true) }
         for (name, got) in [("projected", out.projected), ("block0", out.block0), ("refined", out.rows)] {
             guard let expected = goldens.float32(name) else { report.add(Judge.missing(name)); continue }
             report.add(Judge.boundary(name, engine: got, oracle: expected, half: half.float32(name).map(Array.init),
-                                      columns: H3ImageRefiner.width))
+                                      columns: MiniMaxH3Refiner.width))
         }
         return report
     }
@@ -121,9 +121,10 @@ enum H3ImageStages {
         let goldens = try invocation.goldens.open("h3-image/goldens-h3-image-tables.safetensors")
         guard let t = goldens.float32("t"), let curve = goldens.float32("t_emb") else { throw Skip("\(goldens.path): t or t_emb missing") }
         let sigmas = H3ImageDenoisingModule(map: "").sigmas(steps: 6)
-        report.add(Judge.identical("t", H3ImageTables.times(sigmas), t))
-        let points = try H3ImageTables.curve(file, sigmas: sigmas)
-        report.add(Judge.boundary("curve", engine: points.flatMap { $0 }, oracle: curve, columns: H3ImageTables.rank))
+        let times = MiniMaxH3Curve.times(sigmas)
+        report.add(Judge.identical("t", times, t))
+        let points = try MiniMaxH3Curve.curve(file, times: times)
+        report.add(Judge.boundary("curve", engine: points.flatMap { $0 }, oracle: curve, columns: try MiniMaxH3Curve.rank(file)))
         return report
     }
 
@@ -164,7 +165,7 @@ enum H3ImageStages {
         var out = Dictionary(uniqueKeysWithValues: buffers.map { ($0.key.rawValue, Array($0.value)) })
         out["text_in"] = refined
         for name in ["text_in"] + H3ImageDiT.Tap.allCases.map(\.rawValue) {
-            report.add(goldens, name, out[name], half: half.float32(name).map(Array.init), columns: H3ImageRefiner.width)
+            report.add(goldens, name, out[name], half: half.float32(name).map(Array.init), columns: MiniMaxH3Refiner.width)
         }
         if let expected = goldens.float32("model_out") {
             report.add(goldens, "model_out", velocity, half: half.float32("model_out").map(Array.init), columns: h * w)

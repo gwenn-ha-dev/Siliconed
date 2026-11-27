@@ -64,7 +64,7 @@ package enum H3ImageRender {
             let file = try MapWeights.dit(inputs.denoising.map, marker: H3ImageSession.marker)
             let geometry = H3ImageSession.Geometry(latentHeight: 2 * height, latentWidth: 2 * width, text: ids.count)
             return try Qwen3Encoder(config: .h3Image, path: inputs.text.map).prepare(tokens: ids.count)
-                + H3ImageRefiner.prepare(rows: ids.count, file: file)
+                + MiniMaxH3Refiner.prepare(rows: ids.count, file: file)
                 + H3ImageSession.prepare(file: file, geometry: geometry, budget: MemoryBudget.machineCeiling())
         }
     }
@@ -79,12 +79,12 @@ package enum H3ImageRender {
     }
 }
 
-/// **MiniMax-H3-Image's denoiser**: the refined text once a prompt (`H3ImageRefiner`, its stage let go before the DiT
+/// **MiniMax-H3-Image's denoiser**: the refined text once a prompt (`MiniMaxH3Refiner`, its stage let go before the DiT
 /// opens), then the DiT's session (`H3ImageSession`), one evaluation a step at that step's point of the curve and head.
 package final class H3ImageDenoiser {
     let session: H3ImageSession
     let file: SafeTensors
-    /// The six steps' points on the curve (`H3ImageTables.curve`), read once.
+    /// The six steps' points on the curve (`MiniMaxH3Curve.curve`), read once.
     let curve: [[Float]]
     /// The refined text's rows (`refined`): a check's (`boundaries`), nil otherwise.
     package let text: [Float]?
@@ -97,9 +97,9 @@ package final class H3ImageDenoiser {
     package init(map path: String, hidden: HostTensor, latentHeight: Int, latentWidth: Int, boundaries: Bool = false) throws {
         let file = try MapWeights.dit(path, marker: H3ImageSession.marker)
         self.file = file
-        curve = try H3ImageTables.curve(file, sigmas: H3ImageDenoisingModule(map: path).sigmas(steps: 6))
+        curve = try MiniMaxH3Curve.curve(file, times: MiniMaxH3Curve.times(H3ImageDenoisingModule(map: path).sigmas(steps: 6)))
         let budget = MemoryBudget.machineCeiling()
-        let rows = try blocking { try await H3ImageRefiner.refine(hidden, file: file) }.rows
+        let rows = try blocking { try await MiniMaxH3Refiner.refine(hidden, file: file) }.rows
         text = boundaries ? rows : nil
         velocities = [Float](repeating: 0, count: LatentSpace.h3Image.channels / 4 * latentHeight * latentWidth)
         let geometry = H3ImageSession.Geometry(latentHeight: latentHeight, latentWidth: latentWidth, text: hidden.shape[0])

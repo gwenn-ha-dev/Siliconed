@@ -69,6 +69,13 @@ SOURCES = {
                         file="diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors", format="convrot",
                         sha256="83eb140f1ff95c068f8a6886e6d3f3d0d4ab2e07bb2fe6d2ef992a51146ee622"),
     },
+    # MiniMax-H3's (the video): Wuli's 8-step turbo in sandpies' conversion, the AdaLN in curve form of rank 25 (the
+    # official base's 8 columns and 17 « hats » carrying the turbo's tables per step), one head a stream.
+    "h3": {
+        "compact": dict(repo="sandpies/Wuli-MiniMax-H3-Turbo-ComfyUI", revision="bce1c1965a3d06dd14e81814e8c1fc6b2f931f8c",
+                        file="8step/wuli_h3_turbo_8step_v1_comfyui_int8_convrot.safetensors", format="convrot",
+                        sha256="6d81c5d4975b47de69e6854cb2c9664ac875beed25ce2ebe0f65b7081d0c737b"),
+    },
 }
 VARIANTS = ("compact",)
 
@@ -122,13 +129,15 @@ def to_map_names(family: str, tensors: dict) -> dict:
     if family == "h3-image-text":
         # transformers' `Qwen3VLModel` names: the language model under `language_model.`.
         return {"language_model." + k.removeprefix("model."): v for k, v in tensors.items()}
-    if family == "h3-image":
+    if family in ("h3-image", "h3"):
         # diffusers' converter (its `[q; k; v]` stacked, `fc1` as `[gate; value]` swapped for its SwiGLU). The curve form's
-        # tensors — `adaln_t_table`, every `adaln_proj`, the fused head bank `final_layer.video_out` — have no diffusers
-        # name: `h3-image.py` reads them from the file itself, as ComfyUI's recipe does.
+        # tensors — `adaln_t_table`, every `adaln_proj`, H3-Image's fused head bank `final_layer.video_out` — have no
+        # diffusers name: the oracle reads them from the file itself, as ComfyUI's recipe does. H3's heads, one a stream,
+        # are diffusers' `proj_out` and `audio_proj_out`.
         from diffusers.loaders.single_file_utils import convert_minimax_h3_transformer_checkpoint_to_diffusers as convert
+        heads = ("final_layer.video_out.",) if family == "h3-image" else ()
         kept = {k: v for k, v in tensors.items()
-                if k != "adaln_t_table" and ".adaln_proj." not in k and not k.startswith(("final_layer.video_out.", "rope."))}
+                if k != "adaln_t_table" and ".adaln_proj." not in k and not k.startswith(heads + ("rope.",))}
         return convert(kept, {"num_attention_heads": 56, "attention_head_dim": 128}) if kept else {}
     if family == "z-image":
         from diffusers.loaders.single_file_utils import convert_z_image_transformer_checkpoint_to_diffusers
