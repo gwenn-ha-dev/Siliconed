@@ -111,16 +111,12 @@ package struct Variation: Sendable, Hashable, Codable {
     }
 }
 
-extension Latent {
-    /// **The starting noise of a seed, turned by its variations** (`Variation`), in order. No
-    /// variation, or only null strengths: exactly `noise(_:height:width:seed:)`, to the bit.
-    package static func noise(_ space: LatentSpace, height: Int, width: Int, seed: UInt64,
-                              variations: [Variation]) -> Latent {
-        var latent = noise(space, height: height, width: width, seed: seed)
-        for v in variations where v.effectiveStrength > 0 {
-            let other = noise(space, height: height, width: width, seed: v.seed)
-            Variation.mix(&latent.values, other.values, strength: v.strength)
-        }
-        return latent
+extension Variation {
+    /// **The starting noise of a seed, turned by its variations** (`Variation`), in order: `draw` gives a seed's noise
+    /// (a family's, `RenderParts.noise`). No variation, or only null strengths: exactly `draw(seed)`, to the bit.
+    package static func noise(seed: UInt64, _ variations: [Variation], draw: (UInt64) -> [Float]) -> [Float] {
+        var values = draw(seed)
+        for v in variations where v.effectiveStrength > 0 { mix(&values, draw(v.seed), strength: v.strength) }
+        return values
     }
 }

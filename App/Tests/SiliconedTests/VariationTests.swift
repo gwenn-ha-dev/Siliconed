@@ -114,3 +114,11 @@ final class VariationTests: XCTestCase {
         XCTAssertNil(Variation.Amount.named(0.3))
     }
 }
+
+private extension Latent {
+    /// The seed's noise of `space` turned by `variations`, as the render draws it (`Variation.noise`).
+    static func noise(_ space: LatentSpace, height: Int, width: Int, seed: UInt64, variations: [Variation]) -> Latent {
+        Latent(space: space, height: height, width: width,
+               values: Variation.noise(seed: seed, variations) { noise(space, height: height, width: width, seed: $0).values })
+    }
+}

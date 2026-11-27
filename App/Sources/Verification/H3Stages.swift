@@ -228,7 +228,10 @@ enum H3Stages {
                 guard let x = reference.float32(i == 0 ? "\(prefix)_init" : "\(prefix)_\(i)"), let v = reference.float32("\(velocity)_\(i)"),
                       let next = reference.float32("\(prefix)_\(i + 1)") else { throw Skip("\(reference.path): step \(i) is missing") }
                 var ours = Array(x)
-                H3Render.step(&ours, velocity: Array(v), sigma: schedule[i], next: schedule[i + 1])
+                // The render's step (`RenderLoop`): the solver's Euler on d = −v, on the stream's own σ.
+                let walk = SolverWalk(solver: .euler, schedule: Array(schedule[i...]), start: 0, count: ours.count)
+                let d = v.map { -$0 }
+                ours.withUnsafeMutableBufferPointer { x in d.withUnsafeBufferPointer { walk.step(latent: x.baseAddress!, derivative: $0.baseAddress!) } }
                 worst = max(worst, zip(ours, next).map { Double(abs($0 - $1)) }.max() ?? 0)
             }
         }
@@ -300,12 +303,10 @@ enum H3Stages {
         // The error summed frame by frame against the pipeline's frames truncated to 8 bits, both in [0, 1].
         var (squared, notFinite, seen) = (0.0, 0, 0)
         var frameWorst = (psnr: Double.infinity, index: 0)
-        var movie: Movie?
+        guard frames == H3Render.frames else { throw Skip("\(goldens.path): \(frames) frames, the render makes \(H3Render.frames)") }
         let started = Date()
-        _ = try H3Render.render(prompt, width: invocation.width, height: invocation.height, frames: frames, seed: seed.uint64Value,
-                                       model: model, sound: { sound in
-            if let mp4 { movie = try Movie(path: mp4, width: invocation.width, height: invocation.height, framesPerSecond: 24, sound: sound) }
-        }) { f, frame in
+        // The render's own call (`RenderLoop`), its frames read before the movie's encoding (`H3Decoder.frames`).
+        H3Decoder.frames = { f, frame in
             var s = 0.0
             for c in 0..<3 {
                 for i in 0..<plane {
@@ -319,11 +320,12 @@ enum H3Stages {
             seen += 1
             let psnr = 10 * log10(Double(3 * plane) / s)
             if psnr < frameWorst.psnr { frameWorst = (psnr, f) }
-            try await movie?.append(frame)
         }
-        if let movie {
-            do { try blocking { try await movie.finish() } } catch { movie.cancel(); throw error }
-            print("h3 render: " + mp4!)
+        defer { H3Decoder.frames = nil }
+        let render = try Engine().render(Request(prompt, width: invocation.width, height: invocation.height, seed: seed.uint64Value), model: model)
+        if let mp4, let movie = render.movie {
+            try movie.data.write(to: URL(fileURLWithPath: mp4))
+            print("h3 render: " + mp4)
         }
         print(String(format: "rendered in %.1f s", Date().timeIntervalSince(started)))
         let psnr = 10 * log10(Double(3 * plane * seen) / squared)

@@ -288,6 +288,9 @@ package final class H3Denoiser {
     /// What the DiT is: its arithmetic and its plan under B.
     package var described: String { "\(session.arithmetic), " + session.stage.plan.line }
 
+    /// The video's values of the latent, before the audio's rows.
+    var videoValues: Int { velocities.count }
+
     /// What a check reads of an evaluation (`H3Tap`), true values in f32 written into the check's own buffers
     /// (`tapCounts` values each) — made before the DiT is planned, so that its floor counts them.
     package typealias Taps = [H3Tap: UnsafeMutableBufferPointer<Float>]

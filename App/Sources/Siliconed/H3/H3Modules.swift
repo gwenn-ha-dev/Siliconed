@@ -1,8 +1,4 @@
 // MiniMax H3 (the video) as the app reads it: its published files, its sheet, its traits.
-//
-// The port goes stage by stage (the video VAE's decoder, the audio VAE's, the movie, then the DiT's audio and video
-// sequence over the trunk H3-Image shares, the eight steps); until the chain exists, the family is installed and
-// recognized, and a render says so (`EngineError.notOnEngine`).
 
 import Foundation
 
@@ -143,9 +139,8 @@ extension FamilyTraits {
         agreement: Agreement(notice: H3License.notice, text: H3License.text),
         video: true,
         model: { try Model.h3(in: $0, card: $1, dit: $2) },
-        render: { request, admitted, seeds, model, cancellation, emit in
-            try H3Render.run(request, admitted, seeds: seeds, model: model, cancellation: cancellation, emit: emit) },
-        prepare: { _, _, _ in [] })
+        render: RenderLoop.render(H3Render.Parts.self),
+        prepare: RenderLoop.preparation(H3Render.Parts.self))
 }
 
 extension Model {

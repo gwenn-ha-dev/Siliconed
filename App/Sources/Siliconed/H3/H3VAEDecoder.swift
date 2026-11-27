@@ -69,6 +69,9 @@ package final class H3VAEDecoder {
                       floor: Stage.restingFloor() + 4 * extra)
     }
 
+    /// What `open` would specialize under `budget`: one batch of tiles, the same at every size (`MiniMaxH3ViT.prepare`).
+    package static func prepare(path: String, budget: Int) throws -> [Preparation] { try vit.prepare(path: path, budget: budget) }
+
     /// What the decoder is: its plan under B.
     package var described: String { decoder.described }
     package var stage: SiliCore.Stage { decoder.stage }

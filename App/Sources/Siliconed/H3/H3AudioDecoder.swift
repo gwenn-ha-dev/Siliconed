@@ -240,6 +240,11 @@ package final class H3AudioDecoder {
         try Layers.admit(Network(latents: latents).declaration(), files: [try SafeTensors(path)], budget: budget)
     }
 
+    /// What `open` would specialize under `budget` (`Layers.prepare`): its functions at `latents` latents a channel.
+    package static func prepare(path: String, latents: Int, budget: Int) throws -> [Preparation] {
+        try Layers.prepare(Network(latents: latents).declaration(), files: [try SafeTensors(path)], budget: budget)
+    }
+
     package var described: String { layers.stage.plan.line }
     package var stage: SiliCore.Stage { layers.stage }
 

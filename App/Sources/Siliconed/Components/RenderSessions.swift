@@ -4,35 +4,53 @@ import SiliCore
 // **What every render runs alike**: its decoder, and the check on what it hands back — pieces of `RenderLoop`, the
 // decoder's also opened alone by the checks.
 
-/// **A VAE decoder a render runs**: a latent to the picture's planes, on the engine's functions (`FluxVAEDecoder`,
-/// `QwenImageVAEDecoder`, …). It is opened once for a batch — its plan drawn from B, its arena taken,
-/// its functions loaded — then run for each latent.
-package protocol LatentDecoder: SendableMetatype {
-    /// **What `admit` judged and `open` opens**: the decoder's candidates, their functions built and named once
+/// **What a render's decoder hands back for a latent**: the picture's planes `[3, H, W]` in `[-1, 1]` (a movie's first
+/// frame), and a movie, its frames and its sound (`Movie.File`), where the latent is one.
+package struct Decoded: Sendable {
+    package let pixels: [Float]
+    package let movie: Movie.File?
+    package init(pixels: [Float], movie: Movie.File? = nil) { (self.pixels, self.movie) = (pixels, movie) }
+}
+
+/// **The decoder a render runs** (`RenderLoop`): judged before the DiT (`RenderParts.admitDecoder`), opened once for a
+/// batch — its plan drawn from B, its arena taken, its functions loaded — then run for each latent.
+package protocol RenderDecoder: SendableMetatype {
+    /// **What the render judged and `open` opens**: the decoder's candidates, their functions built and named once
     /// (`BandStage.candidates`).
     associatedtype Admitted: Sendable
-    /// The decoder `admit` judged, opened.
+    /// The decoder the render judged, opened.
     static func open(_ admitted: Admitted) async throws -> Self
+    /// Whether B made its plan cut finer than the one it prefers (`bandDecodingNotice`).
+    var narrowed: Bool { get }
+    /// A latent, as the decoder reads it (`RenderParts.decoderInput`), to what the render hands back.
+    func decoded(_ latent: [Float]) async throws -> Decoded
+}
+
+/// A decoder that never cuts its plan finer than it prefers.
+extension RenderDecoder {
+    package var narrowed: Bool { false }
+}
+
+/// **A VAE decoder of pictures**: a latent `[C, latentHeight, latentWidth]` to the picture's planes, on the engine's
+/// functions (`FluxVAEDecoder`, `QwenImageVAEDecoder`, …).
+package protocol LatentDecoder: RenderDecoder {
     /// **Whether the decoder of latents `[C, latentHeight, latentWidth]` of the VAE at `path` holds under `budget`**
     /// (bytes), judged now, nothing allocated (`BandStage.admit`): `OverBudget` otherwise; what `open` opens. A render
     /// asks it before its DiT, over the floor its DiT will give back, and opens what it judged after it.
     static func admit(path: String, latentHeight: Int, latentWidth: Int, budget: Int) throws -> Admitted
     /// **What `open` would specialize** under `budget`, its assets written, nothing allocated (`BandStage.prepare`).
     static func prepare(path: String, latentHeight: Int, latentWidth: Int, budget: Int) throws -> [Preparation]
-    /// Whether B made its plan cut finer than the one it prefers (`bandDecodingNotice`).
-    var narrowed: Bool { get }
     /// A latent, as the decoder reads it, to the picture's planes `[3, H, W]` in `[-1, 1]`.
     func pixels(_ latent: [Float]) async throws -> [Float]
 }
 
-/// A decoder that never cuts its plan finer than it prefers.
 extension LatentDecoder {
-    package var narrowed: Bool { false }
+    package func decoded(_ latent: [Float]) async throws -> Decoded { Decoded(pixels: try await pixels(latent)) }
 }
 
 /// **The decoder of a render**, opened once for a batch: beside the DiT's last evaluation where B holds both at their
 /// peaks (`Stage.beside`), after the DiT's close otherwise.
-package final class DecoderSession<Decoder: LatentDecoder> {
+package final class DecoderSession<Decoder: RenderDecoder> {
     private let decoder: UncheckedSendable<Decoder>
 
     /// What `admit` judged, opened.
@@ -40,19 +58,24 @@ package final class DecoderSession<Decoder: LatentDecoder> {
         decoder = UncheckedSendable(try blocking { try await Decoder.open(admitted) })
     }
 
+    /// What the render says of the decoding's cut: `bandDecodingNotice` when B made it finer than the decoder prefers.
+    package var warning: String? { decoder.value.narrowed ? bandDecodingNotice : nil }
+
+    /// A latent, as the decoder reads it, to what the render hands back.
+    package func decoded(_ latent: [Float]) throws -> Decoded {
+        let decoder = decoder
+        return try blocking { try await decoder.value.decoded(latent) }
+    }
+}
+
+extension DecoderSession where Decoder: LatentDecoder {
     /// Judged under the machine's B (`admit`), then opened.
     package convenience init(path: String, latentHeight: Int, latentWidth: Int) throws {
         try self.init(try Decoder.admit(path: path, latentHeight: latentHeight, latentWidth: latentWidth, budget: MemoryBudget.machineCeiling()))
     }
 
-    /// What the render says of the decoding's cut: `bandDecodingNotice` when B made it finer than the decoder prefers.
-    package var warning: String? { decoder.value.narrowed ? bandDecodingNotice : nil }
-
     /// A latent, as the decoder reads it, to the picture's planes `[3, H, W]` in `[-1, 1]`.
-    package func pixels(_ latent: [Float]) throws -> [Float] {
-        let decoder = decoder
-        return try blocking { try await decoder.value.pixels(latent) }
-    }
+    package func pixels(_ latent: [Float]) throws -> [Float] { try decoded(latent).pixels }
 }
 
 /// **The latents a render's DiT left, its decoder's to decode** (`RenderLoop.keeping`): each image's latent, its

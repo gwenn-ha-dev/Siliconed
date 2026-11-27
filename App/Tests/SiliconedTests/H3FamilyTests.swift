@@ -34,13 +34,19 @@ final class H3FamilyTests: XCTestCase {
         XCTAssertThrowsError(try H3Render.Shape(width: 1000, height: 512, frames: 124))
     }
 
-    /// The scheduler's blend: from σ to σ next, `x0 = x + (1 − t) · v`, `x' = r · x + (1 − r) · x0`; to σ = 0, x0 itself.
-    func testTheStepIsTheSchedulersBlend() {
-        var x: [Float] = [1, -2]
-        H3Render.step(&x, velocity: [0.5, 1], sigma: 0.5, next: 0)
-        XCTAssertEqual(x, [1.25, -1.5])
-        var y: [Float] = [2]
-        H3Render.step(&y, velocity: [4], sigma: 1, next: 0.5)
-        XCTAssertEqual(y, [4])
+    /// **The scheduler's blend is the solver's Euler on `d = −v`**: `r · x + (1 − r)(x + σ · v) = x + (σ − σ') · v`, r =
+    /// σ' / σ, on each stream's own σ (the video's, the audio's), every step to σ = 0.
+    func testTheBlendIsTheEulerStep() {
+        for schedule in [H3DenoisingModule.schedule, H3DenoisingModule.audioSchedule] {
+            let walk = SolverWalk(solver: .euler, schedule: schedule, start: 0, count: 2)
+            var x: [Float] = [1, -2]
+            let v: [Float] = [0.5, 1], d = v.map { -$0 }
+            for i in 0..<(schedule.count - 1) {
+                let (s, t) = (Double(schedule[i]), Double(schedule[i + 1])), r = t / s
+                let blend = x.indices.map { Float(r * Double(x[$0]) + (1 - r) * (Double(x[$0]) + s * Double(v[$0]))) }
+                x.withUnsafeMutableBufferPointer { p in d.withUnsafeBufferPointer { walk.step(latent: p.baseAddress!, derivative: $0.baseAddress!) } }
+                for (a, b) in zip(x, blend) { XCTAssertEqual(a, b, accuracy: 1e-6) }
+            }
+        }
     }
 }
