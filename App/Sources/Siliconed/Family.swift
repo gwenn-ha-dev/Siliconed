@@ -57,6 +57,9 @@ package struct FamilyTraits: Sendable {
     package var sideMultiple: Int? = nil
     /// The longest side the model renders, when shorter than the app's.
     package var maximumSide: Int? = nil
+    /// The smallest area the model renders, in pixels, when its reference has one: below it the reference renders on a
+    /// larger canvas and reduces the picture, which the app does not do — the size is refused, never offered.
+    package var minimumArea: Int? = nil
     /// The strength of a subtle variation (`Variation.Amount`), when the family's schedule asks for less than 0.1.
     package var subtleVariation: Double = 0.1
     /// The fast recipe is a community's distillation, not the publisher's: said beside the model's name until the

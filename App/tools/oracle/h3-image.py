@@ -37,7 +37,8 @@ The recipe is the publisher's: 6 distilled steps, one PDD head per step, no guid
     h3-image.py vae-witness [--size …]         the same in float64                -> witness-h3-image-vae-f64-<size>
     h3-image.py vae-bf16 [--size …]            the same in bfloat16, the float32-pinned modules kept so
                                                                                   -> witness-bf16-h3-image-vae-<size>
-    h3-image.py render [--size 2048]           the trajectory's final latent at that size through the decoder in float32
+    h3-image.py render [--size 2048]           the render end to end in float32 on its own prompt (236 tokens): the
+                                               tokenizer step, the encoder, the six steps, the tiled decoder
                                                                                   -> goldens-h3-image-render-<size>
 
 There is no Standard: the bf16 encoder and DiT are never installed by the app (`H3ImageModules.swift`), so the Compact is
@@ -66,6 +67,9 @@ from common import Streamed
 
 REPOSITORY = "MiniMaxAI/MiniMax-H3-Image"
 PROMPT = "a 30 year old woman posing in a library"      # the reference prompt
+# The render's prompt: the family refuses a prompt under 150 tokens (`FamilyTraits.shortPrompt`), and the publisher
+# expects a detailed description. The 236 tokens of the length ladder that rendered clean (26/11).
+RENDER_PROMPT = 'A candid, high-resolution photograph of a 30-year-old woman standing in a quiet university library in the late afternoon. She has long, wavy dark brown hair falling past her shoulders, light olive skin, brown eyes and a calm, slightly amused expression, looking straight at the camera. She wears a fitted houndstooth wool blazer over a cream silk blouse and high-waisted ivory trousers; a thin gold ring on her right hand, small gold earrings. Her arms are loosely crossed, both hands visible and relaxed, five fingers each, natural nails. Behind her, tall white wooden shelves are packed with old hardcover books in faded red, navy, ochre and forest green, their spines worn, small white call-number labels at the bottom. Warm sunlight comes through a tall window on the left, casting soft shadows across the shelves and a gentle rim light on her hair; dust particles float in the light. Shot on a full-frame camera with an 85 mm lens at f/2, shallow depth of field, the books slightly out of focus, true-to-life colors, fine skin texture, no retouching, natural editorial portrait.'
 EXTRA_PROMPTS = [       # tokenizer cases beyond the reference prompt
     "Une femme de trente ans pose dans une bibliothèque, éclairage doux — café crème ☕",
     "line one\nline two\n\n  indented, tab\there",
@@ -99,9 +103,10 @@ def write(stem: str, payload: dict, extra: dict | None = None):
 
 # ------------------------------------------------------------------ the tokenizer
 
-def stage_tokenizer():
-    """`MiniMaxH3ImageTextEncoderStep.__call__` on each prompt: the tokenizer without special tokens, cut at the
-    pipeline's `max_sequence_length`. The encoder it then calls is replaced by a recorder: no weight is read."""
+def pipeline_ids():
+    """`MiniMaxH3ImageTextEncoderStep.__call__` as a function of the prompt: the tokenizer without special tokens, cut at
+    the pipeline's `max_sequence_length`. The encoder it then calls is replaced by a recorder: no weight is read.
+    Returns `ids(prompt) -> (identifiers, tokens before the cut)` and the components."""
     from diffusers.modular_pipelines import PipelineState
     from diffusers.modular_pipelines.minimax_h3_image import encoders
     from diffusers.modular_pipelines.minimax_h3_image.modular_pipeline import MiniMaxH3ImageModularPipeline as Pipeline
@@ -120,16 +125,25 @@ def stage_tokenizer():
         text_tag=Pipeline.text_tag.fget(None), _execution_device=torch.device("cpu"),
         text_encoder=types.SimpleNamespace(dtype=torch.float32))
     step = encoders.MiniMaxH3ImageTextEncoderStep()
-    payload, cases = {}, {}
-    for i, prompt in enumerate([PROMPT, *EXTRA_PROMPTS]):
+
+    def ids(prompt: str) -> tuple[list[int], int]:
         state = PipelineState()
         state.set("prompt", prompt)
         step(components, state)
+        return list(seen["ids"]), len(components.tokenizer(prompt, add_special_tokens=False)["input_ids"])
+    return ids, components
+
+
+def stage_tokenizer():
+    """The identifiers of each prompt by the pipeline's own step (`pipeline_ids`)."""
+    ids_of, components = pipeline_ids()
+    payload, cases = {}, {}
+    for i, prompt in enumerate([PROMPT, *EXTRA_PROMPTS]):
+        ids, whole = ids_of(prompt)
         name = "ids" if i == 0 else f"ids_{i}"
-        payload[name] = torch.tensor(seen["ids"], dtype=torch.int32)
-        whole = len(components.tokenizer(prompt, add_special_tokens=False)["input_ids"])
-        cases[name] = {"prompt": prompt, "tokens": len(seen["ids"]), "before_the_cut": whole}
-        print(f"  {name}: {len(seen['ids'])} tokens" + (f" (cut from {whole})" if whole != len(seen["ids"]) else ""))
+        payload[name] = torch.tensor(ids, dtype=torch.int32)
+        cases[name] = {"prompt": prompt, "tokens": len(ids), "before_the_cut": whole}
+        print(f"  {name}: {len(ids)} tokens" + (f" (cut from {whole})" if whole != len(ids) else ""))
     write("goldens-h3-image-tokenizer", payload, {"cases": cases, "max_sequence_length": components.max_sequence_length})
 
 
@@ -485,7 +499,7 @@ def unpatchify(rows: torch.Tensor, height: int, width: int) -> torch.Tensor:
     return rows.reshape(h, w, 24, 2, 2).permute(2, 0, 3, 1, 4).reshape(24, height, width)
 
 
-def dit_inputs(size: str) -> types.SimpleNamespace:
+def dit_inputs(size: str, text: torch.Tensor | None = None) -> types.SimpleNamespace:
     """What every evaluation of a size reads, as the modular pipeline builds it: the text golden's hidden_states[50], the
     noise of `SEED` (`randn(1, 24, 1, H/16, W/16)`) patchified into rows (h, w) × (c, 2, 2), `[text | image]` packed by
     `build_image_packed_sequence` (image tag 0, no reference)."""
@@ -493,7 +507,8 @@ def dit_inputs(size: str) -> types.SimpleNamespace:
     from diffusers.utils.torch_utils import randn_tensor
     height, width, name = common.parse_size(size)
     lh, lw = height // 16, width // 16
-    text = common.read_golden(OUT, "goldens-h3-image-text-compact", "h3-image.py text --variant compact")["hidden"]
+    if text is None:
+        text = common.read_golden(OUT, "goldens-h3-image-text-compact", "h3-image.py text --variant compact")["hidden"]
     noise = randn_tensor((1, 24, 1, lh, lw), generator=torch.Generator("cpu").manual_seed(SEED), dtype=torch.float32)
     positions, tags, image_indices, text_indices, _ = build_image_packed_sequence(
         torch.ones(text.shape[0], dtype=torch.long), [], lh, lw, (1, 2, 2), image_tag=0)
@@ -551,8 +566,8 @@ def evaluate_dit(model, size: str, dtype: torch.dtype) -> tuple[dict, dict]:
     model.token_refiner.register_forward_hook(keep("text_in"))
     model.transformer_blocks[0].attn.register_forward_hook(keep("block0_attn_out"))
     model.transformer_blocks[0].ff.register_forward_hook(keep("block0_ff_out"))
-    for i in BLOCKS:
-        model.transformer_blocks[i].register_forward_hook(keep(f"block{i}_out"))
+    for b in BLOCKS:
+        model.transformer_blocks[b].register_forward_hook(keep(f"block{b}_out"))
     velocity = velocity_of(model, i, rows, timestep, 0, dtype)
     # Block 49's modulation at this t, the image's and the text's rows in the engine's order (`H3ImageShared.gains`).
     t_emb = model.time_proj(timestep)
@@ -592,7 +607,16 @@ def stage_trajectory(size: str):
     `goldens-h3-image-trajectory-compact-<size>`: `latent_init`, `sigmas`, `velocity_<i>`, `latent_<i+1>`,
     `latent_final`, all planar `[24, h, w]`."""
     model, _ = load_dit(torch.float32)
-    i, sched = dit_inputs(size), scheduler()
+    i = dit_inputs(size)
+    payload = six_steps(model, i)
+    write(f"goldens-h3-image-trajectory-compact-{i.name}", payload,
+          {"size": i.name, "seed": SEED, "steps": len(payload["sigmas"]) - 1, "dtype": "float32", **model.recipe,
+           "dequantized": model.variant.describe(), "input": "goldens-h3-image-text-compact hidden"})
+
+
+def six_steps(model, i: types.SimpleNamespace) -> dict:
+    """The noise of `SEED` through the six steps, the published scheduler's update."""
+    sched = scheduler()
     latent = i.noise[0, :, 0].clone()
     payload = {"latent_init": latent.clone(), "sigmas": sched.sigmas.float().clone()}
     for step, t in enumerate(sched.timesteps):
@@ -601,9 +625,7 @@ def stage_trajectory(size: str):
         payload[f"velocity_{step}"], payload[f"latent_{step + 1}"] = v.clone(), latent.clone()
         print(f"  step {step}: sigma {float(sched.sigmas[step]):.6f}, velocity rms {float(v.pow(2).mean().sqrt()):.4f}", flush=True)
     payload["latent_final"] = latent.clone()
-    write(f"goldens-h3-image-trajectory-compact-{i.name}", payload,
-          {"size": i.name, "seed": SEED, "steps": len(sched.timesteps), "dtype": "float32", **model.recipe,
-           "dequantized": model.variant.describe(), "input": "goldens-h3-image-text-compact hidden"})
+    return payload
 
 
 def stage_trajectory_w8a8(size: str):
@@ -739,16 +761,29 @@ def stage_vae(size: str, dtype: torch.dtype):
 
 
 def stage_render(size: str):
-    """**The render's picture**: the `trajectory --size <size>` final latent through the decoder in float32, tiled as
-    published -> goldens-h3-image-render-<size> (`image`, `[3, H, W]` in [0, 1], before the 8-bit truncation)."""
-    _, _, name = common.parse_size(size)
-    latent = common.read_golden(OUT, f"goldens-h3-image-trajectory-compact-{name}", f"h3-image.py trajectory --size {size}")["latent_final"]
-    model, recipe = load_vae(torch.float32)
-    image = decoded(model, latent, torch.float32)
-    print(f"  {name}: latent {list(latent.shape)}, image {list(image.shape)} mean {float(image.double().mean()):.4f}", flush=True)
-    write(f"goldens-h3-image-render-{name}", {"image": image.float()},
-          {"size": name, "seed": SEED, "prompt": PROMPT, "dtype": "float32", **recipe,
-           "input": f"goldens-h3-image-trajectory-compact-{name} latent_final"})
+    """**The render, end to end in float32 on the dequantized int8 weights**: `RENDER_PROMPT` through the pipeline's
+    tokenizer step, Qwen3-VL-32B to hidden_states[50], the six steps at that size, the decoder tiled as published ->
+    goldens-h3-image-render-<size> (`ids`, `latent_final`, `image` `[3, H, W]` in [0, 1] before the 8-bit truncation)."""
+    import gc
+    ids_of, _ = pipeline_ids()
+    ids, _ = ids_of(RENDER_PROMPT)
+    print(f"  prompt: {len(ids)} tokens", flush=True)
+    encoder, variant = load_text_encoder(torch.float32)
+    text = encode(encoder, ids)["hidden"]
+    del encoder
+    gc.collect()
+    model, _ = load_dit(torch.float32)
+    i = dit_inputs(size, text)
+    latent = six_steps(model, i)["latent_final"]
+    recipe_dit, dequantized = model.recipe, model.variant.describe()
+    del model
+    gc.collect()
+    vae, recipe = load_vae(torch.float32)
+    image = decoded(vae, latent, torch.float32)
+    print(f"  {i.name}: latent {list(latent.shape)}, image {list(image.shape)} mean {float(image.double().mean()):.4f}", flush=True)
+    write(f"goldens-h3-image-render-{i.name}", {"ids": torch.tensor(ids, dtype=torch.int32), "latent_final": latent, "image": image.float()},
+          {"size": i.name, "seed": SEED, "prompt": RENDER_PROMPT, "tokens": len(ids), "dtype": "float32", **recipe, "dit": recipe_dit,
+           "text_weights": variant.describe(), "dequantized": dequantized})
 
 
 def main() -> None:

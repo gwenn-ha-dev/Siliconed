@@ -23,7 +23,7 @@ final class EngineErrorTests: XCTestCase {
             XCTAssertTrue("\(e)".hasPrefix(sentence), e.code)
         }
         // The refinements of a reason are stable keys too.
-        XCTAssertEqual(EngineError.FormatRefusal.allCases.map(\.rawValue), ["not_multiple", "side_too_long"])
+        XCTAssertEqual(EngineError.FormatRefusal.allCases.map(\.rawValue), ["not_multiple", "side_too_long", "area_too_small"])
         XCTAssertEqual(EngineError.LoRARefusal.allCases.map(\.rawValue), ["not_a_lora", "no_target", "inconsistent", "unsupported_kind"])
         XCTAssertEqual(EngineError.LibraryRefusal.allCases.map(\.rawValue),
                        ["file_size_limit", "read_only", "not_a_library", "already_a_library", "same_library", "copy_damaged"])

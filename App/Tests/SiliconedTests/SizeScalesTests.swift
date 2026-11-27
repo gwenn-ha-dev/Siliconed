@@ -93,6 +93,19 @@ final class SizeScalesTests: XCTestCase {
         }
     }
 
+    /// **MiniMax-H3-Image draws no less than 2048²**: of the table, only the 2K square; every other cell is refused for
+    /// its area, the bound said in pixels.
+    func testH3ImageKeepsTheSquareAt2K() {
+        for ratio in SizeScales.ratios {
+            for q in SizeResolution.allCases {
+                let c = cell(ratio, q), refusal = SizeScales.refusal(c, family: .h3Image)
+                if ratio == SizeRatio(1, 1) && q == .twoK { XCTAssertNil(refusal); continue }
+                guard case .formatRefused(_, _, .areaTooSmall, let bound)? = refusal else { return XCTFail("\(ratio) \(q): \(String(describing: refusal))") }
+                XCTAssertEqual(bound, 2048 * 2048)
+            }
+        }
+    }
+
     /// The table finds its own cells back, and nothing else: the default menu's 896 × 1152 (7:9) is no cell.
     func testMatchingAFormat() {
         for ratio in SizeScales.ratios {

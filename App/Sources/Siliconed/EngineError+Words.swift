@@ -114,6 +114,7 @@ extension EngineError {
             switch reason {
             case .notMultiple: return "\(width)×\(height): each side must be a multiple of \(bound)."
             case .sideTooLong: return "\(width)×\(height): this model draws \(bound) px at most on a side."
+            case .areaTooSmall: return "\(width)×\(height): this model draws no less than the area of \(Format.areaLabel(bound))."
             }
         case .formatUnreadable(let text): return "\(text) is not a format."
         case let .promptSyntax(position, reason):

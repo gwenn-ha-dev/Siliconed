@@ -2691,46 +2691,6 @@
         }
       }
     },
-    "%@ — %@ px a side at most" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ — höchstens %@ px pro Seite"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ — %@ px por lado como máximo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ — %@ px par côté au plus"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ — al massimo %@ px per lato"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ — 1辺は最大%@ px"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@——每边最多 %@ 像素"
-          }
-        }
-      }
-    },
     "%@ — not on the network" : {
       "localizations" : {
         "de" : {
@@ -3145,6 +3105,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@：此模型每边最多生成 %@ 像素。"
+          }
+        }
+      }
+    },
+    "%@: this model draws no less than the area of %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Dieses Modell zeichnet nicht weniger als die Fläche von %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: este modelo no dibuja menos que el área de %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ : ce modèle ne dessine pas moins que la surface de %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: questo modello non disegna meno dell’area di %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@：このモデルは %@ の面積より小さくは描けません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@：此模型生成的面积不少于 %@。"
           }
         }
       }
@@ -43509,6 +43509,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "整张图像"
+          }
+        }
+      }
+    },
+    "Width × height: each side from 512 to %@ and a multiple of %@, the area %@ at least." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Breite × Höhe: jede Seite zwischen 512 und %@ und ein Vielfaches von %@, die Fläche mindestens %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Width × height: each side from 512 to %1$@ and a multiple of %2$@, the area %3$@ at least."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ancho × alto: cada lado de 512 a %@ y múltiplo de %@, el área de %@ como mínimo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Largeur × hauteur : chaque côté de 512 à %@ et multiple de %@, la surface de %@ au moins."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Larghezza × altezza: ogni lato da 512 a %@ e multiplo di %@, l’area di almeno %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "幅 × 高さ：各辺は512〜%@で、%@の倍数、面積は%@以上にしてください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "宽 × 高：每边从 512 到 %@，且为 %@ 的倍数，面积至少 %@。"
           }
         }
       }

@@ -104,12 +104,18 @@ extension ModelCard {
         id: "h3-image", name: "MiniMax-H3-Image", family: .h3Image, map: nil,
         license: License(text: "MiniMax-H3-Image Community (commercial < $1M, outside its excluded territories)",
                          commercial: true, requiredFilter: true, urls: H3ImagePublished.licenses),
-        // `min_generation_area` is 2048²: a smaller canvas is rendered enlarged, then reduced. Every format here is
-        // above it, 3:4 and 9:16 by a row of tokens; 4096² is the publisher's best, about 16 Mpx (its README, "Sizes").
+        // Two sizes for each of the publisher's proportions. About 4 Mpx: `min_generation_area` is 2048², a smaller
+        // canvas is rendered enlarged then reduced, so each is the smallest area past it within 1 % of its proportion.
+        // About 16 Mpx, its best: the publisher's table as it is (its README, "Sizes"), 21:9 in landscape alone.
         defaultSteps: 6, space: .h3Image, formats: [
             RecommendedFormat(2048, 2048), RecommendedFormat(4096, 4096),
-            RecommendedFormat(1792, 2368), RecommendedFormat(1536, 2752),
-            RecommendedFormat(2368, 1792), RecommendedFormat(2752, 1536),
+            RecommendedFormat(1792, 2368), RecommendedFormat(3552, 4736),
+            RecommendedFormat(1696, 2528), RecommendedFormat(3360, 5024),
+            RecommendedFormat(1536, 2752), RecommendedFormat(3072, 5472),
+            RecommendedFormat(2368, 1792), RecommendedFormat(4736, 3552),
+            RecommendedFormat(2528, 1696), RecommendedFormat(5024, 3360),
+            RecommendedFormat(2752, 1536), RecommendedFormat(5472, 3072),
+            RecommendedFormat(3136, 1344), RecommendedFormat(6272, 2688),
         ])
 }
 
@@ -124,6 +130,9 @@ extension FamilyTraits {
         writerStyle: .h3Image,
         // A token is 32 × 32 px: the VAE's 16 times the DiT's 2 × 2 patch.
         sideMultiple: 32,
+        // The pipeline's `min_generation_area` (4 194 304 px, 2048²): a smaller size is generated on an enlarged canvas of
+        // its proportion and resized back with LANCZOS (its README, "Sizes"); the model is drawn at 4 to 20 Mpx.
+        minimumArea: 2048 * 2048,
         agreement: Agreement(notice: H3ImageLicense.notice, text: H3ImageLicense.text),
         // The publisher's own expander writes every prompt out, and the API does it unasked (H3-Image-Context-IR): the model
         // reads a detailed description of the whole image. At 2048², seed 42 (26/11), the same subject at 11, 47 and 92 tokens

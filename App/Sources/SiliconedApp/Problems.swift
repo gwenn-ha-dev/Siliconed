@@ -130,6 +130,8 @@ struct Problem: Equatable, Sendable {
                 return String(localized: "\(Figures.size(w, h)): each side must be a multiple of \(String(bound)).")
             case .sideTooLong:
                 return String(localized: "\(Figures.size(w, h)): this model draws \(String(bound)) px at most on a side.")
+            case .areaTooSmall:
+                return String(localized: "\(Figures.size(w, h)): this model draws no less than the area of \(Format.areaLabel(bound)).")
             }
         case .formatUnreadable(let t):                               // format_unreadable
             return String(localized: "“\(t)” isn’t a size: write it as width × height, like 832x1216.")

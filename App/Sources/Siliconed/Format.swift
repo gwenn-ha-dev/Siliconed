@@ -23,7 +23,8 @@ import Measurement
 /// in its reference and declared in its traits: a coarser multiple (`FamilyTraits.sideMultiple`: a VAE
 /// that divides by 16 under a patch of 2), refused before any computation rather than floored without
 /// a word as a pipeline may; a shorter longest side (`FamilyTraits.maximumSide`: a RoPE table's
-/// positions, past which the reference fails and the engine would extrapolate).
+/// positions, past which the reference fails and the engine would extrapolate); a smallest area
+/// (`FamilyTraits.minimumArea`: MiniMax-H3-Image's 2048², below which its reference enlarges the canvas).
 package enum Format {
     /// **The smallest side, in pixels: 512.** Below 512² the
     /// models are out of their domain, so nothing rendered there — neither image nor timing — means
@@ -49,6 +50,9 @@ package enum Format {
     /// **The longest side `family` renders**, in pixels.
     package static func maximumSide(for family: Family) -> Int { min(maximumSide, family.traits.maximumSide ?? maximumSide) }
 
+    /// **The smallest area `family` renders**, in pixels: 0 where only the sides' floor holds.
+    package static func minimumArea(for family: Family) -> Int { family.traits.minimumArea ?? 0 }
+
     /// Throws if the format is not renderable by any model. The order of the rules is that of the
     /// most useful error.
     package static func check(width: Int, height: Int) throws(EngineError) {
@@ -59,6 +63,11 @@ package enum Format {
     /// what the preflight checks, what the app's size field judges.
     package static func check(width: Int, height: Int, family: Family) throws(EngineError) {
         try check(width: width, height: height, multiple: multiple(for: family), maximumSide: maximumSide(for: family))
+        // Both sides are bounded by now: the product cannot overflow.
+        let area = minimumArea(for: family)
+        guard width * height >= area else {
+            throw .formatRefused(width: width, height: height, reason: .areaTooSmall, bound: area)
+        }
     }
 
     private static func check(width: Int, height: Int, multiple: Int, maximumSide side: Int) throws(EngineError) {
@@ -83,6 +92,12 @@ package enum Format {
     /// change: the close-out and the journal find them again.
     package static func fileLabel(width: Int, height: Int) -> String {
         width == height ? "\(width)" : "\(width)x\(height)"
+    }
+
+    /// An area as it is read: `2048²` for a square's, else `4.2 Mpx`.
+    package static func areaLabel(_ pixels: Int) -> String {
+        let side = Int(Double(pixels).squareRoot().rounded())
+        return side * side == pixels ? "\(side)²" : String(format: "%.1f Mpx", Double(pixels) / 1e6)
     }
 
     /// `512²` or `832×1216` — what is displayed.

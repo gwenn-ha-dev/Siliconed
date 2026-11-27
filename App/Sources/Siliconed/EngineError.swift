@@ -171,6 +171,8 @@ package enum EngineError: Error, Equatable, Sendable, Codable, LocalizedError, C
         case notMultiple = "not_multiple"
         /// A side longer than the model computes (`Format.maximumSide(for:)`: a position table's reach).
         case sideTooLong = "side_too_long"
+        /// An area smaller than the model draws (`Format.minimumArea(for:)`); the bound is that area, in pixels.
+        case areaTooSmall = "area_too_small"
     }
 
     /// Why a prompt's alternatives do not parse — `code` refines into `prompt_syntax.<rawValue>`.

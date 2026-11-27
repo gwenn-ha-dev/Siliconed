@@ -77,6 +77,23 @@ final class FormatFamilyTests: XCTestCase {
         XCTAssertEqual(AnimaDiT.Config.publishedRopePositions, 128)
     }
 
+    /// **MiniMax-H3-Image's smallest area is its pipeline's `min_generation_area`**, 2048²: a rectangle of that area or
+    /// more passes, one row of tokens less is refused, the bound in pixels and said as « 2048² ».
+    func testH3ImageSmallestAreaIs2048Squared() {
+        XCTAssertEqual(Format.minimumArea(for: .h3Image), 4_194_304)
+        for (w, h) in [(2048, 2048), (1792, 2368), (6272, 2688)] {
+            XCTAssertNoThrow(try Format.check(width: w, height: h, family: .h3Image), "\(w)×\(h)")
+        }
+        for (w, h) in [(2048, 2016), (1024, 1024), (1728, 2304)] {
+            XCTAssertThrowsError(try Format.check(width: w, height: h, family: .h3Image)) {
+                XCTAssertEqual($0 as? EngineError, .formatRefused(width: w, height: h, reason: .areaTooSmall, bound: 4_194_304))
+            }
+        }
+        for family in Family.allCases where family != .h3Image { XCTAssertEqual(Format.minimumArea(for: family), 0, "\(family)") }
+        let sentence = EngineError.formatRefused(width: 1024, height: 1024, reason: .areaTooSmall, bound: 4_194_304).errorDescription!
+        XCTAssertTrue(sentence.contains("2048²"), sentence)
+    }
+
     /// Every recommended format and every edit output pass every family.
     func testOfferedFormatsPassEveryFamily() {
         for card in ModelCard.allCards {

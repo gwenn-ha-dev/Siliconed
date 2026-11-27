@@ -95,10 +95,16 @@ struct CustomSize: View {
                 Text(refusal.title).font(.caption).foregroundStyle(Palette.failure)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                // The chosen model's rules (`Format.check`): never a multiple nor a side it would refuse.
-                Text("Width × height: each side from 512 to \(String(app.formatMaximumSide)) and a multiple of \(String(app.formatMultiple)).")
-                    .font(.caption).foregroundStyle(Palette.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                // The chosen model's rules (`Format.check`): never a multiple, a side nor an area it would refuse.
+                Group {
+                    if app.formatMinimumArea > 0 {
+                        Text("Width × height: each side from 512 to \(String(app.formatMaximumSide)) and a multiple of \(String(app.formatMultiple)), the area \(Format.areaLabel(app.formatMinimumArea)) at least.")
+                    } else {
+                        Text("Width × height: each side from 512 to \(String(app.formatMaximumSide)) and a multiple of \(String(app.formatMultiple)).")
+                    }
+                }
+                .font(.caption).foregroundStyle(Palette.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(14)
