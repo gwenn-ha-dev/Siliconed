@@ -364,8 +364,8 @@ struct SettingsView: View {
             beta("Choose Steps", "The step count, for step-distilled LoRAs.", symbol: "stairs", color: Palette.live,
                  detail: "Adds the steps to the DiT’s box. The models are distilled for 8; fewer suits a LoRA distilled to fewer steps, such as a 4-step one. Off, every render takes the model’s own count.",
                  isOn: $app.stepsBeta)
-            beta("Size in Two Scales", "A proportion, then 1K or 2K.", symbol: "aspectratio.fill", color: Palette.rose,
-                 detail: "Splits the Size menu of the rack in two: a proportion, then a resolution, 1K (about 1 megapixel) or 2K (about 4). The sizes are the app’s; the pencil still types any other.",
+            beta("Size in Two Scales", "A proportion, then 1K, 2K or 4K.", symbol: "aspectratio.fill", color: Palette.rose,
+                 detail: "Splits the Size menu of the rack in two: a proportion, then a resolution, 1K (about 1 megapixel), 2K (about 4) or 4K (about 16, for the models made for it). The sizes are the app’s; the pencil still types any other.",
                  isOn: $app.sizeScalesBeta)
             beta("Negative LoRA Strengths", "From −1.5 to 1.5, for slider LoRAs.", symbol: "plusminus", color: Palette.control,
                  detail: "Lets a LoRA’s strength go from −1.5 to 1.5, for “slider” LoRAs. An ordinary LoRA is damaged by a negative strength.",

@@ -132,7 +132,7 @@ struct DiTBox: View {
                 }
             }
             .labelsHidden().fixedSize()
-            .help("1K is about 1 megapixel, 2K about 4")
+            .help("1K is about 1 megapixel, 2K about 4, 4K about 16")
             Text(verbatim: Figures.size(app.format.width, app.format.height)).monospacedDigit().foregroundStyle(Palette.secondary)
         } accessory: {
             sizePencil

@@ -614,7 +614,7 @@ extension RemoteControlHelp {
                                                                            → connect it, then retry
           lora                 LoRA not found for this model, or > 3        → "hint" lists the compatible ones
           format               unreadable or out-of-bounds format; an edit beyond 1024² of area
-                                                                           → WxH or P:Q@1K|2K, sides ≥ 512, multiples of 16 (32: qwen-image-2.1)
+                                                                           → WxH or P:Q@1K|2K|4K, sides ≥ 512, multiples of 16 (32: qwen-image-2.1)
           steps                a step count the model has no schedule for   → its "default_steps"
           edit                 --ref on a model without editing, or more --ref than it reads
                                                                            → a model with "edit": true; its "max_references"
@@ -695,7 +695,7 @@ extension RemoteControlHelp {
                                                                            → le brancher, puis réessayer
           lora                 LoRA introuvable pour ce modèle, ou > 3      → "hint" liste les compatibles
           format               format illisible ou hors bornes ; une édition au-delà de 1024² de surface
-                                                                           → WxH ou P:Q@1K|2K, côtés ≥ 512, multiples de 16 (32 : qwen-image-2.1)
+                                                                           → WxH ou P:Q@1K|2K|4K, côtés ≥ 512, multiples de 16 (32 : qwen-image-2.1)
           steps                un nombre de pas sans calendrier pour ce modèle → son "default_steps"
           edit                 --ref sur un modèle sans édition, ou plus de --ref qu'il n'en lit
                                                                            → un modèle "edit": true ; son "max_references"

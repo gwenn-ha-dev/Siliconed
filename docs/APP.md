@@ -48,17 +48,17 @@ What is read and not set: **the image's details**, a popover of the ⓘ under th
 
 Each side must be at least 512 and a multiple of 16; there is no fixed ceiling on the area: the memory limit decides. The engine plans every render under the Mac's memory limit, never exceeded ([how](ENGINE.md#memory-and-the-budget)): when room is short, it keeps in memory the weights that fit, reads the others from disk in turn while it computes, and decodes the image by bands — the same image, more time —, and the journal at the column's foot says so. What does not fit even then is refused, with the memory it would need and this Mac's limit. **The engine runs beside the app, in a process of its own** (`silicore-worker`, inside the bundle): the limit bounds it alone, and the engine's own guard, which reads its footprint as the system counts it, stops it from inside the moment it holds more. The app never stops: the render fails with a sentence that says so, the renders waiting behind it go on, and the next one starts a new engine. The size picker lists 1536² and 2048² beside 1024²; any other size is typed. Below 512² the models are outside their domain. Qwen-Image-2.1 needs multiples of 32 (its VAE divides by 16), and Anima at most 2048 px on a side (the positions its reference computes); both are refused before any computation, and so is any side past 8192 px.
 
-**Size in Two Scales** (Settings › Advanced › Beta, off by default) splits the rack's Size menu in two: a proportion (1:1, 4:5, 3:4, 2:3, 9:16 and, turned, 5:4, 4:3, 3:2, 16:9), then a resolution, 1K (about 1 megapixel) or 2K (about 4); the app works out the pixels, always multiples of 32 so that every model takes them. Each model's limits are unchanged, and the default menu stays the default.
+**Size in Two Scales** (Settings › Advanced › Beta, off by default) splits the rack's Size menu in two: a proportion (1:1, 4:5, 3:4, 2:3, 9:16 and, turned, 5:4, 4:3, 3:2, 16:9), then a resolution, 1K (about 1 megapixel), 2K (about 4) or 4K (about 16); the app works out the pixels, always multiples of 32 so that every model takes them. Each model's limits are unchanged, and the default menu stays the default.
 
-| Proportion | 1K | 2K |
-|---|---|---|
-| 1:1 | 1024 × 1024 | 2048 × 2048 |
-| 4:5 | 896 × 1120 | 1792 × 2240 |
-| 3:4 | 864 × 1152 | 1728 × 2304 |
-| 2:3 | 832 × 1248 | 1664 × 2496 |
-| 9:16 | 768 × 1344 ≈ | 1440 × 2560 |
+| Proportion | 1K | 2K | 4K |
+|---|---|---|---|
+| 1:1 | 1024 × 1024 | 2048 × 2048 | 4096 × 4096 |
+| 4:5 | 896 × 1120 | 1792 × 2240 | 3584 × 4480 |
+| 3:4 | 864 × 1152 | 1728 × 2304 | 3552 × 4736 |
+| 2:3 | 832 × 1248 | 1664 × 2496 | 3360 × 5024 ≈ |
+| 9:16 | 768 × 1344 ≈ | 1440 × 2560 | 3072 × 5472 ≈ |
 
-The landscapes are the same sizes turned (3:2 is 1248 × 832 at 1K). The ≈: at 1K an exact 9:16 is out of reach: an exact 9:16 in multiples of 32 comes only in steps of 288 × 512 (576 × 1024, 864 × 1536), so 1K keeps 768 × 1344, which is really a 4:7 (1.6 % off) and is shown “≈ 9:16”; the same goes for 16:9 lying down. At 2K, 1440 × 2560 is an exact 9:16. Anima stops at 2048 px on a side, so its 2K is the square alone and the other 2K sizes are greyed with that reason. `silicontrol add` and `grid` take the same sizes as `3:4@2K`, Beta option on or off ([Remote control](REMOTE-CONTROL.md)).
+The landscapes are the same sizes turned (3:2 is 1248 × 832 at 1K). The ≈: at 1K an exact 9:16 is out of reach: an exact 9:16 in multiples of 32 comes only in steps of 288 × 512 (576 × 1024, 864 × 1536), so 1K keeps 768 × 1344, which is really a 4:7 (1.6 % off) and is shown “≈ 9:16”; the same goes for 16:9 lying down. At 2K, 1440 × 2560 is an exact 9:16. The 4K sizes are MiniMax-H3-Image's own (its 2:3 and 9:16 are 0.3 % and 0.2 % off, its table has no 4:5), and only that model, made for 16 megapixels, is offered them: the other models' sizes stop at 2048². A size a model refuses or is not made for is not offered at all: Anima stops at 2048 px on a side, so its 2K is the square alone; MiniMax-H3-Image draws nothing under 2048², so its 2K is the square alone too, and its other proportions are at 4K. `silicontrol add` and `grid` take the same sizes as `3:4@2K`, Beta option on or off ([Remote control](REMOTE-CONTROL.md)).
 
 ## Edit
 

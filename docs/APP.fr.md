@@ -48,17 +48,17 @@ Ce qu’on lit sans le régler : **les détails de l’image**, un popover du �
 
 Chaque côté doit être d’au moins 512 et multiple de 16 ; la surface n’a pas de plafond fixe : la limite de mémoire décide. Le moteur planifie chaque rendu sous la limite de mémoire du Mac, jamais dépassé ([comment](ENGINE.fr.md#la-mémoire-et-le-budget)) : quand la place manque, il garde en mémoire les poids qui tiennent, lit les autres du disque à leur tour pendant qu’il calcule, et décode l’image par bandes — la même image, plus de temps —, et le journal au pied de la colonne le dit. Ce qui ne tient pas même ainsi est refusé, avec la mémoire qu’il faudrait et la limite de ce Mac. **Le moteur tourne à côté de l’app, dans un processus à lui** (`silicore-worker`, dans le paquet) : la limite le borne seul, et le garde du moteur, qui lit son empreinte comme le système la compte, l’arrête de l’intérieur dès qu’il en tient plus. L’app, elle, ne s’arrête jamais : le rendu échoue avec une phrase qui le dit, les rendus qui attendent derrière lui continuent, et le suivant lance un moteur neuf. Le sélecteur de taille propose 1536² et 2048² à côté de 1024² ; toute autre taille se tape. Sous 512² les modèles sont hors de leur domaine. Qwen-Image-2.1 veut des multiples de 32 (son VAE divise par 16), et Anima au plus 2048 px de côté (les positions que sa référence calcule) ; l’un et l’autre sont refusés avant tout calcul, de même que tout côté au-delà de 8192 px.
 
-**Format en deux échelles** (Réglages › Avancé › Bêta, éteint par défaut) sépare en deux le menu Format du rack : une proportion (1:1, 4:5, 3:4, 2:3, 9:16 et, couchés, 5:4, 4:3, 3:2, 16:9), puis une résolution, 1K (environ 1 mégapixel) ou 2K (environ 4) ; l’app calcule les pixels, toujours multiples de 32 pour que tous les modèles les prennent. Les limites de chaque modèle ne changent pas, et le menu par défaut reste le défaut.
+**Format en deux échelles** (Réglages › Avancé › Bêta, éteint par défaut) sépare en deux le menu Format du rack : une proportion (1:1, 4:5, 3:4, 2:3, 9:16 et, couchés, 5:4, 4:3, 3:2, 16:9), puis une résolution, 1K (environ 1 mégapixel), 2K (environ 4) ou 4K (environ 16) ; l’app calcule les pixels, toujours multiples de 32 pour que tous les modèles les prennent. Les limites de chaque modèle ne changent pas, et le menu par défaut reste le défaut.
 
-| Proportion | 1K | 2K |
-|---|---|---|
-| 1:1 | 1024 × 1024 | 2048 × 2048 |
-| 4:5 | 896 × 1120 | 1792 × 2240 |
-| 3:4 | 864 × 1152 | 1728 × 2304 |
-| 2:3 | 832 × 1248 | 1664 × 2496 |
-| 9:16 | 768 × 1344 ≈ | 1440 × 2560 |
+| Proportion | 1K | 2K | 4K |
+|---|---|---|---|
+| 1:1 | 1024 × 1024 | 2048 × 2048 | 4096 × 4096 |
+| 4:5 | 896 × 1120 | 1792 × 2240 | 3584 × 4480 |
+| 3:4 | 864 × 1152 | 1728 × 2304 | 3552 × 4736 |
+| 2:3 | 832 × 1248 | 1664 × 2496 | 3360 × 5024 ≈ |
+| 9:16 | 768 × 1344 ≈ | 1440 × 2560 | 3072 × 5472 ≈ |
 
-Les paysages sont les mêmes tailles couchées (le 3:2 fait 1248 × 832 en 1K). Le ≈ : en 1K, un 9:16 exact est hors d’atteinte : un 9:16 exact en multiples de 32 ne va que par pas de 288 × 512 (576 × 1024, 864 × 1536), donc la 1K garde 768 × 1344, qui est en réalité un 4:7 (1,6 % d’écart) et s’affiche « ≈ 9:16 » ; pareil pour le 16:9 couché. En 2K, 1440 × 2560 est un 9:16 exact. Anima s’arrête à 2048 px de côté : sa 2K est le carré seul, et les autres tailles 2K sont grisées avec cette raison. `silicontrol add` et `grid` prennent les mêmes tailles écrites `3:4@2K`, option Bêta allumée ou non ([Télécommande](REMOTE-CONTROL.fr.md)).
+Les paysages sont les mêmes tailles couchées (le 3:2 fait 1248 × 832 en 1K). Le ≈ : en 1K, un 9:16 exact est hors d’atteinte : un 9:16 exact en multiples de 32 ne va que par pas de 288 × 512 (576 × 1024, 864 × 1536), donc la 1K garde 768 × 1344, qui est en réalité un 4:7 (1,6 % d’écart) et s’affiche « ≈ 9:16 » ; pareil pour le 16:9 couché. En 2K, 1440 × 2560 est un 9:16 exact. Les tailles 4K sont celles de MiniMax-H3-Image (son 2:3 et son 9:16 à 0,3 % et 0,2 % près, sa table n’a pas de 4:5), et seul ce modèle, fait pour 16 mégapixels, se les voit proposer : les formats des autres modèles s’arrêtent à 2048². Une taille qu’un modèle refuse ou pour laquelle il n’est pas fait n’est pas proposée du tout : Anima s’arrête à 2048 px de côté, sa 2K est le carré seul ; MiniMax-H3-Image ne dessine rien sous 2048², sa 2K est aussi le carré seul, et ses autres proportions sont en 4K. `silicontrol add` et `grid` prennent les mêmes tailles écrites `3:4@2K`, option Bêta allumée ou non ([Télécommande](REMOTE-CONTROL.fr.md)).
 
 ## Éditer
 

@@ -48,12 +48,12 @@ extension RemoteControl {
             return Refusal("usage", String(localized: "--strength expects a number above 0 and at most 1 (0.65 or 65%), not \"\(v)\""))
         case .promptMissing:
             return Refusal("usage", String(localized: "the prompt is missing"),
-                           help: "silicontrol add [--model id] \"<prompt>\" [512|1024|WxH|P:Q@1K|2K] [seed] — silicontrol help add")
+                           help: "silicontrol add [--model id] \"<prompt>\" [512|1024|WxH|P:Q@1K|2K|4K] [seed] — silicontrol help add")
         case .unknownRatio(let r):
             return Refusal("format", String(localized: "no such proportion: \"\(r)\""),
                            help: String(localized: "proportions: \(SizeScales.ratioList) — silicontrol help add"))
         case .unknownResolution(let r):
-            return Refusal("format", String(localized: "no such resolution: \"\(r)\""), help: String(localized: "1K or 2K, e.g. 3:4@2K"))
+            return Refusal("format", String(localized: "no such resolution: \"\(r)\""), help: String(localized: "1K, 2K or 4K, e.g. 3:4@2K"))
         case .unreadableScale(let p):
             return Refusal("format", String(localized: "unreadable size: \"\(p)\""), help: String(localized: "proportion@resolution, e.g. 3:4@2K"))
         case .unreadableFormat(let p):

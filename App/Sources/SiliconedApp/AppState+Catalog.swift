@@ -231,10 +231,11 @@ extension AppState {
     /// The table cell the form's size is, `nil` for a size typed by hand or from the default menu that is not in the table.
     var sizeCell: SizeCell? { SizeScales.cell(matching: format) }
 
-    /// **Whether the rack offers a cell**: what the chosen model renders (`SizeScales.refusal`, the preflight's rules: its
-    /// largest side, its smallest area). A size the model refuses is not offered, not even greyed.
+    /// **Whether the rack offers a cell**: what the chosen model renders and its recipe reaches (`SizeScales.offers`: the
+    /// preflight's rules, its largest side and smallest area, and no larger than the card's largest size). A size the model
+    /// refuses, or is not made for, is not offered, not even greyed.
     func offers(_ cell: SizeCell) -> Bool {
-        card.map { SizeScales.refusal(cell, family: $0.family) == nil } ?? true
+        card.map { SizeScales.offers(cell, family: $0.family) } ?? true
     }
 
     /// Takes the cell as the form's size, as a click on the default menu would.
