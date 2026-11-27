@@ -10,6 +10,7 @@ package enum Family: String, CaseIterable, Sendable, Codable {
     case mossImage = "moss-image"
     case qwenImage21 = "qwen-image-2.1"
     case h3Image = "h3-image"
+    case h3
 
     package var traits: FamilyTraits {
         switch self {
@@ -19,6 +20,7 @@ package enum Family: String, CaseIterable, Sendable, Codable {
         case .mossImage: return .mossImage
         case .qwenImage21: return .qwenImage21
         case .h3Image: return .h3Image
+        case .h3: return .h3
         }
     }
 
@@ -102,6 +104,8 @@ package struct FamilyTraits: Sendable {
             (self.below, self.floor, self.tokens) = (below, floor, tokens)
         }
     }
+    /// **Its render is a video with its sound, not a picture**: the image's lists never offer it (`AppState.frontFamilies`).
+    package var video = false
     /// The model over a DiT map: the published one, or an imported one's.
     package let model: @Sendable (_ library: Library, _ card: ModelCard, _ dit: String) throws -> Model
     package let render: @Sendable (_ request: Request, _ admitted: Admission, _ seeds: [UInt64], _ model: Model,

@@ -71,6 +71,8 @@ package struct ModelCard: Sendable, Identifiable, Hashable {
 
     /// The repository's models, in the order of `Model.identifiers`. A family's card lives in its folder.
     package static let allCards: [ModelCard] = Family.allCases.map(\.traits.card)
+    /// Those the app's lists show: the models that make pictures (`FamilyTraits.video`).
+    package static let pictureCards = allCards.filter { !$0.family.traits.video }
 
     /// A family's sheet — that of its published model.
     package static func of(_ family: Family) -> ModelCard {
@@ -93,8 +95,8 @@ extension Library {
         cards().filter { $0.missing(in: self) == nil }
     }
 
-    /// **All known models**: the publishers', then the imported ones (`importedCards`).
-    package func cards() -> [ModelCard] { ModelCard.allCards + importedCards() }
+    /// **All known models that make pictures**: the publishers', then the imported ones (`importedCards`).
+    package func cards() -> [ModelCard] { ModelCard.pictureCards + importedCards() }
 }
 
 /// **A LoRA the library holds, as an app lists it**: for which model, which rank, which name — read in its published

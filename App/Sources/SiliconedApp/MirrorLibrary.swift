@@ -94,7 +94,7 @@ extension AppState {
             let o = l.occupancy()
             occupancy = o
             // The lender's imported models are models of the form too.
-            cards = ModelCard.allCards + o.imported.map(\.card)
+            cards = ModelCard.pictureCards + o.imported.map(\.card)
             installedLoRAs = l.loras.map { ($0.card, $0.bytes) }
         case .job(let j):
             remoteLibraryJob = j

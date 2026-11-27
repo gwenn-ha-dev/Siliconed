@@ -36,6 +36,9 @@ REVISIONS = {
     "lodestones/MOSS-Image-SFT-8-steps-dmd": "f95df83b5e90ae91ea412434b3f9b7f1c8c6314f",
     # MiniMax-H3-Image: its oracle runs under diffusers 0.43 (`requirements-h3.txt`), the others under 0.41.
     "MiniMaxAI/MiniMax-H3-Image": "8ced60068623def5b74b4d10558117cb61d6482d",
+    # MiniMax-H3 (the video): the publisher's configurations; the VAEs as the app installs them, Comfy-Org's files.
+    "MiniMaxAI/MiniMax-H3": "1cc7549f2cf0af8ff2f09b24f3c57303c8aa6317",
+    "Comfy-Org/MiniMax-H3": "4b53a35191437de05370da548e59aeabe2a5a09a",
 }
 
 # The long prompt of `text --long`: 844 Qwen tokens, 954 T5 tokens, past the 512 the reference pipelines

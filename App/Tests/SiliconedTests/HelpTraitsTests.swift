@@ -13,8 +13,12 @@ final class HelpTraitsTests: XCTestCase {
     private let denoisers: [Family: any DenoisingModule] = [
         .zImage: ZImageDenoisingModule(map: ""), .anima: AnimaDenoisingModule(map: ""), .krea2: Krea2DenoisingModule(map: ""),
         .mossImage: MossImageDenoisingModule(map: "", turbo: ""), .qwenImage21: QwenImage21DenoisingModule(map: ""),
-        .h3Image: H3ImageDenoisingModule(map: ""),
+        .h3Image: H3ImageDenoisingModule(map: ""), .h3: H3DenoisingModule(map: ""),
     ]
+
+    /// The families the help's pages are about: those that make pictures (a video's render is no picture,
+    /// `FamilyTraits.video`).
+    private let pictures = Family.allCases.filter { !$0.traits.video }
 
     /// The ways the help names a family: its identifier, its name, its model's name with and without « Turbo ».
     private func names(_ f: Family) -> [String] {
@@ -74,7 +78,7 @@ final class HelpTraitsTests: XCTestCase {
                 let named = try families(in: m[0])
                 XCTAssertEqual(named.count, Set(named).count, "\(language): \(m[0])")
                 if Set(named) == starting { startLists += 1; continue }
-                XCTAssertEqual(Set(named), Set(Family.allCases), "\(language): « \(m[0]) » is neither every model nor those that start from an image")
+                XCTAssertEqual(Set(named), Set(pictures), "\(language): « \(m[0]) » is neither every model nor those that start from an image")
             }
             XCTAssertGreaterThanOrEqual(startLists, 4, language)
 
@@ -106,7 +110,7 @@ final class HelpTraitsTests: XCTestCase {
             for m in try matches(#"(?:on|sur) (\#(oneName))\W.{0,40}?\((\d+) px"#, in: text) {
                 XCTAssertEqual(try XCTUnwrap(family(named: m[1])).traits.maximumSide, Int(m[2]), "\(language): \(m[0])")
             }
-            for f in Family.allCases {
+            for f in pictures {
                 XCTAssertEqual(multiples[f], f.traits.sideMultiple, "\(language): \(f)'s multiple")
                 let shorter = f.traits.maximumSide.flatMap { $0 < Format.maximumSide ? $0 : nil }
                 XCTAssertEqual(longest[f], shorter, "\(language): \(f)'s longest side")

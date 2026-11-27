@@ -665,15 +665,15 @@ VAE_CONFIG = dict(in_channels=3, out_channels=3, latent_channels=24, block_out_c
 PIXEL_MEAN, PIXEL_STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
 
 
-def vae_key(key: str, tensor: torch.Tensor) -> list[tuple[str, torch.Tensor]]:
+def vae_key(key: str, tensor: torch.Tensor, heads: int = VAE_CONFIG["decoder_num_attention_heads"]) -> list[tuple[str, torch.Tensor]]:
     """One original key to the diffusers key(s) it maps to (`convert_video_vae_key`): `decoder.mask_token` dropped (the
     masked-autoencoding objective's, never read); `attn.to_qkv`, laid head by head `[q k v]`, split into `to_q`, `to_k`,
     `to_v`; `x_embedder` -> `proj_in`, `attn.to_out` -> `attn.to_out.0`, `ff.w1` -> `ff.net.0.proj` with its halves
     `[gate; up]` swapped (diffusers' SwiGLU reads `[up; gate]`), `ff.w2` -> `ff.net.2`; the encoder's CompVis names onto
-    diffusers'."""
+    diffusers'. `heads`: the decoder's (16 here, 32 in the video's VAE, whose keys the same converter maps)."""
     if key == "decoder.mask_token":
         return []
-    heads, dim = VAE_CONFIG["decoder_num_attention_heads"], VAE_CONFIG["decoder_attention_head_dim"]
+    dim = VAE_CONFIG["decoder_attention_head_dim"]
     if ".attn.to_qkv." in key:
         q, k, v = tensor.reshape(heads, 3 * dim, *tensor.shape[1:]).split(dim, dim=1)
         prefix, suffix = key.split(".attn.to_qkv.")

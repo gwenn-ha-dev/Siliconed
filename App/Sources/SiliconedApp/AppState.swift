@@ -51,8 +51,8 @@ final class AppState {
 
     // ── What the app shows ──
     /// **The families in front**, **in the order every list shows them** (the rack's picker, the Models sheet, the
-    /// welcome, `silicontrol models`): the library's, as it declares them.
-    static let frontFamilies = Family.allCases
+    /// welcome, `silicontrol models`): the library's, as it declares them, those that make pictures.
+    static let frontFamilies = Family.allCases.filter { !$0.traits.video }
     private static let developerModeKey = "developerMode"
     /// **More Solvers** (Settings ▸ Advanced ▸ Beta): the solvers (`offeredSolvers`). The property and its
     /// preference key keep the name they had when this was « Developer Mode ».
@@ -543,7 +543,7 @@ final class AppState {
         // Joined only when its `connected` comes (`linkChanged`).
         linkBlocker = String(localized: "Connecting to “\(link.macName)”…")
         link.down = linkBlocker
-        cards = ModelCard.allCards
+        cards = ModelCard.pictureCards
         identifier = defaultIdentifier
         CoreAI.neuralEngine = neuralEngine
     }
