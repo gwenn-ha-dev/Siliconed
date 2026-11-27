@@ -4,12 +4,12 @@
 The recipe is the publisher's text-to-video-and-audio with a community turbo of the same form (Wuli's 8 steps): no
 guidance, 24 frames a second, 17n + 5 frames (5n + 2 latent frames).
 
-    h3-video.py vae [--size 768x512] [--frames 39]   the video VAE's decoder (diffusers 0.43
+    h3-video.py vae [--size 768x512] [--frames 39] [--device mps]   the video VAE's decoder (diffusers 0.43
                                                `AutoencoderKLMiniMaxH3`, Comfy-Org's fp16 file as the app installs it,
                                                its original keys mapped by diffusers' own converter), tiled and cut in
-                                               clips as published, in float32, on H3-Image's 512² trajectory's final
-                                               latent panned one latent a frame: the frames in [0, 1] before the 8-bit
-                                               truncation                -> goldens-h3-vae-<size>-<frames>
+                                               clips as published, in float32, on the latent the publisher's encoder
+                                               makes of a pan over H3-Image's 2048² render: the frames in [0, 1]
+                                               before the 8-bit truncation  -> goldens-h3-vae-<size>-<frames>
     h3-video.py vae-witness [--size …] [--frames …]   the same in float64  -> witness-h3-vae-f64-<size>-<frames>
     h3-video.py vae-bf16 [--size …] [--frames …] [--device mps]   the same in bfloat16, the float32-pinned modules
                                                kept so; on the GPU with `--device mps` (torch's bf16 products on the
@@ -29,9 +29,9 @@ quieter decodes" in bfloat16), so the reference the engine is held to is the flo
 The default case, 768 × 512 and 39 frames, is the smallest that reaches every path of the decoder: two clips (the
 cross-fade of 5 frames between them), 4 × 3 tiles (both blends, h ≠ w for the orientation counter-test).
 
-Goldens go in `<goldens>/h3/`; `--goldens DIR`, else `SILICONED_GOLDENS`, else `./goldens`. The latent is read from
-`<goldens>/h3-image/goldens-h3-image-trajectory-compact-512` (`h3-image.py trajectory --size 512`): the two VAEs share
-their latent space (the same 24 channels, the same `latents_mean` and `latents_std`).
+Goldens go in `<goldens>/h3/`; `--goldens DIR`, else `SILICONED_GOLDENS`, else `./goldens`. The video case's picture is
+read from `<goldens>/h3-image/goldens-h3-image-render-2048` (`h3-image.py render --size 2048`); its latent is the
+publisher's encoder's, written in the golden (`latent`) and read back by the witnesses.
 
 Setup:  the environment of `h3-image.py` (tools/oracle/requirements-h3.txt, diffusers 0.43).
 """
@@ -105,17 +105,40 @@ def load_vae(dtype: torch.dtype):
                           "converter": {k: h3_image.DIFFUSERS_CONVERTER[k] for k in ("repo", "ref", "file", "sha256")}}
 
 
+def pan(size: str, frames: int) -> torch.Tensor:
+    """**A pan the eye can judge**, `[1, 3, F, H, W]` in uint8 as the pipeline takes pixels: H3-Image's 2048² render
+    (`goldens-h3-image-render-2048` `image`) brought to 1024² (bilinear, antialiased), a `W × H` window 64 px from its
+    top, starting 64 px from its left and moving right 4 px a frame (96 px a second at 24, 152 px over 39 frames)."""
+    height, width, _ = common.parse_size(size)
+    image = common.read_golden(OUT.parent / "h3-image", "goldens-h3-image-render-2048", "h3-image.py render --size 2048")["image"]
+    canvas = torch.nn.functional.interpolate(image[None].float(), size=(1024, 1024), mode="bilinear", antialias=True, align_corners=False)[0]
+    step, top, left = 4, 64, 64
+    if top + height > 1024 or left + step * (frames - 1) + width > 1024:
+        sys.exit(f"{size} over {frames} frames: the window leaves the 1024² canvas")
+    window = torch.stack([canvas[:, top:top + height, left + step * f:left + step * f + width] for f in range(frames)], dim=1)
+    return (window.clamp(0, 1) * 255).round().to(torch.uint8)[None]
+
+
 def vae_latent(size: str, frames: int) -> tuple[torch.Tensor, str]:
-    """H3-Image's 512² trajectory's final latent `[24, 32, 32]`, repeated over a grid one latent wider per latent frame,
-    each frame the window `[:, :h, t : t + w]`: `[24, 5n + 2, H/16, W/16]`, a pan of 16 px a latent frame over a latent
-    the DiT made. Returns it and the case's name."""
+    """**A latent the VAE itself made of a moving picture**: `pan(size, frames)` through the publisher's full video VAE
+    (`MiniMaxAI/MiniMax-H3` `vae/`, float32, the only one that carries the encoder), as the pipeline encodes a frame
+    stack (`encode_vae_condition`: ImageNet-normalized pixels, clips of 17, tiled) but the posterior's mode rather than
+    a seeded sample, normalized by `latents_mean` and `latents_std`: `[24, 5n + 2, H/16, W/16]` float32. Returns it and
+    the case's name."""
+    from diffusers.models.autoencoders.autoencoder_kl_minimax_h3 import AutoencoderKLMiniMaxH3
     height, width, name = common.parse_size(size)
-    lh, lw, count = height // 16, width // 16, latent_frames(frames)
-    final = common.read_golden(OUT.parent / "h3-image", "goldens-h3-image-trajectory-compact-512",
-                               "h3-image.py trajectory --size 512")["latent_final"]
-    side = final.shape[1]
-    wide = final.repeat(1, -(-lh // side), -(-(lw + count) // side))[:, :lh]
-    latent = torch.stack([wide[:, :, t:t + lw] for t in range(count)], dim=1).contiguous()
+    root = common.snapshot(PUBLISHER, ["vae"])
+    vae = AutoencoderKLMiniMaxH3.from_pretrained(root / "vae", torch_dtype=torch.float32).eval().to(DEVICE)
+    assert vae.use_tiling
+    mean = torch.tensor(vae.config.latents_mean).view(1, -1, 1, 1, 1)
+    std = torch.tensor(vae.config.latents_std).view(1, -1, 1, 1, 1)
+    pixel_mean = torch.tensor(h3_image.PIXEL_MEAN).view(1, -1, 1, 1, 1)
+    pixel_std = torch.tensor(h3_image.PIXEL_STD).view(1, -1, 1, 1, 1)
+    pixels = (pan(size, frames).float().div(255.0) - pixel_mean) / pixel_std
+    z = vae.encode(pixels.to(DEVICE), return_dict=False)[0].mode().float().cpu()
+    del vae
+    latent = ((z - mean) / std)[0].contiguous()
+    assert latent.shape == (24, latent_frames(frames), height // 16, width // 16), f"latent {list(latent.shape)}"
     return latent, f"{name}-{frames}"
 
 
@@ -135,7 +158,11 @@ def decoded(model, latent: torch.Tensor, dtype: torch.dtype) -> torch.Tensor:
 def stage_vae(size: str, frames: int, dtype: torch.dtype):
     """The decoder on `vae_latent(size, frames)`: float32 -> goldens-h3-vae-<case> (`latent`, `video`); float64 ->
     witness-h3-vae-f64-<case>; bfloat16 -> witness-bf16-h3-vae-<case> (`video`)."""
-    latent, name = vae_latent(size, frames)
+    if dtype == torch.float32:
+        latent, name = vae_latent(size, frames)
+    else:
+        name = f"{common.parse_size(size)[2]}-{frames}"
+        latent = common.read_golden(OUT, f"goldens-h3-vae-{name}", f"h3-video.py vae --size {size} --frames {frames}")["latent"]
     model, recipe = load_vae(dtype)
     video = decoded(model, latent, dtype)
     assert video.shape[1] == frames, f"{video.shape[1]} frames decoded for {frames}"
@@ -144,7 +171,8 @@ def stage_vae(size: str, frames: int, dtype: torch.dtype):
             torch.bfloat16: "witness-bf16-h3-vae"}[dtype] + f"-{name}"
     payload = {"latent": latent, "video": video.float()} if dtype == torch.float32 else {"video": video.float()}
     write(stem, payload, {"size": size, "frames": frames, "dtype": str(dtype).removeprefix("torch."), "device": DEVICE.type, **recipe,
-                          "input": "goldens-h3-image-trajectory-compact-512 latent_final, panned one latent a frame"})
+                          "input": {"latent": "the publisher's encoder's mode of `pan`: goldens-h3-image-render-2048 image at 1024², a window moving 4 px a frame",
+                                    "encoder": {"repo": PUBLISHER, "revision": common.REVISIONS[PUBLISHER], "folder": "vae"}}})
 
 
 # ------------------------------------------------------------------ the audio VAE's decoder
@@ -239,12 +267,12 @@ def main() -> None:
     p.add_argument("stage", choices=["vae", "vae-witness", "vae-bf16", "audio", "audio-witness"])
     p.add_argument("--size", default="768x512", help="vae, vae-witness, vae-bf16: WIDTHxHEIGHT, or one side")
     p.add_argument("--frames", type=int, help="17n + 5: vae, vae-witness, vae-bf16 (default 39); audio, audio-witness (124)")
-    p.add_argument("--device", choices=["cpu", "mps"], default="cpu", help="vae-bf16: where torch computes")
+    p.add_argument("--device", choices=["cpu", "mps"], default="cpu", help="vae, vae-bf16: where torch computes")
     p.add_argument("--goldens", help="output folder (default: $SILICONED_GOLDENS, else ./goldens)")
     args = p.parse_args()
     DEVICE = torch.device(args.device)
-    if args.device != "cpu" and args.stage != "vae-bf16":
-        p.error("--device mps goes with vae-bf16: the goldens and the fp64 witness are the CPU's")
+    if args.device != "cpu" and args.stage not in ("vae", "vae-bf16"):
+        p.error("--device mps goes with vae and vae-bf16: MPS has no float64, the audio VAE takes seconds on the CPU")
     frames = args.frames or (124 if args.stage.startswith("audio") else 39)
     OUT = common.goldens_directory(args.goldens) / "h3"
     OUT.mkdir(parents=True, exist_ok=True)

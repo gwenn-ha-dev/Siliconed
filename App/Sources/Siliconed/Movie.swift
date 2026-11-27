@@ -4,7 +4,7 @@ import CoreVideo
 import Foundation
 import VideoToolbox
 
-// **A video comes out one way only: frames in [0, 1] → 8 bits → HEVC, its sound → AAC, in an MP4.**
+// **A video comes out one way only: frames in [0, 1] → 8 bits → HEVC, its sound (if any) → AAC, in an MP4.**
 //
 // diffusers writes a video with sound by PyAV (`encode_video`): the frames `· 255` rounded, H.264 CRF 18 in yuv420p,
 // the sound clipped to [−1, 1] and AAC at its own rate, the file's index at the front (`+faststart`). Ours keeps the
@@ -41,12 +41,13 @@ package final class Movie {
     private let folder: URL, partial: URL
     private let writer: AVAssetWriter
     private let pixels: AVAssetWriterInput.PixelBufferReceiver
-    private let soundFeed: Task<Void, any Error>
+    private let soundFeed: Task<Void, any Error>?
     private var frames = 0
 
     /// A movie of `width × height` frames at `framesPerSecond`, to be written at `path` (replaced if it exists) once
-    /// `finish` has run, with `sound`. A movie that fails before `finish` is let go by `cancel`.
-    package init(path: String, width: Int, height: Int, framesPerSecond: Int, sound: Sound) throws(EngineError) {
+    /// `finish` has run, with `sound` if given (none: a silent movie, no audio track). A movie that fails before `finish`
+    /// is let go by `cancel`.
+    package init(path: String, width: Int, height: Int, framesPerSecond: Int, sound: Sound?) throws(EngineError) {
         (self.path, self.width, self.height, self.framesPerSecond) = (path, width, height, framesPerSecond)
         // Written in a folder of its own on the target's volume, moved over at the end, the folder then removed whole:
         // the index moved to the front (`shouldOptimizeForNetworkUse`) leaves the file as first written beside it.
@@ -68,26 +69,30 @@ package final class Movie {
                                               AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main_AutoLevel as String,
                                               AVVideoExpectedSourceFrameRateKey: framesPerSecond],
         ])
-        let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: sound.rate, AVNumberOfChannelsKey: sound.channels,
-            AVEncoderBitRateKey: Self.soundBitRate,
-        ])
-        let format: CMAudioFormatDescription
-        do {
-            format = try CMAudioFormatDescription(audioStreamBasicDescription: AudioStreamBasicDescription(
-                mSampleRate: Float64(sound.rate), mFormatID: kAudioFormatLinearPCM,
-                mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
-                mBytesPerPacket: UInt32(4 * sound.channels), mFramesPerPacket: 1, mBytesPerFrame: UInt32(4 * sound.channels),
-                mChannelsPerFrame: UInt32(sound.channels), mBitsPerChannel: 32, mReserved: 0))
-        } catch { throw refused() }
-        guard writer.canAdd(video), writer.canAdd(audio) else { throw refused() }
+        guard writer.canAdd(video) else { throw refused() }
         // BGRA: the pool's layout, the one every encoder reads without a conversion of ours.
         pixels = writer.inputPixelBufferReceiver(for: video, pixelBufferAttributes: CVPixelBufferCreationAttributes(
             pixelFormatType: CVPixelFormatType(rawValue: kCVPixelFormatType_32BGRA), size: CVImageSize(width: width, height: height)))
-        let receiver = writer.inputReceiver(for: audio)
+        var receiver: AVAssetWriterInput.SampleBufferReceiver?, format: CMAudioFormatDescription?
+        if let sound {
+            let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: sound.rate, AVNumberOfChannelsKey: sound.channels,
+                AVEncoderBitRateKey: Self.soundBitRate,
+            ])
+            do {
+                format = try CMAudioFormatDescription(audioStreamBasicDescription: AudioStreamBasicDescription(
+                    mSampleRate: Float64(sound.rate), mFormatID: kAudioFormatLinearPCM,
+                    mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+                    mBytesPerPacket: UInt32(4 * sound.channels), mFramesPerPacket: 1, mBytesPerFrame: UInt32(4 * sound.channels),
+                    mChannelsPerFrame: UInt32(sound.channels), mBitsPerChannel: 32, mReserved: 0))
+            } catch { throw refused() }
+            guard writer.canAdd(audio) else { throw refused() }
+            receiver = writer.inputReceiver(for: audio)
+        }
         do { try writer.start() } catch { let error = Self.failure(of: writer, path); _ = refused(); throw error }
         writer.startSession(atSourceTime: .zero)
-        soundFeed = Task { try await Self.feed(sound, format, into: receiver) }
+        if let sound, let receiver, let format { soundFeed = Task { try await Self.feed(sound, format, into: receiver) } }
+        else { soundFeed = nil }
     }
 
     /// **The next frame, `[3, height, width]` in [0, 1]**: rounded to 8 bits as diffusers rounds it, handed to the
@@ -121,7 +126,7 @@ package final class Movie {
     /// whatever was there.
     package func finish() async throws(EngineError) {
         pixels.finish()
-        do { try await soundFeed.value } catch { throw failure() }
+        do { try await soundFeed?.value } catch { throw failure() }
         await writer.finishWriting()
         guard writer.status == .completed else { throw failure() }
         let target = URL(fileURLWithPath: path)
@@ -134,7 +139,7 @@ package final class Movie {
 
     /// Everything let go, the partial file removed: a movie stopped before `finish`.
     package func cancel() {
-        soundFeed.cancel()
+        soundFeed?.cancel()
         if writer.status == .writing { writer.cancelWriting() }
         try? FileManager.default.removeItem(at: folder)
     }
