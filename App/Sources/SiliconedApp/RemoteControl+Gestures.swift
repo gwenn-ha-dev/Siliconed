@@ -457,7 +457,7 @@ extension RemoteControl {
             }
             let family = card.family
             guard let version else {
-                answer = ["target": card.id, "kind": "family", "frees_bytes": part.bytes]
+                answer = ["target": card.id, "kind": "family", "frees_bytes": Installer(library: l).frees(family)]
                 act = { self.app.uninstall(family) }
                 break
             }
@@ -466,10 +466,9 @@ extension RemoteControl {
                 throw Refusal("model", String(localized: "\(card.name) has no \(version) version installed"),
                               help: installed.isEmpty ? "silicontrol models" : String(localized: "installed: \(installed)"))
             }
-            // What the family's other installed version reads stays: the room freed is this version's own files.
-            let kept = Set(part.installed.filter { $0 != variant }.flatMap { family.files($0) }.map(\.place))
-            let frees = family.files(variant).filter { !kept.contains($0.place) }.reduce(0) { $0 + $1.bytes }
-            answer = ["target": card.id, "kind": "version", "variant": variant.rawValue, "frees_bytes": frees]
+            // What another installed version reads stays, of this family or another: the room freed is this version's own files.
+            answer = ["target": card.id, "kind": "version", "variant": variant.rawValue,
+                      "frees_bytes": Installer(library: l).frees(family, variant: variant)]
             act = { self.app.uninstall(family, variant: variant) }
         }
         answer["ok"] = true

@@ -108,6 +108,7 @@ struct ChainInspector: View {
 
     private func title(_ stage: Engine.Stage) -> LocalizedStringKey {
         switch stage {
+        case .writing: "Writer"
         case .text: "Text encoder"
         case .image: "Image encoder"
         case .denoising: "DiT"
@@ -120,6 +121,7 @@ struct ChainInspector: View {
     private func what(_ stage: Engine.Stage) -> String {
         let names = app.moduleNames, formats = app.weightFormats
         let parts: [String?] = switch stage {
+        case .writing: [String(localized: "the prompt written out")]
         case .text: [names.text, formats?.text.map { String(localized: "weights \($0.label)") }]
         case .image: [names.encoding, formats?.vae.map { String(localized: "weights \($0.label)") }]
         case .denoising: [m.job?.settings.modelName ?? app.card?.name, formats?.dit.map { String(localized: "weights \($0.label)") },
@@ -132,6 +134,7 @@ struct ChainInspector: View {
     private func time(_ stage: Engine.Stage) -> String {
         guard m.job != nil else { return "—" }
         switch stage {
+        case .writing: break
         case .text:
             if let tokens = m.tokens, let t = m.tokenizer, let e = m.encoder {
                 return String(localized: "\(tokens) tokens · \(Figures.seconds(t + e))")

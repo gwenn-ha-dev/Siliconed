@@ -86,8 +86,31 @@ package struct Installer {
     /// The files of the family's other installed versions that `v` does not read: what `uninstall(_:variant:keeping:)`
     /// removes to make room for it.
     func releasable(_ f: Family, for v: Variant) -> [PublishedFile] {
-        let kept = Set(f.files(v).map(\.place))
-        return Array(Set(f.variants.filter { $0 != v && isInstalled(f, $0) }.flatMap { f.files($0) }.filter { !kept.contains($0.place) }))
+        leaving(f, f.variants.filter { $0 != v && isInstalled(f, $0) }, keeping: v)
+    }
+
+    // MARK: - What a file belongs to
+
+    /// **A file of the store belongs to every installed version that reads it, every family's**, compared by its place:
+    /// two families may read the same published file at the same place (one encoder, two DiTs), downloaded once
+    /// (`isPresent`). The places the installed versions read, but those of `going`.
+    func placesRead(besides going: [(family: Family, variant: Variant)]) -> Set<String> {
+        Set(Family.allCases.flatMap { g in
+            g.variants.filter { v in isInstalled(g, v) && !going.contains { $0.family == g && $0.variant == v } }.flatMap { g.files($0) }
+        }.map(\.place))
+    }
+
+    /// **The files that leave with `variants` of `f`**: theirs that no other installed version reads, of any family, nor
+    /// `keeping`, installed or not — the version about to take their place.
+    func leaving(_ f: Family, _ variants: [Variant], keeping: Variant? = nil) -> [PublishedFile] {
+        let kept = placesRead(besides: variants.map { (f, $0) }).union(keeping.map { f.files($0).map(\.place) } ?? [])
+        return Array(Set(variants.flatMap { f.files($0) }.filter { !kept.contains($0.place) }))
+    }
+
+    /// **What removing a version, or the whole family (`variant: nil`), gives back**, in bytes on disk: the files that leave
+    /// with it (`leaving`). A linked file gives back nothing.
+    package func frees(_ f: Family, variant: Variant? = nil) -> Int {
+        leaving(f, variant.map { [$0] } ?? f.variants).reduce(0) { $0 + Library.reclaimable(path($1)) }
     }
 
     package func plan(_ f: Family, _ v: Variant) -> Plan {
@@ -240,17 +263,15 @@ package struct Installer {
 
     /// **Removes a version of a family** — or the whole family (`variant: nil`): its files, what an interrupted
     /// download left of them, and the family's folder once empty. A version leaves the files another installed version
-    /// of the family still reads — and what `keeping` reads, installed or not: the version about to take its place.
-    /// Returns the bytes freed. A linked file loses its link, never its target.
+    /// still reads, of this family or another (`leaving`) — and what `keeping` reads, installed or not: the version about
+    /// to take its place. Returns the bytes freed. A linked file loses its link, never its target.
     @discardableResult
     package func uninstall(_ f: Family, variant: Variant? = nil, keeping: Variant? = nil) throws(EngineError) -> Int {
         let fm = FileManager.default
-        let going = (variant.map { [$0] } ?? f.variants).flatMap { f.files($0) }
-        let kept = variant == nil ? [] : Set(f.variants.filter { $0 != variant && (isInstalled(f, $0) || $0 == keeping) }
-            .flatMap { f.files($0) }.map(\.place))
+        let going = leaving(f, variant.map { [$0] } ?? f.variants, keeping: keeping)
         var freed = 0
         try EngineError.boundary {
-            for file in Set(going) where !kept.contains(file.place) {
+            for file in going {
                 for p in [path(file), Downloader.partial(path(file)), Downloader.ledger(path(file))] where (try? fm.attributesOfItem(atPath: p)) != nil {
                     freed += Library.reclaimable(p)
                     try fm.removeItem(atPath: p)

@@ -34,6 +34,8 @@ REVISIONS = {
     # the 8-step turbo is a community LoRA published in a second repository.
     "OpenMOSS-Team/MOSS-Image-SFT": "f972bd4b4b9e3852133cc5da954d87bc32cd8fb9",
     "lodestones/MOSS-Image-SFT-8-steps-dmd": "f95df83b5e90ae91ea412434b3f9b7f1c8c6314f",
+    # MiniMax-H3-Image: its oracle runs under diffusers 0.43 (`requirements-h3.txt`), the others under 0.41.
+    "MiniMaxAI/MiniMax-H3-Image": "8ced60068623def5b74b4d10558117cb61d6482d",
 }
 
 # The long prompt of `text --long`: 844 Qwen tokens, 954 T5 tokens, past the 512 the reference pipelines

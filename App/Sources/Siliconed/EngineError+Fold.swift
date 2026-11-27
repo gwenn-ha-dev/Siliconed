@@ -31,6 +31,7 @@ extension EngineError {
             case let .solver(solver, model): self = .solverUnsupported(solver: solver.rawValue, model: model)
             case .detail(let model): self = .detailUnsupported(model: model)
             case let .promptTooLong(tokens, max): self = .promptTooLong(tokens: tokens, max: max)
+            case let .promptTooShort(tokens, min): self = .promptTooShort(tokens: tokens, min: min)
             }
         case let e as Strength.Failure:
             switch e {

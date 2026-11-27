@@ -6,8 +6,8 @@ extension RemoteControlHelp {
         silicontrol models
 
         The models the app shows, installed or not: Z-Image Turbo, Anima Turbo, Krea 2 Turbo,
-        MOSS-Image and Qwen-Image-2.1 Turbo (« add » refuses a model the app does not show). Read it
-        before « add »: the ids and the formats come from here.
+        MOSS-Image, Qwen-Image-2.1 Turbo and MiniMax-H3-Image (« add » refuses a model the app does
+        not show). Read it before « add »: the ids and the formats come from here.
 
         Answer:
           {"ok": true, "models": [
@@ -59,8 +59,8 @@ extension RemoteControlHelp {
         silicontrol models
 
         Les modèles que l'app montre, installés ou non : Z-Image Turbo, Anima Turbo, Krea 2 Turbo,
-        MOSS-Image et Qwen-Image-2.1 Turbo (« add » refuse un modèle que l'app ne montre pas). À lire
-        avant « add » : les ids et les formats viennent d'ici.
+        MOSS-Image, Qwen-Image-2.1 Turbo et MiniMax-H3-Image (« add » refuse un modèle que l'app ne
+        montre pas). À lire avant « add » : les ids et les formats viennent d'ici.
 
         Réponse :
           {"ok": true, "models": [

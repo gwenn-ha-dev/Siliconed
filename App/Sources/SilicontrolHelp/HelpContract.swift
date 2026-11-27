@@ -48,6 +48,7 @@ extension RemoteControlHelp {
       set memory [GB|default]                  Memory Limit of Settings › Macs: the most a render holds (B); alone, reads it
       set preview [on|off]                     Preview every step, in the DiT box: the image taking shape after each step; alone, reads it
       set debug-live [on|off]                  Debug Live, in the Machine window: the next renders record their trace; alone, reads it
+      set short-prompts [on|off]               Write Out Short Prompts: a model that needs a detailed prompt has a short one written out first
       compiled [erase]                         what Core AI compiled for this Mac weighs; erase: erases it, as Settings › Macs does
       history [N]                              the session's images (most recent first)
       save i7 [i8 …] DEST [--format F]         writes images (.png/.jpg/.heic file, or folder in png|jpeg|heic)
@@ -143,6 +144,7 @@ extension RemoteControlHelp {
       set memory [Go|default]                  Limite de mémoire, de Réglages › Mac : le plus qu'un rendu tient (B) ; seul, la lit
       set preview [on|off]                     Aperçu à chaque pas, dans la boîte du DiT : l'image qui se forme après chaque pas ; seul, le lit
       set debug-live [on|off]                  Debug live, dans la fenêtre Machine : les rendus suivants enregistrent leur trace ; seul, le lit
+      set short-prompts [on|off]               Écrire les prompts courts : un modèle qui veut un prompt détaillé fait d'abord écrire un court
       compiled [erase]                         ce que Core AI a compilé pour ce Mac pèse ; erase : l'efface, comme Réglages › Mac
       history [N]                              les images de la session (la plus récente d'abord)
       save i7 [i8 …] DEST [--format F]         écrit des images (fichier .png/.jpg/.heic, ou dossier en png|jpeg|heic)
@@ -612,7 +614,7 @@ extension RemoteControlHelp {
                                                                            → connect it, then retry
           lora                 LoRA not found for this model, or > 3        → "hint" lists the compatible ones
           format               unreadable or out-of-bounds format; an edit beyond 1024² of area
-                                                                           → WxH or P:Q@1K|2K, sides ≥ 512, multiples of 16 (32: qwen-image-2.1)
+                                                                           → WxH or P:Q@1K|2K|4K, sides ≥ 512, multiples of 16 (32: qwen-image-2.1)
           steps                a step count the model has no schedule for   → its "default_steps"
           edit                 --ref on a model without editing, or more --ref than it reads
                                                                            → a model with "edit": true; its "max_references"
@@ -693,7 +695,7 @@ extension RemoteControlHelp {
                                                                            → le brancher, puis réessayer
           lora                 LoRA introuvable pour ce modèle, ou > 3      → "hint" liste les compatibles
           format               format illisible ou hors bornes ; une édition au-delà de 1024² de surface
-                                                                           → WxH ou P:Q@1K|2K, côtés ≥ 512, multiples de 16 (32 : qwen-image-2.1)
+                                                                           → WxH ou P:Q@1K|2K|4K, côtés ≥ 512, multiples de 16 (32 : qwen-image-2.1)
           steps                un nombre de pas sans calendrier pour ce modèle → son "default_steps"
           edit                 --ref sur un modèle sans édition, ou plus de --ref qu'il n'en lit
                                                                            → un modèle "edit": true ; son "max_references"

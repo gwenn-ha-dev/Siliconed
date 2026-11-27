@@ -18,6 +18,8 @@ import Foundation
 ///   - **The answer is the prompt alone**: it goes straight into the rack's prompt field.
 ///   - **Length**: diffusers cuts Z-Image, Anima and Krea 2 at 512 tokens, and Qwen-Image-2.1's own cut is
 ///     1 024 (`Request.maximumPromptTokens`); the rewrites ask for under 350 words (about 470 tokens), inside both.
+///     MiniMax-H3-Image asks for the length of its publisher's expanded example (about 200 to 260 words), over the
+///     threshold under which its render writes a prompt out (`FamilyTraits.shortPrompt`).
 ///     MOSS-Image asks for the length its publisher's enhancer gives (60 to 120 words): a minimal text left as it was
 ///     stayed « a cat ». Krea 2 keeps the ceiling alone: a range of 60 to 150 words cut its rich rewrites down to the
 ///     length where the concrete words go first (camera angle, focus, texture, a poster's flat colours) and mood prose

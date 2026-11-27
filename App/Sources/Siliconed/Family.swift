@@ -9,6 +9,7 @@ package enum Family: String, CaseIterable, Sendable, Codable {
     case krea2
     case mossImage = "moss-image"
     case qwenImage21 = "qwen-image-2.1"
+    case h3Image = "h3-image"
 
     package var traits: FamilyTraits {
         switch self {
@@ -17,6 +18,7 @@ package enum Family: String, CaseIterable, Sendable, Codable {
         case .krea2: return .krea2
         case .mossImage: return .mossImage
         case .qwenImage21: return .qwenImage21
+        case .h3Image: return .h3Image
         }
     }
 
@@ -55,6 +57,9 @@ package struct FamilyTraits: Sendable {
     package var sideMultiple: Int? = nil
     /// The longest side the model renders, when shorter than the app's.
     package var maximumSide: Int? = nil
+    /// The smallest area the model renders, in pixels, when its reference has one: below it the reference renders on a
+    /// larger canvas and reduces the picture, which the app does not do — the size is refused, never offered.
+    package var minimumArea: Int? = nil
     /// The strength of a subtle variation (`Variation.Amount`), when the family's schedule asks for less than 0.1.
     package var subtleVariation: Double = 0.1
     /// The fast recipe is a community's distillation, not the publisher's: said beside the model's name until the
@@ -84,6 +89,19 @@ package struct FamilyTraits: Sendable {
     /// **What the family's text encoder needs to write prompts** (`PromptWriter`), when it can: its files in
     /// `library`, thrown missing while they are not installed.
     package var writer: (@Sendable (_ library: Library) throws -> PromptWriter.Source)? = nil
+    /// **A prompt too short for the model is written out first** (`Request.rewrite`): the family's own count of a prompt's
+    /// tokens, the count under which a render asks the writer for a detailed description before its text encoder reads
+    /// it, and the fewest its text encoder is ever handed — a shorter prompt is refused (`EngineError.promptTooShort`).
+    /// `nil`: a render reads the prompt as typed.
+    package var shortPrompt: ShortPrompt? = nil
+    package struct ShortPrompt: Sendable {
+        package let below: Int
+        package let floor: Int
+        package let tokens: @Sendable (_ prompt: String, _ model: Model) throws -> Int
+        package init(below: Int, floor: Int, tokens: @escaping @Sendable (_ prompt: String, _ model: Model) throws -> Int) {
+            (self.below, self.floor, self.tokens) = (below, floor, tokens)
+        }
+    }
     /// The model over a DiT map: the published one, or an imported one's.
     package let model: @Sendable (_ library: Library, _ card: ModelCard, _ dit: String) throws -> Model
     package let render: @Sendable (_ request: Request, _ admitted: Admission, _ seeds: [UInt64], _ model: Model,

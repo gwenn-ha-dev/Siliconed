@@ -13,6 +13,7 @@ final class HelpTraitsTests: XCTestCase {
     private let denoisers: [Family: any DenoisingModule] = [
         .zImage: ZImageDenoisingModule(map: ""), .anima: AnimaDenoisingModule(map: ""), .krea2: Krea2DenoisingModule(map: ""),
         .mossImage: MossImageDenoisingModule(map: "", turbo: ""), .qwenImage21: QwenImage21DenoisingModule(map: ""),
+        .h3Image: H3ImageDenoisingModule(map: ""),
     ]
 
     /// The ways the help names a family: its identifier, its name, its model's name with and without « Turbo ».

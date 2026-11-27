@@ -75,6 +75,15 @@ extension Block {
         return try Stage.specializations(functions)
     }
 
+    /// **Whether `open` would hold over `floor`**, nothing allocated or read: a height whose plan holds under B, or the
+    /// last refusal (`OverBudget`) — what a client judges before the computation whose result the block reads.
+    /// `floor`: the footprint it will open over, where the process comes back to once the stages before it gave back
+    /// what they took (`Stage.restingFloor`), as `BandStage.admit`'s.
+    public static func admit(_ d: Declaration, files: [SafeTensors], budget: Int, share: Share, floor: Int = Stage.restingFloor(),
+                             measured: ThisMac = .current) throws {
+        _ = try opening(d, files: files, budget: budget, share: share, measured: measured).judged(on: floor, measured: measured)
+    }
+
     /// **`open`'s choices, before anything is allocated**: the unit and the share, the functions built and named, every
     /// height's socle (the floor apart: `judged`); the edges' and the ANE's assets written.
     private struct Opening {

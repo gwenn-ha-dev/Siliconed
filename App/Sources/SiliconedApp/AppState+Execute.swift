@@ -31,6 +31,7 @@ extension AppState {
             request.detail = settings.detail
             request.solver = settings.solver
             request.variations = settings.variations
+            request.rewrite = LabModel.shared.shortPromptInstruction(settings.identifier)
 
             var progress = Engine.Progress()
             // A train: its jobs' seeds, one image each, in order.
@@ -87,6 +88,9 @@ extension AppState {
                     let named = settings.modelPrompt.map {
                         NamedSubjects.metadata(renderResult.metadata, typed: settings.prompt, modelPrompt: $0)
                     }
+                    // A short prompt the render wrote out: the model's prompt beside the typed one, as a named subject's.
+                    var settings = settings
+                    if renderResult.typed != nil { settings.modelPrompt = renderResult.prompt }
                     let finished = try await Task.detached(priority: .userInitiated) {
                         try FinishedImage(renderResult, metadata: named)
                     }.value

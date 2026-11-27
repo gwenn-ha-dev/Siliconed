@@ -16,9 +16,10 @@ package struct SizeRatio: Sendable, Hashable, CustomStringConvertible {
     }
 }
 
-/// 1K is about one megapixel (like 1024²), 2K about four (like 2048²): the names image tools use.
+/// 1K is about one megapixel (like 1024²), 2K about four (like 2048²), 4K about sixteen (like 4096²): the names image
+/// tools use.
 package enum SizeResolution: String, Sendable, Hashable, CaseIterable {
-    case oneK = "1K", twoK = "2K"
+    case oneK = "1K", twoK = "2K", fourK = "4K"
 }
 
 /// What one cell of the table is: the pixels, and how far their proportion is from the one asked.
@@ -67,23 +68,34 @@ package enum SizeScales {
         }
     }
 
-    /// **The pixels, portrait cells (width, height) for 1K then 2K.** Each is a multiple of 32 on both sides, picked
-    /// for the closest proportion within about one megapixel (1K) or four (2K):
-    /// - 4:5, 3:4, 2:3 are exact at both scales (the 2K cells double the 1K ones).
+    /// **The pixels, portrait cells (width, height) for 1K, 2K and 4K.** Each is a multiple of 32 on both sides, picked
+    /// for the closest proportion within about one megapixel (1K), four (2K) or sixteen (4K):
+    /// - 4:5, 3:4, 2:3 are exact at 1K and 2K (the 2K cells double the 1K ones).
     /// - **9:16 is not reachable at 1K**: an exact 9:16 in multiples of 32 comes only in steps of 288 × 512 (576 × 1024 is
     ///   0.59 Mpx, 864 × 1536 is 1.33 Mpx), so 1K keeps the classic 768 × 1344, which is a 4:7 (1.6 % off) and is shown
     ///   as « ≈ 9:16 ». At 2K, 1440 × 2560 (3.69 Mpx) is exactly 9:16.
+    /// - **4K is MiniMax-H3-Image's table** (its README, "Sizes", the sizes it was made for): 3552 × 4736 is exactly 3:4,
+    ///   3360 × 5024 is 2:3 to 0.3 % and 3072 × 5472 is 9:16 to 0.2 %, both shown « ≈ ». It has no 4:5: 3584 × 4480 is
+    ///   the exact one nearest its area.
     private static let portraitPixels: [SizeRatio: [SizeResolution: (Int, Int)]] = [
-        SizeRatio(4, 5): [.oneK: (896, 1120), .twoK: (1792, 2240)],
-        SizeRatio(3, 4): [.oneK: (864, 1152), .twoK: (1728, 2304)],
-        SizeRatio(2, 3): [.oneK: (832, 1248), .twoK: (1664, 2496)],
-        SizeRatio(9, 16): [.oneK: (768, 1344), .twoK: (1440, 2560)],
+        SizeRatio(4, 5): [.oneK: (896, 1120), .twoK: (1792, 2240), .fourK: (3584, 4480)],
+        SizeRatio(3, 4): [.oneK: (864, 1152), .twoK: (1728, 2304), .fourK: (3552, 4736)],
+        SizeRatio(2, 3): [.oneK: (832, 1248), .twoK: (1664, 2496), .fourK: (3360, 5024)],
+        SizeRatio(9, 16): [.oneK: (768, 1344), .twoK: (1440, 2560), .fourK: (3072, 5472)],
     ]
+
+    private static func squareSide(_ resolution: SizeResolution) -> Int {
+        switch resolution {
+        case .oneK: return 1024
+        case .twoK: return 2048
+        case .fourK: return 4096
+        }
+    }
 
     /// The cell of `ratio` at `resolution`; `nil` for a proportion the table does not have. A landscape is its portrait turned.
     package static func cell(_ ratio: SizeRatio, _ resolution: SizeResolution) -> SizeCell? {
         if ratio == SizeRatio(1, 1) {
-            let side = resolution == .oneK ? 1024 : 2048
+            let side = squareSide(resolution)
             return SizeCell(ratio: ratio, resolution: resolution, width: side, height: side)
         }
         if let (w, h) = portraitPixels[ratio]?[resolution] {
@@ -111,6 +123,17 @@ package enum SizeScales {
     package static func refusal(_ cell: SizeCell, family: Family) -> EngineError? {
         do { try Format.check(width: cell.width, height: cell.height, family: family); return nil }
         catch { return error }
+    }
+
+    /// **Whether the table offers the cell for `family`**: rendered (`refusal` is `nil`), and no larger than the largest
+    /// size of the model's recipe (its card's formats). The engine takes 4096² from most families (Z-Image's positions
+    /// reach 8192 px a side), but only MiniMax-H3-Image is made for 16 Mpx; the others' recipes stop at 2048², and a size
+    /// four times their largest would be offered as if it were theirs. A size typed by hand, or `P:Q@4K` in silicontrol,
+    /// is still the preflight's alone.
+    package static func offers(_ cell: SizeCell, family: Family) -> Bool {
+        guard refusal(cell, family: family) == nil else { return false }
+        let largest = family.traits.card.formats.map { $0.width * $0.height }.max() ?? cell.area
+        return cell.area <= largest
     }
 
     /// **`3:4@2K`** → the cell. `@` and `:` mean nothing to a shell, so it is typed without quotes; `x` is already

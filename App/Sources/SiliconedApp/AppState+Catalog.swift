@@ -160,6 +160,7 @@ extension AppState {
         let images = sentImages
         guard let v = speeds[Speed.key(identifier, format, references: images, lora: withLoRA)] else { return nil }
         switch stage {
+        case .writing: return nil
         case .text: return v.text
         case .image: return v.image
         case .decoding: return v.decoding
@@ -209,6 +210,7 @@ extension AppState {
     /// field announces, so that it never suggests a size the model refuses.
     var formatMultiple: Int { card.map { Format.multiple(for: $0.family) } ?? Format.multiple }
     var formatMaximumSide: Int { card.map { Format.maximumSide(for: $0.family) } ?? Format.maximumSide }
+    var formatMinimumArea: Int { card.map { Format.minimumArea(for: $0.family) } ?? 0 }
 
     /// **A size typed by hand** (`832x1216`, `1024`): read by `Format.parse`, judged by `Format.check` —
     /// the engine's own rules (sides ≥ 512, multiples of 16, at most 8192 px a side; no area ceiling, B decides), and the
@@ -229,16 +231,11 @@ extension AppState {
     /// The table cell the form's size is, `nil` for a size typed by hand or from the default menu that is not in the table.
     var sizeCell: SizeCell? { SizeScales.cell(matching: format) }
 
-    /// **Why a cell is greyed in the rack**, `nil` where it can be chosen: the model's own limit (its largest side),
-    /// as the default menu checks it.
-    func scaleUnavailable(_ cell: SizeCell) -> String? {
-        if let family = card?.family, let refusal = SizeScales.refusal(cell, family: family) {
-            if case let .formatRefused(_, _, _, bound) = refusal {
-                return String(localized: "\(Figures.size(cell.width, cell.height)) — \(String(bound)) px a side at most")
-            }
-            return Problem(refusal).text
-        }
-        return nil
+    /// **Whether the rack offers a cell**: what the chosen model renders and its recipe reaches (`SizeScales.offers`: the
+    /// preflight's rules, its largest side and smallest area, and no larger than the card's largest size). A size the model
+    /// refuses, or is not made for, is not offered, not even greyed.
+    func offers(_ cell: SizeCell) -> Bool {
+        card.map { SizeScales.offers(cell, family: $0.family) } ?? true
     }
 
     /// Takes the cell as the form's size, as a click on the default menu would.

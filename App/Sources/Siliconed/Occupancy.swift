@@ -14,7 +14,8 @@ extension Library {
             package let installed: [Variant]
             /// The version a render reads (`Library.variant(of:)`); `nil` while none is whole.
             package let variant: Variant?
-            /// The family's published files on disk, each counted once: its two versions share its small ones.
+            /// The family's published files on disk, each counted once: its two versions share its small ones, and a file
+            /// another family also reads is counted in both parts (`Occupancy.shared`).
             package let bytes: Int
             package var isReady: Bool { variant != nil }
             /// Something of the family is on disk.
@@ -40,13 +41,19 @@ extension Library {
         package let legacy: Int
         /// The free space on the library's volume, if the system reports it.
         package let free: Int?
+        /// **The bytes the families' parts count more than once**: a file two families read is in both parts, and on
+        /// disk once (`Installer.placesRead`).
+        package let shared: Int
 
-        package init(families: [FamilyPart], imported: [ImportedPart] = [], downloads: Int, legacy: Int = 0, free: Int?) {
+        package init(families: [FamilyPart], imported: [ImportedPart] = [], downloads: Int, legacy: Int = 0, free: Int?,
+                     shared: Int = 0) {
             self.families = families; self.imported = imported; self.downloads = downloads; self.legacy = legacy
-            self.free = free
+            self.free = free; self.shared = shared
         }
 
-        package var total: Int { families.reduce(0) { $0 + $1.bytes } + imported.reduce(0) { $0 + $1.bytes } + downloads + legacy }
+        package var total: Int {
+            families.reduce(0) { $0 + $1.bytes } - shared + imported.reduce(0) { $0 + $1.bytes } + downloads + legacy
+        }
     }
 
     /// **The whole library**: a walk of `store/` (the downloads left, what 0.21 left), as long as its disk takes — the app
@@ -54,7 +61,16 @@ extension Library {
     package func occupancy() -> Occupancy {
         let imported = importedCards().map { Occupancy.ImportedPart(card: $0, bytes: $0.map.flatMap { Self.fileSize(map($0)) } ?? 0) }
         return Occupancy(families: Family.allCases.map(part), imported: imported, downloads: downloadsLeft(),
-                         legacy: legacyFiles().reduce(0) { $0 + $1.bytes }, free: freeSpace())
+                         legacy: legacyFiles().reduce(0) { $0 + $1.bytes }, free: freeSpace(), shared: sharedBytes())
+    }
+
+    /// What the families' parts count more than once: each place that several families declare, on disk, once per
+    /// family past the first.
+    func sharedBytes() -> Int {
+        let families = Family.allCases.flatMap { f in Set(f.variants.flatMap { f.files($0) }.map(\.place)) }
+        return Dictionary(families.map { ($0, 1) }, uniquingKeysWith: +).reduce(0) { sum, entry in
+            sum + (entry.value - 1) * (Self.fileSize(map(entry.key)) ?? 0)
+        }
     }
 
     /// A family's part: its declared files, one look at each — no walk.

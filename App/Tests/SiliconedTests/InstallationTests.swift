@@ -34,7 +34,8 @@ final class InstallationTests: XCTestCase {
     func testEveryPublishedFileIsPinned() {
         let hex = Set("0123456789abcdef")
         for family in Family.allCases {
-            XCTAssertEqual(family.variants, [.standard, .compact], "\(family)")
+            // The Standard is declared only where its bf16 has a Mac to run on (`Family.variants`).
+            XCTAssertTrue(family.variants.contains(.compact), "\(family)")
             for v in family.variants {
                 let files = family.files(v)
                 XCTAssertFalse(files.isEmpty, "\(family) \(v)")
@@ -171,6 +172,37 @@ final class InstallationTests: XCTestCase {
         XCTAssertEqual(installer.installed(.anima), [])
         XCTAssertFalse(fm.fileExists(atPath: library.map("composants/anima")))
         XCTAssertEqual(Library.regularFiles(under: root.appendingPathComponent("store").path).count, 0)
+    }
+
+    /// **A file belongs to every installed version that reads it, every family's**: where two families declare the same
+    /// place (one encoder, two DiTs), removing one family — or the version that reads it — leaves the file to the other,
+    /// and the removal says it gives back nothing of it. The library's total counts it once.
+    func testAFileTwoFamiliesReadStaysWithTheOther() throws {
+        let fm = FileManager.default
+        for f in Family.allCases {
+            for g in Family.allCases where g != f {
+                for v in f.variants {
+                    for w in g.variants {
+                        let shared = Set(f.files(v).map(\.place)).intersection(g.files(w).map(\.place))
+                        guard !shared.isEmpty else { continue }
+                        try? fm.removeItem(at: root.appendingPathComponent("store"))
+                        let installer = Installer(library: library)
+                        try lay(f, v)
+                        try lay(g, w)
+                        XCTAssertTrue(installer.isInstalled(f, v) && installer.isInstalled(g, w), "\(f) \(v), \(g) \(w)")
+                        let place = try XCTUnwrap(shared.first)
+                        XCTAssertEqual(library.occupancy().shared, Library.fileSize(library.map(place)).map { _ in
+                            shared.reduce(0) { $0 + (Library.fileSize(library.map($1)) ?? 0) } }, "\(f) \(g): counted once")
+                        XCTAssertFalse(installer.leaving(f, [v]).contains { shared.contains($0.place) }, "\(f) \(v)")
+                        try installer.uninstall(f)
+                        for place in shared { XCTAssertTrue(fm.fileExists(atPath: library.map(place)), "\(place) stays with \(g)") }
+                        XCTAssertTrue(installer.isInstalled(g, w), "\(g) \(w) whole")
+                        try installer.uninstall(g)
+                        for place in shared { XCTAssertFalse(fm.fileExists(atPath: library.map(place)), "\(place) goes with the last") }
+                    }
+                }
+            }
+        }
     }
 
     /// The disk may take a version only in place of the other: the plan says what the other gives back — its own

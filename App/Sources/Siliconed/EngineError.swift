@@ -101,6 +101,9 @@ package enum EngineError: Error, Equatable, Sendable, Codable, LocalizedError, C
     case promptReservedText(text: String)
     /// A prompt longer than the model reads: `tokens` counted, `max` at most (`Request.maximumPromptTokens`).
     case promptTooLong(tokens: Int, max: Int)
+    /// A prompt shorter than the model reads, its writer not asked or not there (`FamilyTraits.ShortPrompt.floor`): `tokens`
+    /// counted, `min` at least.
+    case promptTooShort(tokens: Int, min: Int)
     /// An XY grid (`RenderGrid`) whose axes do not make a grid (see `GridRefusal`).
     case gridRefused(reason: GridRefusal)
     /// An XY grid of more cells than `max` (`RenderGrid.maxCells`): one render per cell.
@@ -168,6 +171,8 @@ package enum EngineError: Error, Equatable, Sendable, Codable, LocalizedError, C
         case notMultiple = "not_multiple"
         /// A side longer than the model computes (`Format.maximumSide(for:)`: a position table's reach).
         case sideTooLong = "side_too_long"
+        /// An area smaller than the model draws (`Format.minimumArea(for:)`); the bound is that area, in pixels.
+        case areaTooSmall = "area_too_small"
     }
 
     /// Why a prompt's alternatives do not parse — `code` refines into `prompt_syntax.<rawValue>`.

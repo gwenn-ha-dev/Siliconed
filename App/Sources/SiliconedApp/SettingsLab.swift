@@ -35,6 +35,17 @@ struct LabInstructionsPane: View {
     private var gesture: PromptWriterInstructions.Gesture { selection.instructionGesture }
 
     var body: some View {
+        SettingsGroup("Renders") {
+            @Bindable var lab = lab
+            SettingRow(Text("Write Out Short Prompts"),
+                       Text(lab.writesShortPrompts ? "A model that reads only a detailed description has a short prompt written out by the writer, as its render’s first stage." as LocalizedStringKey
+                                                   : "Every prompt is rendered as typed."),
+                       detail: "The image keeps both: the prompt written, which renders it again, and the one typed.") {
+                IconTile(symbol: "text.append", color: Palette.sky, side: 26)
+            } trailing: {
+                SettingSwitch("Write Out Short Prompts", isOn: $lab.writesShortPrompts)
+            }
+        }
         SettingsGroup("Instructions",
                       footer: "Sent in English, as written, to the writer before each Rewrite or Describe for this model. What you leave untouched follows Siliconed’s own instructions from version to version.") {
             VStack(alignment: .leading, spacing: 10) {

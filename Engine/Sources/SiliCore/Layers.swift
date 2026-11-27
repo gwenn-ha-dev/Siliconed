@@ -78,6 +78,11 @@ public final class Layers: @unchecked Sendable {
         try Block.prepare(block(d), files: files, budget: budget, share: .gpu)
     }
 
+    /// **Whether `open` would hold over `floor`**, nothing allocated (`Block.admit`).
+    public static func admit(_ d: Declaration, files: [SafeTensors], budget: Int, floor: Int = Stage.restingFloor()) throws {
+        try Block.admit(block(d), files: files, budget: budget, share: .gpu, floor: floor)
+    }
+
     private init(_ d: Declaration, _ block: Block) { (declaration, self.block) = (d, block) }
 
     // MARK: - The loop

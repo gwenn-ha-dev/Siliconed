@@ -70,6 +70,7 @@ final class EngineWorkerTests: XCTestCase {
         request.detail = .more
         request.solver = .dpmpp2m
         request.variations = [Variation(seed: 9, strength: 0.25)]
+        request.rewrite = "Write it out."
         let library = Library(root: URL(fileURLWithPath: "/tmp/models"), local: URL(fileURLWithPath: "/tmp/mac"))
         let (order, blobs) = RenderOrder.of(request, seeds: [7, 8], model: "some-model", library: library,
                                             neuralEngine: true, firstBlob: 40)
@@ -124,13 +125,15 @@ final class EngineWorkerTests: XCTestCase {
                 h.cycles = [Engine.Cycle(rows: 2560, shareable: 4096, unit: 512, seconds: 8.39, tflops: 6.1, neuralEngine: 3.4, gpu: 4.2),
                             Engine.Cycle(rows: 0, shareable: 4096, unit: 512, zero: true, seconds: 9.1, tflops: 5.6)]
                 f.stages = [h]; f.neuralEngine = 0.25; return f }(),
-            tokens: 12, detail: .more, solver: .dpmpp2m, variations: [Variation(seed: 1, strength: 0.5)], modelName: "M",
+            tokens: 12, typed: "a lighthouse", detail: .more, solver: .dpmpp2m, variations: [Variation(seed: 1, strength: 0.5)], modelName: "M",
             isImportedModel: true, loraOrigins: [.init(name: "x", sha256: "ab")])
         var held = Engine.Held(stage: .text)
         held.held = 1 << 30; held.ring = 2
         let events: [Engine.Event] = [
             .start(Engine.Plan(denoising: DenoisingPlan(startStep: 2, startSigma: 0.7, evaluations: 6), seeds: [42, 43], stages: [.text, .image, .denoising, .decoding])),
             .stage(.denoising, image: 1),
+            .stage(.writing, image: 0),
+            .written("A lighthouse at dawn, seen from the shore."),
             .text(tokens: 12, tokenizer: 0.01, encoder: 0.99, cached: true),
             .encoding(seconds: 0.3),
             .step(image: 1, index: 3, total: 6, sigma: 0.123456789, seconds: 1.5, latentGridHeight: 2, latentGridWidth: 3),
@@ -254,15 +257,19 @@ final class EngineWorkerTests: XCTestCase {
 
     /// The app and its worker of the same build talk: a writer's gesture in an empty library fails as the writer says.
     /// Then, idle past its silence, the worker lives on: its clock runs only with a call in hand.
+    ///
+    /// The silence covers Core AI's first call: the worker's queue begins with it (`WorkerServer.witness`), ahead of the
+    /// call, and it took 1.36 s on its own on the M1 Pro (26/11) — a silence of 1 s killed the worker before it answered.
     func testTheWorkerOfThisBuildAnswers() async throws {
         let url = Bundle(for: Self.self).bundleURL.deletingLastPathComponent().appendingPathComponent("silicore-worker")
         guard FileManager.default.isExecutableFile(atPath: url.path) else { throw XCTSkip("no silicore-worker at \(url.path)") }
-        let worker = EngineWorker(executable: url, silence: 1)
+        let silence: TimeInterval = 5
+        let worker = EngineWorker(executable: url, silence: silence)
         defer { worker.stop() }
         let error = try await ending(worker)
         XCTAssertEqual(error as? PromptWriter.Failure, .notInstalled, "\(String(describing: error))")
         let pid = try XCTUnwrap(worker.pid)
-        try await Task.sleep(for: .seconds(2.5))
+        try await Task.sleep(for: .seconds(silence + 1))
         XCTAssertEqual(worker.pid, pid)
     }
 

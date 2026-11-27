@@ -1,0 +1,12 @@
+# MiniMax H3 (image and video) only: the oracle's versions, but diffusers 0.43, the first with the H3 pipelines.
+# A separate environment, so the other families' goldens stay written with diffusers 0.41 (requirements.txt).
+accelerate==1.15.0
+diffusers==0.43.0
+huggingface_hub==1.33.0
+numpy==2.5.3
+pillow==12.3.0
+safetensors==0.8.0
+tokenizers==0.23.2
+torch==2.14.1
+torchvision==0.29.1
+transformers==5.19.0

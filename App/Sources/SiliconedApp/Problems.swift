@@ -130,6 +130,8 @@ struct Problem: Equatable, Sendable {
                 return String(localized: "\(Figures.size(w, h)): each side must be a multiple of \(String(bound)).")
             case .sideTooLong:
                 return String(localized: "\(Figures.size(w, h)): this model draws \(String(bound)) px at most on a side.")
+            case .areaTooSmall:
+                return String(localized: "\(Figures.size(w, h)): this model draws no less than the area of \(Format.areaLabel(bound)).")
             }
         case .formatUnreadable(let t):                               // format_unreadable
             return String(localized: "“\(t)” isn’t a size: write it as width × height, like 832x1216.")
@@ -148,6 +150,8 @@ struct Problem: Equatable, Sendable {
             return String(localized: "The prompt contains \(text), a text the model reserves for its reference images.")
         case let .promptTooLong(tokens, max):                        // prompt_too_long
             return String(localized: "The prompt is too long: \(String(tokens)) tokens, this model reads \(String(max)) at most.")
+        case let .promptTooShort(tokens, min):                       // prompt_too_short
+            return String(localized: "The prompt is too short: \(String(tokens)) tokens, this model reads a detailed description of \(String(min)) at least.")
         case .gridRefused(let reason):                               // grid_refused
             switch reason {
             case .emptyAxis: return String(localized: "An axis of the grid has no value.")
@@ -293,6 +297,8 @@ struct Problem: Equatable, Sendable {
             return String(localized: "Remove \(text) from the prompt.")
         case .promptTooLong:
             return String(localized: "Shorten the prompt.")
+        case .promptTooShort:
+            return String(localized: "Write the prompt out, or switch on Write Out Short Prompts in Settings › Prompt Lab.")
         case .gridRefused(let reason):
             switch reason {
             case .groupNotOnAxis:

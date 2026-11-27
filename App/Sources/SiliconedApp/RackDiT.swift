@@ -101,11 +101,13 @@ struct DiTBox: View {
     // ── Size in two scales (Beta): a proportion, then a resolution; the table is `SizeScales` ──
 
     /// The two menus and the pixels they give. The shown choice is read from the form's size, so a size typed by hand, or
-    /// restored with an image, shows « Custom » instead of a proportion it is not. A greyed entry says why (the model's
-    /// limit), as the default menu does.
+    /// restored with an image, shows « Custom » instead of a proportion it is not. Each menu offers only what the chosen
+    /// model renders (`AppState.offers`): Anima's 2K is the square alone, MiniMax-H3-Image has no 1K.
     @ViewBuilder private var scales: some View {
         let current = app.sizeCell
-        let resolution = current?.resolution ?? .oneK
+        // A size off the table: the first resolution the model offers the square at (MiniMax-H3-Image has no 1K).
+        let resolution = current?.resolution
+            ?? SizeResolution.allCases.first { app.offers(SizeScales.cell(SizeRatio(1, 1), $0)!) } ?? .oneK
         let ratio = current?.ratio ?? SizeRatio(1, 1)
         Field(title: "Size") {
             Picker("Proportion", selection: Binding<SizeRatio?>(
@@ -114,9 +116,8 @@ struct DiTBox: View {
                 if current == nil { Text("Custom").tag(SizeRatio?.none) }
                 ForEach(Array([[SizeRatio(1, 1)], SizeScales.portraits, SizeScales.landscapes].enumerated()), id: \.offset) { group in
                     if group.offset > 0 { Divider() }
-                    ForEach(group.element, id: \.self) { r in
-                        let cell = SizeScales.cell(r, resolution)!
-                        scaleItem(cell, title: ratioTitle(cell)).tag(Optional(r))
+                    ForEach(group.element.filter { app.offers(SizeScales.cell($0, resolution)!) }, id: \.self) { r in
+                        Text(verbatim: ratioTitle(SizeScales.cell(r, resolution)!)).tag(Optional(r))
                     }
                 }
             }
@@ -126,12 +127,12 @@ struct DiTBox: View {
                 get: { current?.resolution },
                 set: { if let q = $0 { app.selectScale(ratio, q) } })) {
                 if current == nil { Text("Custom").tag(SizeResolution?.none) }
-                ForEach(SizeResolution.allCases, id: \.self) { q in
-                    scaleItem(SizeScales.cell(ratio, q)!, title: q.rawValue).tag(Optional(q))
+                ForEach(SizeResolution.allCases.filter { app.offers(SizeScales.cell(ratio, $0)!) }, id: \.self) { q in
+                    Text(verbatim: q.rawValue).tag(Optional(q))
                 }
             }
             .labelsHidden().fixedSize()
-            .help("1K is about 1 megapixel, 2K about 4")
+            .help("1K is about 1 megapixel, 2K about 4, 4K about 16")
             Text(verbatim: Figures.size(app.format.width, app.format.height)).monospacedDigit().foregroundStyle(Palette.secondary)
         } accessory: {
             sizePencil
@@ -145,15 +146,6 @@ struct DiTBox: View {
             .help("Type a size (width × height)")
             .accessibilityLabel(Text("Type a size (width × height)"))
             .popover(isPresented: $customSize, arrowEdge: .trailing) { CustomSize(app: app) }
-    }
-
-    /// An entry of either menu: its title, or why it is greyed.
-    @ViewBuilder private func scaleItem(_ cell: SizeCell, title: String) -> some View {
-        if let why = app.scaleUnavailable(cell) {
-            Text(verbatim: "\(title) · \(why)").disabled(true)
-        } else {
-            Text(verbatim: title)
-        }
     }
 
     /// « 3:4 », or « ≈ 9:16 » where the pixels at this resolution are not quite that proportion.

@@ -9,7 +9,7 @@ final class SizeScalesTests: XCTestCase {
     private func cell(_ r: SizeRatio, _ q: SizeResolution) -> SizeCell { SizeScales.cell(r, q)! }
 
     /// Every ratio × resolution has a cell; every side is a multiple of 32 (the strictest family rule, so all families'), at least 512,
-    /// and within the area each scale names: 1K about 1 Mpx (0.9 to 1.1), 2K about 4 Mpx (3.6 to 4.2).
+    /// and within the area each scale names: 1K about 1 Mpx (0.9 to 1.1), 2K about 4 Mpx (3.6 to 4.2), 4K about 16 (16 to 17).
     func testEveryCellIsMultipleOf32AndNearItsArea() {
         for ratio in SizeScales.ratios {
             for q in SizeResolution.allCases {
@@ -18,24 +18,32 @@ final class SizeScalesTests: XCTestCase {
                 XCTAssertEqual(c.height % 32, 0, "\(ratio) \(q)")
                 XCTAssertGreaterThanOrEqual(min(c.width, c.height), Format.minimumSide)
                 let mpx = Double(c.area) / 1_000_000
-                if q == .oneK { XCTAssertTrue((0.9...1.1).contains(mpx), "\(ratio) 1K \(mpx)") }
-                else { XCTAssertTrue((3.6...4.2).contains(mpx), "\(ratio) 2K \(mpx)") }
+                switch q {
+                case .oneK: XCTAssertTrue((0.9...1.1).contains(mpx), "\(ratio) 1K \(mpx)")
+                case .twoK: XCTAssertTrue((3.6...4.2).contains(mpx), "\(ratio) 2K \(mpx)")
+                case .fourK: XCTAssertTrue((16.0...17.0).contains(mpx), "\(ratio) 4K \(mpx)")
+                }
                 XCTAssertEqual(c.ratio.orientation, c.format.orientation, "\(ratio)")
             }
         }
     }
 
     /// The proportions the table claims, checked by arithmetic: exact everywhere but 9:16 and 16:9 at 1K, which are a 4:7
-    /// (1.6 % off) and shown « ≈ ». At 2K, 1440 × 2560 is exactly 9:16.
-    func testProportionsAreExactExceptTheOneKNineSixteenth() {
+    /// (1.6 % off), and 2:3 and 9:16 at 4K (MiniMax-H3-Image's sizes, 0.3 % and 0.2 % off), all shown « ≈ ». At 2K,
+    /// 1440 × 2560 is exactly 9:16.
+    func testProportionsAreExactExceptTheOnesShownApproximate() {
+        func turned(_ r: SizeRatio) -> [SizeRatio] { [r, SizeRatio(r.height, r.width)] }
+        let approximate = Set(turned(SizeRatio(9, 16)).map { "\($0)@1K" }
+                              + (turned(SizeRatio(2, 3)) + turned(SizeRatio(9, 16))).map { "\($0)@4K" })
         for ratio in SizeScales.ratios {
             for q in SizeResolution.allCases {
                 let c = cell(ratio, q)
                 let exact = c.width * ratio.height == c.height * ratio.width
-                let nineSixteenthAtOneK = (ratio == SizeRatio(9, 16) || ratio == SizeRatio(16, 9)) && q == .oneK
-                XCTAssertEqual(exact, !nineSixteenthAtOneK, "\(ratio) \(q)")
-                XCTAssertEqual(c.isApproximate, nineSixteenthAtOneK, "\(ratio) \(q)")
+                let shownApproximate = approximate.contains("\(ratio)@\(q.rawValue)")
+                XCTAssertEqual(exact, !shownApproximate, "\(ratio) \(q)")
+                XCTAssertEqual(c.isApproximate, shownApproximate, "\(ratio) \(q)")
                 XCTAssertEqual(c.deviation == 0, exact)
+                XCTAssertLessThan(c.deviation, q == .oneK ? 0.02 : 0.004, "\(ratio) \(q)")
             }
         }
         let tall = cell(SizeRatio(9, 16), .oneK)
@@ -49,21 +57,22 @@ final class SizeScalesTests: XCTestCase {
         XCTAssertFalse(exact.isApproximate)
     }
 
-    /// The table, as published (the issue's, with 9:16 at 2K made exact): the pixels of each portrait, the landscapes their turn.
+    /// The table, as published (the issue's, with 9:16 at 2K made exact; 4K MiniMax-H3-Image's): the pixels of each
+    /// portrait, the landscapes their turn.
     func testTheTable() {
-        let portraits: [(SizeRatio, (Int, Int), (Int, Int))] = [
-            (SizeRatio(1, 1), (1024, 1024), (2048, 2048)),
-            (SizeRatio(4, 5), (896, 1120), (1792, 2240)),
-            (SizeRatio(3, 4), (864, 1152), (1728, 2304)),
-            (SizeRatio(2, 3), (832, 1248), (1664, 2496)),
-            (SizeRatio(9, 16), (768, 1344), (1440, 2560)),
+        let portraits: [(SizeRatio, [(Int, Int)])] = [
+            (SizeRatio(1, 1), [(1024, 1024), (2048, 2048), (4096, 4096)]),
+            (SizeRatio(4, 5), [(896, 1120), (1792, 2240), (3584, 4480)]),
+            (SizeRatio(3, 4), [(864, 1152), (1728, 2304), (3552, 4736)]),
+            (SizeRatio(2, 3), [(832, 1248), (1664, 2496), (3360, 5024)]),
+            (SizeRatio(9, 16), [(768, 1344), (1440, 2560), (3072, 5472)]),
         ]
-        for (r, one, two) in portraits {
-            XCTAssertEqual([cell(r, .oneK).width, cell(r, .oneK).height], [one.0, one.1], "\(r)")
-            XCTAssertEqual([cell(r, .twoK).width, cell(r, .twoK).height], [two.0, two.1], "\(r)")
-            let turned = SizeRatio(r.height, r.width)
-            XCTAssertEqual([cell(turned, .oneK).width, cell(turned, .oneK).height], [one.1, one.0], "\(turned)")
-            XCTAssertEqual([cell(turned, .twoK).width, cell(turned, .twoK).height], [two.1, two.0], "\(turned)")
+        for (r, sizes) in portraits {
+            for (q, (w, h)) in zip(SizeResolution.allCases, sizes) {
+                XCTAssertEqual([cell(r, q).width, cell(r, q).height], [w, h], "\(r) \(q)")
+                let turned = SizeRatio(r.height, r.width)
+                XCTAssertEqual([cell(turned, q).width, cell(turned, q).height], [h, w], "\(turned) \(q)")
+            }
         }
         XCTAssertNil(SizeScales.cell(SizeRatio(21, 9), .oneK))
     }
@@ -93,6 +102,42 @@ final class SizeScalesTests: XCTestCase {
         }
     }
 
+    /// **MiniMax-H3-Image draws no less than 2048²**: none of 1K, and of 2K only the square; every other cell under it is
+    /// refused for its area, the bound said in pixels. Its 4K is whole, and offered: its recipe goes to 16 Mpx.
+    func testH3ImageKeepsTheSquareAt2KAndAll4K() {
+        for ratio in SizeScales.ratios {
+            for q in SizeResolution.allCases {
+                let c = cell(ratio, q), refusal = SizeScales.refusal(c, family: .h3Image)
+                if q == .fourK || (ratio == SizeRatio(1, 1) && q == .twoK) {
+                    XCTAssertNil(refusal, "\(ratio) \(q)")
+                    XCTAssertTrue(SizeScales.offers(c, family: .h3Image), "\(ratio) \(q)")
+                    continue
+                }
+                XCTAssertFalse(SizeScales.offers(c, family: .h3Image), "\(ratio) \(q)")
+                guard case .formatRefused(_, _, .areaTooSmall, let bound)? = refusal else { return XCTFail("\(ratio) \(q): \(String(describing: refusal))") }
+                XCTAssertEqual(bound, 2048 * 2048)
+            }
+        }
+    }
+
+    /// **4K is offered to the model made for it alone.** The engine renders 4096² for most families (Z-Image's positions
+    /// reach 8192 px a side), but their recipes stop at 2048²: the table does not offer them four times their largest
+    /// size. Their 1K and 2K are offered exactly as the preflight takes them (Anima's 2K, the square alone).
+    func testFourKIsOfferedToH3ImageAlone() {
+        for family in Family.allCases {
+            for ratio in SizeScales.ratios {
+                let c = cell(ratio, .fourK)
+                XCTAssertEqual(SizeScales.offers(c, family: family), family == .h3Image, "\(family) \(ratio)")
+                guard family != .h3Image else { continue }
+                for q in [SizeResolution.oneK, .twoK] {
+                    let c = cell(ratio, q)
+                    XCTAssertEqual(SizeScales.offers(c, family: family), SizeScales.refusal(c, family: family) == nil, "\(family) \(ratio) \(q)")
+                }
+            }
+        }
+        XCTAssertNil(SizeScales.refusal(cell(SizeRatio(1, 1), .fourK), family: .zImage))
+    }
+
     /// The table finds its own cells back, and nothing else: the default menu's 896 × 1152 (7:9) is no cell.
     func testMatchingAFormat() {
         for ratio in SizeScales.ratios {
@@ -116,7 +161,8 @@ final class SizeScalesTests: XCTestCase {
         let c = try SizeScales.parse("3:4@2K")
         XCTAssertEqual([c.width, c.height], [1728, 2304])
         XCTAssertThrowsError(try SizeScales.parse("21:9@1K")) { XCTAssertEqual($0 as? SizeScaleError, .unknownRatio("21:9")) }
-        XCTAssertThrowsError(try SizeScales.parse("3:4@4K")) { XCTAssertEqual($0 as? SizeScaleError, .unknownResolution("4K")) }
+        XCTAssertEqual(try SizeScales.parse("3:4@4K").format, RecommendedFormat(3552, 4736))
+        XCTAssertThrowsError(try SizeScales.parse("3:4@8K")) { XCTAssertEqual($0 as? SizeScaleError, .unknownResolution("8K")) }
         for bad in ["3:4", "3@2K", "a:b@2K", "3:4@", "0:4@1K", "3:4@2K@1K"] {
             XCTAssertThrowsError(try SizeScales.parse(bad), bad) {
                 if case .unreadable = $0 as! SizeScaleError {} else if bad == "3:4@" {} else { XCTFail(bad) }
