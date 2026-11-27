@@ -183,6 +183,8 @@ struct Problem: Equatable, Sendable {
             return String(localized: "The image couldn’t be encoded as PNG.")
         case .imageWriteFailed(let f):                               // image_write_failed
             return String(localized: "The image couldn’t be saved to \(f).")
+        case .videoWriteFailed(let f):                               // video_write_failed
+            return String(localized: "The video couldn’t be saved to \(f).")
         case let .unsupportedLoRA(f, reason):                        // unsupported_lora
             switch reason {
             case .notALoRA: return String(localized: "\(file(f)) is a model, not a LoRA.")
@@ -326,7 +328,7 @@ struct Problem: Equatable, Sendable {
             return String(localized: "Choose Normal.")
         case .imageUnreadable:
             return String(localized: "Choose a PNG, JPEG or HEIC image.")
-        case .imageWriteFailed:
+        case .imageWriteFailed, .videoWriteFailed:
             return String(localized: "Check that the folder exists and that you can write to it.")
         case .unsupportedLoRA(_, .notALoRA):
             return String(localized: "Import it as a model instead.")

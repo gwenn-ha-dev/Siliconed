@@ -1,16 +1,17 @@
+import AVFoundation
 import Foundation
 import SiliCore
 import Siliconed
 
 // **MiniMax H3 (the video), stage by stage** — `siliconed check h3 <stage>`.
 //
-//     vae, audio
+//     vae, audio, movie
 //
 // The goldens are written by `tools/oracle/h3-video.py` under `h3/` in the goldens folder, in H3-Image's environment
 // (diffusers 0.43, `tools/oracle/requirements-h3.txt`).
 
 enum H3Stages {
-    static let all: [Stage] = [vae, audio]
+    static let all: [Stage] = [vae, audio, movie]
 
     static let model = "h3"
 
@@ -81,6 +82,72 @@ enum H3Stages {
             return out
         }
         report.add(Judge.planes("waveforms", engine: audio, oracle: expected, witness: witness.float32("audio"), planes: H3AudioDecoder.channels))
+        return report
+    }
+
+    // MARK: - The movie
+
+    /// **The MP4 as the render writes it**, from the two goldens' latents through both decoders in the render's order:
+    /// the sound first (whole, 1.3 MB), then the frames one at a time into the movie, the sound alongside. The latents are
+    /// the stages' own, so the picture lasts 39 frames (1.6 s) and the sound its 5 s: the file is for the eye and the ear,
+    /// what a player reads of it is checked, its pixels are judged by `MovieTests`.
+    static let movie = Stage(
+        model: model, name: "movie",
+        proves: "the MP4 the render writes (Movie: HEVC 4:2:0 tagged BT.709 at 24 frames a second, AAC stereo at 32 kHz, the index at the front) from the vae and audio goldens' latents through both decoders, the sound decoded first and written alongside the frames: what a player reads back",
+        sizes: ["768x512"], options: ["--mp4"],
+        oracle: "tools/oracle/h3-video.py vae --size {size}; audio", weights: ["video VAE", "audio VAE"],
+        rule: "the file reads back with every frame at its size and 24 a second, two channels at 32 kHz, the sound's length; the picture and the sound judged by eye and ear (`--mp4 <path>` keeps the file)"
+    ) { invocation in
+        let report = Report(title: "\(model) movie \(invocation.size)")
+        let video = try invocation.goldens.open("h3/goldens-h3-vae-\(invocation.size)-39.safetensors")
+        let sound = try invocation.goldens.open("h3/goldens-h3-audio-124.safetensors")
+        guard let entry = video.entries["latent"], let latent = video.float32("latent"),
+              let soundEntry = sound.entries["latent"], let soundLatent = sound.float32("latent") else {
+            throw Skip("the vae or audio golden's latent is missing")
+        }
+        let (count, h, w) = (entry.shape[1], entry.shape[2], entry.shape[3])
+        let videoPath = try component("video-vae.safetensors"), audioPath = try component("audio-vae.safetensors")
+        let path = invocation.extras["--mp4"] ?? FileManager.default.temporaryDirectory.appendingPathComponent("h3-movie-\(invocation.size).mp4").path
+        let (frames, latents, values, soundValues) = (H3VAEDecoder.frames(latentFrames: count), soundEntry.shape[2], Array(latent), Array(soundLatent))
+        let samples = try blocking { () async throws -> [Float] in
+            let decoder = try await H3AudioDecoder.open(path: audioPath, latents: latents, budget: MemoryBudget.machineCeiling())
+            defer { decoder.close() }
+            var out: [Float] = []
+            try await decoder.waveforms(soundValues) { out = Array($0) }
+            return out
+        }
+        try blocking { () async throws in
+            let movie = try Movie(path: path, width: 16 * w, height: 16 * h, framesPerSecond: 24,
+                                  sound: Movie.Sound(samples: samples, channels: H3AudioDecoder.channels, rate: H3AudioDecoder.sampleRate))
+            do {
+                let decoder = try await H3VAEDecoder.open(path: videoPath, latentHeight: h, latentWidth: w, budget: MemoryBudget.machineCeiling())
+                defer { decoder.close() }
+                try await decoder.frames(values, count: count) { _, frame in try await movie.append(frame) }
+                try await movie.finish()
+            } catch { movie.cancel(); throw error }
+        }
+        print("h3 movie: " + path)
+        let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+        let read = try blocking { () async throws -> (frames: Int, size: CGSize, fps: Float, rate: Double, channels: UInt32, seconds: Double) in
+            let videoTrack = try await asset.loadTracks(withMediaType: .video).first!, audioTrack = try await asset.loadTracks(withMediaType: .audio).first!
+            let (size, fps) = try await videoTrack.load(.naturalSize, .nominalFrameRate)
+            let stream = CMAudioFormatDescriptionGetStreamBasicDescription(try await audioTrack.load(.formatDescriptions).first!)!.pointee
+            let seconds = try await audioTrack.load(.timeRange).duration.seconds
+            let reader = try AVAssetReader(asset: asset)
+            let output = reader.outputProvider(for: AVAssetReaderTrackOutput(track: videoTrack, outputSettings: nil))
+            try reader.start()
+            var n = 0
+            while let buffer = try await output.next() { n += buffer.withUnsafeSampleBuffer { CMSampleBufferGetNumSamples($0) } }
+            return (n, size, fps, stream.mSampleRate, stream.mChannelsPerFrame, seconds)
+        }
+        let given = Double(samples.count / H3AudioDecoder.channels) / Double(H3AudioDecoder.sampleRate)
+        report.add(Judge.holds("frames", read.frames == frames, note: "\(read.frames) of \(frames)"))
+        report.add(Judge.holds("size and rate", read.size == CGSize(width: 16 * w, height: 16 * h) && abs(read.fps - 24) < 0.01,
+                               note: "\(Int(read.size.width)) × \(Int(read.size.height)) at \(read.fps)"))
+        report.add(Judge.holds("sound", read.rate == Double(H3AudioDecoder.sampleRate) && read.channels == 2,
+                               note: "\(read.channels) channels at \(Int(read.rate)) Hz"))
+        report.add(Judge.bound("sound's length", abs(read.seconds - given), 1024 / Double(H3AudioDecoder.sampleRate), unit: "s",
+                               note: String(format: "%.3f s of %.3f", read.seconds, given)))
         return report
     }
 

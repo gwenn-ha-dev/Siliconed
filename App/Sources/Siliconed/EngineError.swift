@@ -124,6 +124,8 @@ package enum EngineError: Error, Equatable, Sendable, Codable, LocalizedError, C
     case imageEncodingFailed
     /// The PNG could not be written there.
     case imageWriteFailed(file: String)
+    /// The MP4 could not be encoded or written there (`Movie`).
+    case videoWriteFailed(file: String)
     /// A LoRA map the engine cannot apply (see `LoRARefusal`).
     case unsupportedLoRA(file: String, reason: LoRARefusal)
     /// A LoRA made for another model: `target` is the one it was made for.
@@ -230,7 +232,7 @@ package enum EngineError: Error, Equatable, Sendable, Codable, LocalizedError, C
     package enum DiskWrite: String, Sendable, Equatable, Codable, CaseIterable {
         /// Files into the library: an installation, a download, an import, a move.
         case library
-        /// An image out of the app: a PNG saved, exported, or written by Save Every Image To….
+        /// An image out of the app: a PNG saved, exported, or written by Save Every Image To…; a video's MP4.
         case image
     }
 

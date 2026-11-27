@@ -75,7 +75,7 @@ package final class H3VAEDecoder {
 
     /// **The DiT's latent `[24, count, h, w]` to its frames**, each handed to `sink` in order as `[3, 16h, 16w]` in
     /// [0, 1], before the pipeline's 8-bit truncation: what the check judges and the movie writes.
-    package func frames(_ latent: [Float], count: Int, sink: (Int, UnsafeBufferPointer<Float>) throws -> Void) async throws {
+    package func frames(_ latent: [Float], count: Int, sink: (Int, [Float]) async throws -> Void) async throws {
         let clips = (count - 2) / Self.step, pixels = frame.count
         precondition(Self.frames(latentFrames: count) == clips * Self.kept + Self.overlap)
         var written = 0
@@ -95,7 +95,7 @@ package final class H3VAEDecoder {
                         for p in 0..<plane { frame[into + p] = clip[from + p] }
                     }
                 }
-                try emit(written, sink)
+                try await emit(written, sink)
                 written += 1
             }
             // The next clip's overlap: frames [23, 28) of this one, kept as decoded.
@@ -109,13 +109,13 @@ package final class H3VAEDecoder {
         }
         for k in 0..<Self.overlap {
             for i in 0..<pixels { frame[i] = tail[k * pixels + i] }
-            try emit(written, sink)
+            try await emit(written, sink)
             written += 1
         }
     }
 
     /// `frame` scaled to the pixels (`· pixel_std + pixel_mean`, clamped), handed to `sink` as frame `index`.
-    private func emit(_ index: Int, _ sink: (Int, UnsafeBufferPointer<Float>) throws -> Void) throws {
+    private func emit(_ index: Int, _ sink: (Int, [Float]) async throws -> Void) async throws {
         let plane = frame.count / 3
         frame.withUnsafeMutableBufferPointer { p in
             for c in 0..<3 {
@@ -123,7 +123,7 @@ package final class H3VAEDecoder {
                 for i in 0..<plane { p[c * plane + i] = min(max(p[c * plane + i] * s + m, 0), 1) }
             }
         }
-        try frame.withUnsafeBufferPointer { try sink(index, $0) }
+        try await sink(index, frame)
     }
 
     /// Everything let go.

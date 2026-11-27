@@ -47,6 +47,7 @@ extension EngineError {
         case .imageUnreadable: return "image_unreadable"
         case .imageEncodingFailed: return "image_encoding_failed"
         case .imageWriteFailed: return "image_write_failed"
+        case .videoWriteFailed: return "video_write_failed"
         case .unsupportedLoRA: return "unsupported_lora"
         case .loraForOtherModel: return "lora_for_other_model"
         case .incompatibleChain: return "incompatible_chain"
@@ -156,6 +157,7 @@ extension EngineError {
         case .imageUnreadable(let file): return "This image cannot be read: \(file)."
         case .imageEncodingFailed: return "The image could not be encoded as PNG."
         case .imageWriteFailed(let file): return "The image could not be saved to \(file)."
+        case .videoWriteFailed(let file): return "The video could not be saved to \(file)."
         case let .unsupportedLoRA(file, reason):
             switch reason {
             case .notALoRA: return "\(file) is a model, not a LoRA."
@@ -248,7 +250,7 @@ extension EngineError {
         case .detailUnsupported: return "Choose Normal."
         case .imageUnreadable: return "Choose a PNG, JPEG or HEIC image."
         case .imageEncodingFailed: return nil
-        case .imageWriteFailed: return "Check that the folder exists and that you can write to it."
+        case .imageWriteFailed, .videoWriteFailed: return "Check that the folder exists and that you can write to it."
         case .unsupportedLoRA(_, .notALoRA): return "Import it as a model instead."
         case .unsupportedLoRA(_, .noTarget): return "Choose a LoRA made for one of the app's models."
         case .unsupportedLoRA(_, .unsupportedKind): return "Choose a plain LoRA (lora_A and lora_B, or lora_down and lora_up) made for the model's DiT."
