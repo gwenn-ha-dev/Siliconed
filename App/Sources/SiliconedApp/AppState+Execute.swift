@@ -18,9 +18,9 @@ extension AppState {
             let references = try await Task.detached(priority: .userInitiated) {
                 try sources.map { try $0.imageRGB() }
             }.value
-            // The starting image (img2img), decoded off the main thread too, as `siliconed-dev render --image` reads it; the
-            // request fills and crops it to the format at once (`Request.image`).
-            let startSource = settings.strength == nil ? nil : job.start
+            // The starting image (img2img, or a video's first frame), decoded off the main thread too, as `siliconed-dev
+            // render --image` reads it; the request fills and crops it to the format at once (`Request.image`).
+            let startSource = job.start
             let start = try await Task.detached(priority: .userInitiated) { try startSource?.imageRGB() }.value
             var request = Request(settings.modelPrompt ?? settings.prompt, width: settings.format.width,
                                   height: settings.format.height, seed: job.seeds[0],

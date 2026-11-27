@@ -14975,6 +14975,46 @@
         }
       }
     },
+    "Drop an image here to describe it, or to start the video from it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lege hier ein Bild ab, um es zu beschreiben oder das Video davon ausgehen zu lassen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suelta aquí una imagen para describirla o para que el vídeo parta de ella."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déposez une image ici pour la décrire, ou pour en faire partir la vidéo."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trascina qui un’immagine per descriverla o per far partire il video da essa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ここに画像をドロップして説明させるか、動画の開始画像にします。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将图像拖放到此处以描述它，或让视频从它开始。"
+          }
+        }
+      }
+    },
     "Drop an image here to edit it." : {
       "localizations" : {
         "de" : {
@@ -39009,6 +39049,86 @@
         }
       }
     },
+    "The video can start from one image: its first frame." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Video kann von einem Bild ausgehen: seinem ersten Bild."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El vídeo puede partir de una imagen: su primer fotograma."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La vidéo peut partir d’une image : sa première image."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il video può partire da un’immagine: il suo primo fotogramma."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画は1枚の画像から始められます。それが最初のフレームになります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频可以从一张图像开始：作为它的第一帧。"
+          }
+        }
+      }
+    },
+    "The video can start from one image: its first frame. The others stay here, to be described." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Video kann von einem Bild ausgehen: seinem ersten Bild. Die anderen bleiben hier, um beschrieben zu werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El vídeo puede partir de una imagen: su primer fotograma. Las demás se quedan aquí, para describirlas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La vidéo peut partir d’une image : sa première image. Les autres restent ici, pour être décrites."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il video può partire da un’immagine: il suo primo fotogramma. Le altre restano qui, da descrivere."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画は1枚の画像から始められます。それが最初のフレームになります。ほかの画像は説明用にここに残ります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频可以从一张图像开始：作为它的第一帧。其余图像留在这里，用于描述。"
+          }
+        }
+      }
+    },
     "The video couldn’t be saved to %@." : {
       "localizations" : {
         "de" : {
@@ -39045,6 +39165,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法将视频存储到 %@。"
+          }
+        }
+      }
+    },
+    "The video starts from this image: its first frame, held at every step. The size can differ: the centre is kept." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Video geht von diesem Bild aus: sein erstes Bild, bei jedem Schritt gehalten. Das Format kann abweichen: Die Mitte bleibt erhalten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El vídeo parte de esta imagen: su primer fotograma, mantenido en cada paso. El formato puede ser otro: se conserva el centro."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La vidéo part de cette image : sa première image, tenue à chaque pas. Le format peut différer : le centre est gardé."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il video parte da questa immagine: il suo primo fotogramma, mantenuto a ogni passo. Il formato può differire: il centro viene mantenuto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画はこの画像から始まります。最初のフレームとして、各ステップで保持されます。サイズは異なってもかまいません。中央が保たれます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频从这张图像开始：作为第一帧，在每一步中保持不变。尺寸可以不同：保留中心部分。"
           }
         }
       }

@@ -224,6 +224,8 @@ package struct RemoteTraits: Codable, Equatable, Sendable {
     package var readsImages: Bool
     /// Whether its chain starts from an image (`Chain.acceptsStartImage`): the rack's starting image, img2img.
     package var startsFromImage: Bool
+    /// Whether that image is a frame it holds (`DenoisingModule.holdsStartImage`): no strength.
+    package var holdsStartImage: Bool
     package var acceptsDetail: Bool
     /// The step counts the denoiser has a schedule for, among 1…50.
     package var steps: [Int]
@@ -231,10 +233,11 @@ package struct RemoteTraits: Codable, Equatable, Sendable {
     package var text: String?, encoding: String?, decoding: String?
     /// How this model's weights are stored on the lending Mac (`WeightFormats`): the rack's labels.
     package var weights: WeightFormats
-    package init(maxReferences: Int, readsImages: Bool, startsFromImage: Bool, acceptsDetail: Bool, steps: [Int],
-                 text: String?, encoding: String?, decoding: String?, weights: WeightFormats) {
+    package init(maxReferences: Int, readsImages: Bool, startsFromImage: Bool, holdsStartImage: Bool = false, acceptsDetail: Bool,
+                 steps: [Int], text: String?, encoding: String?, decoding: String?, weights: WeightFormats) {
         self.weights = weights
         self.maxReferences = maxReferences; self.readsImages = readsImages; self.startsFromImage = startsFromImage
+        self.holdsStartImage = holdsStartImage
         self.acceptsDetail = acceptsDetail
         self.steps = steps; self.text = text; self.encoding = encoding; self.decoding = decoding
     }

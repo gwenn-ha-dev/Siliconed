@@ -112,13 +112,15 @@ extension MirrorServer {
         }
         let model = try Model.named(r.model, in: app.library)
         let denoising = model.chain.denoising
-        // A start goes with its strength, as this Mac's queue reads one (`AppState.execute`): without it, a render from noise.
-        if r.start == nil { r.strength = nil }
+        // A start goes with its strength — without it, a render from noise —, or alone as a frame the model holds
+        // (`DenoisingModule.holdsStartImage`).
+        let starts = r.start != nil && (r.strength != nil || denoising.holdsStartImage)
+        if !starts || denoising.holdsStartImage { r.strength = nil }
+        if starts { guard model.chain.acceptsStartImage else { throw EngineError.imageToImageUnsupported(model: r.model) } }
         if let strength = r.strength {
-            guard model.chain.acceptsStartImage else { throw EngineError.imageToImageUnsupported(model: r.model) }
             guard strength > 0, strength <= 1 else { throw EngineError.strengthOutOfRange(strength: strength) }
         }
-        try denoising.check(steps: r.steps, startImage: r.strength != nil)
+        try denoising.check(steps: r.steps, startImage: starts)
         // What the borrower's form offers for this model, from its traits: its word is not the last.
         if r.solver != .euler, !AppState.solverFamilies.contains(card.family) {
             throw Refused(.solverNotOffered(model: card.id, solver: r.solver.rawValue))
@@ -131,7 +133,7 @@ extension MirrorServer {
         }
         guard (1...8).contains(r.seeds.count) else { throw Refused(.seedCount) }
         let references = try r.references.map { try reference($0, images: images, from: identity) }
-        let start = try r.strength == nil ? nil : r.start.map { try reference($0, images: images, from: identity) }
+        let start = try starts ? r.start.map { try reference($0, images: images, from: identity) } : nil
         // A job that cites named subjects (which stayed on the borrower): the rewrite the model reads, and their
         // pictures last among the references — rebuilt as if the subjects were here.
         let subjects = r.subjectImages ?? 0
@@ -177,9 +179,11 @@ extension MirrorServer {
             throw Refused(.tooManyReferences(count: g.job.references.count, model: g.job.model, max: Self.gridReferenceBound))
         }
         let references = try g.job.references.map { try reference($0, images: images, from: identity) }
-        // Every cell starts from the image, at the base's strength or its own (a start strength axis), as the series of
-        // this Mac's form does; `enqueueGrid` drops it for a cell whose model does not start from one.
-        let start = try g.job.strength == nil ? nil : g.job.start.map { try reference($0, images: images, from: identity) }
+        // Every cell starts from the image, at the base's strength or its own (a start strength axis), or holds it as its
+        // first frame, as the series of this Mac's form does; `enqueueGrid` drops it for a cell whose model does not start
+        // from one. Without a strength, only where the base's model holds it.
+        let holds = (try? Model.named(g.job.model, in: app.library))?.chain.denoising.holdsStartImage ?? false
+        let start = try g.job.strength == nil && !holds ? nil : g.job.start.map { try reference($0, images: images, from: identity) }
         var settings = MirrorProjection.settings(g.job)
         if start == nil { settings.strength = nil }
         for id in Set(grid.cells.map { $0.model ?? g.job.model }) {

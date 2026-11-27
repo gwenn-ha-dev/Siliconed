@@ -56,7 +56,8 @@ final class HelpTraitsTests: XCTestCase {
 
     func testTheHelpSaysWhatTheFamiliesDeclare() throws {
         XCTAssertEqual(Set(denoisers.keys), Set(Family.allCases), "a family's denoiser is missing here")
-        let starting = Set(Family.allCases.filter { denoisers[$0]!.acceptsStartImage })
+        // img2img's: a first frame held (MiniMax H3's) has no strength, and its own sentence.
+        let starting = Set(Family.allCases.filter { denoisers[$0]!.acceptsStartImage && !denoisers[$0]!.holdsStartImage })
         let editing = Set(Family.allCases.filter { denoisers[$0]!.maxReferences > 0 })
         for pages in [RemoteControlHelp.english, RemoteControlHelp.french] {
             var text = text(pages)

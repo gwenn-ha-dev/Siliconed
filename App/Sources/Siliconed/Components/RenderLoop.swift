@@ -41,6 +41,9 @@ package protocol RenderParts: SendableMetatype {
     func streams(_ space: LatentSpace, height: Int, width: Int, schedule: [Float]) -> [LatentStream]
     /// **A seed's noise over every stream**, in their order — the one a variation draws too. `Latent.noise` by default.
     func noise(_ space: LatentSpace, height: Int, width: Int, seed: UInt64) -> [Float]
+    /// **What the DiT reads once an image, from its seed**, before that image's first step: a held starting image's
+    /// rows, noised by the seed's own draw (`DenoisingModule.holdsStartImage`). Nothing by default.
+    func begin(_ dit: any RenderDenoiser, seed: UInt64) throws
     /// The VAE the decoder reads (a movie's: its pictures').
     var decoderPath: String { get }
     /// **The decoder of the render's latents judged under `budget`**, nothing allocated (`LatentDecoder.admit` of
@@ -68,6 +71,7 @@ extension RenderParts {
     package func streams(_ space: LatentSpace, height: Int, width: Int, schedule: [Float]) -> [LatentStream] {
         [LatentStream(count: space.channels * height * width, schedule: schedule)]
     }
+    package func begin(_ dit: any RenderDenoiser, seed: UInt64) throws {}
     package func noise(_ space: LatentSpace, height: Int, width: Int, seed: UInt64) -> [Float] {
         Latent.noise(space, height: height, width: width, seed: seed).values
     }
@@ -245,6 +249,7 @@ package enum RenderLoop {
         for (n, seed) in seeds.enumerated() {
             try cancellation.check()
             if n > 0 { timings = Engine.Timings(); imageStart = Date() }
+            try parts.begin(dit!, seed: seed)
             let noise = Variation.noise(seed: seed, request.variations) { parts.noise(space, height: height, width: width, seed: $0) }
             precondition(noise.count == count, "the noise: \(noise.count) values for streams of \(count)")
             // img2img: σ_s · ε + (1 − σ_s) · z₀ at the first step run, then the txt2img schedule from there, unchanged.

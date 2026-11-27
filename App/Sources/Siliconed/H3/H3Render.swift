@@ -1,11 +1,13 @@
 import Foundation
 import SiliCore
 
-/// **MiniMax H3's render, text to video and sound** (t2va): the modular pipeline of diffusers 0.43 (`MiniMaxH3`
-/// blocks, the turbo's DiT in it as Wuli's `run_fl2va.py` sets it) in four stages, the sampler Siliconed's own
-/// (`RenderLoop`).
+/// **MiniMax H3's render, text to video and sound** (t2va), **or from a first frame** (fl2va): the modular pipeline of
+/// diffusers 0.43 (`MiniMaxH3` blocks, the turbo's DiT in it as Wuli's `run_fl2va.py` sets it) in four stages, the
+/// sampler Siliconed's own (`RenderLoop`).
 ///
 ///     prompt ─ tokenizer, no template ─ ids [T] ─▶ ┌ encoder (Qwen3-VL-32B to layer 50) ┐ ─ hidden [T, 5120]  once a batch
+///     first frame ─ `<Picture 1>: ` + vision block before the prompt ─▶ ┌ tower (32B) ┐ ─ rows at the slots ─ the encoder
+///     first frame ─▶ ┌ video VAE's encoder, one frame ┐ ─ condition [24, 1, h, w] ─ noised by each seed ─ held by the DiT
 ///     hidden ─▶ ┌ refiner ┐ ─▶ ┌ DiT session ┐ ─ two velocities ─ two Euler walks (CPU) ─▶ ×8                   per video
 ///     audio rows [2A, 32] ─▶ [2, 32, A] ─▶ ┌ audio VAE's decoder, f32 ┐ ─ waveforms [2, 800 A] ─ the movie's sound
 ///     video latent [24, F, h, w] ─▶ ┌ video VAE's decoder, clips of 7, tiles of 256 px ┐ ─ frames, one at a time ─ the movie
@@ -17,7 +19,12 @@ import SiliCore
 ///   - **The scheduler's blend is the Euler step**: `r · x + (1 − r)(x + σ · v)` with r = σ' / σ is `x + (σ − σ') · v`,
 ///     the solver's `x += (σ' − σ) · d` for `d = −v` — not to the bit: on the reference's own velocities (768 × 512, 22
 ///     frames) 4.8e-7 at worst on the video, 2.4e-7 on the sound, where the blend as torch rounds it gives 0 (27/11).
-///   - **The noise is one generator's**: `randn(1, 24, F, h, w)`, then `randn(2A, 32)` (`MiniMaxH3PrepareLatentsStep`).
+///   - **The noise is one generator's**: a first frame's `randn(1, 24, 1, h, w)` first (`MiniMaxH3PrepareConditionLatentsStep`),
+///     then `randn(1, 24, F, h, w)`, then `randn(2A, 32)` (`MiniMaxH3PrepareLatentsStep`): the frame's rows are noised
+///     by each seed (`RenderParts.begin`), the walk never touches them.
+///   - **A first frame is the request's starting image, fitted to the canvas** (`Request.image`: filled and centred, then
+///     scaled), not stretched to it as the pipeline does (`VaeImageProcessor.resize`): the same where the image has the
+///     canvas's proportions.
 ///   - **The render's grid is the DiT's, a cell of 32 px** (`LatentSpace.h3`); the latent is the VAE's `[24, F, H/16,
 ///     W/16]` then the audio's rows, in that order, as the DiT reads them.
 ///   - **The frames leave one at a time** (`H3VAEDecoder.frames`), never the whole video: 124 frames of 896 × 512 are
@@ -39,14 +46,17 @@ package enum H3Render {
         package var audioValues: Int { 2 * audio * H3Session.audioChannels }
     }
 
-    /// **The seed's noise as the pipeline draws it**: the video's `[24, F, h, w]` (planar, the VAE's), then from the same
-    /// generator the audio's rows `[2A, 32]`.
-    package static func noise(seed: UInt64, _ shape: Shape) -> (video: [Float], audio: [Float]) {
+    /// **The seed's noise as the pipeline draws it**: a first frame's condition noise `[24, 1, h, w]` first, one draw a
+    /// keyframe (`MiniMaxH3PrepareConditionLatentsStep`, before the generated rows'), then the video's `[24, F, h, w]`
+    /// (planar, the VAE's), then from the same generator the audio's rows `[2A, 32]`.
+    package static func noise(seed: UInt64, _ shape: Shape, keyframes: Int = 0) -> (condition: [Float], video: [Float], audio: [Float]) {
         var generator = TorchNoise(seed: seed)
+        var condition = [Float](repeating: 0, count: keyframes * H3Session.channels * shape.latentHeight * shape.latentWidth)
         var video = [Float](repeating: 0, count: shape.videoValues), audio = [Float](repeating: 0, count: shape.audioValues)
+        if !condition.isEmpty { condition.withUnsafeMutableBufferPointer { generator.fill($0.baseAddress!, count: $0.count) } }
         video.withUnsafeMutableBufferPointer { generator.fill($0.baseAddress!, count: $0.count) }
         audio.withUnsafeMutableBufferPointer { generator.fill($0.baseAddress!, count: $0.count) }
-        return (video, audio)
+        return (condition, video, audio)
     }
 
     /// **5 s at 24 frames a second**, the shortest the pipeline takes and the one length of the minimum (27/11).
@@ -56,39 +66,66 @@ package enum H3Render {
     /// `RenderCache`), the DiT on its two streams, the movie's decoder.
     struct Parts: RenderParts {
         typealias Decoder = H3Decoder
-        private let inputs: RenderInputs<H3TextModule, H3DenoisingModule, NoImageEncoding, H3DecodingModule>
+        private let inputs: RenderInputs<H3TextModule, H3DenoisingModule, H3KeyframeModule, H3DecodingModule>
         private let shape: Shape
         private var ids: [Int] = [], hidden: HostTensor?
+        /// A first frame's presentation to the encoder, and its condition latent `[24, 1, h, w]` (`H3VAEEncoder`).
+        private var presentation: MiniMaxH3Text.Presentation?, keyframe: [Float]?
 
         init(_ request: Request, _ admitted: Admission, model: Model) throws {
             inputs = try RenderInputs(request, admitted, model: model)
             shape = try Shape(width: request.width, height: request.height, frames: H3Render.frames)
         }
 
-        var encodes: Bool { false }
+        var encodes: Bool { inputs.start != nil }
         var decoderPath: String { inputs.decoding.path }
 
+        /// The prompt's tokens, after a first frame's label and vision block (its grid the canvas's, in patches of 16).
         mutating func tokens() throws -> Int {
-            ids = try MiniMaxH3Text.admitted(inputs.request.prompt, tokenizer: try Tokenizer(directory: inputs.text.tokenizer))
+            let tokenizer = try Tokenizer(directory: inputs.text.tokenizer)
+            guard inputs.start != nil else {
+                ids = try MiniMaxH3Text.admitted(inputs.request.prompt, tokenizer: tokenizer)
+                return ids.count
+            }
+            let p = try MiniMaxH3Text.presented(inputs.request.prompt, grids: [(inputs.request.height / 16, inputs.request.width / 16)], tokenizer: tokenizer)
+            (presentation, ids) = (p, p.ids)
             return ids.count
         }
 
         mutating func encode(ahead: Stage.Ahead?) throws -> Bool {
-            let (ids, map) = (ids, inputs.text.map)
+            let (ids, map, presentation) = (ids, inputs.text.map, presentation)
+            let pictures = try inputs.start.map { [try Qwen3VLImages.pixels($0.image.rgb8)] } ?? []
             var key = RenderCache.Key("H3Render.encode")
             try key.file(map)
             key.integers(ids)
+            for picture in pictures {
+                key.integers([picture.gridHeight, picture.gridWidth])
+                key.floats(picture.values)
+            }
             let (hidden, cached) = try RenderCache.conditioning(key, of: inputs.model) {
-                guard let hidden = try Qwen3Encoder(config: .miniMaxH3, path: map).states(ids)["hidden"] else {
-                    throw ProgramError("h3: the encoder gave no hidden state")
-                }
+                let states = try presentation.map { try MiniMaxH3Text.states($0, pictures: pictures, map: map) }
+                    ?? Qwen3Encoder(config: .miniMaxH3, path: map).states(ids)
+                guard let hidden = states["hidden"] else { throw ProgramError("h3: the encoder gave no hidden state") }
                 return hidden
             }
             self.hidden = hidden
             return cached
         }
 
-        func image(ahead: Stage.Ahead?) throws -> Latent? { nil }
+        /// A first frame's condition latent, kept for the DiT (`begin`): no latent to start from.
+        mutating func image(ahead: Stage.Ahead?) throws -> Latent? {
+            guard let start = inputs.start else { return nil }
+            ahead?.next()
+            let (rgb, path, height, width) = (start.image.rgb8.bytes, start.encoding.path, inputs.request.height, inputs.request.width)
+            keyframe = try blocking { try await H3VAEEncoder.condition(rgb: rgb, height: height, width: width, path: path, budget: MemoryBudget.machineCeiling()) }
+            return nil
+        }
+
+        /// An image's first frame noised by its seed's first draw, before the video's noise (`H3Render.noise`).
+        func begin(_ dit: any RenderDenoiser, seed: UInt64) throws {
+            guard let keyframe, let denoiser = dit as? H3Denoiser else { return }
+            try denoiser.hold(H3Denoiser.noised(keyframe, noise: H3Render.noise(seed: seed, shape, keyframes: 1).condition))
+        }
 
         /// Its text refined before its DiT opens, their stages one after the other.
         var opensAhead: Bool { false }
@@ -96,7 +133,8 @@ package enum H3Render {
         func denoiser(height: Int, width: Int) throws -> any RenderDenoiser {
             guard let hidden else { preconditionFailure("the text before the DiT") }
             return try H3Denoiser(map: inputs.denoising.map, hidden: hidden, frames: shape.latentFrames, latentHeight: shape.latentHeight,
-                                  latentWidth: shape.latentWidth, audio: shape.audio)
+                                  latentWidth: shape.latentWidth, audio: shape.audio, keyframes: inputs.start == nil ? 0 : 1,
+                                  pictures: presentation?.blocks ?? [])
         }
 
         /// The refined text given as the DiT opened (`H3Denoiser`).
@@ -109,15 +147,18 @@ package enum H3Render {
         }
 
         func noise(_ space: LatentSpace, height: Int, width: Int, seed: UInt64) -> [Float] {
-            let (video, audio) = H3Render.noise(seed: seed, shape)
-            return video + audio
+            let noise = H3Render.noise(seed: seed, shape, keyframes: inputs.start == nil ? 0 : 1)
+            return noise.video + noise.audio
         }
 
         func prepare(height: Int, width: Int) throws -> [Preparation] {
             let file = try MapWeights.dit(inputs.denoising.map, marker: H3Session.marker)
             let geometry = H3Session.Geometry(frames: shape.latentFrames, latentHeight: shape.latentHeight, latentWidth: shape.latentWidth,
-                                              audio: shape.audio, text: ids.count)
+                                              audio: shape.audio, text: ids.count, keyframes: inputs.start == nil ? 0 : 1,
+                                              pictures: presentation?.blocks ?? [])
+            // A first frame's tower is not prepared: it compiles as it loads, as Qwen-Image 2.1's edit's.
             return try Qwen3Encoder(config: .miniMaxH3, path: inputs.text.map).prepare(tokens: ids.count)
+                + (inputs.start.map { try H3VAEEncoder.prepare(path: $0.encoding.path, budget: MemoryBudget.machineCeiling()) } ?? [])
                 + MiniMaxH3Refiner.prepare(rows: ids.count, file: file)
                 + H3Session.prepare(file: file, geometry: geometry, budget: MemoryBudget.machineCeiling())
         }

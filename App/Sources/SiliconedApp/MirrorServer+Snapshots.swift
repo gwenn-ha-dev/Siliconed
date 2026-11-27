@@ -79,6 +79,7 @@ extension MirrorServer {
                 let d = m.chain.denoising
                 traits[id] = RemoteTraits(maxReferences: d.maxReferences, readsImages: m.chain.text.output.readsImages,
                                           startsFromImage: m.chain.acceptsStartImage,
+                                          holdsStartImage: d.holdsStartImage,
                                           acceptsDetail: d.acceptsDetail,
                                           steps: d.scheduledSteps,
                                           text: m.chain.text.name, encoding: m.chain.encoding?.name,

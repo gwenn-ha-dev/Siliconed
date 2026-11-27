@@ -34,8 +34,11 @@ package struct Admission: Sendable {
         let scheduled = denoising.sigmas(steps: steps).count - 1
         if request.image != nil {
             guard chain.encoding != nil else { throw Strength.Failure.withoutEncoder(model: denoising.model) }
-            guard request.strength > 0, request.strength <= 1 else { throw Strength.Failure.outOfBounds(request.strength) }
-            start = Strength.startStep(steps: scheduled, strength: request.strength)
+            // A frame the denoiser holds has no strength: every step runs (`DenoisingModule.holdsStartImage`).
+            if !denoising.holdsStartImage {
+                guard request.strength > 0, request.strength <= 1 else { throw Strength.Failure.outOfBounds(request.strength) }
+                start = Strength.startStep(steps: scheduled, strength: request.strength)
+            }
         }
         if !request.references.isEmpty {
             guard chain.encoding != nil, request.references.count <= denoising.maxReferences else {

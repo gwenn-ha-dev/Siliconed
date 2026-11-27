@@ -33,6 +33,15 @@ package struct H3DecodingModule: DecodingModule {
     package init(path: String, audio: String) { (self.path, self.audio) = (path, audio) }
 }
 
+/// **A first frame's encoder** (fl2va): the video VAE's encoder on one frame (`H3VAEEncoder`), the same file as the
+/// decoder's. The frame is held, not started from (`H3DenoisingModule.holdsStartImage`).
+package struct H3KeyframeModule: ImageEncodingModule {
+    package var path: String
+    package var space: LatentSpace { .h3 }
+    package var name: String { "VAE MiniMax H3 (encoder)" }
+    package init(path: String) { self.path = path }
+}
+
 /// The MiniMax H3 DiT under Wuli's eight steps, without guidance. The turbo's AdaLN tables are learned per step (the
 /// curve's extra columns of sandpies' file), so the step count is its own: 8 (its README: "the selected step count must
 /// match the checkpoint").
@@ -64,13 +73,15 @@ package struct H3DenoisingModule: DenoisingModule {
         DenoisingPlan(startStep: start, startSigma: sigmas(steps: steps)[start], evaluations: steps - start)
     }
 
-    /// Eight steps, no other count; text to video alone (the first and last frames are not ported).
+    /// Eight steps, no other count.
     package func check(steps: Int, startImage: Bool) throws {
         guard steps == defaultSteps else { throw EngineError.invalidSteps(steps: steps, allowed: [defaultSteps]) }
-        if startImage { throw EngineError.imageToImageUnsupported(model: model) }
     }
 
-    package var acceptsStartImage: Bool { false }
+    /// **The starting image is the video's first frame** (fl2va, `MiniMaxH3FL2VACoreDenoiseStep`): encoded once, its
+    /// latent frame held at t = 0.999 before the generated ones at every step, every step run. The last frame is not
+    /// ported.
+    package var holdsStartImage: Bool { true }
     package var detailBell: Detail.Bell? { nil }
 }
 
@@ -120,8 +131,14 @@ extension ModelCard {
                          commercial: true, requiredFilter: true, urls: H3Published.licenses),
         // 5 s at 24 frames a second (124 frames): 896 × 512, the minimum decided on 27/11, after the publisher's canvas
         // (1344 × 768) measured at 153 s a step on the mini, the attention three quarters of it; 1024 × 512, the bench
-        // that counts for H3 (27/11).
-        defaultSteps: 8, space: .h3, formats: [RecommendedFormat(896, 512), RecommendedFormat(1024, 512)])
+        // that counts for H3 (27/11). The portraits are the same sizes turned, the squares the nearest area in
+        // multiples of 32: 672² is 441 tokens a latent frame for 896 × 512's 448, 704² 484 for 1024 × 512's 512. The
+        // publisher takes 1:4 to 4:1 (`MiniMaxH3ModularPipeline`), and nothing of the DiT or the VAE's tiles is oriented.
+        defaultSteps: 8, space: .h3, formats: [
+            RecommendedFormat(896, 512), RecommendedFormat(1024, 512),
+            RecommendedFormat(512, 896), RecommendedFormat(512, 1024),
+            RecommendedFormat(672, 672), RecommendedFormat(704, 704),
+        ])
 }
 
 extension FamilyTraits {
@@ -150,6 +167,7 @@ extension Model {
                    text: H3TextModule(map: try map(b.encoderMap(.h3), b), tokenizer: try b.component(.h3, "tokenizer")),
                    denoising: H3DenoisingModule(map: try map(dit, b)),
                    decoding: H3DecodingModule(path: try b.component(.h3, "video-vae.safetensors"),
-                                              audio: try b.component(.h3, "audio-vae.safetensors"))))
+                                              audio: try b.component(.h3, "audio-vae.safetensors")),
+                   encoding: H3KeyframeModule(path: try b.component(.h3, "video-vae.safetensors"))))
     }
 }

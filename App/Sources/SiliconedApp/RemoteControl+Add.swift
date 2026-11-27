@@ -95,8 +95,9 @@ extension RemoteControl {
     }
 
     /// The strength a start renders at — `--strength`, or its family's —; one that leaves no step is refused, as the rack waits.
-    func startStrength(_ d: AddOrder, start: ReferenceImage?, family: Family?, steps: Int) throws -> Double? {
-        guard start != nil else { return nil }
+    func startStrength(_ d: AddOrder, start: ReferenceImage?, family: Family?, steps: Int, holds: Bool) throws -> Double? {
+        // A frame the model holds has no strength (`DenoisingModule.holdsStartImage`): --strength is not read.
+        guard start != nil, !holds else { return nil }
         let strength = StartImage.snapped(d.strength ?? StartImage.defaultStrength(for: family))
         if Strength.startStep(steps: steps, strength: strength) >= steps {
             throw Refusal("img2img", String(localized: "At this strength the image would come back unchanged: raise it."),
@@ -205,7 +206,7 @@ extension RemoteControl {
         // else an accepted request cannot fail on.
         try checkSteps(steps, scheduled: model.chain.denoising.scheduledSteps, defaultSteps: defaultSteps)
         let f = model.chain.denoising.space.factor
-        let strength = try startStrength(d, start: start, family: card?.family, steps: steps)
+        let strength = try startStrength(d, start: start, family: card?.family, steps: steps, holds: model.chain.denoising.holdsStartImage)
         let first = strength.map { min(steps, Strength.startStep(steps: steps, strength: $0)) } ?? 0
         let plan = model.chain.denoising.plan(height: height / f, width: width / f, steps: steps, start: first)
         // One seed for the whole series, drawn once: the alternatives are compared at the same seeds.
@@ -236,7 +237,8 @@ extension RemoteControl {
                                           loras: stack, references: references.count, detail: d.detail,
                                           solver: d.solver)
             settings.strength = strength
-            let used = app.namedJob(v.prompt, settings: &settings, references: references, model: model)
+            let used = app.namedJob(v.prompt, settings: &settings, references: references, model: model,
+                                    holding: start != nil && model.chain.denoising.holdsStartImage)
             var job = Job(ordinal: app.nextJobNumber(), settings: settings,
                           seeds: (0..<d.batch).map { firstNumber &+ UInt64($0) },
                           references: used, previews: d.previews ?? app.previews,

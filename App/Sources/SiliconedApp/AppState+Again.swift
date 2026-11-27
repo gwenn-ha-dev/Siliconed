@@ -74,9 +74,9 @@ extension AppState {
         // comes back without what it edits, and an image made from noise comes back editing what was left there.
         setEditImages(entry.editImages)
         // The image it started from, with its strength — or none: « Redo » renders the same image, not an img2img of another.
-        if let s = entry.settings.strength, let start = entry.start, startsFromImage {
+        if let start = entry.start, startsFromImage, entry.settings.strength != nil || holdsStart {
             setStart(start)
-            startStrength = s
+            if let s = entry.settings.strength { startStrength = s }
         } else {
             setStart(nil)
         }

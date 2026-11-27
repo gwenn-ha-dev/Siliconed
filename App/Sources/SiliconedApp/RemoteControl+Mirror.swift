@@ -117,7 +117,7 @@ extension RemoteControl {
         }
         let steps = d.steps ?? card.defaultSteps
         if let t = traits { try checkSteps(steps, scheduled: t.steps, defaultSteps: card.defaultSteps) }
-        let strength = try startStrength(d, start: start, family: card.family, steps: steps)
+        let strength = try startStrength(d, start: start, family: card.family, steps: steps, holds: traits?.holdsStartImage ?? false)
         try checkLoRAs(d)
         let available = app.mirrorCatalog?.loras[d.model] ?? []
         let stack = try d.loras.map { entry -> LoRASlot in
@@ -160,7 +160,8 @@ extension RemoteControl {
                                           steps: steps, loras: stack, references: references.count, detail: d.detail,
                                           solver: d.solver)
             settings.strength = strength
-            let used = app.namedJob(v.prompt, settings: &settings, references: references, capacity: capacity)
+            let used = app.namedJob(v.prompt, settings: &settings, references: references, capacity: capacity,
+                                    holding: start != nil && traits?.holdsStartImage == true)
             var job = Job(ordinal: 0, settings: settings, seeds: (0..<d.batch).map { firstNumber &+ UInt64($0) },
                           references: used, previews: d.previews ?? app.previews, defaultSteps: card.defaultSteps, plan: nil)
             job.start = start

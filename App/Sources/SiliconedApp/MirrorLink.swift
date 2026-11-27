@@ -92,14 +92,15 @@ final class MirrorLink {
         sender(.quote(q))
     }
 
-    /// The job, its images sent first — its starting image too, when it has a strength (`AppState.execute`'s rule). A file
+    /// The job, its images sent first — its starting image too (`AppState.execute`'s rule: the job carries one only where it
+    /// renders from it). A file
     /// that can no longer be read refuses it here. `format: false`: the lender derives an edit's format from image 1.
     /// `answered`: the lender's word, when it comes.
     func render(_ job: Job, format: Bool = true, answered: ((RemoteAnswer) -> Void)? = nil) throws(EngineError) {
         if let down { answered?(.refused(.text(down))); return }
         var r = MirrorProjection.remote(job)
         r.references = try remote(job.references)
-        r.start = try remoteStart(job.start, strength: job.settings.strength)
+        r.start = try job.start.map { ref throws(EngineError) in try remote(ref) }
         if !format { r.width = 0; r.height = 0 }
         r.ordinal = nextRequest
         nextRequest += 1
@@ -117,7 +118,7 @@ final class MirrorLink {
         if let down { answered?(.refused(.text(down))); return }
         var job = MirrorProjection.remote(settings, ordinal: 0, seeds: [], previews: previews, defaultSteps: nil)
         job.references = try remote(references)
-        job.start = try remoteStart(start, strength: settings.strength)
+        job.start = try start.map { ref throws(EngineError) in try remote(ref) }
         var request: Int?
         if let answered {
             request = nextRequest
@@ -144,12 +145,6 @@ final class MirrorLink {
 
     private func remote(_ ref: ReferenceImage) throws(EngineError) -> RemoteReference {
         RemoteReference(origin: try origin(ref), name: ref.name, width: ref.width, height: ref.height)
-    }
-
-    /// The starting image as it crosses: only with a strength, the one the job renders at — its bytes are not sent otherwise.
-    private func remoteStart(_ image: ReferenceImage?, strength: Double?) throws(EngineError) -> RemoteReference? {
-        guard strength != nil, let image else { return nil }
-        return try remote(image)
     }
 
     private func origin(_ ref: ReferenceImage) throws(EngineError) -> RemoteReference.Origin {

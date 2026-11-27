@@ -259,7 +259,8 @@ extension RemoteControlHelp {
         THE STARTING IMAGE (img2img) — an image of the Prompt Lab given the start's role (« Start From This
         Image », or « lab role N start »), and its strength, a setting of the rack. Only for a model that
         starts from an image ("start_image": true in « models »: Z-Image, Anima, Krea 2, MOSS-Image).
-        Qwen-Image-2.1 edits by reference instead (--ref, help edit).
+        Qwen-Image-2.1 edits by reference instead (--ref, help edit). MiniMax H3 takes it as the video's
+        first frame: fitted to the format, held at every step, every step run — its strength is not read.
 
           start-image                  what the rack holds
           start-image IMAGE|i7         brings an image into the lab as the start (a file, or an image of the
@@ -294,7 +295,9 @@ extension RemoteControlHelp {
         L'IMAGE DE DÉPART (img2img) — une image de l'Atelier à qui on donne le rôle de départ (« Partir de
         cette image », ou « lab role N start »), et sa force, un réglage du rack. Seulement pour un modèle
         qui part d'une image ("start_image": true dans « models » : Z-Image, Anima, Krea 2, MOSS-Image).
-        Qwen-Image-2.1 édite par référence à la place (--ref, help edit).
+        Qwen-Image-2.1 édite par référence à la place (--ref, help edit). MiniMax H3 la prend comme
+        première image de la vidéo : ajustée au format, tenue à chaque pas, tous les pas faits — sa force
+        n'est pas lue.
 
           start-image                  ce que le rack tient
           start-image IMAGE|i7         met une image dans l'Atelier comme départ (un fichier, ou une image de

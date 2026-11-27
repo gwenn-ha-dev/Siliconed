@@ -31,6 +31,8 @@ public enum Recipe: Equatable, Sendable {
     /// The same at the last index of `axis`, that axis dropped: a causal kernel `[O, I, T, kh, kw]` read on one step of
     /// its third axis sees only its last slice (`axis` 2: `[O, I, kh, kw]`).
     case halfLast(axis: Int)
+    /// The same in f32 (f32 as it is, bf16 or f16 widened, exact): a causal kernel a function convolves in f32.
+    case floatLast(axis: Int)
     /// f32 or bf16 `[out, in]` rounded once to f16 as `[in, out]`: a float weight a product reads — the Standard's
     /// products beside the ANE (`SharedWeights.half`). bf16 is transposed and rounded in one pass on every core
     /// (`transposedHalves(_:_:_:into:rounding:)`); a value past f16's range is refused, not made infinite.

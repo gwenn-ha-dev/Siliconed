@@ -22,7 +22,9 @@ import SiliCore
 /// alone, `visual · (1 − tag) + text · tag`; with the audio's too, `visual · (1 − tag − tag_audio) + text · tag + audio ·
 /// tag_audio` — exact, products by 0 or 1 and sums with 0. A call's rows may straddle two modalities; the tags are
 /// per-row tensors like the stream's factor, so one function serves every call. The text follows the visual stream's
-/// time (ComfyUI's `seg_t`: "text/pad follow video"); the audio walks its own (`curve_audio`).
+/// time (ComfyUI's `seg_t`: "text/pad follow video"); the audio walks its own (`curve_audio`). H3's keyframes are a
+/// fourth: the table's visual rows at their own point (`curve_condition`, t = 0.999 at every step), under `tag_condition`,
+/// the visual's share `1 − tag − tag_audio − tag_condition` — the modality a sequence without them never declares.
 ///
 /// What a port by analogy would miss (read in diffusers 0.43's `transformer_minimax_h3_image.py` and
 /// `transformer_minimax_h3.py`, the same block, and ComfyUI's `comfy/ldm/minimax/model.py`):
@@ -57,18 +59,30 @@ package enum MiniMaxH3Block {
     struct Streams: Sendable, Equatable {
         let rank: Int
         let audio: Bool
-        /// The modalities a row may read, in the table's order.
-        var modalities: [String] { Self.modalities(audio: audio) }
+        /// Visual rows held at a point of their own (H3's keyframes, `keyframe_noise_aug`): the table's visual modality
+        /// read at `curve_condition`, under a tag of their own. Only a sequence that has some: a sequence without them
+        /// keeps its functions.
+        var condition = false
+        /// The modalities a row may read: the table's, in its order, then the condition's.
+        var modalities: [String] { Self.modalities(audio: audio) + (condition ? ["condition"] : []) }
         static func modalities(audio: Bool) -> [String] { audio ? ["visual", "text", "audio"] : ["visual", "text"] }
-        /// The per-row tags: the text's, then the audio's.
-        var tags: [String] { audio ? ["tag", "tag_audio"] : ["tag"] }
+        /// The per-row tags: the text's, then the audio's, then the condition's.
+        var tags: [String] { (audio ? ["tag", "tag_audio"] : ["tag"]) + (condition ? ["tag_condition"] : []) }
         /// The rows the modulation writes: each half's 1 + scale, shift and gate, each modality's in turn.
-        var gains: [String] { Self.gains(audio: audio) }
-        static func gains(audio: Bool) -> [String] {
-            ["s1", "t1", "g1", "s2", "t2", "g2"].flatMap { g in modalities(audio: audio).map { g + "_" + $0 } }
+        var gains: [String] { Self.parts.flatMap { g in modalities.map { g + "_" + $0 } } }
+        static func gains(audio: Bool) -> [String] { Streams(rank: 0, audio: audio).gains }
+        static let parts = ["s1", "t1", "g1", "s2", "t2", "g2"]
+        /// The points on the curve an evaluation reads: the visual stream's (the text's too), the audio's, the condition's.
+        var curves: [String] { (audio ? ["curve", "curve_audio"] : ["curve"]) + (condition ? ["curve_condition"] : []) }
+        /// Where a modality's rows lie: its index in the table, and the curve it is read at.
+        func source(_ modality: String) -> (index: Int, curve: String) {
+            switch modality {
+            case "visual": (0, "curve")
+            case "text": (1, "curve")
+            case "audio": (2, "curve_audio")
+            default: (0, "curve_condition")
+            }
         }
-        /// The points on the curve an evaluation reads: the visual stream's (the text's too), the audio's.
-        var curves: [String] { audio ? ["curve", "curve_audio"] : ["curve"] }
     }
 
     /// Each product's target, an argument computed as the weights are read (`Recipe.target`, the ANE's lesson of 18/11),
@@ -129,14 +143,10 @@ package enum MiniMaxH3Block {
         func rotation(_ t: Int) -> Int { b.rotation(t, of: weights) }
         /// A row's own value of gain `name`, by its tags (`[1, rows, d]`).
         func row(_ name: String) -> Int {
-            let text = a("tag")
-            guard s.audio else {
-                let visual = b.scale("sub", text, 1, scalarFirst: true)
-                return b.binary(.add, b.binary(.mul, a(name + "_visual"), visual), b.binary(.mul, a(name + "_text"), text))
-            }
-            let audio = a("tag_audio"), visual = b.scale("sub", b.binary(.add, text, audio), 1, scalarFirst: true)
-            return b.binary(.add, b.binary(.add, b.binary(.mul, a(name + "_visual"), visual), b.binary(.mul, a(name + "_text"), text)),
-                            b.binary(.mul, a(name + "_audio"), audio))
+            let tagged = s.modalities.dropFirst().map { ($0, a($0 == "text" ? "tag" : "tag_" + $0)) }
+            let others = tagged.dropFirst().reduce(tagged[0].1) { b.binary(.add, $0, $1.1) }
+            let visual = b.scale("sub", others, 1, scalarFirst: true)
+            return tagged.reduce(b.binary(.mul, a(name + "_visual"), visual)) { b.binary(.add, $0, b.binary(.mul, a(name + "_" + $1.0), $1.1)) }
         }
         /// `RMS(x̂ · X) · γ · S + T`, in f16.
         func modulated(_ gain: String, _ s: String, _ t: String) -> Int {
@@ -174,14 +184,15 @@ package enum MiniMaxH3Block {
             func all(_ curve: String) -> Int {
                 b.binary(.add, b.matmul(a(curve), a("ada"), result: Aicode.tensor([1, 3 * parts * d], .f32)), a("ada_bias"))
             }
-            let visual = all("curve"), audio = s.audio ? all("curve_audio") : visual
-            func part(_ modality: Int, _ i: Int, plusOne: Bool) -> Int {
-                let p = b.reshape(b.slice(modality == 2 ? audio : visual, axis: 1, start: (modality * parts + i) * d, size: d), [1, 1, d])
+            let rows = Dictionary(uniqueKeysWithValues: s.curves.map { ($0, all($0)) })
+            func part(_ modality: String, _ i: Int, plusOne: Bool) -> Int {
+                let (index, curve) = s.source(modality)
+                let p = b.reshape(b.slice(rows[curve]!, axis: 1, start: (index * parts + i) * d, size: d), [1, 1, d])
                 return b.cast(plusOne ? b.scale("add", p, 1) : p, to: .f16)
             }
             // `AdalnProj`'s order: shift, scale, gate of the attention, then of the feed-forward.
             m.outputs = [("s1", 1, true), ("t1", 0, false), ("g1", 2, false), ("s2", 4, true), ("t2", 3, false), ("g2", 5, false)].flatMap { g in
-                s.modalities.enumerated().map { (g.0 + "_" + $0.element, part($0.offset, g.1, plusOne: g.2)) }
+                s.modalities.map { (g.0 + "_" + $0, part($0, g.1, plusOne: g.2)) }
             }
 
         case "pre":

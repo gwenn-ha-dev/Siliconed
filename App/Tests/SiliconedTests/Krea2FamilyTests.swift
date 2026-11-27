@@ -63,7 +63,7 @@ final class Krea2FamilyTests: XCTestCase {
         let g = Krea2Session.Geometry(latentHeight: 64, latentWidth: 64, text: 512)
         func free(_ r: Recipe) -> Bool {
             switch r {
-            case .bfloat16, .float, .half, .halfLast, .target: true
+            case .bfloat16, .float, .half, .halfLast, .floatLast, .target: true
             case .codes, .product, .halfTransposed, .floatTransposed, .bfloatTransposed: false
             }
         }

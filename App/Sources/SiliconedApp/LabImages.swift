@@ -109,6 +109,13 @@ struct LabImages: View {
     }
 
     private var hint: LocalizedStringKey {
+        if model.startIsImg2Img && model.rack.holdsStart {
+            switch model.pictures.count {
+            case 0: return "Drop an image here to describe it, or to start the video from it."
+            case 1: return "The video can start from one image: its first frame."
+            default: return "The video can start from one image: its first frame. The others stay here, to be described."
+            }
+        }
         if model.startIsImg2Img {
             switch model.pictures.count {
             case 0: return "Drop an image here to describe it, or to start the render from it."
@@ -259,7 +266,7 @@ private struct PictureTile: View {
                 if model.capacity > 0 { roleMenu } else if goes { roleLabel }
                 if let caption { Text(caption).font(.caption2).foregroundStyle(Palette.secondary).lineLimit(2) }
                 if model.startIsImg2Img {
-                    if picture.role == .start { StartStrength(model: model) }
+                    if picture.role == .start { if !model.rack.holdsStart { StartStrength(model: model) } }
                     else {
                         Button("Start From This Image") { model.startFrom(picture) }
                             .controlSize(.small)
@@ -314,7 +321,7 @@ private struct PictureTile: View {
             .disabled(rack.cropRefusal(width: picture.shown.width, height: picture.shown.height) != nil)
         Button("Replace…") { rack.replaceReference(picture.shown.id) }
         Button("Name…") { model.name(picture) }
-        if picture.role == .start, model.startIsImg2Img {
+        if picture.role == .start, model.startIsImg2Img, !rack.holdsStart {
             Button("Reset to \(StartWords.percent(rack.defaultStartStrength))") { rack.setStartStrength(rack.defaultStartStrength) }
         }
         if let bytes = picture.bytes, AppState.isRecipe(bytes) {

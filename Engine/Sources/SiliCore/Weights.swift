@@ -20,12 +20,12 @@ public enum Weights {
             case .half, .float:
                 let t = try file.real(e.key), n = t.shape.reduce(1, *)
                 return e.recipe == .half ? [(e.name, t.shape, .float16, n * 2)] : [(e.name, t.shape, .float32, n * 4)]
-            case .halfLast(let axis):
-                let t = try file.real(e.key)
+            case .halfLast(let axis), .floatLast(let axis):
+                let t = try file.real(e.key), half = e.recipe == .halfLast(axis: axis)
                 guard axis < t.shape.count else { throw Failure("\(e.key): \(t.shape) has no axis \(axis)") }
                 var shape = t.shape
                 shape.remove(at: axis)
-                return [(e.name, shape, .float16, shape.reduce(1, *) * 2)]
+                return [(e.name, shape, half ? .float16 : .float32, shape.reduce(1, *) * (half ? 2 : 4))]
             case .target:
                 return [(e.name, [1, 1, 1], .float16, 2)]
             case .bfloat16(let joined):
@@ -169,16 +169,22 @@ public enum Weights {
                 let to = place(e.name, t.shape)
                 try file.read(t, into: staging)
                 if t.dtype == "F32" { half(staging, n, into: to) } else { bf16(staging, n, into: to.bindMemory(to: Float16.self, capacity: n)) { Float16($0) } }
-            case .halfLast(let axis):
+            case .halfLast(let axis), .floatLast(let axis):
                 let t = try file.real(e.key), (outer, steps) = (t.shape[..<axis].reduce(1, *), t.shape[axis])
                 let inner = t.shape[(axis + 1)...].reduce(1, *), size = t.dtype == "F32" ? 4 : 2
+                let wide = e.recipe == .floatLast(axis: axis)
                 var shape = t.shape
                 shape.remove(at: axis)
                 let to = place(e.name, shape)
                 try file.read(t, into: staging)
                 for o in 0..<outer {
-                    let from = staging + ((o * steps + steps - 1) * inner) * size, into = to + o * inner * 2
-                    if t.dtype == "F32" { half(from, inner, into: into) } else { bf16(from, inner, into: into.bindMemory(to: Float16.self, capacity: inner)) { Float16($0) } }
+                    let from = staging + ((o * steps + steps - 1) * inner) * size, into = to + o * inner * (wide ? 4 : 2)
+                    switch (wide, t.dtype == "F32") {
+                    case (true, true): into.copyMemory(from: from, byteCount: inner * 4)
+                    case (true, false): bf16(from, inner, into: into.bindMemory(to: Float.self, capacity: inner)) { $0 }
+                    case (false, true): half(from, inner, into: into)
+                    case (false, false): bf16(from, inner, into: into.bindMemory(to: Float16.self, capacity: inner)) { Float16($0) }
+                    }
                 }
             case .float:
                 let t = try file.real(e.key), n = t.shape.reduce(1, *)

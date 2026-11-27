@@ -47,7 +47,7 @@ enum QwenImage21Stages {
         func judge(_ label: String, _ prepared: ImageRGB, image: UnsafeBufferPointer<Float>?, patches: UnsafeBufferPointer<Float>?) throws {
             report.add(Judge.identical("\(label) RGBA", QwenImage21References.rgba(prepared), image))
             // The values live in the `Pixels`' own pages: it is kept until they are copied.
-            let pixels = try Qwen3VLImages.pixels(QwenImage21References.rgb8(prepared))
+            let pixels = try Qwen3VLImages.pixels(prepared.rgb8)
             report.add(Judge.identical("\(label) patches", withExtendedLifetime(pixels) { Array(pixels.values) }, patches))
         }
         // The two opaque pictures: the VAE's copy in `vae-encode`'s golden, the tower's in `text --edit 2`'s.

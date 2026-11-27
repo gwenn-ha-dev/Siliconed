@@ -336,8 +336,10 @@ extension AppState {
     /// subject under a model that reads no image, a reference to an image the render does not carry. The text kept as
     /// typed, the model's prompt goes beside it (`modelPrompt`) whenever it differs.
     /// In a mirror the job goes with the rewrite and the pictures (`RemoteJob.modelPrompt`): the subjects stay here.
+    /// `holding`: the job's start image is a frame the model holds (`DenoisingModule.holdsStartImage`), which its text
+    /// reads as image 1 — a video's `<Picture 1>` is carried, not inert.
     func namedJob(_ expanded: String, settings: inout RenderSettings, references edit: [ReferenceImage],
-                  model: Model? = nil, capacity: Int? = nil) -> [ReferenceImage] {
+                  model: Model? = nil, capacity: Int? = nil, holding: Bool) -> [ReferenceImage] {
         var text = expanded
         if let reads = capacity ?? model.map({ $0.chain.text.output.readsImages ? $0.chain.denoising.maxReferences : 0 }) {
             // The subjects' pictures counted first: a reference past them does not go. Counted from the placement, one
@@ -347,7 +349,7 @@ extension AppState {
                 pictures = r.placed.count
             }
             let inert = LabInputs.inert(in: expanded, known: Set(subjects.all.map(\.id)), capacity: reads,
-                                        carried: edit.count + pictures)
+                                        carried: edit.count + pictures + (holding ? 1 : 0))
             text = LabInputs.sent(expanded, leaving: inert)
         }
         guard case .success(let r)? = rewrite(text, model: model, capacity: capacity, editImages: edit.count),
