@@ -321,6 +321,13 @@ extension AppState {
 
     /// Writes an image as its extension says (`ExportFormat.file`), and counts it as saved — one image, for the remote control.
     func write(_ entry: Entry, to url: URL) throws {
+        // A video leaves as its movie, whatever format a lot of images is exported in.
+        if let movie = entry.movie {
+            do { try movie.data.write(to: url.pathExtension == "mp4" ? url : url.deletingPathExtension().appendingPathExtension("mp4"), options: .atomic) }
+            catch { throw EngineError.videoWriteFailed(file: url.path) }
+            saved.insert(entry.id)
+            return
+        }
         guard let data = (ExportFormat(extension: url.pathExtension) ?? .png).file(entry.png) else {
             throw EngineError.imageWriteFailed(file: url.path)
         }
@@ -333,11 +340,18 @@ extension AppState {
     /// count as saved. The file the writing failed on, if it did — those before it are written.
     private func written(_ entries: [Entry], as format: ExportFormat,
                          at place: @escaping @Sendable (String) -> URL) async -> URL? {
-        let items = entries.map { (id: $0.id, png: $0.png, base: exportName($0)) }
+        let items = entries.map { (id: $0.id, png: $0.png, movie: $0.movie?.data, base: exportName($0)) }
         let (done, failed) = await Task.detached(priority: .userInitiated) { () -> ([Entry.ID], URL?) in
             var done: [Entry.ID] = []
             for item in items {
-                let url = place(item.base)
+                var url = place(item.base)
+                if let movie = item.movie {
+                    // A video of the lot leaves as its movie, beside the images.
+                    url = url.deletingPathExtension().appendingPathExtension("mp4")
+                    guard (try? movie.write(to: url, options: .withoutOverwriting)) != nil else { return (done, url) }
+                    done.append(item.id)
+                    continue
+                }
                 guard let data = format.file(item.png), (try? PNG.write(data, to: url.path)) != nil else { return (done, url) }
                 done.append(item.id)
             }
@@ -356,7 +370,8 @@ extension AppState {
         pasteboard.clearContents()
         pasteboard.writeObjects(entries.map { e in
             let item = NSPasteboardItem()
-            item.setData(e.png, forType: .png)
+            if let movie = e.movie { item.setData(movie.data, forType: NSPasteboard.PasteboardType(UTType.mpeg4Movie.identifier)) }
+            else { item.setData(e.png, forType: .png) }
             return item
         })
         flash(entries.count == 1 ? String(localized: "Image copied") : String(localized: "\(entries.count) images copied"))
@@ -364,7 +379,9 @@ extension AppState {
 
     /// What a drag out of the strip or the canvas carries, and what Share sends: the PNG, under its
     /// export name. Nothing is written before the drop: the receiver writes it.
-    func transferable(_ e: Entry) -> PNGImage { PNGImage(data: e.png, name: exportName(e) + ".png") }
+    func transferable(_ e: Entry) -> PNGImage {
+        PNGImage(data: e.file, name: exportName(e) + "." + e.fileExtension, type: e.movie == nil ? .png : .mpeg4Movie)
+    }
 
     /// The `silicontrol` command that redoes what « Generate » would — the equivalent of Draw Things Headless's "Copy as
     /// curl", for the `silicontrol` command shipped in the bundle: `add`, or `grid` when something varies (the series' two

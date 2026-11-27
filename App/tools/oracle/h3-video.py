@@ -30,6 +30,15 @@ guidance, 24 frames a second, 17n + 5 frames (5n + 2 latent frames).
                                                                          -> goldens-h3-dit-compact-<size>-<frames>
     h3-video.py dit-w8a8 [--size …] [--frames …]   the same in bfloat16, every int8 layer by ComfyUI's default int8
                                                product (`quantized.Int8Products`)   -> witness-w8a8-h3-dit-compact-…
+    h3-video.py trajectory [--size 768x512] [--frames 22]   the eight steps in float32 on the same weights, the two
+                                               published schedulers' Euler update (the `x_t` / `x0` blend) on each stream
+                                                                  -> goldens-h3-trajectory-compact-<size>-<frames>
+    h3-video.py trajectory-w8a8 [--size …] [--frames …]   each step in W8A8 from the reference's latents at that step
+                                                                  -> witness-w8a8-h3-trajectory-compact-…
+    h3-video.py render [--size 896x512] [--frames 124]   the render end to end in float32 on the dequantized int8
+                                               weights: `RENDER_PROMPT` through the pipeline's tokenizer step,
+                                               Qwen3-VL-32B to hidden_states[50], the eight steps, both decoders
+                                                                  -> goldens-h3-render-<size>-<frames>
 
 The audio case is the render's own length, 124 frames (5 s): 207 latents a channel, 165 600 samples. No bf16 witness:
 diffusers keeps the whole audio VAE in float32 under a bfloat16 pipeline (`_keep_in_fp32_modules`, "roughly 20 dB
@@ -347,17 +356,19 @@ def schedules():
     return out
 
 
-def dit_inputs(size: str, frames: int) -> types.SimpleNamespace:
+def dit_inputs(size: str, frames: int, text: torch.Tensor | None = None) -> types.SimpleNamespace:
     """What every evaluation of a case reads, as the modular pipeline builds it (t2va, no keyframe): H3-Image's text
     golden (the same encoder and prompt: `goldens-h3-image-text-compact` `hidden`), the seed's noise drawn in the
     pipeline's order — the video's `randn(1, 24, F, H/16, W/16)`, then the audio's in row layout `randn(2A, 32)` —, the
-    `[text | audio | video]` layout of `MiniMaxH3PrepareLayoutStep.build_packed_sequence`."""
+    `[text | audio | video]` layout of `MiniMaxH3PrepareLayoutStep.build_packed_sequence`. `text`: another prompt's
+    hidden_states[50] (the render's)."""
     from diffusers.modular_pipelines.minimax_h3.before_denoise import MiniMaxH3PrepareLayoutStep, patchify_video_latents
     from diffusers.modular_pipelines.minimax_h3.modular_pipeline import audio_latent_num_frames
     from diffusers.utils.torch_utils import randn_tensor
     height, width, name = common.parse_size(size)
     lt, lh, lw, audio = latent_frames(frames), height // 16, width // 16, audio_latent_num_frames(frames)
-    text = common.read_golden(OUT.parent / "h3-image", "goldens-h3-image-text-compact", "h3-image.py text --variant compact")["hidden"]
+    if text is None:
+        text = common.read_golden(OUT.parent / "h3-image", "goldens-h3-image-text-compact", "h3-image.py text --variant compact")["hidden"]
     generator = torch.Generator("cpu").manual_seed(SEED)
     noise = randn_tensor((1, 24, lt, lh, lw), generator=generator, dtype=torch.float32)
     audio_rows = randn_tensor((2 * audio, 32), generator=generator, dtype=torch.float32)
@@ -433,20 +444,158 @@ def stage_dit_w8a8(size: str, frames: int):
           {**manifest, "dtype": "bfloat16", "products": "ComfyUI int8_linear (W8A8)"})
 
 
+# ------------------------------------------------------------------ the eight steps
+
+def velocities(model, i: types.SimpleNamespace, video: torch.Tensor, audio: torch.Tensor, step: int, dtype: torch.dtype):
+    """**Step `step`'s two velocities** as the denoise loop asks them (`MiniMaxH3LoopDenoiser`): the video latent
+    `[24, F, h, w]` patched into rows, the audio's rows `[2A, 32]`, the row timestep plan of `build_row_timesteps` (the
+    video's and the text's rows at the video scheduler's t, the audio's at the audio scheduler's). Returns the video's
+    velocity planar `[24, F, h, w]` and the audio's rows, float32."""
+    from diffusers.modular_pipelines.minimax_h3.before_denoise import MiniMaxH3SetTimestepsStep, patchify_video_latents
+    video_s, audio_s = schedules()
+    t_v, t_a = float(video_s.timesteps[step]), float(audio_s.timesteps[step])
+    unique, indices = MiniMaxH3SetTimestepsStep.build_row_timesteps(
+        i.video_indices, i.audio_indices, 0, 0, i.text.shape[0], t_v, t_a, max(t_v, 0.999), 1.0)
+    rows = patchify_video_latents(video[None], (1, 2, 2))
+    v, a = model(hidden_states=rows[None].to(dtype), audio_hidden_states=audio[None].to(dtype),
+                 encoder_hidden_states=i.text[None].to(dtype), timestep=unique, timestep_indices=indices, token_tags=i.tags,
+                 position_ids=i.positions, video_indices=i.video_indices, audio_indices=i.audio_indices,
+                 text_indices=i.text_indices, return_dict=False)
+    planar = v[0].float().reshape(i.lt, i.lh // 2, i.lw // 2, 24, 2, 2).permute(3, 0, 1, 4, 2, 5).reshape(24, i.lt, i.lh, i.lw)
+    return planar, a[0].float()
+
+
+def eight_steps(model, i: types.SimpleNamespace) -> dict:
+    """**The seed's noise through the eight steps**, each stream by its own scheduler's `step` (`MiniMaxH3LoopSchedulerStep`:
+    `x0 = x_t + (1 − t) · v` with the t the DiT read, then `x' = r · x_t + (1 − r) · x0`, r = σ next / σ, in float32).
+    The update is element by element: on the planar latent it is the pipeline's on its rows."""
+    video_s, audio_s = schedules()
+    video, audio = i.noise[0].clone(), i.audio.clone()
+    payload = {"latent_init": video.clone(), "audio_init": audio.clone(),
+               "sigmas": video_s.sigmas.float().clone(), "audio_sigmas": audio_s.sigmas.float().clone()}
+    for step, (t_v, t_a) in enumerate(zip(video_s.timesteps, audio_s.timesteps)):
+        v, a = velocities(model, i, video, audio, step, torch.float32)
+        video = video_s.step(v, t_v, video, return_dict=False)[0]
+        audio = audio_s.step(a, t_a, audio, return_dict=False)[0]
+        payload.update({f"velocity_{step}": v.clone(), f"audio_velocity_{step}": a.clone(),
+                        f"latent_{step + 1}": video.clone(), f"audio_{step + 1}": audio.clone()})
+        print(f"  step {step}: sigma {float(video_s.sigmas[step]):.6f} / {float(audio_s.sigmas[step]):.6f}, velocity rms "
+              f"{float(v.pow(2).mean().sqrt()):.4f} / {float(a.pow(2).mean().sqrt()):.4f}", flush=True)
+    payload["latent_final"], payload["audio_final"] = video.clone(), audio.clone()
+    return payload
+
+
+def stage_trajectory(size: str, frames: int):
+    """**The eight steps in float32** on the dequantized int8 weights, as the modular pipeline runs them -> 
+    `goldens-h3-trajectory-compact-<case>`: `latent_init` and `audio_init`, both `sigmas`, `velocity_<i>` and
+    `audio_velocity_<i>`, `latent_<i+1>` and `audio_<i+1>`, `latent_final` and `audio_final`: the video planar
+    `[24, F, h, w]`, the audio in rows `[2A, 32]`."""
+    model = load_dit(torch.float32)
+    i = dit_inputs(size, frames)
+    payload = eight_steps(model, i)
+    write(f"goldens-h3-trajectory-compact-{i.name}", payload,
+          {"size": size, "frames": frames, "seed": SEED, "steps": len(payload["sigmas"]) - 1, "dtype": "float32", **model.recipe,
+           "dequantized": model.variant.describe(), "input": "h3-image/goldens-h3-image-text-compact hidden"})
+
+
+def stage_trajectory_w8a8(size: str, frames: int):
+    """**Each step in W8A8 from the reference's own latents at that step** (the Compact's bar, as `dit-w8a8`) ->
+    `witness-w8a8-h3-trajectory-compact-<case>`: `velocity_<i>`, `audio_velocity_<i>`."""
+    i = dit_inputs(size, frames)
+    reference = common.read_golden(OUT, f"goldens-h3-trajectory-compact-{i.name}", f"h3-video.py trajectory --size {size} --frames {frames}")
+    model = load_dit(torch.bfloat16)
+    products = quantized.Int8Products(model, model.variant)
+    out = {}
+    for step in range(len(reference["sigmas"]) - 1):
+        video = reference["latent_init" if step == 0 else f"latent_{step}"]
+        audio = reference["audio_init" if step == 0 else f"audio_{step}"]
+        out[f"velocity_{step}"], out[f"audio_velocity_{step}"] = velocities(model, i, video, audio, step, torch.bfloat16)
+        for name, planes in ((f"velocity_{step}", 24), (f"audio_velocity_{step}", 2)):
+            got, exact = out[name].reshape(planes, -1).double(), reference[name].reshape(planes, -1).double()
+            errors = (got - exact).norm(dim=1) / exact.norm(dim=1)
+            print(f"  {name}: W8A8 vs float32 - worst plane {float(errors.max()):.3e}, median {float(errors.median()):.3e}", flush=True)
+    write(f"witness-w8a8-h3-trajectory-compact-{i.name}", out,
+          {"size": size, "frames": frames, "dtype": "bfloat16", "int8": products.describe(),
+           "inputs": f"goldens-h3-trajectory-compact-{i.name}"})
+
+
+# ------------------------------------------------------------------ the render
+
+#: The render's prompt, written by the publisher's guide (`docs/VIDEO_PROMPT_WRITING_GUIDE_base_en.md`, T2VA: three
+#: fields, one shot, the camera's motion, the soundscape): a subject that moves, a camera that tracks, sound to hear.
+RENDER_PROMPT = (
+    "integrated_multimodal_description: [Shot 1] A handheld cinematic medium shot on a wild Atlantic beach at golden hour. "
+    "A young woman in her late twenties with long auburn hair blown by the wind and light freckles, wearing a black "
+    "wetsuit, walks from left to right along the wet sand, a white surfboard under her right arm. The camera tracks "
+    "slowly alongside her at walking speed with a gentle sway. Behind her, rolling waves break into white foam, dark "
+    "granite rocks covered in seaweed close the beach, and the low sun on the horizon casts a warm orange light across "
+    "the water and a rim light on her hair. Halfway through, she turns her head toward the sea and smiles.\n"
+    "overall_soundscape: The steady roar of breaking waves, the hiss of foam on the sand, wind gusting past the "
+    "microphone, her bare feet on wet sand, a few distant gulls.\n"
+    "non_diegetic_music: None.")
+
+
+def stage_render(size: str, frames: int):
+    """**The render, end to end in float32 on the dequantized int8 weights**: `RENDER_PROMPT` through the t2va
+    tokenizer step (`MiniMaxH3TextEncoderStep`: the prompt verbatim, no special token, no cut), Qwen3-VL-32B to
+    hidden_states[50] (H3-Image's encoder: the same file), the eight steps at that size and length, the video decoder
+    tiled and cut in clips as published, the audio decoder -> goldens-h3-render-<case>: `ids`, `latent_final` and
+    `audio_final`, `video` `[3, F, H, W]` in [0, 1] before the 8-bit truncation, `audio` `[2, samples]`."""
+    import gc
+    from transformers import Qwen2TokenizerFast
+    root = common.snapshot(PUBLISHER, ["tokenizer"], files=["text_encoder/config.json"])
+    # H3-Image's encoder helpers read its own snapshot's config: the same Qwen3-VL-32B, here from the video's repository.
+    h3_image._SNAP = root
+    ids = Qwen2TokenizerFast.from_pretrained(root / "tokenizer")(RENDER_PROMPT, add_special_tokens=False)["input_ids"]
+    print(f"  prompt: {len(ids)} tokens", flush=True)
+    encoder, text_variant = h3_image.load_text_encoder(torch.float32)
+    text = h3_image.encode(encoder, ids)["hidden"]
+    del encoder
+    gc.collect()
+    model = load_dit(torch.float32)
+    i = dit_inputs(size, frames, text)
+    steps = eight_steps(model, i)
+    latent, audio_rows = steps["latent_final"], steps["audio_final"]
+    recipe_dit, dequantized = model.recipe, model.variant.describe()
+    del model, steps
+    gc.collect()
+    vae, recipe = load_vae(torch.float32)
+    video = decoded(vae, latent, torch.float32)
+    del vae
+    gc.collect()
+    # `MiniMaxH3UnpackLatentsStep` and `MiniMaxH3AudioDecodeStep`: the rows channel-major, the two channels two items.
+    audio_vae, audio_recipe = load_audio_vae(torch.float32)
+    z = audio_rows.reshape(2, i.audio_latents, 32).permute(0, 2, 1).contiguous()
+    mean = torch.tensor(audio_vae.config.latents_mean).view(1, -1, 1)
+    std = torch.tensor(audio_vae.config.latents_std).view(1, -1, 1)
+    audio = audio_vae.decode(z * std + mean, return_dict=False)[0].float()[:, 0]
+    print(f"  {i.name}: video {list(video.shape)} mean {float(video.double().mean()):.4f}, audio {list(audio.shape)} "
+          f"rms {float(audio.double().pow(2).mean().sqrt()):.4f}", flush=True)
+    write(f"goldens-h3-render-{i.name}",
+          {"ids": torch.tensor(ids, dtype=torch.int32), "latent_final": latent, "audio_final": audio_rows,
+           "video": video.float(), "audio": audio},
+          {"size": size, "frames": frames, "seed": SEED, "prompt": RENDER_PROMPT, "tokens": len(ids), "dtype": "float32",
+           "dit": recipe_dit, "dequantized": dequantized, "text_weights": text_variant.describe(), "video_vae": recipe,
+           "audio_vae": audio_recipe})
+
+
 def main() -> None:
     global OUT, DEVICE
     common.unbuffered()
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("stage", choices=["vae", "vae-witness", "vae-bf16", "audio", "audio-witness", "dit", "dit-w8a8"])
-    p.add_argument("--size", default="768x512", help="vae, vae-witness, vae-bf16: WIDTHxHEIGHT, or one side")
-    p.add_argument("--frames", type=int, help="17n + 5: vae, vae-witness, vae-bf16 (default 39); audio, audio-witness (124); dit, dit-w8a8 (22)")
+    p.add_argument("stage", choices=["vae", "vae-witness", "vae-bf16", "audio", "audio-witness", "dit", "dit-w8a8",
+                                      "trajectory", "trajectory-w8a8", "render"])
+    p.add_argument("--size", help="WIDTHxHEIGHT, or one side (default 768x512; render 896x512)")
+    p.add_argument("--frames", type=int, help="17n + 5: vae, vae-witness, vae-bf16 (default 39); audio, audio-witness, render (124); dit, dit-w8a8, trajectory, trajectory-w8a8 (22)")
     p.add_argument("--device", choices=["cpu", "mps"], default="cpu", help="vae, vae-bf16: where torch computes")
     p.add_argument("--goldens", help="output folder (default: $SILICONED_GOLDENS, else ./goldens)")
     args = p.parse_args()
     DEVICE = torch.device(args.device)
     if args.device != "cpu" and args.stage not in ("vae", "vae-bf16"):
         p.error("--device mps goes with vae and vae-bf16: MPS has no float64, the audio VAE takes seconds on the CPU")
-    frames = args.frames or (124 if args.stage.startswith("audio") else 22 if args.stage.startswith("dit") else 39)
+    frames = args.frames or (124 if args.stage.startswith("audio") or args.stage == "render"
+                             else 22 if args.stage.startswith(("dit", "trajectory")) else 39)
+    args.size = args.size or ("896x512" if args.stage == "render" else "768x512")
     OUT = common.goldens_directory(args.goldens) / "h3"
     OUT.mkdir(parents=True, exist_ok=True)
     {"vae": lambda: stage_vae(args.size, frames, torch.float32),
@@ -455,7 +604,10 @@ def main() -> None:
      "audio": lambda: stage_audio(frames, torch.float32),
      "audio-witness": lambda: stage_audio(frames, torch.float64),
      "dit": lambda: stage_dit(args.size, frames),
-     "dit-w8a8": lambda: stage_dit_w8a8(args.size, frames)}[args.stage]()
+     "dit-w8a8": lambda: stage_dit_w8a8(args.size, frames),
+     "trajectory": lambda: stage_trajectory(args.size, frames),
+     "trajectory-w8a8": lambda: stage_trajectory_w8a8(args.size, frames),
+     "render": lambda: stage_render(args.size, frames)}[args.stage]()
 
 
 if __name__ == "__main__":

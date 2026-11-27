@@ -29,6 +29,15 @@ package final class Movie {
         var count: Int { samples.count / channels }
     }
 
+    /// **A finished movie as a render hands it over** (`Engine.Render.movie`): the MP4's bytes, kept in memory as an
+    /// image's PNG is, written nowhere until the user saves it.
+    package struct File: Sendable, Equatable {
+        package let data: Data
+        package let frames: Int, framesPerSecond: Int
+        package init(data: Data, frames: Int, framesPerSecond: Int) { (self.data, self.frames, self.framesPerSecond) = (data, frames, framesPerSecond) }
+        package var seconds: Double { Double(frames) / Double(framesPerSecond) }
+    }
+
     /// The HEVC encoder's quality (`kVTCompressionPropertyKey_Quality`, 0 to 1): what `MovieTests` holds above 40 dB
     /// (at 0.3 it falls under).
     static let quality = 0.8

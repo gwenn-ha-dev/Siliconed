@@ -5557,6 +5557,46 @@
         }
       }
     },
+    "8-bit weights: Wuli’s 8-step turbo converted by sandpies, the text encoder by Comfy-Org (int8 convrot). Tokenizer from the publisher, VAEs from Comfy-Org." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "8-Bit-Gewichte: Wulis 8-Schritt-Turbo, konvertiert von sandpies, der Text-Encoder von Comfy-Org (int8 convrot). Tokenizer vom Herausgeber, VAEs von Comfy-Org."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pesos de 8 bits: el turbo de 8 pasos de Wuli convertido por sandpies, el codificador de texto por Comfy-Org (int8 convrot). Tokenizador del editor, VAE de Comfy-Org."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poids 8 bits : la turbo 8 pas de Wuli convertie par sandpies, l’encodeur de texte par Comfy-Org (int8 convrot). Tokenizer de l’éditeur, VAE de Comfy-Org."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pesi a 8 bit: il turbo a 8 passi di Wuli convertito da sandpies, l’encoder del testo da Comfy-Org (int8 convrot). Tokenizer dell’editore, VAE di Comfy-Org."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "8ビットの重み：sandpiesが変換したWuliの8ステップターボ、Comfy-Orgのテキストエンコーダ（int8 convrot）。トークナイザは公開元、VAEはComfy-Orgのものです。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "8 位权重：Wuli 的 8 步 turbo 由 sandpies 转换，文本编码器由 Comfy-Org 转换（int8 convrot）。分词器来自发布方，VAE 来自 Comfy-Org。"
+          }
+        }
+      }
+    },
     "@%@ can’t be cited inside a {…|…} group: move it out of the braces." : {
       "localizations" : {
         "de" : {
@@ -22009,6 +22049,46 @@
         }
       }
     },
+    "MiniMax H3 Community (commercial under $20M, territorial exclusions)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax H3 Community (kommerziell unter 20 Mio. $, Gebietsausschlüsse)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax H3 Community (comercial por debajo de 20 M$, exclusiones territoriales)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax H3 Community (commercial sous 20 M$, exclusions territoriales)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax H3 Community (commerciale sotto 20 M$, esclusioni territoriali)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax H3 Community（年間売上2,000万ドル未満は商用可、地域による除外あり）"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax H3 Community（年收入低于 2000 万美元可商用，部分地区除外）"
+          }
+        }
+      }
+    },
     "MiniMax-H3-Image Community (commercial under $1M, territorial exclusions)" : {
       "localizations" : {
         "de" : {
@@ -31139,6 +31219,46 @@
         }
       }
     },
+    "Short videos with their sound from a detailed description. Made for the Macs with the most memory." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kurze Videos mit Ton aus einer detaillierten Beschreibung. Für die Macs mit dem meisten Arbeitsspeicher."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vídeos cortos con su sonido a partir de una descripción detallada. Para los Mac con más memoria."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De courtes vidéos avec leur son à partir d’une description détaillée. Pour les Mac qui ont le plus de mémoire."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brevi video con il loro sonoro da una descrizione dettagliata. Per i Mac con più memoria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "詳しい説明文から、音声付きの短い動画を生成します。メモリの多いMac向けです。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "根据详细描述生成带声音的短视频。适合内存最大的 Mac。"
+          }
+        }
+      }
+    },
     "Shorten the prompt." : {
       "localizations" : {
         "de" : {
@@ -36965,6 +37085,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "该许可证在欧盟、英国、大韩民国和美国以外授予（第 I.3 条），并要求向他人提供该模型的人针对其禁止用途采取防护措施（第 IV.5 条）。Siliconed 不做任何过滤：安装该模型并接受其许可证，即表示你承担这一责任。"
+          }
+        }
+      }
+    },
+    "The license is granted outside the European Union, the United Kingdom, the Republic of Korea and the United States (I.3), and asks whoever makes the model available to others for safeguards against its prohibited uses (V.5). Siliconed applies no filter: by installing the model and accepting its license, you take on that responsibility." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Lizenz gilt außerhalb der Europäischen Union, des Vereinigten Königreichs, der Republik Korea und der Vereinigten Staaten (I.3) und verlangt von allen, die das Modell anderen zur Verfügung stellen, Schutzmaßnahmen gegen seine verbotenen Verwendungen (V.5). Siliconed wendet keinen Filter an: Wer das Modell installiert und seine Lizenz akzeptiert, übernimmt diese Verantwortung."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La licencia se concede fuera de la Unión Europea, el Reino Unido, la República de Corea y los Estados Unidos (I.3), y pide a quien pone el modelo a disposición de otros salvaguardas contra sus usos prohibidos (V.5). Siliconed no aplica ningún filtro: al instalar el modelo y aceptar su licencia, asumes esa responsabilidad."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La licence est accordée hors de l’Union européenne, du Royaume-Uni, de la République de Corée et des États-Unis (I.3), et demande à qui met le modèle à disposition d’autrui des garde-fous contre ses usages interdits (V.5). Siliconed n’applique aucun filtre : en installant le modèle et en acceptant sa licence, vous en prenez la responsabilité."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La licenza è concessa al di fuori dell’Unione europea, del Regno Unito, della Repubblica di Corea e degli Stati Uniti (I.3) e chiede a chi mette il modello a disposizione di altri misure di salvaguardia contro i suoi usi vietati (V.5). Siliconed non applica alcun filtro: installando il modello e accettandone la licenza, te ne assumi la responsabilità."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このライセンスは欧州連合、英国、大韓民国、米国以外で付与され（第I.3条）、モデルを他者に提供する者には、禁止された用途に対する安全措置が求められています（第V.5条）。Siliconedはフィルタを適用しません：モデルをインストールしてライセンスに同意することで、その責任はあなたが負います。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该许可证在欧盟、英国、大韩民国和美国以外授予（第 I.3 条），并要求向他人提供该模型的人针对其禁止用途采取防护措施（第 V.5 条）。Siliconed 不做任何过滤：安装该模型并接受其许可证，即表示你承担这一责任。"
           }
         }
       }

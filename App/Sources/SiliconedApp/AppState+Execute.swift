@@ -101,7 +101,7 @@ extension AppState {
                                         evaluations: renderResult.evaluations,
                                         settings: settings,
                                         metadata: named ?? renderResult.metadata, references: job.references,
-                                        start: start == nil ? nil : job.start, owner: job.owner)
+                                        start: start == nil ? nil : job.start, owner: job.owner, movie: renderResult.movie)
                     admit(entry, image: finished.image, shows: followsRender)
                     prerenders[job.ordinal] = nil
                     sessionImages += 1

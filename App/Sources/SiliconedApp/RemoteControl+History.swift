@@ -150,7 +150,7 @@ extension RemoteControl {
     /// In a folder, under the app's export name (`AppState.exportName`: the model, the LoRAs, the steps
     /// if they are not the model's, the format, the seed). Never over an existing file (`-2`, `-3`…).
     func write(_ e: Entry, in folder: String, as kind: ExportFormat = .png) throws -> String {
-        let path = AppState.freeURL(in: URL(fileURLWithPath: folder), base: app.exportName(e), ext: kind.fileExtension).path
+        let path = AppState.freeURL(in: URL(fileURLWithPath: folder), base: app.exportName(e), ext: e.movie == nil ? kind.fileExtension : "mp4").path
         try writeFile(e, path)
         return path
     }

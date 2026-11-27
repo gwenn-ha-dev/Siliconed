@@ -115,9 +115,15 @@ struct ReferenceImage: Identifiable, @unchecked Sendable {
 struct PNGImage: Transferable {
     let data: Data
     let name: String
+    /// `.png`, or a video's `.mpeg4Movie` (`Entry.movie`).
+    var type: UTType = .png
     static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .mpeg4Movie) { $0.data }
+            .suggestedFileName { $0.name }
+            .exportingCondition { $0.type == .mpeg4Movie }
         DataRepresentation(exportedContentType: .png) { $0.data }
             .suggestedFileName { $0.name }
+            .exportingCondition { $0.type == .png }
     }
 }
 

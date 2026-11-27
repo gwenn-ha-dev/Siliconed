@@ -86,6 +86,13 @@ struct Entry: Identifiable {
     /// **Who asked for it**: another Mac's identity (`MirrorServer`), `nil` for this Mac. A client sees
     /// only its own; what is made from an image (crop, enlargement) keeps its owner.
     var owner: Data? = nil
+    /// **A video's movie** (`Engine.Render.movie`): the MP4 with its sound, kept in memory as `png` is — `png` is then its
+    /// first frame, the poster the strip and the bar read. Saved, copied, dragged: the movie (`file`).
+    var movie: Movie.File? = nil
+
+    /// **What the entry leaves as**: a video's MP4, an image's PNG; its extension.
+    var file: Data { movie?.data ?? png }
+    var fileExtension: String { movie == nil ? "png" : "mp4" }
 
     var seconds: Double { timings.total }
     var name: String { "i\(ordinal)" }

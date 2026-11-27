@@ -168,6 +168,7 @@ final class RemoteControl {
             "references": r.references,
             "loras": r.loras.map { ["lora": Self.shortName($0.path), "strength": Response.number($0.strength)] }]
         if r.isVariation { o["variation"] = Self.json(r.variations) }
+        if let m = e.movie { o["video"] = ["frames": m.frames, "fps": m.framesPerSecond, "seconds": Response.number(m.seconds), "bytes": m.data.count] }
         if let s = r.strength { o["strength"] = Response.number(s); o["start_image"] = e.start?.name ?? "" }
         if r.detail != .normal { o["detail"] = r.detail.rawValue }
         if r.solver != .euler { o["solver"] = r.solver.rawValue }

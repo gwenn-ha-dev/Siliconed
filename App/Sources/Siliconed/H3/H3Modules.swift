@@ -27,12 +27,14 @@ package struct H3TextModule: TextModule {
     package init(map: String, tokenizer: String) { self.map = map; self.tokenizer = tokenizer }
 }
 
-/// The video VAE's decoder, Comfy-Org's fp16, cut in clips and tiled (`H3VAEDecoder`).
+/// The video VAE's decoder, Comfy-Org's fp16, cut in clips and tiled (`H3VAEDecoder`), and the audio VAE's beside it,
+/// Comfy-Org's fp32 (`H3AudioDecoder`): the video's latent and the sound's leave the same DiT.
 package struct H3DecodingModule: DecodingModule {
     package var path: String
+    package var audio: String
     package var space: LatentSpace { .h3 }
     package var name: String { "VAE MiniMax H3" }
-    package init(path: String) { self.path = path }
+    package init(path: String, audio: String) { (self.path, self.audio) = (path, audio) }
 }
 
 /// The MiniMax H3 DiT under Wuli's eight steps, without guidance. The turbo's AdaLN tables are learned per step (the
@@ -52,10 +54,10 @@ package struct H3DenoisingModule: DenoisingModule {
     /// `set_timesteps(9)`: the same at every size and length), in f32 — the file's `sigmas_video` prints them to six
     /// digits; each step's t = 1 − σ is the file's `video_timesteps_t` to the bit (`MiniMaxH3Curve.times`), the point
     /// the turbo's table was learned at.
-    static let schedule: [Float] = [1.0, 0.9882352948188782, 0.9729729890823364, 0.9523809552192688, 0.9230769276618958,
+    package static let schedule: [Float] = [1.0, 0.9882352948188782, 0.9729729890823364, 0.9523809552192688, 0.9230769276618958,
                                     0.8780487775802612, 0.800000011920929, 0.6315789222717285, 0]
     /// The audio's own σ, the audio scheduler's (shift 3): its t, the file's `audio_timesteps_t` to the bit.
-    static let audioSchedule: [Float] = [1.0, 0.9545454382896423, 0.8999999761581421, 0.8333333134651184, 0.75,
+    package static let audioSchedule: [Float] = [1.0, 0.9545454382896423, 0.8999999761581421, 0.8333333134651184, 0.75,
                                          0.6428571343421936, 0.5, 0.30000001192092896, 0]
 
     /// The turbo's schedule. An unsupported count gives it too: `check(steps:)` has refused that count before.
@@ -120,9 +122,10 @@ extension ModelCard {
         id: "h3", name: "MiniMax H3", family: .h3, map: nil,
         license: License(text: "MiniMax H3 Community (commercial < $20M, outside its excluded territories)",
                          commercial: true, requiredFilter: true, urls: H3Published.licenses),
-        // 896 × 512, 5 s at 24 frames a second (124 frames): the minimum decided on 27/11, after the publisher's canvas
-        // (1344 × 768) measured at 153 s a step on the mini, the attention three quarters of it.
-        defaultSteps: 8, space: .h3, formats: [RecommendedFormat(896, 512)])
+        // 5 s at 24 frames a second (124 frames): 896 × 512, the minimum decided on 27/11, after the publisher's canvas
+        // (1344 × 768) measured at 153 s a step on the mini, the attention three quarters of it; 1024 × 512, the bench
+        // that counts for H3 (27/11).
+        defaultSteps: 8, space: .h3, formats: [RecommendedFormat(896, 512), RecommendedFormat(1024, 512)])
 }
 
 extension FamilyTraits {
@@ -140,7 +143,8 @@ extension FamilyTraits {
         agreement: Agreement(notice: H3License.notice, text: H3License.text),
         video: true,
         model: { try Model.h3(in: $0, card: $1, dit: $2) },
-        render: { _, _, _, model, _, _ in throw EngineError.notOnEngine(model: model.identifier) },
+        render: { request, admitted, seeds, model, cancellation, emit in
+            try H3Render.run(request, admitted, seeds: seeds, model: model, cancellation: cancellation, emit: emit) },
         prepare: { _, _, _ in [] })
 }
 
@@ -150,6 +154,7 @@ extension Model {
         Model(card: card, library: b, chain: try Chain(
                    text: H3TextModule(map: try map(b.encoderMap(.h3), b), tokenizer: try b.component(.h3, "tokenizer")),
                    denoising: H3DenoisingModule(map: try map(dit, b)),
-                   decoding: H3DecodingModule(path: try b.component(.h3, "video-vae.safetensors"))))
+                   decoding: H3DecodingModule(path: try b.component(.h3, "video-vae.safetensors"),
+                                              audio: try b.component(.h3, "audio-vae.safetensors"))))
     }
 }

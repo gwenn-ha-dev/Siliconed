@@ -27,7 +27,7 @@ enum H3ImageStages {
         let tokenizer = try Tokenizer(directory: try tokenizerDirectory())
         for name in goldens.entries.keys.sorted() {
             guard let prompt = cases[name]?["prompt"] as? String else { continue }
-            let ids = H3ImageText.identifiers(prompt, tokenizer: tokenizer)
+            let ids = MiniMaxH3Text.identifiers(prompt, tokenizer: tokenizer)
             report.add(Judge.integers("\(name) ids (\(ids.count))", ids, goldens.int32(name)))
         }
         return report
@@ -63,7 +63,7 @@ enum H3ImageStages {
         let half = try invocation.goldens.int8("h3-image/witness-w8a8-h3-image-\(stem).safetensors",
                                                script: "tools/oracle/h3-image.py text-w8a8 --variant compact\(long ? " --long" : "")")
         guard let ids = goldens.int32("ids") else { throw Skip("\(goldens.path): no ids") }
-        let config = Qwen3Encoder.Config.h3Image
+        let config = Qwen3Encoder.Config.miniMaxH3
         let out = try Qwen3Encoder(config: config, path: path).states(ids.map(Int.init), taps: Set(taps))
         for (name, key) in taps.map({ ("layer\($0)_out", "layer\($0)") }) + [("hidden", "hidden")] {
             guard let expected = goldens.float32(name), let got = out[key]?.floats else { report.add(Judge.missing(name)); continue }

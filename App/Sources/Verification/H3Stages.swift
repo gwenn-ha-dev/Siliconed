@@ -5,13 +5,13 @@ import Siliconed
 
 // **MiniMax H3 (the video), stage by stage** — `siliconed check h3 <stage>`.
 //
-//     vae, audio, movie, dit, pace
+//     vae, audio, movie, dit, trajectory, pace, render
 //
 // The goldens are written by `tools/oracle/h3-video.py` under `h3/` in the goldens folder, in H3-Image's environment
 // (diffusers 0.43, `tools/oracle/requirements-h3.txt`).
 
 enum H3Stages {
-    static let all: [Stage] = [vae, audio, movie, dit, pace]
+    static let all: [Stage] = [vae, audio, movie, dit, trajectory, pace, render]
 
     static let model = "h3"
 
@@ -188,13 +188,74 @@ enum H3Stages {
         return report
     }
 
+    // MARK: - The eight steps
+
+    /// **The loop against diffusers'** on `dit`'s case (22 frames of 768 × 512, 37 audio latents a channel, H3-Image's
+    /// reference prompt): the seed's two noises, both schedules, then each step's two velocities from the reference's own
+    /// latents at that step, and the scheduler's update of each stream against the reference's next latents.
+    static let trajectory = Stage(
+        model: model, name: "trajectory",
+        proves: "the seed's video and audio noise bit for bit (one generator, the video's first), the eight σ of both published schedules (shift 12 and 3), each step's video velocity per latent plane and audio velocity per channel from the reference's own latents at that step, and the scheduler's blend update of both streams from the reference's velocities",
+        sizes: ["768x512"],
+        oracle: "tools/oracle/h3-video.py trajectory --size {size}; trajectory-w8a8 --size {size}", weights: ["DiT"],
+        rule: "the noise and σ exact; each step's velocities by the rule against diffusers' same step in float32 on the dequantized int8 weights, the W8A8 run beside it; the update within 1e-6 of the reference's next latents"
+    ) { invocation in
+        let report = Report(title: "\(model) trajectory compact \(invocation.size)", half: "W8A8")
+        let path = try MapCheck.use(Library.processWide.map(Family.h3.ditMap(.compact)), golden: .eightBit)
+        let stem = "h3/goldens-h3-trajectory-compact-\(invocation.size)-22"
+        let reference = try invocation.goldens.open(stem + ".safetensors")
+        let half = try invocation.goldens.int8("h3/witness-w8a8-h3-trajectory-compact-\(invocation.size)-22.safetensors",
+                                               script: "tools/oracle/h3-video.py trajectory-w8a8 --size \(invocation.size)")
+        let text = try invocation.goldens.open("h3-image/goldens-h3-image-text-compact.safetensors")
+        guard let initEntry = reference.entries["latent_init"], let initial = reference.float32("latent_init"),
+              let audioInitial = reference.float32("audio_init"), let sigmas = reference.float32("sigmas"),
+              let audioSigmas = reference.float32("audio_sigmas"), let hiddenEntry = text.entries["hidden"], let hidden = text.float32("hidden"),
+              let seed = (try invocation.goldens.manifest(stem))["seed"] as? NSNumber else {
+            throw Skip("\(reference.path): the trajectory's inputs are missing")
+        }
+        let (h, w) = (initEntry.shape[2], initEntry.shape[3])
+        let shape = try H3Render.Shape(width: 16 * w, height: 16 * h, frames: 22)
+        let noise = H3Render.noise(seed: seed.uint64Value, shape)
+        report.add(Judge.identical("video noise (seed \(seed))", noise.video, initial))
+        report.add(Judge.identical("audio noise", noise.audio, audioInitial))
+        report.add(Judge.schedule(H3DenoisingModule.schedule, sigmas))
+        report.add(Judge.schedule(H3DenoisingModule.audioSchedule, audioSigmas))
+        let steps = sigmas.count - 1
+        // The update alone, on the reference's own velocities: every step's next latents, both streams.
+        var worst = 0.0
+        for i in 0..<steps {
+            for (prefix, velocity, schedule) in [("latent", "velocity", H3DenoisingModule.schedule), ("audio", "audio_velocity", H3DenoisingModule.audioSchedule)] {
+                guard let x = reference.float32(i == 0 ? "\(prefix)_init" : "\(prefix)_\(i)"), let v = reference.float32("\(velocity)_\(i)"),
+                      let next = reference.float32("\(prefix)_\(i + 1)") else { throw Skip("\(reference.path): step \(i) is missing") }
+                var ours = Array(x)
+                H3Render.step(&ours, velocity: Array(v), sigma: schedule[i], next: schedule[i + 1])
+                worst = max(worst, zip(ours, next).map { Double(abs($0 - $1)) }.max() ?? 0)
+            }
+        }
+        report.add(Judge.bound("update", worst, 1e-6, unit: "max |Δ|"))
+        let denoiser = try H3Denoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), frames: shape.latentFrames,
+                                      latentHeight: h, latentWidth: w, audio: shape.audio)
+        defer { denoiser.close() }
+        print("h3 trajectory: " + denoiser.described)
+        denoiser.expect(evaluations: steps)
+        for i in 0..<steps {
+            guard let latent = reference.float32(i == 0 ? "latent_init" : "latent_\(i)"),
+                  let audio = reference.float32(i == 0 ? "audio_init" : "audio_\(i)") else { continue }
+            let v = try denoiser.velocity(Array(latent), audio: Array(audio), step: i)
+            report.add(reference, "velocity_\(i)", v.video, half: half.float32("velocity_\(i)").map(Array.init), columns: h * w)
+            report.add(reference, "audio_velocity_\(i)", v.audio, half: half.float32("audio_velocity_\(i)").map(Array.init), columns: 32)
+        }
+        return report
+    }
+
     // MARK: - The DiT's pace
 
-    /// The DiT as a render opens it, alone, at the minimum decided on 27/11 (896 × 512, 5 s: 124 frames, 37 latent
-    /// frames, 207 audio latents a channel; the publisher's 1344 × 768 beside): the refiner on seeded rows of 48 tokens (a palier of 512), then the
-    /// evaluations, each the step its index says (`e mod 8`).
+    /// The DiT as a render opens it, alone, 5 s long (124 frames, 37 latent frames, 207 audio latents a channel): first
+    /// at 1024 × 512, the bench that counts for H3 (his word, 27/11), then the minimum decided on 27/11 (896 × 512) and the
+    /// publisher's 1344 × 768. The refiner on seeded rows of 48 tokens (a palier of 512), then the evaluations, each the
+    /// step its index says (`e mod 8`).
     static let pace = Stage(
-        model: model, name: "pace", proves: Pace.proves, sizes: ["896x512", "1344x768", "768x512"], options: ["--renders", "--evaluations"],
+        model: model, name: "pace", proves: Pace.proves, sizes: ["1024x512", "896x512", "1344x768", "768x512"], options: ["--renders", "--evaluations"],
         oracle: nil, weights: ["DiT"], rule: Pace.rule
     ) { invocation in
         let path = try MapCheck.use(Library.processWide.map(Family.h3.ditMap(.compact)), golden: .eightBit)
@@ -209,6 +270,68 @@ enum H3Stages {
                                    step: e % 8)
             return v.video + v.audio
         }
+    }
+
+    // MARK: - The render
+
+    /// **The render against the reference's**: diffusers in float32 on the dequantized int8 weights, end to end on the
+    /// render's own prompt, at the minimum decided on 27/11 (896 × 512, 5 s). The bar fixed before (`h3-video.md`, 27/11):
+    /// the 124 frames above 25 dB of PSNR against diffusers' fp32; the sound is for the ear (`--mp4`).
+    static let render = Stage(
+        model: model, name: "render",
+        proves: "the render (H3Render: tokenizer, encoder to layer 50, refiner, 8 steps of both streams, the video decoder by clips and tiles, the audio decoder) from the reference's prompt and seed: the 124 frames against the reference's, truncated to 8 bits as the pipeline truncates them",
+        sizes: ["896x512"], options: ["--mp4"],
+        oracle: "tools/oracle/h3-video.py render --size {size}", weights: ["text encoder", "DiT", "video VAE", "audio VAE"],
+        rule: "the frames finite and above 25 dB of PSNR over the whole video against diffusers in float32 on the dequantized int8 weights; the MP4 with its sound written for the eye and the ear (`--mp4 <path>`)"
+    ) { invocation in
+        let report = Report(title: "\(model) render compact \(invocation.size)")
+        let stem = "h3/goldens-h3-render-\(invocation.size)-124"
+        let goldens = try invocation.goldens.open(stem + ".safetensors")
+        let manifest = try invocation.goldens.manifest(stem)
+        guard let prompt = manifest["prompt"] as? String, let seed = manifest["seed"] as? NSNumber, let expected = goldens.float32("video"),
+              let entry = goldens.entries["video"] else {
+            throw Skip("\(goldens.path): the prompt, seed or video is missing")
+        }
+        let (frames, plane) = (entry.shape[1], entry.shape[2] * entry.shape[3])
+        let library = Library.processWide
+        let path = try MapCheck.use(library.map(Family.h3.ditMap(.compact)), golden: .eightBit)
+        let model = try Model.h3(in: library, card: .h3, dit: path)
+        let mp4 = invocation.extras["--mp4"]
+        // The error summed frame by frame against the pipeline's frames truncated to 8 bits, both in [0, 1].
+        var (squared, notFinite, seen) = (0.0, 0, 0)
+        var frameWorst = (psnr: Double.infinity, index: 0)
+        var movie: Movie?
+        let started = Date()
+        _ = try H3Render.render(prompt, width: invocation.width, height: invocation.height, frames: frames, seed: seed.uint64Value,
+                                       model: model, sound: { sound in
+            if let mp4 { movie = try Movie(path: mp4, width: invocation.width, height: invocation.height, framesPerSecond: 24, sound: sound) }
+        }) { f, frame in
+            var s = 0.0
+            for c in 0..<3 {
+                for i in 0..<plane {
+                    let ours = frame[c * plane + i]
+                    guard ours.isFinite else { notFinite += 1; continue }
+                    let theirs = Float(UInt8(min(max(expected[(c * frames + f) * plane + i], 0), 1) * 255)) / 255
+                    s += Double(ours - theirs) * Double(ours - theirs)
+                }
+            }
+            squared += s
+            seen += 1
+            let psnr = 10 * log10(Double(3 * plane) / s)
+            if psnr < frameWorst.psnr { frameWorst = (psnr, f) }
+            try await movie?.append(frame)
+        }
+        if let movie {
+            do { try blocking { try await movie.finish() } } catch { movie.cancel(); throw error }
+            print("h3 render: " + mp4!)
+        }
+        print(String(format: "rendered in %.1f s", Date().timeIntervalSince(started)))
+        let psnr = 10 * log10(Double(3 * plane * seen) / squared)
+        report.add(Judge.holds("frames", seen == frames && notFinite == 0,
+                               note: "\(seen) of \(frames)" + (notFinite > 0 ? ", \(notFinite) non-finite values" : "")))
+        report.add(Judge.bound("video PSNR", psnr, 25, unit: "dB", above: true,
+                               note: String(format: "the worst frame %d at %.2f dB", frameWorst.index, frameWorst.psnr)))
+        return report
     }
 
     // MARK: -

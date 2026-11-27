@@ -157,8 +157,10 @@ package final class Engine: Sendable {
         package let seed: UInt64
         package let steps: Int
         package let loras: [LoRAEntry]
-        /// The image, planar `[3, height, width]`, fp32 around `[-1, 1]` (not clamped).
+        /// The image, planar `[3, height, width]`, fp32 around `[-1, 1]` (not clamped); a video's first frame, its poster.
         package let image: ImageRGB
+        /// **A video's movie** (a family of `FamilyTraits.video`): the MP4 with its sound; `nil` for an image.
+        package var movie: Movie.File? = nil
         /// The evaluations done.
         package let evaluations: Int
         /// The img2img strength; `nil` in txt2img. Stamped as the render hands the image over (`renderBatchOnQueue`).

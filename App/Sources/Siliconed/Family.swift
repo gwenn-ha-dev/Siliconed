@@ -104,7 +104,8 @@ package struct FamilyTraits: Sendable {
             (self.below, self.floor, self.tokens) = (below, floor, tokens)
         }
     }
-    /// **Its render is a video with its sound, not a picture**: the image's lists never offer it (`AppState.frontFamilies`).
+    /// **Its render is a video with its sound, not a picture** (`Engine.Render.movie`): its canvas is its publisher's (no
+    /// orientation nor size table of the pictures'), and the help's pages on pictures do not name it.
     package var video = false
     /// The model over a DiT map: the published one, or an imported one's.
     package let model: @Sendable (_ library: Library, _ card: ModelCard, _ dit: String) throws -> Model

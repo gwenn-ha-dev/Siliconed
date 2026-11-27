@@ -190,7 +190,7 @@ final class ModelImportTests: XCTestCase {
         XCTAssertEqual(card.family, .anima)
         XCTAssertTrue(card.isImported)
         XCTAssertEqual(card.license, ModelCard.of(.anima).license)
-        XCTAssertEqual(library.cards().map(\.id), ModelCard.pictureCards.map(\.id) + ["anima/my_model"])
+        XCTAssertEqual(library.cards().map(\.id), ModelCard.allCards.map(\.id) + ["anima/my_model"])
         XCTAssertThrowsError(try ModelImport.remove(ModelCard.of(.anima), in: library))
         try ModelImport.remove(card, in: library)
         XCTAssertNil(library.card("anima/my_model"))

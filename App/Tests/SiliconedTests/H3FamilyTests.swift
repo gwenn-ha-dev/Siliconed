@@ -19,10 +19,28 @@ final class H3FamilyTests: XCTestCase {
         XCTAssertEqual(H3VAEDecoder.frames(latentFrames: 37), 124)
     }
 
-    /// A video is no picture: the family is installed and checked, never offered where the app makes images.
-    func testTheVideoIsKeptOutOfThePicturesLists() {
+    /// A video is offered as a model of the library, and its render is the family's own (no longer `notOnEngine`).
+    func testTheVideoIsOfferedAsAModel() {
         XCTAssertTrue(Family.h3.traits.video)
-        XCTAssertFalse(ModelCard.pictureCards.contains { $0.family == .h3 })
         XCTAssertTrue(ModelCard.allCards.contains { $0.family == .h3 })
+    }
+
+    /// The pipeline's sizes: 124 frames are 37 latent frames and 207 audio latents a channel; another length or a side
+    /// off the 32 px grid is refused.
+    func testTheRenderShape() throws {
+        let s = try H3Render.Shape(width: 1024, height: 512, frames: 124)
+        XCTAssertEqual([s.latentFrames, s.latentHeight, s.latentWidth, s.audio], [37, 32, 64, 207])
+        XCTAssertThrowsError(try H3Render.Shape(width: 1024, height: 512, frames: 120))
+        XCTAssertThrowsError(try H3Render.Shape(width: 1000, height: 512, frames: 124))
+    }
+
+    /// The scheduler's blend: from σ to σ next, `x0 = x + (1 − t) · v`, `x' = r · x + (1 − r) · x0`; to σ = 0, x0 itself.
+    func testTheStepIsTheSchedulersBlend() {
+        var x: [Float] = [1, -2]
+        H3Render.step(&x, velocity: [0.5, 1], sigma: 0.5, next: 0)
+        XCTAssertEqual(x, [1.25, -1.5])
+        var y: [Float] = [2]
+        H3Render.step(&y, velocity: [4], sigma: 1, next: 0.5)
+        XCTAssertEqual(y, [4])
     }
 }

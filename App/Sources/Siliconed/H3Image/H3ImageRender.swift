@@ -32,7 +32,7 @@ package enum H3ImageRender {
         var decoderPath: String { inputs.decoding.path }
 
         mutating func tokens() throws -> Int {
-            ids = try H3ImageText.admitted(inputs.request.prompt, tokenizer: try Tokenizer(directory: inputs.text.tokenizer))
+            ids = try MiniMaxH3Text.admitted(inputs.request.prompt, tokenizer: try Tokenizer(directory: inputs.text.tokenizer))
             return ids.count
         }
 
@@ -63,7 +63,7 @@ package enum H3ImageRender {
         func prepare(height: Int, width: Int) throws -> [Preparation] {
             let file = try MapWeights.dit(inputs.denoising.map, marker: H3ImageSession.marker)
             let geometry = H3ImageSession.Geometry(latentHeight: 2 * height, latentWidth: 2 * width, text: ids.count)
-            return try Qwen3Encoder(config: .h3Image, path: inputs.text.map).prepare(tokens: ids.count)
+            return try Qwen3Encoder(config: .miniMaxH3, path: inputs.text.map).prepare(tokens: ids.count)
                 + MiniMaxH3Refiner.prepare(rows: ids.count, file: file)
                 + H3ImageSession.prepare(file: file, geometry: geometry, budget: MemoryBudget.machineCeiling())
         }
@@ -72,7 +72,7 @@ package enum H3ImageRender {
     /// **The text**: Qwen3-VL-32B's hidden_states[50] (the output of layer 49, no final norm) over the prompt's tokens,
     /// `[T, 5120]`.
     package static func encode(_ ids: [Int], map path: String) throws -> HostTensor {
-        guard let hidden = try Qwen3Encoder(config: .h3Image, path: path).states(ids)["hidden"] else {
+        guard let hidden = try Qwen3Encoder(config: .miniMaxH3, path: path).states(ids)["hidden"] else {
             throw ProgramError("h3-image: the encoder gave no hidden state")
         }
         return hidden

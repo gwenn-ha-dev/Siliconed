@@ -16,7 +16,7 @@ final class AppTests: XCTestCase {
         for card in ModelCard.allCards {
             for f in card.formats { XCTAssertNoThrow(try Format.check(width: f.width, height: f.height), "\(f)") }
         }
-        for card in ModelCard.pictureCards {
+        for card in ModelCard.allCards where !card.family.traits.video {
             XCTAssertEqual(Set(card.formats.map(\.orientation)), [.square, .portrait, .landscape])
         }
         XCTAssertEqual(RecommendedFormat(832, 1216).orientation, .portrait)

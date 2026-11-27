@@ -46,24 +46,26 @@ final class EveryImage {
     /// One writer for every image: two images of one name never race for it.
     private nonisolated static let writer = Writer()
 
-    nonisolated func write(_ png: Data, in folder: URL, base: String) async throws(EngineError) -> URL {
-        try await Self.writer.write(png, in: folder, base: base)
+    /// `ext`: `png`, or a video's `mp4` (`Entry.fileExtension`).
+    nonisolated func write(_ png: Data, in folder: URL, base: String, ext: String = "png") async throws(EngineError) -> URL {
+        try await Self.writer.write(png, in: folder, base: base, ext: ext)
     }
 
     private actor Writer {
-        func write(_ png: Data, in folder: URL, base: String) throws(EngineError) -> URL {
+        func write(_ png: Data, in folder: URL, base: String, ext: String) throws(EngineError) -> URL {
             var isFolder: ObjCBool = false
             guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder), isFolder.boolValue else {
                 throw .imageWriteFailed(file: folder.path)
             }
-            var url = folder.appendingPathComponent("\(base).png")
+            var url = folder.appendingPathComponent("\(base).\(ext)")
             var k = 2
             while FileManager.default.fileExists(atPath: url.path) {
                 if (try? Data(contentsOf: url)) == png { return url }
-                url = folder.appendingPathComponent("\(base)-\(k).png")
+                url = folder.appendingPathComponent("\(base)-\(k).\(ext)")
                 k += 1
             }
-            try PNG.write(png, to: url.path)
+            if ext == "png" { try PNG.write(png, to: url.path) }
+            else if (try? png.write(to: url, options: .withoutOverwriting)) == nil { throw .videoWriteFailed(file: url.path) }
             return url
         }
     }
@@ -73,10 +75,10 @@ extension AppState {
     /// **A new image of the history, saved when the setting asks** — called where one is inserted new.
     func saveIfAsked(_ entry: Entry) {
         guard let folder = EveryImage.shared.folder, mirror != nil || entry.owner == nil else { return }
-        let png = entry.png, base = exportName(entry), id = entry.id
+        let (file, ext, base, id) = (entry.file, entry.fileExtension, exportName(entry), entry.id)
         Task {
             do {
-                _ = try await EveryImage.shared.write(png, in: folder, base: base)
+                _ = try await EveryImage.shared.write(file, in: folder, base: base, ext: ext)
                 saved.insert(id)
             } catch {
                 problem = Problem(error)

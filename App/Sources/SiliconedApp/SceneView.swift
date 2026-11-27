@@ -51,6 +51,14 @@ struct SceneView: View {
                         Comparison(app: app)
                     }
                 }
+            } else if let entry = app.selectedEntry, entry.movie != nil {
+                staged(bar: app.componentsAway ? nil : bar(entry)) {
+                    MoviePlayer(entry: entry).id(entry.id)
+                        .aspectRatio(CGFloat(entry.width) / CGFloat(entry.height), contentMode: .fit)
+                        .frame(maxWidth: CGFloat(entry.width), maxHeight: CGFloat(entry.height))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .shadow(color: .black.opacity(0.35), radius: 18, y: 6)
+                }
             } else if let selected = app.selectedImage, let entry = app.selectedEntry {
                 staged(bar: app.componentsAway ? nil : bar(entry)) { image(selected.image) }
             } else {
