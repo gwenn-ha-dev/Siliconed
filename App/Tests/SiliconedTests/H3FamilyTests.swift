@@ -49,4 +49,28 @@ final class H3FamilyTests: XCTestCase {
             }
         }
     }
+
+    /// A last frame's anchor (`build_packed_sequence`, `"last"`): `float(T) + float(spans.sum()) − 5/3` as numpy gives it,
+    /// bit for bit (the values printed by numpy 2 on 27/11) — sequential under 8, eight accumulators to 128, halves beyond.
+    func testTheLastAnchorSumsAsNumpy() {
+        let numpy: [(text: Int, frames: Int, time: Double)] = [
+            (450, 7, 0x1.e500000000000p+8), (745, 37, 0x1.db00000000000p+9),
+            (1264, 37, 0x1.6f3ffffffffffp+10), (0, 8, 0x1.4d55555555556p+5),
+            (0, 129, 0x1.6c2aaaaaaaaabp+9), (300, 112, 0x1.d100000000001p+9),
+        ]
+        for c in numpy {
+            XCTAssertEqual(H3Session.anchorTime(.last, text: c.text, frames: c.frames).bitPattern, c.time.bitPattern, "\(c.text) + \(c.frames)")
+        }
+        XCTAssertEqual(H3Session.anchorTime(.first, text: 450, frames: 7), 450)
+    }
+
+    /// One draw a keyframe, in packed order, before the video's: the conditions are the stream's first values.
+    func testTheConditionsAreDrawnFirst() throws {
+        let shape = try H3Render.Shape(width: 768, height: 512, frames: 22)
+        let (none, two) = (H3Render.noise(seed: 7, shape), H3Render.noise(seed: 7, shape, keyframes: 2))
+        var g = TorchNoise(seed: 7), all = [Float](repeating: 0, count: 2 * 24 * 32 * 48 + shape.videoValues)
+        all.withUnsafeMutableBufferPointer { g.fill($0.baseAddress!, count: $0.count) }
+        XCTAssertEqual(two.conditions.flatMap { $0 } + two.video, all)
+        XCTAssertNotEqual(two.video, none.video)
+    }
 }

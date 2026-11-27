@@ -261,6 +261,9 @@ extension RemoteControlHelp {
         starts from an image ("start_image": true in « models »: Z-Image, Anima, Krea 2, MOSS-Image).
         Qwen-Image-2.1 edits by reference instead (--ref, help edit). MiniMax H3 takes it as the video's
         first frame: fitted to the format, held at every step, every step run — its strength is not read.
+        It ends on another image too, its last frame (« End On This Image », « lab role N end », add
+        --last-image): with the start, the video goes from one to the other; alone, it ends there. The
+        rack's "last_image": {"name", "width", "height", "used"}, or null.
 
           start-image                  what the rack holds
           start-image IMAGE|i7         brings an image into the lab as the start (a file, or an image of the
@@ -297,7 +300,9 @@ extension RemoteControlHelp {
         qui part d'une image ("start_image": true dans « models » : Z-Image, Anima, Krea 2, MOSS-Image).
         Qwen-Image-2.1 édite par référence à la place (--ref, help edit). MiniMax H3 la prend comme
         première image de la vidéo : ajustée au format, tenue à chaque pas, tous les pas faits — sa force
-        n'est pas lue.
+        n'est pas lue. Il finit aussi sur une autre image, sa dernière (« Finir sur cette image », « lab role
+        N end », add --last-image) : avec le départ, la vidéo va de l'une à l'autre ; seule, elle y finit.
+        Le "last_image" du rack : {"name", "width", "height", "used"}, ou null.
 
           start-image                  ce que le rack tient
           start-image IMAGE|i7         met une image dans l'Atelier comme départ (un fichier, ou une image de

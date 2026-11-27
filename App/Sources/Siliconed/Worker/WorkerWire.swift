@@ -21,7 +21,7 @@ import Foundation
 /// `version` goes up with any change to what crosses below; the hello's own shape never changes — every build reads it
 /// first.
 package struct WorkerHello: Codable, Sendable, Equatable {
-    package static let version = 12
+    package static let version = 13
     package var protocolVersion: Int
 
     package init(protocolVersion: Int = WorkerHello.version) { self.protocolVersion = protocolVersion }
@@ -132,8 +132,10 @@ package struct RenderOrder: Codable, Sendable, Equatable {
     package var solver: Solver
     package var variations: [Variation]
     package var rewrite: String?
-    /// The starting image, already fitted to the format (`Request.image`); the references, as they are.
+    /// The starting image and a video's last, already fitted to the format (`Request.image`, `Request.lastImage`); the
+    /// references, as they are.
     package var image: WorkerImage?
+    package var lastImage: WorkerImage?
     package var references: [WorkerImage]
     package var seeds: [UInt64]
     package var model: String
@@ -160,7 +162,8 @@ package struct RenderOrder: Codable, Sendable, Equatable {
                                 steps: request.steps, loras: request.loras, strength: request.strength,
                                 previews: request.previews, detail: request.detail, solver: request.solver,
                                 variations: request.variations, rewrite: request.rewrite,
-                                image: request.image.map(carried), references: request.references.map(carried),
+                                image: request.image.map(carried), lastImage: request.lastImage.map(carried),
+                                references: request.references.map(carried),
                                 seeds: seeds, model: model, library: WorkerLibrary(library), neuralEngine: neuralEngine,
                                 keeping: keeping?.path, trace: trace)
         return (order, blobs)
@@ -177,6 +180,7 @@ package struct RenderOrder: Codable, Sendable, Equatable {
         // The format first: the starting image is already at it, and comes back bit for bit (`Request.fit`).
         var r = Request(prompt, width: width, height: height, seed: seed, steps: steps, loras: loras,
                         image: try image.map(read), strength: strength, previews: previews)
+        r.lastImage = try lastImage.map(read)
         r.references = try references.map(read)
         r.detail = detail
         r.solver = solver
@@ -186,7 +190,7 @@ package struct RenderOrder: Codable, Sendable, Equatable {
     }
 
     /// The blobs it names.
-    package var blobs: [UInt32] { (image.map { [$0.blob] } ?? []) + references.map(\.blob) }
+    package var blobs: [UInt32] { [image, lastImage].compactMap { $0?.blob } + references.map(\.blob) }
 }
 
 /// **A gesture of the Prompt Lab's writer**, asked of the worker. Describe's image goes as the file's bytes, read

@@ -47,13 +47,15 @@ guidance, 24 frames a second, 17n + 5 frames (5n + 2 latent frames).
                                                                          -> goldens-h3-dit-compact-<size>-<frames>
     h3-video.py dit-w8a8 [--size …] [--frames …]   the same in bfloat16, every int8 layer by ComfyUI's default int8
                                                product (`quantized.Int8Products`)   -> witness-w8a8-h3-dit-compact-…
-    h3-video.py dit-keyframe [--size 768x512] [--frames 22]   the same evaluation with a first frame (fl2va): the
-                                               keyframe's presentation to hidden_states[50] in float32 (its vision block
-                                               tagged video), the keyframe golden's latent noised to t = 0.999 (its noise
-                                               drawn first), its rows first among the video's, held at 0.999
-                                                                         -> goldens-h3-dit-keyframe-compact-<size>-<frames>
-    h3-video.py dit-keyframe-w8a8 [--size …] [--frames …]   the same in W8A8 on that golden's text
-                                                                         -> witness-w8a8-h3-dit-keyframe-compact-…
+    h3-video.py dit-keyframe [--size 768x512] [--frames 22] [--anchors first]   the same evaluation with keyframes
+                                               (fl2va), `--anchors` `first`, `last` or `first,last` (`keyframe_images`): their
+                                               presentation to hidden_states[50] in float32 (each vision block tagged
+                                               video), each keyframe's latent noised to t = 0.999 (their noises drawn
+                                               first, in packed order), their rows first among the video's at their
+                                               anchors, held at 0.999
+                                                       -> goldens-h3-dit-keyframe[-<anchors>]-compact-<size>-<frames>
+    h3-video.py dit-keyframe-w8a8 [--size …] [--frames …] [--anchors …]   the same in W8A8 on that golden's text
+                                                                         -> witness-w8a8-h3-dit-keyframe[-<anchors>]-…
     h3-video.py trajectory [--size 768x512] [--frames 22]   the eight steps in float32 on the same weights, the two
                                                published schedulers' Euler update (the `x_t` / `x0` blend) on each stream
                                                                   -> goldens-h3-trajectory-compact-<size>-<frames>
@@ -288,26 +290,59 @@ KEYFRAME_PROMPT = ("integrated_multimodal_description: [Shot 1] The woman of <Pi
 KEYFRAME_TEXT_LAYERS = 4
 
 
-def keyframe_presentation(size: str) -> types.SimpleNamespace:
-    """**The keyframe's presentation** as `MiniMaxH3KeyframeTextEncoderStep` builds it: the canvas through the publisher's
-    `Qwen3VLProcessor` (`processor/`); the tokens `<Picture 1>: `, `<|vision_start|>`, the `<|image_pad|>` of the merged
-    grid, `<|vision_end|>`, then `KEYFRAME_PROMPT` (no special token); the vision block's rows tagged video (0), the
-    rest text (1); `mm_token_type_ids` by the processor."""
+#: A last frame's prompt, alone or after a first (the publisher's guide: the pictures named, what moves between them).
+LAST_PROMPT = ("integrated_multimodal_description: [Shot 1] The woman turns away from the sea and walks along the shore "
+               "until the scene becomes <Picture {last}>; the camera follows her.\n"
+               "overall_soundscape: Breaking waves, wind, footsteps on wet sand.\nnon_diegetic_music: None.")
+
+
+def keyframe_images(size: str, anchors: tuple[str, ...]) -> list:
+    """**The keyframes of a case on the canvas**, in packed order, as `MiniMaxH3KeyframesStep` prepares them: the first
+    frame's source is the keyframe golden's (`keyframe_source`), the last frame's the same picture mirrored left to right
+    (another picture, its rows distinguishable). The first given is stretched (`keyframe_canvas`'s resize); a second is
+    cover-cropped by MiniMax-H3's arithmetic (`round`, centred by `(src − w) // 2`, PIL's Lanczos) — the step's own."""
+    from PIL import Image, ImageOps
+    from diffusers.image_processor import VaeImageProcessor
+    height, width, _ = common.parse_size(size)
+    source = keyframe_source()
+    sources = [source if a == "first" else ImageOps.mirror(source) for a in anchors]
+    out = []
+    for index, keyframe in enumerate(sources):
+        if index == 0:
+            out.append(VaeImageProcessor(vae_scale_factor=16).resize(keyframe, height=height, width=width))
+            continue
+        scale = max(width / keyframe.size[0], height / keyframe.size[1])
+        resized = (max(width, round(keyframe.size[0] * scale)), max(height, round(keyframe.size[1] * scale)))
+        left, top = max(0, (resized[0] - width) // 2), max(0, (resized[1] - height) // 2)
+        out.append(keyframe.resize(resized, Image.Resampling.LANCZOS).crop((left, top, left + width, top + height)))
+    return out
+
+
+def keyframe_presentation(size: str, anchors: tuple[str, ...] = ("first",)) -> types.SimpleNamespace:
+    """**The keyframes' presentation** as `MiniMaxH3KeyframeTextEncoderStep` builds it: the canvases (`keyframe_images`)
+    through the publisher's `Qwen3VLProcessor` (`processor/`), batched; for each in order the tokens `<Picture i>: `,
+    `<|vision_start|>`, the `<|image_pad|>` of its merged grid, `<|vision_end|>`; then the prompt (`KEYFRAME_PROMPT` for a
+    first frame alone, `LAST_PROMPT` otherwise; no special token); the vision blocks' rows tagged video (0), the rest text
+    (1); `mm_token_type_ids` by the processor."""
     from transformers import Qwen2TokenizerFast, Qwen3VLProcessor
-    _, keyframe = keyframe_canvas(size)
+    keyframes = keyframe_images(size, anchors)
     root = common.snapshot(PUBLISHER, ["tokenizer", "processor"], files=["text_encoder/config.json"])
     h3_image._SNAP = root
     tokenizer, processor = Qwen2TokenizerFast.from_pretrained(root / "tokenizer"), Qwen3VLProcessor.from_pretrained(root / "processor")
-    vision = processor.image_processor(images=[keyframe], return_tensors="pt")
+    vision = processor.image_processor(images=keyframes, return_tensors="pt")
     grid = vision["image_grid_thw"]
-    pads = int(grid[0].prod()) // processor.image_processor.merge_size ** 2
-    label = tokenizer("<Picture 1>: ", add_special_tokens=False)["input_ids"]
-    block = ([tokenizer.convert_tokens_to_ids("<|vision_start|>")] + [tokenizer.convert_tokens_to_ids("<|image_pad|>")] * pads
-             + [tokenizer.convert_tokens_to_ids("<|vision_end|>")])
-    prompt = tokenizer(KEYFRAME_PROMPT, add_special_tokens=False)["input_ids"]
-    ids, tags = label + block + prompt, [1] * len(label) + [0] * len(block) + [1] * len(prompt)
-    print(f"  {len(ids)} tokens: label {len(label)}, vision block {len(block)} (grid {grid[0].tolist()}), prompt {len(prompt)}", flush=True)
-    return types.SimpleNamespace(ids=ids, tags=tags, grid=grid, pixel_values=vision["pixel_values"],
+    ids, tags = [], []
+    for index in range(len(keyframes)):
+        pads = int(grid[index].prod()) // processor.image_processor.merge_size ** 2
+        label = tokenizer(f"<Picture {index + 1}>: ", add_special_tokens=False)["input_ids"]
+        block = ([tokenizer.convert_tokens_to_ids("<|vision_start|>")] + [tokenizer.convert_tokens_to_ids("<|image_pad|>")] * pads
+                 + [tokenizer.convert_tokens_to_ids("<|vision_end|>")])
+        ids, tags = ids + label + block, tags + [1] * len(label) + [0] * len(block)
+    text = KEYFRAME_PROMPT if anchors == ("first",) else LAST_PROMPT.format(last=len(anchors))
+    prompt = tokenizer(text, add_special_tokens=False)["input_ids"]
+    ids, tags = ids + prompt, tags + [1] * len(prompt)
+    print(f"  {len(ids)} tokens: {len(keyframes)} pictures (grids {grid.tolist()}), prompt {len(prompt)}", flush=True)
+    return types.SimpleNamespace(ids=ids, tags=tags, grid=grid, pixel_values=vision["pixel_values"], keyframes=keyframes, prompt=text,
                                  mm=torch.tensor(processor.create_mm_token_type_ids([ids]), dtype=torch.long))
 
 
@@ -538,16 +573,17 @@ def schedules():
 
 
 def dit_inputs(size: str, frames: int, text: torch.Tensor | None = None, tags: torch.Tensor | None = None,
-               condition: torch.Tensor | None = None) -> types.SimpleNamespace:
+               conditions: list[torch.Tensor] = (), anchors: tuple[str, ...] = ()) -> types.SimpleNamespace:
     """What every evaluation of a case reads, as the modular pipeline builds it (t2va, no keyframe): H3-Image's text
     golden (the same encoder and prompt: `goldens-h3-image-text-compact` `hidden`), the seed's noise drawn in the
     pipeline's order — the video's `randn(1, 24, F, H/16, W/16)`, then the audio's in row layout `randn(2A, 32)` —, the
     `[text | audio | video]` layout of `MiniMaxH3PrepareLayoutStep.build_packed_sequence`. `text`: another prompt's
     hidden_states[50] (the render's), `tags` its rows' (1 text, 0 a vision block's).
 
-    `condition` (fl2va, `MiniMaxH3FL2VACoreDenoiseStep`): a first frame's latent `[24, h, w]` — its noise drawn first,
-    before the video's, the latent noised to `keyframe_noise_aug` by `scale_noise` (the level a float32 tensor), its
-    rows first among the video's, anchored `"first"`: the layout `[text | condition | audio | video]`."""
+    `conditions` (fl2va, `MiniMaxH3FL2VACoreDenoiseStep`): each keyframe's latent `[24, h, w]` in packed order, `anchors`
+    theirs — one noise a keyframe drawn first, in that order, before the video's, each latent noised to
+    `keyframe_noise_aug` by `scale_noise` (the level a float32 tensor) and patched on its own, their rows first among the
+    video's: the layout `[text | conditions | audio | video]`."""
     from diffusers.modular_pipelines.minimax_h3.before_denoise import MiniMaxH3PrepareLayoutStep, patchify_video_latents
     from diffusers.modular_pipelines.minimax_h3.modular_pipeline import audio_latent_num_frames
     from diffusers.utils.torch_utils import randn_tensor
@@ -556,20 +592,23 @@ def dit_inputs(size: str, frames: int, text: torch.Tensor | None = None, tags: t
     if text is None:
         text = common.read_golden(OUT.parent / "h3-image", "goldens-h3-image-text-compact", "h3-image.py text --variant compact")["hidden"]
     generator = torch.Generator("cpu").manual_seed(SEED)
-    noised, condition_rows = None, torch.zeros(0, 96)
-    if condition is not None:
+    assert len(conditions) == len(anchors), (len(conditions), anchors)
+    noised, packed = [], [torch.zeros(0, 96)]
+    for condition in conditions:
         clean = condition[None, :, None].float()
         draw = randn_tensor(clean.shape, generator=generator, dtype=torch.float32)
-        noised = schedules()[0].scale_noise(clean, torch.tensor(KEYFRAME_NOISE_AUG), draw)
-        condition_rows = patchify_video_latents(noised, (1, 2, 2))
+        noised.append(schedules()[0].scale_noise(clean, torch.tensor(KEYFRAME_NOISE_AUG), draw))
+        packed.append(patchify_video_latents(noised[-1], (1, 2, 2)))
+    condition_rows = torch.cat(packed)
     noise = randn_tensor((1, 24, lt, lh, lw), generator=generator, dtype=torch.float32)
     audio_rows = randn_tensor((2 * audio, 32), generator=generator, dtype=torch.float32)
     text_tags = torch.ones(text.shape[0], dtype=torch.long) if tags is None else tags.to(torch.long)
     positions, tags, video_indices, audio_indices, text_indices, held, _ = MiniMaxH3PrepareLayoutStep.build_packed_sequence(
-        text_tags, lt, lh, lw, audio, (1, 2, 2), 2, 2, 0, ("first",) if condition is not None else ())
+        text_tags, lt, lh, lw, audio, (1, 2, 2), 2, 2, 0, tuple(anchors))
     assert held == condition_rows.shape[0], (held, condition_rows.shape)
     rows = torch.cat([condition_rows, patchify_video_latents(noise, (1, 2, 2))])
-    return types.SimpleNamespace(text=text, noise=noise, rows=rows, audio=audio_rows, held=held, noised=noised,
+    return types.SimpleNamespace(text=text, noise=noise, rows=rows, audio=audio_rows, held=held,
+                                 noised=torch.cat(noised) if noised else None, anchors=tuple(anchors),
                                  lt=lt, lh=lh, lw=lw, audio_latents=audio, name=f"{name}-{frames}", positions=positions, tags=tags,
                                  video_indices=video_indices, audio_indices=audio_indices, text_indices=text_indices)
 
@@ -618,12 +657,12 @@ def evaluate_dit(model, i: types.SimpleNamespace, dtype: torch.dtype) -> tuple[d
     payload = {"latent_in": i.noise[0].clone(), "audio_in": i.audio.clone(), "model_out": velocity, "audio_out": a[0].float(),
                "block49_modulation": modulation.float(), **taps}
     if i.held:
-        payload["condition_in"] = i.noised[0].clone()
+        payload["condition_in"] = i.noised.clone()      # [K, 24, 1, h, w], packed order
     for k, x in payload.items():
         print(f"  {k}: {list(x.shape)} rms {float(x.double().pow(2).mean().sqrt()):.4f}")
     modalities = MODALITIES + (("condition",) if i.held else ())
     gains = [f"{g}_{m}" for g in ("s1", "t1", "g1", "s2", "t2", "g2") for m in modalities]
-    return payload, {"step": DIT_STEP, "t_video": t_v, "t_audio": t_a, "seed": SEED, "condition_rows": i.held,
+    return payload, {"step": DIT_STEP, "t_video": t_v, "t_audio": t_a, "seed": SEED, "condition_rows": i.held, "anchors": list(i.anchors),
                      "text_rows": int(i.text.shape[0]), "audio_latents": i.audio_latents, "gains": gains,
                      "input": "h3-image/goldens-h3-image-text-compact hidden", **model.recipe, "dequantized": model.variant.describe()}
 
@@ -647,39 +686,68 @@ def stage_dit_w8a8(size: str, frames: int):
           {**manifest, "size": size, "frames": frames, "dtype": "bfloat16", "products": "ComfyUI int8_linear (W8A8)"})
 
 
-def stage_dit_keyframe(size: str, frames: int):
-    """**The same evaluation with a first frame** (fl2va): the keyframe's presentation (`keyframe_presentation`) to
-    hidden_states[50] in float32 on the dequantized layers, its vision block's rows tagged video; the keyframe golden's
-    latent as the condition (`dit_inputs`), then diffusers in float32 -> goldens-h3-dit-keyframe-compact-<case>: the
-    evaluation's (`condition_in` the noised condition, `model_out` the generated frames'), `hidden` and `tags`."""
+def keyframe_kind(anchors: tuple[str, ...]) -> str:
+    """The goldens' name of a case with keyframes: the first frame's alone is the first case's, unsuffixed."""
+    return "dit-keyframe" if anchors == ("first",) else "dit-keyframe-" + "-".join(anchors)
+
+
+def keyframe_latents(p: types.SimpleNamespace) -> torch.Tensor:
+    """**Each keyframe's condition latent** `[K, 24, h, w]`: `encode_vae_condition` itself on each canvas (a generator of
+    seed 42 each, `keyframe_encode_seed`), the video VAE in float32 as `stage_keyframe` runs it."""
+    import numpy as np
+    from diffusers.modular_pipelines.minimax_h3.encoders import encode_vae_condition
+    model, _ = load_vae(torch.float32)
+    out = [encode_vae_condition(model, torch.from_numpy(np.array(k)).permute(2, 0, 1)[None, :, None], h3_image.PIXEL_MEAN,
+                                h3_image.PIXEL_STD, 42)[0, :, 0] for k in p.keyframes]
+    return torch.stack(out).float()
+
+
+def stage_dit_keyframe(size: str, frames: int, anchors: tuple[str, ...]):
+    """**The same evaluation with keyframes** (fl2va): their presentation (`keyframe_presentation`) to hidden_states[50]
+    in float32 on the dequantized layers, each vision block's rows tagged video; each keyframe's latent as its condition
+    (`dit_inputs`: the first case's the keyframe golden's, the others' `keyframe_latents`), then diffusers in float32 ->
+    goldens-h3-<kind>-compact-<case>: the evaluation's (`condition_in` the noised conditions `[K, 24, 1, h, w]`,
+    `model_out` the generated frames'), `hidden` and `tags`; `condition_clean` `[K, 24, h, w]` but in the first case."""
     import gc
-    p = keyframe_presentation(size)
+    name = common.parse_size(size)[2]
+    p = keyframe_presentation(size, anchors)
+    if anchors == ("first",):
+        clean = common.read_golden(OUT, f"goldens-h3-keyframe-{name}", f"h3-video.py keyframe --size {size}")["latent"][None]
+    else:
+        clean = keyframe_latents(p)
+        gc.collect()
     encoder, _ = keyframe_encoder(torch.float32)
     text = keyframe_encode(encoder, p, torch.float32, (h3_image.TEXT_LAYER - 1,))[f"layer{h3_image.TEXT_LAYER - 1}_out"]
     del encoder
     gc.collect()
-    condition = common.read_golden(OUT, f"goldens-h3-keyframe-{common.parse_size(size)[2]}", f"h3-video.py keyframe --size {size}")["latent"]
     tags = torch.tensor(p.tags)
     model = load_dit(torch.float32)
-    payload, manifest = evaluate_dit(model, dit_inputs(size, frames, text=text, tags=tags, condition=condition), torch.float32)
-    write(f"goldens-h3-dit-keyframe-compact-{common.parse_size(size)[2]}-{frames}",
-          {**payload, "hidden": text, "tags": tags.to(torch.int32)},
-          {**manifest, "size": size, "frames": frames, "dtype": "float32", "prompt": KEYFRAME_PROMPT,
-           "input": f"the keyframe's presentation to hidden_states[50]; the condition goldens-h3-keyframe-{common.parse_size(size)[2]} latent"})
+    payload, manifest = evaluate_dit(model, dit_inputs(size, frames, text=text, tags=tags, conditions=list(clean), anchors=anchors), torch.float32)
+    extra = {} if anchors == ("first",) else {"condition_clean": clean}
+    write(f"goldens-h3-{keyframe_kind(anchors)}-compact-{name}-{frames}",
+          {**payload, "hidden": text, "tags": tags.to(torch.int32), **extra},
+          {**manifest, "size": size, "frames": frames, "dtype": "float32", "prompt": p.prompt,
+           "keyframes": "goldens-h3-image-render-2048 image in 8 bits; a last frame's mirrored left to right",
+           "input": "the keyframes' presentation to hidden_states[50]; the conditions "
+                    + (f"goldens-h3-keyframe-{name} latent" if anchors == ("first",) else "encode_vae_condition on each canvas")})
 
 
-def stage_dit_keyframe_w8a8(size: str, frames: int):
-    """The Compact's bar for `dit-keyframe`: the f32 golden's text and tags, the same evaluation in bfloat16 with ComfyUI's
-    int8 products -> witness-w8a8-h3-dit-keyframe-compact-<case>."""
-    name = f"{common.parse_size(size)[2]}-{frames}"
-    reference = common.read_golden(OUT, f"goldens-h3-dit-keyframe-compact-{name}", f"h3-video.py dit-keyframe --size {size} --frames {frames}")
-    condition = common.read_golden(OUT, f"goldens-h3-keyframe-{common.parse_size(size)[2]}", f"h3-video.py keyframe --size {size}")["latent"]
+def stage_dit_keyframe_w8a8(size: str, frames: int, anchors: tuple[str, ...]):
+    """The Compact's bar for `dit-keyframe`: the f32 golden's text, tags and conditions, the same evaluation in bfloat16
+    with ComfyUI's int8 products -> witness-w8a8-h3-<kind>-compact-<case>."""
+    name, kind = f"{common.parse_size(size)[2]}-{frames}", keyframe_kind(anchors)
+    flag = "" if anchors == ("first",) else " --anchors " + ",".join(anchors)
+    reference = common.read_golden(OUT, f"goldens-h3-{kind}-compact-{name}", f"h3-video.py dit-keyframe --size {size} --frames {frames}{flag}")
+    if anchors == ("first",):
+        clean = common.read_golden(OUT, f"goldens-h3-keyframe-{common.parse_size(size)[2]}", f"h3-video.py keyframe --size {size}")["latent"][None]
+    else:
+        clean = reference["condition_clean"]
     model = load_dit(torch.bfloat16)
     products = quantized.Int8Products(model, model.variant)
-    i = dit_inputs(size, frames, text=reference["hidden"], tags=reference["tags"], condition=condition)
+    i = dit_inputs(size, frames, text=reference["hidden"], tags=reference["tags"], conditions=list(clean), anchors=anchors)
     payload, manifest = evaluate_dit(model, i, torch.bfloat16)
     assert products.calls == len(products.layers), (products.calls, len(products.layers))
-    write(f"witness-w8a8-h3-dit-keyframe-compact-{name}",
+    write(f"witness-w8a8-h3-{kind}-compact-{name}",
           {k: v for k, v in payload.items() if k not in ("latent_in", "audio_in", "condition_in")},
           {**manifest, "size": size, "frames": frames, "dtype": "bfloat16", "products": "ComfyUI int8_linear (W8A8)"})
 
@@ -828,6 +896,8 @@ def main() -> None:
     p.add_argument("--size", help="WIDTHxHEIGHT, or one side (default 768x512; render 896x512)")
     p.add_argument("--frames", type=int, help="17n + 5: vae, vae-witness, vae-bf16 (default 39); audio, audio-witness, render (124); dit, dit-w8a8, dit-keyframe, dit-keyframe-w8a8, trajectory, trajectory-w8a8 (22)")
     p.add_argument("--device", choices=["cpu", "mps"], default="cpu", help="vae, vae-bf16: where torch computes")
+    p.add_argument("--anchors", default="first", choices=["first", "last", "first,last"],
+                   help="dit-keyframe, dit-keyframe-w8a8: the keyframes, in packed order (default first)")
     p.add_argument("--goldens", help="output folder (default: $SILICONED_GOLDENS, else ./goldens)")
     args = p.parse_args()
     DEVICE = torch.device(args.device)
@@ -845,8 +915,8 @@ def main() -> None:
      "keyframe-witness": lambda: stage_keyframe(args.size, torch.float64),
      "keyframe-text": lambda: stage_keyframe_text(args.size, torch.float32),
      "keyframe-text-w8a8": lambda: stage_keyframe_text(args.size, torch.bfloat16),
-     "dit-keyframe": lambda: stage_dit_keyframe(args.size, frames),
-     "dit-keyframe-w8a8": lambda: stage_dit_keyframe_w8a8(args.size, frames),
+     "dit-keyframe": lambda: stage_dit_keyframe(args.size, frames, tuple(args.anchors.split(","))),
+     "dit-keyframe-w8a8": lambda: stage_dit_keyframe_w8a8(args.size, frames, tuple(args.anchors.split(","))),
      "audio": lambda: stage_audio(frames, torch.float32),
      "audio-witness": lambda: stage_audio(frames, torch.float64),
      "dit": lambda: stage_dit(args.size, frames),

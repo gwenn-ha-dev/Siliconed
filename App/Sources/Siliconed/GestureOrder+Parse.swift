@@ -18,7 +18,7 @@ extension GestureOrder {
         case "macs": "macs [connect|disconnect NAME]"
         case "compute": "compute <NAME|this>"
         case "start-image": "start-image [<image|i7>] [--strength 0.65] · start-image --remove"
-        case "lab": "lab text <text> · lab generate · lab add <image|i7> … · lab role <n> edited|reference|start|none · lab remove <n> · lab rewrite [--wait] · lab describe <n> [--wait]"
+        case "lab": "lab text <text> · lab generate · lab add <image|i7> … · lab role <n> edited|reference|start|end|none · lab remove <n> · lab rewrite [--wait] · lab describe <n> [--wait]"
         case "settings": "settings [general|macs|lab|advanced] · settings lab [rewrite|describe] [--for ID]"
         case "bracket": "bracket seed|detail|solver|start|loras · bracket lora <name> · bracket close"
         case "rack": "rack top|dit|fold|unfold|detach|dock"

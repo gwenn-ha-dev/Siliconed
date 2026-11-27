@@ -418,7 +418,12 @@ extension AppState {
             if let w = word(start) { pieces += ["--image", w] } else {
                 notes.append(String(localized: "the starting image has no file: save it, then --image FILE"))
             }
-            pieces += ["--strength", String(format: "%.2f", startStrength)]
+            if !holdsStart { pieces += ["--strength", String(format: "%.2f", startStrength)] }
+        }
+        if usedEnd != nil, let end = inputs.first(where: { $0.role == .end })?.shown {
+            if let w = word(end) { pieces += ["--last-image", w] } else {
+                notes.append(String(localized: "the last image has no file: save it, then --last-image FILE"))
+            }
         }
         if !variations.isEmpty {
             notes.append(String(localized: "the variations have no option: save the image, then silicontrol again FILE.png"))

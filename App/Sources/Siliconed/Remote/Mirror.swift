@@ -61,6 +61,8 @@ package struct RemoteReference: Codable, Equatable, Sendable {
         /// The starting image a history image was rendered from (« Variations » and « Redo » of an img2img): it stays on
         /// the lender too.
         case startOf(Int)
+        /// The last image a history video ended on: it stays on the lender too.
+        case endOf(Int)
     }
     package var origin: Origin
     package var name: String
@@ -71,7 +73,7 @@ package struct RemoteReference: Codable, Equatable, Sendable {
 
     package var blob: UInt32? {
         switch origin {
-        case .history, .ofImage, .startOf: nil
+        case .history, .ofImage, .startOf, .endOf: nil
         case .file(let b), .image(let b): b
         }
     }
@@ -144,13 +146,15 @@ package struct RemoteJob: Codable, Equatable, Sendable {
     /// a history image published back says of itself.
     package var start: RemoteReference?
     package var strength: Double?
+    /// **A video's last frame** (`Request.lastImage`): read only where the lender's model holds its frames.
+    package var end: RemoteReference?
 
     package init(ordinal: Int, model: String, modelName: String, prompt: String, width: Int, height: Int, steps: Int,
                  defaultSteps: Int?, loras: [RemoteLoRA], seeds: [UInt64], detail: Detail, solver: Solver,
                  previews: Bool, references: [RemoteReference] = [],
                  variations: [Variation] = [], modelPrompt: String? = nil, subjectImages: Int? = nil,
-                 start: RemoteReference? = nil, strength: Double? = nil) {
-        self.start = start; self.strength = strength
+                 start: RemoteReference? = nil, strength: Double? = nil, end: RemoteReference? = nil) {
+        self.start = start; self.strength = strength; self.end = end
         self.references = references; self.variations = variations
         self.modelPrompt = modelPrompt; self.subjectImages = subjectImages
         self.ordinal = ordinal; self.model = model; self.modelName = modelName; self.prompt = prompt
@@ -159,8 +163,8 @@ package struct RemoteJob: Codable, Equatable, Sendable {
         self.previews = previews
     }
 
-    /// Every image the request carries, the start last: what the lender waits for before judging it.
-    package var images: [RemoteReference] { references + (start.map { [$0] } ?? []) }
+    /// Every image the request carries, the start and the end last: what the lender waits for before judging it.
+    package var images: [RemoteReference] { references + [start, end].compactMap { $0 } }
 }
 
 /// The queue and the render under way.

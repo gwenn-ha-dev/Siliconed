@@ -10,6 +10,8 @@ extension LabModel {
     /// « Start From This Image »: the gesture that makes an img2img's start — the previous start, if any, goes back to neutral.
     func startFrom(_ picture: InputImage) { setRole(.start, of: picture) }
 
+    func endOn(_ picture: InputImage) { setRole(.end, of: picture) }
+
     func setRole(_ role: LabInputs.Role, of picture: InputImage) { rack.setRole(role, of: picture.id) }
 
     func remove(_ picture: InputImage) {

@@ -621,6 +621,8 @@ extension RemoteControlHelp {
           ref                  unreadable reference image, or image to describe → check the path
           img2img              (add, start-image) --image on a model that does not start from an image,
                                or a strength that leaves no step           → a model "start_image": true; a higher --strength
+          last_image           (add) --last-image on a model that does not end on an image
+                                                                           → a model "last_image": true
           no_start_image       (start-image --strength) the rack holds no starting image
                                                                            → start-image <image|i7>
           solver               --solver without More Solvers, or on a model that walks Euler only
@@ -702,6 +704,8 @@ extension RemoteControlHelp {
           ref                  image de référence, ou à décrire, illisible  → vérifier le chemin
           img2img              (add, start-image) --image sur un modèle qui ne part pas d'une image,
                                ou une force qui ne laisse aucun pas        → un modèle "start_image": true ; une --strength plus haute
+          last_image           (add) --last-image sur un modèle qui ne finit pas sur une image
+                                                                           → un modèle "last_image": true
           no_start_image       (start-image --strength) le rack ne tient aucune image de départ
                                                                            → start-image <image|i7>
           solver               --solver hors du mode développeur, ou sur un modèle qui ne fait

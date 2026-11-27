@@ -25,6 +25,8 @@ package struct AddOrder {
     /// diffusers' (the family's, `StartImage.defaultStrength`, when left out).
     package var image: String?
     package var strength: Double?
+    /// `--last-image IMAGE|i7`: the last frame a video ends on (a model with "last_image": true), beside `--image` or alone.
+    package var lastImage: String?
     /// `nil`: like the DiT box's « Preview every step » switch.
     package var previews: Bool?
     package var wait = false
@@ -61,7 +63,7 @@ package struct AddOrder {
 
     /// The flags of `add` and `grid`, by kind: those that take a value, and the switches.
     package static let valued: Set<String> = ["--model", "--steps", "--detail", "--solver", "--batch", "--x", "--y", "--lora", "--ref",
-                                              "--out", "--image", "--strength"]
+                                              "--out", "--image", "--strength", "--last-image"]
     package static let switches: Set<String> = ["--preview", "--no-preview", "--wait", "--no-sheet"]
 
     /// `--batch`'s range: the rack's « Seeds » stepper's.
@@ -116,6 +118,7 @@ package struct AddOrder {
         if flags.has("--wait") { d.wait = true }
         if flags.has("--no-sheet") { d.sheet = false }
         d.image = flags.value("--image")
+        d.lastImage = flags.value("--last-image")
         if let v = flags.value("--strength") {
             guard let s = StartImage.strength(v) else { throw .badValue(.strength, v) }
             d.strength = s

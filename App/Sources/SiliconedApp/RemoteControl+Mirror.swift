@@ -90,6 +90,8 @@ extension RemoteControl {
         }
         let start = try startRequest(&d, startsFromImage: traits?.startsFromImage ?? false, edits: (traits?.maxReferences ?? 0) > 0,
                                      name: card.name, formats: card.formats, cwd: cwd)
+        let end = try endRequest(&d, holds: (traits?.startsFromImage ?? false) && (traits?.holdsStartImage ?? false), name: card.name,
+                                 formats: card.formats, cwd: cwd)
 
         // The references: files here, or images of the other Mac's history (`i7`), sent by their ordinal.
         var references: [ReferenceImage] = []
@@ -152,7 +154,7 @@ extension RemoteControl {
                 throw Refusal("subject", String(localized: "a grid does not cite named subjects yet"), help: "silicontrol add")
             }
             try addGridOnMirror(mirror, d, prompt: prompt, card: card, format: format, steps: steps, stack: stack,
-                                references: references, start: start, strength: strength, seed: firstNumber, folder: folder, c)
+                                references: references, start: start, end: end, strength: strength, seed: firstNumber, folder: folder, c)
             return
         }
         let jobs = variants.map { v -> Job in
@@ -161,10 +163,11 @@ extension RemoteControl {
                                           solver: d.solver)
             settings.strength = strength
             let used = app.namedJob(v.prompt, settings: &settings, references: references, capacity: capacity,
-                                    holding: start != nil && traits?.holdsStartImage == true)
+                                    holding: traits?.holdsStartImage == true ? [start, end].compactMap { $0 }.count : 0)
             var job = Job(ordinal: 0, settings: settings, seeds: (0..<d.batch).map { firstNumber &+ UInt64($0) },
                           references: used, previews: d.previews ?? app.previews, defaultSteps: card.defaultSteps, plan: nil)
             job.start = start
+            job.end = end
             return job
         }
 
@@ -211,7 +214,7 @@ extension RemoteControl {
             }
         }
         // The form takes the request, as after a click, as `add` on this Mac does.
-        app.takeRequest(jobs[0].settings, prompt: prompt, references: references, start: start, strength: strength,
+        app.takeRequest(jobs[0].settings, prompt: prompt, references: references, start: start, end: end, strength: strength,
                         seed: firstNumber, fixed: d.seed != nil, batch: d.batch)
     }
 
@@ -228,7 +231,7 @@ extension RemoteControl {
     /// steps its model published — then the cells are made there, and the command answers with them.
     private func addGridOnMirror(_ mirror: MirrorLink, _ d: AddOrder, prompt: String, card: ModelCard, format: RecommendedFormat,
                                  steps: Int, stack: [LoRASlot], references: [ReferenceImage], start: ReferenceImage?,
-                                 strength: Double?, seed: UInt64, folder: String?, _ c: Connection) throws {
+                                 end: ReferenceImage?, strength: Double?, seed: UInt64, folder: String?, _ c: Connection) throws {
         let available = app.mirrorCatalog?.loras[d.model] ?? []
         let g = try readGrid(d, prompt: prompt, seed: seed, steps: steps, stack: stack, images: references.count,
                              start: start != nil) {
@@ -249,7 +252,7 @@ extension RemoteControl {
         settings.strength = strength
         let on = mirror.macName
         do {
-            try mirror.explore(g, settings: settings, references: references, start: start,
+            try mirror.explore(g, settings: settings, references: references, start: start, end: end,
                                previews: d.previews ?? app.previews) { [self] answer in
                 switch answer {
                 case .refused(let text):
@@ -277,7 +280,7 @@ extension RemoteControl {
         }
         // The form takes the grid, as after a click, and the canvas shows it once the other Mac publishes it
         // (`MirrorLink.explore`), as `grid` on this Mac does.
-        app.takeRequest(settings, prompt: prompt, references: references, start: start, strength: strength, seed: seed,
+        app.takeRequest(settings, prompt: prompt, references: references, start: start, end: end, strength: strength, seed: seed,
                         fixed: d.seed != nil)
         _ = app.setSeries(from: g)
         app.followsRender = false

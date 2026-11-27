@@ -96,18 +96,20 @@ package struct RenderInputs<Text: TextModule, Denoising: DenoisingModule, Encodi
     package let request: Request, model: Model, admitted: Admission
     package let text: Text, denoising: Denoising, decoding: Decoding
     package let start: (image: ImageRGB, encoding: Encoding)?
+    /// A video's last frame (`Request.lastImage`), through the same encoder: a model that holds its frames.
+    package let last: (image: ImageRGB, encoding: Encoding)?
     package let loras: LoRAStack
 
     package init(_ request: Request, _ admitted: Admission, model: Model) throws {
         let chain = model.chain
         guard let text = chain.text as? Text, let denoising = chain.denoising as? Denoising,
               let decoding = chain.decoding as? Decoding else { throw EngineError.notOnEngine(model: model.identifier) }
-        if let image = request.image {
+        func encoded(_ image: ImageRGB?) throws -> (image: ImageRGB, encoding: Encoding)? {
+            guard let image else { return nil }
             guard let encoding = chain.encoding as? Encoding else { throw EngineError.notOnEngine(model: model.identifier) }
-            start = (image, encoding)
-        } else {
-            start = nil
+            return (image, encoding)
         }
+        (start, last) = (try encoded(request.image), try encoded(request.lastImage))
         loras = try LoRAStack(request.loras, on: model.card.family)
         (self.request, self.model, self.admitted, self.text, self.denoising, self.decoding) = (request, model, admitted, text, denoising, decoding)
     }

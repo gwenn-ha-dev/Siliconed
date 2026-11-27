@@ -111,9 +111,9 @@ struct LabImages: View {
     private var hint: LocalizedStringKey {
         if model.startIsImg2Img && model.rack.holdsStart {
             switch model.pictures.count {
-            case 0: return "Drop an image here to describe it, or to start the video from it."
-            case 1: return "The video can start from one image: its first frame."
-            default: return "The video can start from one image: its first frame. The others stay here, to be described."
+            case 0: return "Drop an image here to describe it, or to start or end the video on it."
+            case 1, 2: return "The video can start from one image and end on another: its first and last frames."
+            default: return "The video can start from one image and end on another: its first and last frames. The others stay here, to be described."
             }
         }
         if model.startIsImg2Img {
@@ -258,7 +258,7 @@ private struct PictureTile: View {
                 .frame(width: LabTile.width(aspect: Double(picture.shown.width) / Double(max(1, picture.shown.height))),
                        height: LabTile.height).clipped()
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .overlay { LabTile.edge(goes: goes, main: picture.role == .edited || picture.role == .start) }
+                .overlay { LabTile.edge(goes: goes, main: picture.role == .edited || picture.role == .start || picture.role == .end) }
                 .removalOnHover(hover, padding: 2, help: "Remove", label: "Remove") { model.remove(picture) }
                 .overlay { if model.describing == picture.id { ProgressView().controlSize(.small) } }
                 .accessibilityLabel(Text("An image of the lab"))
@@ -266,11 +266,21 @@ private struct PictureTile: View {
                 if model.capacity > 0 { roleMenu } else if goes { roleLabel }
                 if let caption { Text(caption).font(.caption2).foregroundStyle(Palette.secondary).lineLimit(2) }
                 if model.startIsImg2Img {
-                    if picture.role == .start { if !model.rack.holdsStart { StartStrength(model: model) } }
-                    else {
+                    if picture.role == .start { if !rack.holdsStart { StartStrength(model: model) } }
+                    else if rack.holdsStart {
+                        Button("Start From This Image") { model.startFrom(picture) }
+                            .controlSize(.small)
+                            .help("The video starts from this image: its first frame")
+                    } else {
                         Button("Start From This Image") { model.startFrom(picture) }
                             .controlSize(.small)
                             .help("The render starts from this image and keeps its composition")
+                    }
+                    // A video's last frame, beside its first (`LabInputs.Role.end`).
+                    if rack.holdsStart && picture.role != .end {
+                        Button("End On This Image") { model.endOn(picture) }
+                            .controlSize(.small)
+                            .help("The video ends on this image: its last frame")
                     }
                 }
                 DescribeButton(model: model) { model.describe(picture) }
@@ -370,6 +380,7 @@ extension LabInputs.Role {
         case .edited: String(localized: "Image to Edit", comment: "The role of the image the model edits")
         case .reference: String(localized: "Reference", comment: "The role of an image the model sees as context")
         case .start: String(localized: "Starting image", comment: "The role of the image an img2img starts from")
+        case .end: String(localized: "Last image", comment: "The role of the image a video ends on, its last frame")
         case .neutral: String(localized: "No Role", comment: "An image of the lab that does not go to the render")
         }
     }
@@ -385,6 +396,7 @@ extension LabInputs.Role {
         case .edited: String(localized: "The image the model edits: image 1, which gives the format.")
         case .reference: String(localized: "The model sees it as context, after the image to edit.")
         case .start: String(localized: "The image the render starts from: it keeps its composition; the size follows it.")
+        case .end: String(localized: "The image the video ends on: its last frame, held at every step.")
         case .neutral: String(localized: "Stays in the lab: it is not sent to the render.")
         }
     }

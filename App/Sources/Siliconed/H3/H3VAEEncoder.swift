@@ -196,14 +196,14 @@ package enum H3VAEEncoder {
 
     // MARK: - The run
 
-    /// **A keyframe's condition latent** `[24, H/16, W/16]` (one latent frame), as `encode_vae_condition` gives it: the
-    /// 8-bit RGB `pixels` (`[H, W, 3]` interleaved, already on the canvas) to ImageNet's scale in f32 (`/255`, `− mean`,
-    /// `/ std`, each an f32 operation), the moments (`moments`), a sample of the posterior under torch's CPU generator of
-    /// seed 42 (`DiagonalGaussianDistribution`: log-variance clamped to [−30, 20], σ = exp(½ · logvar), mean + σ · randn),
-    /// rounded to f16, then `(z − latents_mean) / latents_std` in f32.
-    package static func condition(rgb pixels: [UInt8], height: Int, width: Int, path: String, budget: Int) async throws -> [Float] {
-        let z = try await moments(planes(rgb: pixels, height: height, width: width), height: height, width: width, path: path, budget: budget)
-        return sampled(z)
+    /// **Each keyframe's condition latent** `[24, H/16, W/16]` (one latent frame), as `encode_vae_condition` gives it: the
+    /// 8-bit RGB `pictures` (`[H, W, 3]` interleaved, already on the canvas) to ImageNet's scale in f32 (`/255`, `− mean`,
+    /// `/ std`, each an f32 operation), the moments (`moments`, one opening for all), a sample of the posterior under
+    /// torch's CPU generator of seed 42 for each (`DiagonalGaussianDistribution`: log-variance clamped to [−30, 20],
+    /// σ = exp(½ · logvar), mean + σ · randn), rounded to f16, then `(z − latents_mean) / latents_std` in f32.
+    package static func conditions(rgb pictures: [[UInt8]], height: Int, width: Int, path: String, budget: Int) async throws -> [[Float]] {
+        try await moments(pictures.map { planes(rgb: $0, height: height, width: width) }, height: height, width: width, path: path, budget: budget)
+            .map(sampled)
     }
 
     /// 8-bit RGB `[H, W, 3]` to the encoder's planes `[3, H, W]`: `/255`, `− pixel_mean`, `/ pixel_std`, each in f32.
@@ -217,7 +217,8 @@ package enum H3VAEEncoder {
         return planes
     }
 
-    /// The moments' posterior sampled at `seed`, rounded to f16 and normalized: what the DiT's condition rows read.
+    /// The moments' posterior sampled at `seed`, a generator of its own each picture (`encoders.py`: one
+    /// `manual_seed(42)` a keyframe), rounded to f16 and normalized: what the DiT's condition rows read.
     package static func sampled(_ z: [Float]) -> [Float] {
         let c = MiniMaxH3ViT.latentChannels, plane = z.count / momentChannels
         var noise = TorchNoise(seed: seed), draws = [Float](repeating: 0, count: c * plane)
@@ -233,13 +234,19 @@ package enum H3VAEEncoder {
         return out
     }
 
-    /// **The moments `[48, H/16, W/16]` of a picture's planes** (`pixels` `[3, H, W]` already in ImageNet's scale), its
-    /// tiles through the stage at `path` opened under `budget`, stitched as `_stitch_tiles` does in the latent.
-    package static func moments(_ pixels: [Float], height: Int, width: Int, path: String, budget: Int) async throws -> [Float] {
-        precondition(pixels.count == 3 * height * width, "h3 vae encoder: \(pixels.count) values for 3 × \(height) × \(width)")
+    /// **The moments `[48, H/16, W/16]` of each picture's planes** (`[3, H, W]` already in ImageNet's scale), its tiles
+    /// through the stage at `path` opened once under `budget`, stitched as `_stitch_tiles` does in the latent.
+    package static func moments(_ pictures: [[Float]], height: Int, width: Int, path: String, budget: Int) async throws -> [[Float]] {
         let (plan, c) = try candidates(path: path, budget: budget)
         let stage = try await BandStage.open(c)
         defer { _ = stage.stage.close() }
+        var all: [[Float]] = []
+        for pixels in pictures { all.append(try await moments(pixels, height: height, width: width, stage: stage, plan: plan)) }
+        return all
+    }
+
+    private static func moments(_ pixels: [Float], height: Int, width: Int, stage: BandStage, plan: Plan) async throws -> [Float] {
+        precondition(pixels.count == 3 * height * width, "h3 vae encoder: \(pixels.count) values for 3 × \(height) × \(width)")
         let rows = MiniMaxH3ViT.split(height), columns = MiniMaxH3ViT.split(width)
         let (lh, lw, n, k) = (height / factor, width / factor, tile / factor, momentChannels)
         var encoded = [[Float]](repeating: [], count: rows.starts.count * columns.starts.count)

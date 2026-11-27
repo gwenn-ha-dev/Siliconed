@@ -114,6 +114,8 @@ package enum EngineError: Error, Equatable, Sendable, Codable, LocalizedError, C
     case strengthTooLow(strength: Double, steps: Int, floor: Double)
     /// A starting image given to a model without img2img (`DenoisingModule.acceptsStartImage`).
     case imageToImageUnsupported(model: String)
+    /// A last image given to a model that ends on none (`DenoisingModule.holdsStartImage`: a video's last frame).
+    case lastImageUnsupported(model: String)
     /// A `Solver` the model's sampler does not walk (`DenoisingModule.solvers`).
     case solverUnsupported(solver: String, model: String)
     /// More or Most detail asked of a model that does not offer it (`DenoisingModule.acceptsDetail`).

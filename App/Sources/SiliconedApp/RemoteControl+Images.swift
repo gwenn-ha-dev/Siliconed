@@ -55,6 +55,12 @@ extension RemoteControl {
         return o
     }
 
+    /// The rack's last image (a video's last frame): its name and size, and whether the rack's model holds it.
+    func endJSON() -> [String: Any]? {
+        guard let e = app.endImage else { return nil }
+        return ["name": e.name, "width": e.width, "height": e.height, "used": app.usedEnd != nil]
+    }
+
     /// An edit's image as the command line names it: `i7` of the history, or a file.
     func referenceImage(_ word: String, cwd: String) throws -> ReferenceImage {
         if let entry = image(word), let reference = app.fromHistory(entry) { return reference }

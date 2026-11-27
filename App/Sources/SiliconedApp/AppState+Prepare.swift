@@ -19,7 +19,7 @@ struct PreparationKey: Equatable {
     let identifier: String
     let width, height: Int
     let loras: [String]
-    let neuralEngine, start: Bool
+    let neuralEngine, start, end: Bool
     let references: [[Int]]
     let budget: Int?
     let catalog: Int
@@ -38,7 +38,7 @@ extension AppState {
         guard mirror == nil, libraryReachable, readySet.contains(identifier) else { return nil }
         let f = outputFormat
         return PreparationKey(identifier: identifier, width: f.width, height: f.height, loras: activeLoRAs.map(\.path),
-                              neuralEngine: neuralEngine, start: usedStart != nil,
+                              neuralEngine: neuralEngine, start: usedStart != nil, end: usedEnd != nil,
                               references: renderReferences.map { [$0.width, $0.height] }, budget: memoryBudget, catalog: libraryRead)
     }
 
@@ -127,15 +127,16 @@ extension AppState {
 
     /// **The form's render at `key`** sent to the engine, its images decoded off the main thread as `execute` decodes them.
     private func prepare(_ key: PreparationKey) async {
-        let start = usedStart, references = renderReferences, strength = startStrength
+        let start = usedStart, end = usedEnd, references = renderReferences, strength = startStrength
         let loras = activeLoRAs.map { LoRAEntry($0.path, strength: $0.strength) }
         let prompt = preparedPrompt
         guard let images = try? await Task.detached(priority: .utility, operation: {
-            (try start?.imageRGB(), try references.map { try $0.imageRGB() })
+            (try start?.imageRGB(), try end?.imageRGB(), try references.map { try $0.imageRGB() })
         }).value, !Task.isCancelled, preparationKey == key else { return }
         var request = Request(prompt, width: key.width, height: key.height, loras: loras, image: images.0,
                               strength: start == nil ? Strength.defaultValue : strength)
-        request.references = images.1
+        request.lastImage = images.1
+        request.references = images.2
         preparedKey = key
         EngineWorker.shared.prepare(request, model: key.identifier, library: library)
     }

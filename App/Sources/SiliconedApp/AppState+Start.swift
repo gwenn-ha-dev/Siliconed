@@ -40,12 +40,15 @@ extension AppState {
     /// The starting image the next render reads: the one carried, where the model starts from one.
     var usedStart: ReferenceImage? { startsFromImage ? startImage : nil }
 
-    /// The images the next render encodes: the edit's references, or the starting image.
-    var sentImages: Int { references.count + (usedStart == nil ? 0 : 1) }
+    /// The last image the next render ends on: the one carried, where the model holds its frames (`holdsStart`).
+    var usedEnd: ReferenceImage? { startsFromImage && holdsStart ? endImage : nil }
+
+    /// The images the next render encodes: the edit's references, or the starting image and a video's last.
+    var sentImages: Int { references.count + (usedStart == nil ? 0 : 1) + (usedEnd == nil ? 0 : 1) }
 
     /// **Whether the chain draws its image encoder** — the rack's box, and the strip's while images go: the model encodes an
-    /// edit's images, or a starting image goes (img2img).
-    var drawsImageEncoder: Bool { editingPossible ? chain?.encoding != nil : usedStart != nil }
+    /// edit's images, or a starting image goes (img2img), or a video's last.
+    var drawsImageEncoder: Bool { editingPossible ? chain?.encoding != nil : usedStart != nil || usedEnd != nil }
 
     /// **The steps the strength leaves to the render**, of all those of the schedule — the plain words under the slider.
     /// `nil` without a starting image, or before the model is read.

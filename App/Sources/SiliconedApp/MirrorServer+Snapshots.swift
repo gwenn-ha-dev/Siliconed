@@ -107,6 +107,7 @@ extension MirrorServer {
             RemoteReference(origin: .ofImage(e.ordinal, index: i), name: ref.name, width: ref.width, height: ref.height)
         }
         job.start = e.start.map { RemoteReference(origin: .startOf(e.ordinal), name: $0.name, width: $0.width, height: $0.height) }
+        job.end = e.end.map { RemoteReference(origin: .endOf(e.ordinal), name: $0.name, width: $0.width, height: $0.height) }
         let r = RemoteEntry(ordinal: e.ordinal, job: job,
                             width: e.width, height: e.height, seed: e.seed, timings: e.timings, footprints: e.footprints,
                             evaluations: e.evaluations, metadata: e.metadata, png: id,

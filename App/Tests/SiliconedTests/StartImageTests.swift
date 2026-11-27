@@ -66,6 +66,24 @@ final class StartImageTests: XCTestCase {
         XCTAssertEqual(try L.carry(text: text, slots: slots(.start), subjects: [], capacity: 0).get().images, [])
     }
 
+    /// **A video's last frame** (`endsOnImage`): offered beside the start by a model that holds its frames alone, one only,
+    /// carried after the start — `<Picture 1>` then `<Picture 2>`, or `<Picture 1>` alone.
+    func testAModelThatHoldsItsFramesEndsOnAnImageToo() throws {
+        XCTAssertEqual(L.roles(capacity: 0, startsFromImage: true, endsOnImage: true), [.start, .end, .neutral])
+        XCTAssertFalse(L.isEffective(.end, capacity: 0, startsFromImage: true))
+        XCTAssertEqual(L.assigning(.end, to: 1, in: slots(.end, .neutral, .start)).map(\.role), [.neutral, .end, .start])
+        XCTAssertEqual(L.conforming(slots(.end, .end, .start), capacity: 0, startsFromImage: true, endsOnImage: true).map(\.role),
+                       [.end, .neutral, .start])
+        // An img2img model keeps the end's role, without effect: the start alone goes.
+        XCTAssertEqual(L.conforming(slots(.end, .start), capacity: 0, startsFromImage: true).map(\.role), [.end, .start])
+        let both = try L.carry(text: "a wave", slots: slots(.end, .neutral, .start), subjects: [], capacity: 0, startsFromImage: true,
+                               endsOnImage: true).get()
+        XCTAssertEqual(both.images, [.plain(2, .start), .plain(0, .end)])
+        let alone = try L.carry(text: "a wave", slots: slots(.end), subjects: [], capacity: 0, startsFromImage: true, endsOnImage: true).get()
+        XCTAssertEqual(alone.images, [.plain(0, .end)])
+        XCTAssertEqual(try L.carry(text: "a wave", slots: slots(.end), subjects: [], capacity: 0, startsFromImage: true).get().images, [])
+    }
+
     // ── the strength ──
 
     func testTheStrengthIsKeptInHundredths() {

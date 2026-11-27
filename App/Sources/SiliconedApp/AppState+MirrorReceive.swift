@@ -121,6 +121,7 @@ extension AppState {
                 var known = Job(ordinal: o, settings: settings, seeds: j.seeds, references: j.references, previews: j.previews,
                                 defaultSteps: j.defaultSteps, plan: nil)
                 known.start = j.start
+                known.end = j.end
                 link.jobs[o] = known
             }
             // A grid's cells are known by their answer, as a render is: they may end before a snapshot shows them.
@@ -214,9 +215,10 @@ extension AppState {
                           waiter: ((MirrorLink.Enlarged) -> Void)?) {
         var entry = Self.entry(e, png: data, vignette: vignette)
         // Its edit images and its starting image stay on the other Mac: named, for « Variations » and « Redo »
-        // (`RemoteReference.ofImage`, `.startOf`).
+        // (`RemoteReference.ofImage`, `.startOf`, `.endOf`).
         entry.references = e.job.references.map(ReferenceImage.remote)
         entry.start = e.job.start.map(ReferenceImage.remote)
+        entry.end = e.job.end.map(ReferenceImage.remote)
         // An enlargement's source, when it is still in the history: the curtain lays it under the enlarged
         // image. None otherwise — no curtain, as for an edit whose images stayed on the other Mac.
         entry.enlargedFrom = e.enlargedFrom.flatMap { link.entries[$0]?.png }

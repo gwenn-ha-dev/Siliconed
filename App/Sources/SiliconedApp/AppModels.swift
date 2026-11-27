@@ -74,6 +74,8 @@ struct Entry: Identifiable {
     var editImages: [ReferenceImage] { NamedSubjects.editImages(references, subjectImages: settings.subjectImages) }
     /// **The image it started from** (img2img, `RenderSettings.strength`): what « Variations » and « Redo » render again.
     var start: ReferenceImage? = nil
+    /// **The image a video ended on** (`Request.lastImage`), rendered again with the start.
+    var end: ReferenceImage? = nil
     /// **An enlargement** (`Enlarge.swift`): its factor. Its settings stay the render's — what « Reuse
     /// These Settings » and « Redo » bring back is the image it was made from.
     var enlarged: Int? = nil
@@ -199,6 +201,8 @@ struct Job: Identifiable {
     let references: [ReferenceImage]
     /// **The image it starts from** (img2img): re-noised to `settings.strength`, then denoised. `nil`: from noise.
     var start: ReferenceImage? = nil
+    /// **The image a video ends on** (`Request.lastImage`): held as its last frame. `nil`: none.
+    var end: ReferenceImage? = nil
     let previews: Bool
     /// The model's default number of steps: `nil` in the request if it was not changed.
     let defaultSteps: Int?

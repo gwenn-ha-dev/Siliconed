@@ -78,9 +78,8 @@ package struct H3DenoisingModule: DenoisingModule {
         guard steps == defaultSteps else { throw EngineError.invalidSteps(steps: steps, allowed: [defaultSteps]) }
     }
 
-    /// **The starting image is the video's first frame** (fl2va, `MiniMaxH3FL2VACoreDenoiseStep`): encoded once, its
-    /// latent frame held at t = 0.999 before the generated ones at every step, every step run. The last frame is not
-    /// ported.
+    /// **The starting image is the video's first frame, the last image its last** (fl2va, `MiniMaxH3FL2VACoreDenoiseStep`):
+    /// each encoded once, its latent frame held at t = 0.999 before the generated ones at every step, every step run.
     package var holdsStartImage: Bool { true }
     package var detailBell: Detail.Bell? { nil }
 }

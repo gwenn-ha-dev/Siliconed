@@ -46,8 +46,10 @@ package enum LabInputs {
         /// Context the model sees: the images after the edited one.
         case reference
         /// The image an img2img re-noises and denoises (Z-Image, Anima, Krea 2, MOSS): one only, its proportions choose the
-        /// format among the model's.
+        /// format among the model's. Under a model that holds its frames, a video's first frame.
         case start
+        /// The last frame a video ends on, under a model that holds its frames (`endsOnImage`): one only, after the start.
+        case end
         /// Nothing: the image waits — to be described, or given a role.
         case neutral
 
@@ -56,13 +58,13 @@ package enum LabInputs {
     }
 
     /// **Whether a role does something under a model**: offered by it, and not neutral.
-    package static func isEffective(_ role: Role, capacity: Int, startsFromImage: Bool = false) -> Bool {
-        role.isSent && roles(capacity: capacity, startsFromImage: startsFromImage).contains(role)
+    package static func isEffective(_ role: Role, capacity: Int, startsFromImage: Bool = false, endsOnImage: Bool = false) -> Bool {
+        role.isSent && roles(capacity: capacity, startsFromImage: startsFromImage, endsOnImage: endsOnImage).contains(role)
     }
 
     /// **The images that do not go to the render**: neutral, or with a role the model lacks.
-    package static func unused<ID>(_ slots: [Slot<ID>], capacity: Int, startsFromImage: Bool = false) -> Int {
-        slots.filter { !isEffective($0.role, capacity: capacity, startsFromImage: startsFromImage) }.count
+    package static func unused<ID>(_ slots: [Slot<ID>], capacity: Int, startsFromImage: Bool = false, endsOnImage: Bool = false) -> Int {
+        slots.filter { !isEffective($0.role, capacity: capacity, startsFromImage: startsFromImage, endsOnImage: endsOnImage) }.count
     }
 
     /// An image, by whatever names it in the window.
@@ -73,10 +75,12 @@ package enum LabInputs {
     }
 
     /// **The roles a model offers**: edited, reference, neutral when it reads images (`capacity` > 0); the start and
-    /// neutral when it reads none but starts from an image (`startsFromImage`, img2img); neutral otherwise.
-    package static func roles(capacity: Int, startsFromImage: Bool = false) -> [Role] {
+    /// neutral when it reads none but starts from an image (`startsFromImage`, img2img), the end too when it holds its
+    /// frames (`endsOnImage`, a video's first and last); neutral otherwise.
+    package static func roles(capacity: Int, startsFromImage: Bool = false, endsOnImage: Bool = false) -> [Role] {
         if capacity > 0 { return [.edited, .reference, .neutral] }
-        return startsFromImage ? [.start, .neutral] : [.neutral]
+        guard startsFromImage else { return [.neutral] }
+        return endsOnImage ? [.start, .end, .neutral] : [.start, .neutral]
     }
 
     /// **The role of an image just dropped**: under a model that reads images, the edited place if it is free, a
@@ -88,23 +92,24 @@ package enum LabInputs {
         return slots.contains { $0.role == .edited } ? .reference : .edited
     }
 
-    /// **Gives `id` a role.** The edited image and the start are unique: choosing one for an image makes the previous
-    /// edited image a reference, the previous start neutral.
+    /// **Gives `id` a role.** The edited image, the start and the end are unique: choosing one for an image makes the
+    /// previous edited image a reference, the previous start or end neutral.
     package static func assigning<ID>(_ role: Role, to id: ID, in slots: [Slot<ID>]) -> [Slot<ID>] {
         var out = slots
         guard let i = out.firstIndex(where: { $0.id == id }) else { return out }
         if role == .edited { for j in out.indices where out[j].role == .edited { out[j].role = .reference } }
-        if role == .start { for j in out.indices where out[j].role == .start { out[j].role = .neutral } }
+        if role == .start || role == .end { for j in out.indices where out[j].role == role { out[j].role = .neutral } }
         out[i].role = role
         return out
     }
 
     /// **After a change of model**: each image keeps its role — never another one, even where the new model lacks it
     /// (it then has no effect: `isEffective`); a second edited image (never made by the window) becomes a reference, a
-    /// second start neutral; and the effective images beyond what the model reads become neutral, from the last.
-    package static func conforming<ID>(_ slots: [Slot<ID>], capacity: Int, startsFromImage: Bool = false) -> [Slot<ID>] {
+    /// second start or end neutral; and the effective images beyond what the model reads become neutral, from the last.
+    package static func conforming<ID>(_ slots: [Slot<ID>], capacity: Int, startsFromImage: Bool = false,
+                                       endsOnImage: Bool = false) -> [Slot<ID>] {
         var out = slots
-        var edited = false, started = false
+        var edited = false, started = false, ended = false
         for i in out.indices {
             if out[i].role == .edited {
                 if edited { out[i].role = .reference }
@@ -114,10 +119,14 @@ package enum LabInputs {
                 if started { out[i].role = .neutral }
                 started = true
             }
+            if out[i].role == .end {
+                if ended { out[i].role = .neutral }
+                ended = true
+            }
         }
         // The edited image is the last to go: it gives the format, and the limit is never 0 where it is offered.
-        let limit = capacity > 0 ? min(capacity, NamedSubjects.maxImages) : (startsFromImage ? 1 : 0)
-        let effective = { (role: Role) in isEffective(role, capacity: capacity, startsFromImage: startsFromImage) }
+        let limit = capacity > 0 ? min(capacity, NamedSubjects.maxImages) : (startsFromImage ? (endsOnImage ? 2 : 1) : 0)
+        let effective = { (role: Role) in isEffective(role, capacity: capacity, startsFromImage: startsFromImage, endsOnImage: endsOnImage) }
         var excess = out.filter { effective($0.role) }.count - limit
         for i in out.indices.reversed() where excess > 0 && effective(out[i].role) && out[i].role != .edited {
             out[i].role = .neutral
@@ -158,12 +167,14 @@ package enum LabInputs {
     /// **Translates the text and numbers the images.** `capacity` is how many images the model aimed at reads
     /// (0: none), `subjects` the library. The edited image goes first, then the references in their order,
     /// then the subjects the text cites. A model that reads none but starts from an image (`startsFromImage`) receives the
-    /// text as typed and its start alone.
+    /// text as typed and its start alone — then its end, where it holds its frames (`endsOnImage`): a video's
+    /// `<Picture 1>` and `<Picture 2>`, or `<Picture 1>` for an end alone.
     package static func carry<ID>(text: String, slots: [Slot<ID>], subjects: [NamedSubjects.Subject],
-                                  capacity: Int, startsFromImage: Bool = false) -> Result<Carry<ID>, Refusal> {
+                                  capacity: Int, startsFromImage: Bool = false, endsOnImage: Bool = false) -> Result<Carry<ID>, Refusal> {
         guard capacity > 0 else {
-            let start = startsFromImage ? slots.first { $0.role == .start }.map { [Image<ID>.plain($0.id, .start)] } ?? [] : []
-            return .success(Carry(prompt: text, images: start, cited: []))
+            let held: [Role] = !startsFromImage ? [] : endsOnImage ? [.start, .end] : [.start]
+            let images = held.compactMap { role in slots.first { $0.role == role }.map { Image<ID>.plain($0.id, role) } }
+            return .success(Carry(prompt: text, images: images, cited: []))
         }
         let edited = slots.filter { $0.role == .edited }
         let references = slots.filter { $0.role == .reference }

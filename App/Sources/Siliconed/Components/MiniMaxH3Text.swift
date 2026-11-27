@@ -44,8 +44,9 @@ extension MiniMaxH3Text {
         package let blocks: [Range<Int>]
     }
 
-    /// `grids`: each picture's grid in patches (`Qwen3VLImages.Pixels`), merged 2 × 2. The whole is refused past
-    /// `Request.maximumPromptTokens`, never cut.
+    /// `grids`: each picture's grid in patches (`Qwen3VLImages.Pixels`), merged 2 × 2. The prompt's own tokens are
+    /// refused past `Request.maximumPromptTokens`, never cut; the labels and the vision blocks are not the user's to
+    /// shorten (two keyframes at 1024 × 512 take 1 028 rows before a word).
     package static func presented(_ prompt: String, grids: [(height: Int, width: Int)], tokenizer: Tokenizer, merge: Int = 2) throws -> Presentation {
         func token(_ text: String) throws -> Int {
             let ids = tokenizer.encode(text)
@@ -63,7 +64,7 @@ extension MiniMaxH3Text {
         let spoken = tokenizer.encode(prompt)
         ids += spoken
         slots += [Bool](repeating: false, count: spoken.count)
-        try Request.admitPrompt(tokens: ids.count, max: Request.maximumPromptTokens)
+        try Request.admitPrompt(tokens: spoken.count, max: Request.maximumPromptTokens)
         return Presentation(ids: ids, slots: slots, blocks: blocks)
     }
 

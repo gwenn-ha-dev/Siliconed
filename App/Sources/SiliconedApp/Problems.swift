@@ -172,6 +172,8 @@ struct Problem: Equatable, Sendable {
             return String(localized: "A strength of \(Figures.strength(s)) leaves no step out of \(steps).")
         case .imageToImageUnsupported(let m):                        // image_to_image_unsupported
             return String(localized: "\(name(m)) doesn’t start from an image.")
+        case .lastImageUnsupported(let m):                           // last_image_unsupported
+            return String(localized: "\(name(m)) doesn’t end on an image.")
         case let .solverUnsupported(s, m):                           // solver_unsupported
             // The solver's name as the rack shows it (« DPM++ 2M »), not its raw value (« dpmpp-2m »).
             return String(localized: "\(name(m)) doesn’t offer the \(Solver(rawValue: s)?.choice ?? s) solver.")
@@ -322,6 +324,8 @@ struct Problem: Equatable, Sendable {
             return String(localized: "Increase the strength, or the number of steps.")
         case .imageToImageUnsupported:
             return String(localized: "Give the image as image 1 of an edit, and say what changes.")
+        case .lastImageUnsupported:
+            return String(localized: "Remove the last image.")
         case .solverUnsupported:
             return String(localized: "Choose Euler.")
         case .detailUnsupported:

@@ -101,6 +101,7 @@ final class MirrorLink {
         var r = MirrorProjection.remote(job)
         r.references = try remote(job.references)
         r.start = try job.start.map { ref throws(EngineError) in try remote(ref) }
+        r.end = try job.end.map { ref throws(EngineError) in try remote(ref) }
         if !format { r.width = 0; r.height = 0 }
         r.ordinal = nextRequest
         nextRequest += 1
@@ -112,13 +113,14 @@ final class MirrorLink {
     /// A series, or a grid: the cells are made there (`enqueueGrid`), each judged as a render is, and the series
     /// published back (`series`), which opens on the canvas once published — the window's series and `silicontrol grid`'s
     /// alike, as on this Mac. `answered` (`silicontrol grid`): the other Mac's word on the grid, its cell jobs numbered.
-    /// `start`: the image every cell starts from, at `settings.strength` or a start strength axis's.
+    /// `start`: the image every cell starts from, at `settings.strength` or a start strength axis's; `end`, a video's last.
     func explore(_ grid: RenderGrid, settings: RenderSettings, references: [ReferenceImage], start: ReferenceImage? = nil,
-                 previews: Bool = true, answered: ((RemoteAnswer) -> Void)? = nil) throws(EngineError) {
+                 end: ReferenceImage? = nil, previews: Bool = true, answered: ((RemoteAnswer) -> Void)? = nil) throws(EngineError) {
         if let down { answered?(.refused(.text(down))); return }
         var job = MirrorProjection.remote(settings, ordinal: 0, seeds: [], previews: previews, defaultSteps: nil)
         job.references = try remote(references)
         job.start = try start.map { ref throws(EngineError) in try remote(ref) }
+        job.end = try end.map { ref throws(EngineError) in try remote(ref) }
         var request: Int?
         if let answered {
             request = nextRequest
@@ -198,6 +200,7 @@ enum MirrorProjection {
         var j = Job(ordinal: ordinal, settings: settings(r), seeds: r.seeds, references: [], previews: r.previews,
                     defaultSteps: r.defaultSteps, plan: plan)
         j.start = r.start.map(ReferenceImage.remote)
+        j.end = r.end.map(ReferenceImage.remote)
         return j
     }
 

@@ -84,7 +84,7 @@ enum H3Stages {
         report.add(Judge.identical("pixels", planes, goldens.float32("pixels")))
         let path = try component("video-vae.safetensors")
         let z = try blocking { () async throws -> [Float] in
-            try await H3VAEEncoder.moments(planes, height: height, width: width, path: path, budget: MemoryBudget.machineCeiling())
+            try await H3VAEEncoder.moments([planes], height: height, width: width, path: path, budget: MemoryBudget.machineCeiling())[0]
         }
         report.add(Judge.planes("moments", engine: z, oracle: moments, witness: witness.float32("moments"), planes: H3VAEEncoder.momentChannels))
         report.add(Judge.planes("latent", engine: H3VAEEncoder.sampled(z), oracle: latent, witness: witness.float32("latent"),
@@ -229,28 +229,45 @@ enum H3Stages {
         sizes: ["768x512"],
         oracle: "tools/oracle/h3-video.py dit --size {size}; dit-w8a8 --size {size}", weights: ["DiT"],
         rule: "the rule against diffusers in float32 on the dequantized int8 weights (the curve form's recipe, ComfyUI's), with the W8A8 run beside it; model_out per latent plane, audio_out per channel; the orientation counter-test"
-    ) { invocation in try evaluated(invocation, keyframe: false) }
+    ) { invocation in try evaluated(invocation) }
 
-    /// **The same evaluation with a first frame** (fl2va), on its own case: the keyframe's presentation to
-    /// hidden_states[50] (its vision block tagged visual), the keyframe golden's latent noised to t = 0.999 by the seed's
-    /// first draw, its rows before the video's at the first frame's positions, held at 0.999.
+    /// **The same evaluation with keyframes** (fl2va), on its own case: their presentation to hidden_states[50] (each
+    /// vision block tagged visual), their latents noised to t = 0.999 by the seed's first draws, one a keyframe in packed
+    /// order, their rows before the video's at their anchors' positions, held at 0.999. `--anchors first` (the default),
+    /// `last` (a last frame alone, `<Picture 1>`), `first,last`.
     static let ditKeyframe = Stage(
         model: model, name: "dit-keyframe",
-        proves: "the evaluation of `dit` with a first frame: the condition's noise drawn first and the latent noised to t = 0.999 bit for bit, its rows before the video's at the first generated frame's positions, read at their own point of the curve (a fourth modality's rows, the table's visual), the vision block of the text tagged visual; the same boundaries, block 49's modulation rows with the condition's, the generated frames' velocity",
-        sizes: ["768x512"],
-        oracle: "tools/oracle/h3-video.py dit-keyframe --size {size}; dit-keyframe-w8a8 --size {size}", weights: ["DiT"],
-        rule: "the noises and the noised condition identical; the rest as `dit`'s"
-    ) { invocation in try evaluated(invocation, keyframe: true) }
+        proves: "the evaluation of `dit` with keyframes (a first, a last, or both): each condition's noise drawn first in packed order and each latent noised to t = 0.999 bit for bit, their rows before the video's at their anchors' positions (the first generated frame's, or past the generated span as numpy sums it), read at their own point of the curve (a fourth modality's rows, the table's visual), each vision block of the text tagged visual; the same boundaries, block 49's modulation rows with the condition's, the generated frames' velocity",
+        sizes: ["768x512"], options: ["--anchors"],
+        oracle: "tools/oracle/h3-video.py dit-keyframe --size {size} [--anchors …]; dit-keyframe-w8a8 --size {size} [--anchors …]", weights: ["DiT"],
+        rule: "the noises and the noised conditions identical; the rest as `dit`'s"
+    ) { invocation in
+        let text = invocation.extras["--anchors"] ?? "first"
+        let anchors = try text.split(separator: ",").map { a in
+            guard let anchor = H3Anchor(rawValue: String(a)) else { throw UsageError("--anchors \(text): first, last or first,last") }
+            return anchor
+        }
+        guard [[.first], [.last], [.first, .last]].contains(anchors) else { throw UsageError("--anchors \(text): first, last or first,last") }
+        return try evaluated(invocation, anchors: anchors)
+    }
 
-    static func evaluated(_ invocation: Invocation, keyframe: Bool) throws -> Report {
-        let kind = keyframe ? "dit-keyframe" : "dit"
+    /// The goldens' name of a case with keyframes: the first frame's alone is the first case's, unsuffixed.
+    static func keyframeKind(_ anchors: [H3Anchor]) -> String {
+        anchors == [.first] ? "dit-keyframe" : "dit-keyframe-" + anchors.map(\.rawValue).joined(separator: "-")
+    }
+
+    static func evaluated(_ invocation: Invocation, anchors: [H3Anchor] = []) throws -> Report {
+        let keyframe = !anchors.isEmpty, kind = keyframe ? keyframeKind(anchors) : "dit"
         let report = Report(title: "\(model) \(kind) compact \(invocation.size)", half: "W8A8")
         let name = "\(invocation.size)-22", stem = "h3/goldens-h3-\(kind)-compact-\(name)"
         let path = try MapCheck.use(Library.processWide.map(Family.h3.ditMap(.compact)), golden: .eightBit)
         let goldens = try invocation.goldens.open(stem + ".safetensors")
         let manifest = try invocation.goldens.manifest(stem)
-        let half = try invocation.goldens.int8("h3/witness-w8a8-h3-\(kind)-compact-\(name).safetensors",
-                                               script: "tools/oracle/h3-video.py \(kind)-w8a8 --size \(invocation.size)")
+        let witness = "h3/witness-w8a8-h3-\(kind)-compact-\(name).safetensors"
+        let script = "tools/oracle/h3-video.py \(keyframe ? "dit-keyframe" : "dit")-w8a8 --size \(invocation.size)"
+            + (keyframe && anchors != [.first] ? " --anchors " + anchors.map(\.rawValue).joined(separator: ",") : "")
+        // With keyframes, the exact stages are judged before the witness is asked for: its W8A8 run is a night's job.
+        let half = keyframe ? invocation.goldens.optional(witness) : try invocation.goldens.int8(witness, script: script)
         let text = keyframe ? goldens : try invocation.goldens.open("h3-image/goldens-h3-image-text-compact.safetensors")
         guard let latentEntry = goldens.entries["latent_in"], let latent = goldens.float32("latent_in"), let audio = goldens.float32("audio_in"),
               let audioEntry = goldens.entries["audio_in"], let step = manifest["step"] as? Int,
@@ -258,20 +275,22 @@ enum H3Stages {
             throw Skip("\(goldens.path): the evaluation's inputs are missing")
         }
         let (frames, h, w, a) = (latentEntry.shape[1], latentEntry.shape[2], latentEntry.shape[3], audioEntry.shape[0] / 2)
-        // A first frame: the seed's draws in the pipeline's order, the condition noised as the scheduler does, the text's
-        // vision block by its tags.
-        var condition: [Float]?, pictures: [Range<Int>] = []
+        // Keyframes: the seed's draws in the pipeline's order, each condition noised as the scheduler does, the text's
+        // vision blocks by their tags. The first case's clean latent is the keyframe golden's; the others' are in theirs.
+        var conditions: [[Float]] = [], pictures: [Range<Int>] = []
         if keyframe {
-            let canvas = try invocation.goldens.open("h3/goldens-h3-keyframe-\(invocation.size).safetensors")
-            guard let seed = manifest["seed"] as? NSNumber, let clean = canvas.float32("latent"), let tags = goldens.int32("tags") else {
-                throw Skip("\(goldens.path): the seed, the keyframe's latent or the tags are missing")
+            let clean = try goldens.float32("condition_clean")
+                ?? invocation.goldens.open("h3/goldens-h3-keyframe-\(invocation.size).safetensors").float32("latent")
+            guard let seed = manifest["seed"] as? NSNumber, let clean, let tags = goldens.int32("tags") else {
+                throw Skip("\(goldens.path): the seed, the keyframes' latents or the tags are missing")
             }
-            let noise = H3Render.noise(seed: seed.uint64Value, try H3Render.Shape(width: 16 * w, height: 16 * h, frames: 22), keyframes: 1)
-            report.add(Judge.identical("video noise (seed \(seed), after the condition's)", noise.video, latent))
+            let noise = H3Render.noise(seed: seed.uint64Value, try H3Render.Shape(width: 16 * w, height: 16 * h, frames: 22), keyframes: anchors.count)
+            report.add(Judge.identical("video noise (seed \(seed), after the conditions')", noise.video, latent))
             report.add(Judge.identical("audio noise", noise.audio, audio))
-            let noised = H3Denoiser.noised(Array(clean), noise: noise.condition)
-            report.add(Judge.identical("noised condition", noised, goldens.float32("condition_in")))
-            condition = noised
+            let plane = clean.count / anchors.count
+            conditions = noise.conditions.enumerated().map { k, n in H3Denoiser.noised(Array(clean[(k * plane)..<((k + 1) * plane)]), noise: n) }
+            report.add(Judge.identical("noised conditions (\(anchors.map(\.rawValue).joined(separator: ", ")))", conditions.flatMap { $0 },
+                                       goldens.float32("condition_in")))
             var i = 0
             while i < tags.count {
                 guard tags[i] == 0 else { i += 1; continue }
@@ -280,9 +299,13 @@ enum H3Stages {
                 pictures.append(start..<i)
             }
         }
+        guard let half else {
+            report.add(Judge.holds("the evaluation", false, note: "W8A8 witness missing: \(witness) — \(script)"))
+            return report
+        }
         // The boundaries' buffers, made before the DiT is planned, so that its floor counts them (Krea 2's).
         let buffers = H3Denoiser.tapCounts(frames: frames, latentHeight: h, latentWidth: w, audio: a, text: hiddenEntry.shape[0],
-                                           keyframes: keyframe ? 1 : 0).mapValues { n in
+                                           anchors: anchors).mapValues { n in
             let b = UnsafeMutableBufferPointer<Float>.allocate(capacity: n)
             b.initialize(repeating: .nan)
             return b
@@ -290,10 +313,10 @@ enum H3Stages {
         defer { buffers.values.forEach { $0.deallocate() } }
         let (velocity, refined): ((video: [Float], audio: [Float]), [Float]) = try {
             let denoiser = try H3Denoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), frames: frames,
-                                          latentHeight: h, latentWidth: w, audio: a, keyframes: condition == nil ? 0 : 1,
+                                          latentHeight: h, latentWidth: w, audio: a, anchors: anchors,
                                           pictures: pictures, boundaries: true)
             defer { denoiser.close() }
-            if let condition { try denoiser.hold(condition) }
+            if keyframe { try denoiser.hold(conditions) }
             print("h3 \(kind): " + denoiser.described)
             return (try denoiser.velocity(Array(latent), audio: Array(audio), step: step, taps: buffers), denoiser.text!)
         }()
@@ -378,16 +401,23 @@ enum H3Stages {
     /// The DiT as a render opens it, alone, 5 s long (124 frames, 37 latent frames, 207 audio latents a channel): first
     /// at 1024 × 512, the bench that counts for H3 (his word, 27/11), then the minimum decided on 27/11 (896 × 512) and the
     /// publisher's 1344 × 768. The refiner on seeded rows of 48 tokens (a palier of 512), then the evaluations, each the
-    /// step its index says (`e mod 8`).
+    /// step its index says (`e mod 8`). `--keyframe <rows>`: a first frame held (one latent frame of condition) and a
+    /// text of that many rows, a picture's vision block among them (`<Picture 1>: `, its 2 markers and h · w / 4 pads), as
+    /// a render from a start image has them.
     static let pace = Stage(
-        model: model, name: "pace", proves: Pace.proves, sizes: ["1024x512", "896x512", "1344x768", "768x512"], options: ["--renders", "--evaluations"],
-        oracle: nil, weights: ["DiT"], rule: Pace.rule
+        model: model, name: "pace", proves: Pace.proves, sizes: ["1024x512", "896x512", "1344x768", "768x512"],
+        options: ["--renders", "--evaluations", "--keyframe"], oracle: nil, weights: ["DiT"], rule: Pace.rule
     ) { invocation in
         let path = try MapCheck.use(Library.processWide.map(Family.h3.ditMap(.compact)), golden: .eightBit)
-        let (frames, h, w, audio, rows) = (37, invocation.height / 16, invocation.width / 16, 207, 48)
+        let (frames, h, w, audio) = (37, invocation.height / 16, invocation.width / 16, 207)
+        let keyframed = try invocation.integer("--keyframe", 0), pads = (h / 2) * (w / 2)
+        guard keyframed == 0 || keyframed >= pads + 8 else { throw Skip("--keyframe: at least \(pads + 8) rows, the picture's block has \(pads + 2)") }
+        let rows = keyframed > 0 ? keyframed : 48
         let hidden = HostTensor([rows, 5120], floats: Pace.noise(rows * 5120, seed: 1))
-        return try Pace.run(invocation, title: "\(model) pace compact \(invocation.size)") {
-            let d = try H3Denoiser(map: path, hidden: hidden, frames: frames, latentHeight: h, latentWidth: w, audio: audio)
+        return try Pace.run(invocation, title: "\(model) pace compact \(invocation.size)" + (keyframed > 0 ? " keyframe" : "")) {
+            let d = try H3Denoiser(map: path, hidden: hidden, frames: frames, latentHeight: h, latentWidth: w, audio: audio,
+                                   anchors: keyframed > 0 ? [.first] : [], pictures: keyframed > 0 ? [6..<(6 + pads)] : [])
+            if keyframed > 0 { try d.hold([Pace.noise(24 * h * w, seed: 3)]) }
             print("h3 pace: " + d.described)
             return d
         } evaluate: { d, e, _ in

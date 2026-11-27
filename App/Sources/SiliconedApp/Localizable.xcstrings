@@ -459,6 +459,86 @@
         }
       }
     },
+    "%@ doesn’t end on an image (--last-image)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ endet auf keinem Bild (--last-image)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no termina en una imagen (--last-image)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ne finit pas sur une image (--last-image)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ non termina su un’immagine (--last-image)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@は画像で終われません（--last-image）"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 不能以图像结尾（--last-image）"
+          }
+        }
+      }
+    },
+    "%@ doesn’t end on an image." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ endet auf keinem Bild."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no termina en una imagen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ne finit pas sur une image."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ non termina su un’immagine."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@は画像で終われません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 不能以图像结尾。"
+          }
+        }
+      }
+    },
     "%@ doesn’t offer Detail" : {
       "localizations" : {
         "de" : {
@@ -14935,6 +15015,46 @@
         }
       }
     },
+    "Drop an image here to describe it, or to start or end the video on it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lege hier ein Bild ab, um es zu beschreiben oder das Video damit beginnen oder enden zu lassen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suelta aquí una imagen para describirla, o para que el vídeo empiece o termine en ella."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déposez une image ici pour la décrire, ou pour en faire partir ou finir la vidéo."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trascina qui un’immagine per descriverla, o per far iniziare o finire il video su di essa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ここに画像をドロップして説明させるか、動画の開始または終了の画像にします。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将图像拖放到此处以描述它，或让视频从它开始或在它结束。"
+          }
+        }
+      }
+    },
     "Drop an image here to describe it, or to start the render from it." : {
       "localizations" : {
         "de" : {
@@ -14971,46 +15091,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "将图像拖到这里，可以描述它，或让渲染从它开始。"
-          }
-        }
-      }
-    },
-    "Drop an image here to describe it, or to start the video from it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lege hier ein Bild ab, um es zu beschreiben oder das Video davon ausgehen zu lassen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Suelta aquí una imagen para describirla o para que el vídeo parta de ella."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Déposez une image ici pour la décrire, ou pour en faire partir la vidéo."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trascina qui un’immagine per descriverla o per far partire il video da essa."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ここに画像をドロップして説明させるか、動画の開始画像にします。"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将图像拖放到此处以描述它，或让视频从它开始。"
           }
         }
       }
@@ -15771,6 +15851,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在编码提示词"
+          }
+        }
+      }
+    },
+    "End On This Image" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit diesem Bild enden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminar en esta imagen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finir sur cette image"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finire su questa immagine"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この画像で終える"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以此图像结尾"
           }
         }
       }
@@ -20930,6 +21050,47 @@
       }
     },
     "Last Image" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letztes Bild"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Última imagen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dernière image"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ultima immagine"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後の画像"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最后一张图像"
+          }
+        }
+      }
+    },
+    "Last image" : {
+      "comment" : "The role of the image a video ends on, its last frame",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -28831,6 +28992,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请移除这些 LoRA，或改变模型以外的其他项。"
+          }
+        }
+      }
+    },
+    "Remove the last image." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entferne das letzte Bild."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quita la última imagen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirez la dernière image."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovi l’ultima immagine."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後の画像を外してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除最后一张图像。"
           }
         }
       }
@@ -36843,6 +37044,46 @@
         }
       }
     },
+    "The image the video ends on: its last frame, held at every step." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Bild, mit dem das Video endet: sein letztes Bild, bei jedem Schritt gehalten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La imagen en la que termina el vídeo: su último fotograma, mantenido en cada paso."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’image sur laquelle finit la vidéo : sa dernière image, tenue à chaque pas."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’immagine su cui finisce il video: il suo ultimo fotogramma, mantenuto a ogni passo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画が終わる画像です。最後のフレームとして、各ステップで保持されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频结束时的图像：作为最后一帧，在每一步中保持不变。"
+          }
+        }
+      }
+    },
     "The image, as the history shows it (double-click a cell)" : {
       "localizations" : {
         "de" : {
@@ -39049,82 +39290,82 @@
         }
       }
     },
-    "The video can start from one image: its first frame." : {
+    "The video can start from one image and end on another: its first and last frames." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das Video kann von einem Bild ausgehen: seinem ersten Bild."
+            "value" : "Das Video kann mit einem Bild beginnen und mit einem anderen enden: seinem ersten und letzten Bild."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El vídeo puede partir de una imagen: su primer fotograma."
+            "value" : "El vídeo puede partir de una imagen y terminar en otra: su primer y último fotograma."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La vidéo peut partir d’une image : sa première image."
+            "value" : "La vidéo peut partir d’une image et finir sur une autre : sa première et sa dernière image."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il video può partire da un’immagine: il suo primo fotogramma."
+            "value" : "Il video può partire da un’immagine e finire su un’altra: il suo primo e ultimo fotogramma."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "動画は1枚の画像から始められます。それが最初のフレームになります。"
+            "value" : "動画は1枚の画像から始まり、別の画像で終われます。それが最初と最後のフレームになります。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "视频可以从一张图像开始：作为它的第一帧。"
+            "value" : "视频可以从一张图像开始，在另一张结束：作为它的第一帧和最后一帧。"
           }
         }
       }
     },
-    "The video can start from one image: its first frame. The others stay here, to be described." : {
+    "The video can start from one image and end on another: its first and last frames. The others stay here, to be described." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das Video kann von einem Bild ausgehen: seinem ersten Bild. Die anderen bleiben hier, um beschrieben zu werden."
+            "value" : "Das Video kann mit einem Bild beginnen und mit einem anderen enden: seinem ersten und letzten Bild. Die anderen bleiben hier, um beschrieben zu werden."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El vídeo puede partir de una imagen: su primer fotograma. Las demás se quedan aquí, para describirlas."
+            "value" : "El vídeo puede partir de una imagen y terminar en otra: su primer y último fotograma. Las demás se quedan aquí, para describirlas."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La vidéo peut partir d’une image : sa première image. Les autres restent ici, pour être décrites."
+            "value" : "La vidéo peut partir d’une image et finir sur une autre : sa première et sa dernière image. Les autres restent ici, pour être décrites."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il video può partire da un’immagine: il suo primo fotogramma. Le altre restano qui, da descrivere."
+            "value" : "Il video può partire da un’immagine e finire su un’altra: il suo primo e ultimo fotogramma. Le altre restano qui, da descrivere."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "動画は1枚の画像から始められます。それが最初のフレームになります。ほかの画像は説明用にここに残ります。"
+            "value" : "動画は1枚の画像から始まり、別の画像で終われます。それが最初と最後のフレームになります。ほかの画像は説明用にここに残ります。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "视频可以从一张图像开始：作为它的第一帧。其余图像留在这里，用于描述。"
+            "value" : "视频可以从一张图像开始，在另一张结束：作为它的第一帧和最后一帧。其余图像留在这里，用于描述。"
           }
         }
       }
@@ -39165,6 +39406,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法将视频存储到 %@。"
+          }
+        }
+      }
+    },
+    "The video ends on this image: its last frame" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Video endet mit diesem Bild: seinem letzten Bild"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El vídeo termina en esta imagen: su último fotograma"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La vidéo finit sur cette image : sa dernière image"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il video finisce su questa immagine: il suo ultimo fotogramma"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画はこの画像で終わります。最後のフレームです"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频在这张图像结束：作为最后一帧"
+          }
+        }
+      }
+    },
+    "The video starts from this image: its first frame" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Video beginnt mit diesem Bild: seinem ersten Bild"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El vídeo parte de esta imagen: su primer fotograma"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La vidéo part de cette image : sa première image"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il video parte da questa immagine: il suo primo fotogramma"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画はこの画像から始まります。最初のフレームです"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频从这张图像开始：作为第一帧"
           }
         }
       }
@@ -48021,6 +48342,46 @@
         }
       }
     },
+    "models that do have \"last_image\": true in \"silicontrol models\"" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelle, die in „silicontrol models“ tatsächlich \"last_image\": true haben"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "los modelos que sí tienen \"last_image\": true en «silicontrol models»"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "modèles qui ont bien \"last_image\": true dans « silicontrol models »"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "i modelli che hanno \"last_image\": true in «silicontrol models»"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「silicontrol models」で \"last_image\": true のモデル"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“silicontrol models”中为 \"last_image\": true 的模型"
+          }
+        }
+      }
+    },
     "models that do have \"start_image\": true in \"silicontrol models\"" : {
       "localizations" : {
         "de" : {
@@ -50996,6 +51357,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "取景框超出了图像（%@）"
+          }
+        }
+      }
+    },
+    "the last image has no file: save it, then --last-image FILE" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "das letzte Bild hat keine Datei: zuerst sichern, dann --last-image FILE"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "la última imagen no tiene archivo: guárdala y luego --last-image FILE"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "la dernière image n’a pas de fichier : l’enregistrer, puis --last-image FICHIER"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "l’ultima immagine non ha un file: salvala, poi --last-image FILE"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後の画像にファイルがありません。保存してから --last-image FILE"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最后一张图像没有文件：先保存，再用 --last-image FILE"
           }
         }
       }

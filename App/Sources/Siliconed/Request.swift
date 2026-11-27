@@ -37,6 +37,11 @@ package struct Request: Sendable, Equatable {
     /// full-size photo (48 Mpx would weigh 576 MB of floats for the whole render). `nil`: txt2img
     /// — one way of doing things, not two APIs.
     package var image: ImageRGB? { didSet { fit() } }
+    /// **The last frame a video ends on** (`last_image` of MiniMax H3's fl2va): held at the end as `image` is at the
+    /// start, by a model that holds its frames (`DenoisingModule.holdsStartImage`), refused by any other. Filled and
+    /// centre-cropped to the format at once, as `image`. With `image`, the video goes from one to the other; alone, it ends
+    /// there.
+    package var lastImage: ImageRGB? { didSet { fit() } }
     /// diffusers' `strength` (`Strength`), in `]0 ; 1]`. No effect without `image`.
     package var strength: Double
     /// **The editing reference images** ("change her jacket to red"): the denoiser re-reads them
@@ -90,6 +95,8 @@ package struct Request: Sendable, Equatable {
         case solver(Solver, model: String)
         /// More or Most detail asked of a model that does not offer it.
         case detail(model: String)
+        /// A last image given to a model that ends on none (`lastImage`).
+        case lastImage(model: String)
         /// A prompt longer than its encoder reads, counted without the template (`admitPrompt`).
         case promptTooLong(tokens: Int, max: Int)
         /// A prompt shorter than the model's text encoder is ever handed (`FamilyTraits.ShortPrompt.floor`).
@@ -104,6 +111,7 @@ package struct Request: Sendable, Equatable {
             case .steps(let n): return "\(n) steps: a render takes between 1 and \(Request.maximumSteps)"
             case let .solver(solver, model): return "\(model) does not offer the \(solver.rawValue) solver"
             case .detail(let model): return "\(model) does not offer Detail"
+            case .lastImage(let model): return "\(model) does not end on an image"
             case let .promptTooLong(tokens, max):
                 return "the prompt is \(tokens) tokens long, this model reads at most \(max): shorten it"
             case let .promptTooShort(tokens, min):
@@ -152,8 +160,8 @@ package struct Request: Sendable, Equatable {
     /// will throw on the format, not here); an image already at the format comes back as is, bit
     /// for bit.
     private mutating func fit() {
-        guard let source = image, source.width != width || source.height != height,
-              (try? Format.check(width: width, height: height)) != nil else { return }
-        image = source.fitted(width: width, height: height)
+        guard (try? Format.check(width: width, height: height)) != nil else { return }
+        if let source = image, source.width != width || source.height != height { image = source.fitted(width: width, height: height) }
+        if let source = lastImage, source.width != width || source.height != height { lastImage = source.fitted(width: width, height: height) }
     }
 }
