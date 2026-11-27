@@ -4,13 +4,13 @@ import Siliconed
 
 // **MiniMax H3 (the video), stage by stage** — `siliconed check h3 <stage>`.
 //
-//     vae
+//     vae, audio
 //
 // The goldens are written by `tools/oracle/h3-video.py` under `h3/` in the goldens folder, in H3-Image's environment
 // (diffusers 0.43, `tools/oracle/requirements-h3.txt`).
 
 enum H3Stages {
-    static let all: [Stage] = [vae]
+    static let all: [Stage] = [vae, audio]
 
     static let model = "h3"
 
@@ -51,6 +51,36 @@ enum H3Stages {
         report.add(Judge.planes("video RGB", engine: video, oracle: expected, witness: witness.float32("video"),
                                 reference: half.float32("video").map(Array.init), planes: 3))
         if let m = Judge.orientation(video, expected, height: 16 * h, width: 16 * w) { report.add(m) }
+        return report
+    }
+
+    // MARK: - The audio VAE
+
+    /// **The decoder against diffusers' audio decode step**, at the render's own length: 124 frames (5 s), 207 latents a
+    /// channel, both channels at once (no `--size`: the length is the case). The latent is what the VAE's own encoder
+    /// makes of a synthetic stereo clip.
+    static let audio = Stage(
+        model: model, name: "audio",
+        proves: "the audio VAE's BigVGAN decoder as published (dec_in_proj, conv_pre, 7 transposed upsamplers written as phased convolutions, 3 AMP blocks a stage with their anti-aliased SnakeBeta, conv_post, the clamp) in f32 on the encoder's latent of a synthetic stereo clip, at 124 frames (5 s): the two channels' 165 600 samples",
+        oracle: "tools/oracle/h3-video.py audio; audio-witness", weights: ["audio VAE"],
+        rule: "per channel, at the fp64 witness: no further from it than diffusers' own float32 (the audio VAE is f32 in every pipeline), + 25 %"
+    ) { invocation in
+        let report = Report(title: "\(model) audio 124")
+        let goldens = try invocation.goldens.open("h3/goldens-h3-audio-124.safetensors")
+        let witness = try invocation.goldens.open("h3/witness-h3-audio-f64-124.safetensors")
+        guard let entry = goldens.entries["latent"], let latent = goldens.float32("latent"), let expected = goldens.float32("audio") else {
+            throw Skip("\(goldens.path): latent or audio missing")
+        }
+        let path = try component("audio-vae.safetensors"), values = Array(latent), latents = entry.shape[2]
+        let audio = try blocking { () async throws -> [Float] in
+            let decoder = try await H3AudioDecoder.open(path: path, latents: latents, budget: MemoryBudget.machineCeiling())
+            defer { decoder.close() }
+            print("h3 audio: " + decoder.described)
+            var out: [Float] = []
+            try await decoder.waveforms(values) { out = Array($0) }
+            return out
+        }
+        report.add(Judge.planes("waveforms", engine: audio, oracle: expected, witness: witness.float32("audio"), planes: H3AudioDecoder.channels))
         return report
     }
 

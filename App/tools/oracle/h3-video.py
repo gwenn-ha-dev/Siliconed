@@ -15,6 +15,16 @@ guidance, 24 frames a second, 17n + 5 frames (5n + 2 latent frames).
                                                kept so; on the GPU with `--device mps` (torch's bf16 products on the
                                                CPU ran past 34 minutes on the mini, 27/11, where float32 takes 3)
                                                                          -> witness-bf16-h3-vae-<size>-<frames>
+    h3-video.py audio [--frames 124]          the audio VAE's decoder (diffusers 0.43 `AutoencoderKLMiniMaxH3Audio`,
+                                               Comfy-Org's fp32 file as the app installs it, its `weight_norm` folded),
+                                               the pipeline's audio decode step around it, in float32, on the latent
+                                               its own encoder gives a synthetic stereo clip: the two channels'
+                                               waveforms in [-1, 1]          -> goldens-h3-audio-<frames>
+    h3-video.py audio-witness [--frames …]    the same in float64        -> witness-h3-audio-f64-<frames>
+
+The audio case is the render's own length, 124 frames (5 s): 207 latents a channel, 165 600 samples. No bf16 witness:
+diffusers keeps the whole audio VAE in float32 under a bfloat16 pipeline (`_keep_in_fp32_modules`, "roughly 20 dB
+quieter decodes" in bfloat16), so the reference the engine is held to is the float32 oracle's own distance to float64.
 
 The default case, 768 × 512 and 39 frames, is the smallest that reaches every path of the decoder: two clips (the
 cross-fade of 5 frames between them), 4 × 3 tiles (both blends, h ≠ w for the orientation counter-test).
@@ -41,6 +51,7 @@ h3_image = importlib.import_module("h3-image")     # the converter's key map and
 PUBLISHER = "MiniMaxAI/MiniMax-H3"
 COMFY = "Comfy-Org/MiniMax-H3"
 VIDEO_VAE = "vae/minimax_h3_video_vae_fp16.safetensors"
+AUDIO_VAE = "vae/minimax_h3_audio_vae_fp32.safetensors"
 
 torch.set_grad_enabled(False)
 
@@ -136,24 +147,112 @@ def stage_vae(size: str, frames: int, dtype: torch.dtype):
                           "input": "goldens-h3-image-trajectory-compact-512 latent_final, panned one latent a frame"})
 
 
+# ------------------------------------------------------------------ the audio VAE's decoder
+
+def load_audio_vae(dtype: torch.dtype):
+    """**The audio VAE as the app installs it** (Comfy-Org's fp32 file: the `weight_norm` of every convolution already
+    folded into its `weight`, the original keys otherwise) into `AutoencoderKLMiniMaxH3Audio` configured by the
+    publisher's `audio_vae/config.json`, its `weight_norm` removed first so that the folded weights load as they are,
+    every key loaded (strict), in `dtype`. Every anti-aliasing filter of the file is one and the same 12 taps (asserted):
+    the engine reads one per stage."""
+    from diffusers.models.autoencoders.autoencoder_kl_minimax_h3_audio import AutoencoderKLMiniMaxH3Audio
+    from safetensors import safe_open
+    root = common.snapshot(PUBLISHER, [], files=["audio_vae/config.json"])
+    config = {k: v for k, v in json.loads((root / "audio_vae" / "config.json").read_text()).items() if not k.startswith("_")}
+    path = common.snapshot(COMFY, [], files=[AUDIO_VAE]) / AUDIO_VAE
+    with safe_open(str(path), framework="pt") as f:
+        state = {key: f.get_tensor(key) for key in f.keys() if key not in ("latents_mean", "latents_std")}
+        for name in ("latents_mean", "latents_std"):
+            assert torch.equal(f.get_tensor(name).float(), torch.tensor(config[name]).float()), f"{name} differs from the config's"
+    filters = [v for k, v in state.items() if k.endswith(".filter")]
+    # 7 stages of 3 AMP blocks of 6 activations, then `activation_post`: each its upsampler's and its downsampler's.
+    assert len(filters) == 2 * (7 * 3 * 6 + 1), f"{len(filters)} filters"
+    assert all(torch.equal(v, filters[0]) for v in filters), "the anti-aliasing filters differ"
+    model = AutoencoderKLMiniMaxH3Audio(**config)
+    for module in model.modules():
+        if hasattr(module, "weight_g"):
+            torch.nn.utils.remove_weight_norm(module)
+    model.load_state_dict(state, strict=True)
+    model.to(dtype)
+    return model.eval(), {"vae": {"repo": COMFY, "revision": common.REVISIONS[COMFY], "file": AUDIO_VAE},
+                          "config": {"repo": PUBLISHER, "revision": common.REVISIONS[PUBLISHER], "file": "audio_vae/config.json"},
+                          "filters": len(filters)}
+
+
+def audio_latents(frames: int) -> int:
+    """`audio_latent_num_frames`: 40 latents a second of a video at 24 frames a second, rounded."""
+    return int(round(frames / 24 * 40))
+
+
+def clip(samples: int, rate: int = 32_000) -> torch.Tensor:
+    """**A synthetic stereo clip** `[2, 1, samples]` in float64: a melody of ten notes (five harmonics, an attack of
+    10 ms and an exponential decay), drums every 250 ms (white noise of seed 0, a decay of 30 ms), the channels mixed
+    apart and the melody 7 ms later on the right; peak 0.8. What the encoder makes of it is the latent decoded."""
+    g = torch.Generator().manual_seed(0)
+    t = torch.arange(samples, dtype=torch.float64) / rate
+    notes = [220.0, 277.18, 329.63, 440.0, 329.63, 277.18, 246.94, 293.66, 369.99, 493.88]
+    span = samples // len(notes)
+    melody = torch.zeros(samples, dtype=torch.float64)
+    for i, f in enumerate(notes):
+        u = t[: samples - i * span] if i == len(notes) - 1 else t[:span]
+        envelope = torch.clamp(u / 0.01, max=1) * torch.exp(-u / 0.35)
+        tone = sum(torch.sin(2 * torch.pi * f * k * u) / k for k in range(1, 6))
+        melody[i * span : i * span + u.numel()] = envelope * tone
+    drums = torch.zeros(samples, dtype=torch.float64)
+    beat = rate // 4
+    noise = torch.randn(samples, generator=g, dtype=torch.float64)
+    for start in range(0, samples, beat):
+        u = t[: min(beat, samples - start)]
+        drums[start : start + u.numel()] = noise[start : start + u.numel()] * torch.exp(-u / 0.03)
+    delay = int(0.007 * rate)
+    late = torch.cat([torch.zeros(delay, dtype=torch.float64), melody[:-delay]])
+    stereo = torch.stack([0.6 * melody + 0.3 * drums, 0.45 * late + 0.4 * drums])
+    return (0.8 * stereo / stereo.abs().max())[:, None]
+
+
+def stage_audio(frames: int, dtype: torch.dtype):
+    """The pipeline's audio decode step (`MiniMaxH3AudioDecodeStep`): `latent · std + mean`, `audio_vae.decode` (the two
+    channels as two batch items), on the latent `[2, 32, n]` the encoder gives `clip` (its mean, normalized as the DiT
+    sees it): float32 -> goldens-h3-audio-<frames> (`latent`, `audio` `[2, 800 n]`); float64 -> witness-h3-audio-f64."""
+    n = audio_latents(frames)
+    model, recipe = load_audio_vae(torch.float32)
+    mean = torch.tensor(model.config.latents_mean, dtype=torch.float64).view(1, -1, 1)
+    std = torch.tensor(model.config.latents_std, dtype=torch.float64).view(1, -1, 1)
+    if dtype == torch.float32:
+        z = model.encode(clip(n * model.hop_length).float()).latent_dist.mode().double()
+        latent = ((z - mean) / std).float()
+    else:
+        latent = common.read_golden(OUT, f"goldens-h3-audio-{frames}", f"h3-video.py audio --frames {frames}")["latent"]
+    model.to(dtype)
+    audio = model.decode((latent.to(torch.float64) * std + mean).to(dtype), return_dict=False)[0][:, 0]
+    print(f"  {frames} frames: latent {list(latent.shape)}, audio {list(audio.shape)} rms {float(audio.double().pow(2).mean().sqrt()):.4f}", flush=True)
+    stem = {torch.float32: "goldens-h3-audio", torch.float64: "witness-h3-audio-f64"}[dtype] + f"-{frames}"
+    payload = {"latent": latent, "audio": audio.float()} if dtype == torch.float32 else {"audio": audio.float()}
+    write(stem, payload, {"frames": frames, "latents": n, "dtype": str(dtype).removeprefix("torch."), **recipe,
+                          "input": "the encoder's mean of a synthetic stereo clip (`clip`), normalized"})
+
+
 def main() -> None:
     global OUT, DEVICE
     common.unbuffered()
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("stage", choices=["vae", "vae-witness", "vae-bf16"])
+    p.add_argument("stage", choices=["vae", "vae-witness", "vae-bf16", "audio", "audio-witness"])
     p.add_argument("--size", default="768x512", help="vae, vae-witness, vae-bf16: WIDTHxHEIGHT, or one side")
-    p.add_argument("--frames", type=int, default=39, help="vae, vae-witness, vae-bf16: 17n + 5")
+    p.add_argument("--frames", type=int, help="17n + 5: vae, vae-witness, vae-bf16 (default 39); audio, audio-witness (124)")
     p.add_argument("--device", choices=["cpu", "mps"], default="cpu", help="vae-bf16: where torch computes")
     p.add_argument("--goldens", help="output folder (default: $SILICONED_GOLDENS, else ./goldens)")
     args = p.parse_args()
     DEVICE = torch.device(args.device)
     if args.device != "cpu" and args.stage != "vae-bf16":
         p.error("--device mps goes with vae-bf16: the goldens and the fp64 witness are the CPU's")
+    frames = args.frames or (124 if args.stage.startswith("audio") else 39)
     OUT = common.goldens_directory(args.goldens) / "h3"
     OUT.mkdir(parents=True, exist_ok=True)
-    {"vae": lambda: stage_vae(args.size, args.frames, torch.float32),
-     "vae-witness": lambda: stage_vae(args.size, args.frames, torch.float64),
-     "vae-bf16": lambda: stage_vae(args.size, args.frames, torch.bfloat16)}[args.stage]()
+    {"vae": lambda: stage_vae(args.size, frames, torch.float32),
+     "vae-witness": lambda: stage_vae(args.size, frames, torch.float64),
+     "vae-bf16": lambda: stage_vae(args.size, frames, torch.bfloat16),
+     "audio": lambda: stage_audio(frames, torch.float32),
+     "audio-witness": lambda: stage_audio(frames, torch.float64)}[args.stage]()
 
 
 if __name__ == "__main__":
