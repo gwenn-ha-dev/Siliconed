@@ -104,6 +104,8 @@ struct CustomSize: View {
                     } else {
                         Text("Width × height: each side from 512 to \(String(app.formatMaximumSide)) and a multiple of \(String(app.formatMultiple)).")
                     }
+                    // The other way to write it (issue 21): the sides worked out at the multiple, judged by the same rules.
+                    Text("Or a proportion and megapixels, like 21:9@1.5.")
                 }
                 .font(.caption).foregroundStyle(Palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)

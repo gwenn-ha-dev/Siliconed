@@ -3,7 +3,7 @@
 extension RemoteControlHelp {
     static let renderPages: [String: Page] = [
         "add": Page(en: """
-        silicontrol add [options] "<prompt>" [512|1024|WxH|P:Q@1K|2K|4K] [seed]
+        silicontrol add [options] "<prompt>" [512|1024|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed]
 
         Puts a request in the app's queue and returns at once (unless --wait). This page is
         complete. Options and arguments go in any order; the first argument that is not an option
@@ -32,6 +32,11 @@ extension RemoteControlHelp {
                               limits apply as to WxH: on anima only 1:1 exists at 2K (2048 px a side), on
                               h3-image nothing under 2048² (at 2K, 1:1 alone). The app offers 4K only to
                               h3-image, the one model made for it; here it is pixels like any WxH.
+          P:Q@MP              any proportion and an area in megapixels of 1024² (1 = 1024x1024,
+                              0.25 = 512x512; a point or a comma: 21:9@1.5 or 21:9@1,5). Each side
+                              the multiple of the model's nearest the exact one: 21:9@1.5 is 1920x816 in
+                              multiples of 16, 1920x832 in multiples of 32. Judged as WxH: a side under
+                              512 is refused (16:9@0.25), and the refusal says why.
           seed                integer. Absent: drawn at random, returned in "seeds".
 
         OPTIONS
@@ -130,7 +135,7 @@ extension RemoteControlHelp {
         installation is running: no render until it is done), library_absent (the library's disk is not connected), write;
         on a Mac followed also link and refused (help errors).
         """, fr: """
-        silicontrol add [options] "<prompt>" [512|1024|WxH|P:Q@1K|2K|4K] [seed]
+        silicontrol add [options] "<prompt>" [512|1024|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed]
 
         Met une demande dans la file de l'app et rend la main tout de suite (sauf --wait).
         Cette page est complète. Options et arguments vont dans n'importe quel ordre ; le premier
@@ -161,6 +166,11 @@ extension RemoteControlHelp {
                               (2048 px par côté), sur h3-image rien sous 2048² (en 2K, 1:1 seul). L'app
                               ne propose la 4K qu'à h3-image, le seul modèle fait pour ; ici ce sont des
                               pixels comme tout WxH.
+          P:Q@MP              toute proportion et une surface en mégapixels de 1024² (1 = 1024x1024,
+                              0.25 = 512x512 ; un point ou une virgule : 21:9@1.5 ou 21:9@1,5). Chaque
+                              côté au multiple du modèle le plus proche du côté exact : 21:9@1.5 donne
+                              1920x816 en multiples de 16, 1920x832 en multiples de 32. Jugée comme WxH :
+                              un côté sous 512 est refusé (16:9@0.25), et le refus dit pourquoi.
           seed                entier. Absente : tirée au hasard, rendue dans "seeds".
 
         OPTIONS
@@ -262,7 +272,7 @@ extension RemoteControlHelp {
         """),
 
         "grid": Page(en: """
-        silicontrol grid --x AXIS [--y AXIS] [--no-sheet] [options] "<prompt>" [512|1024|WxH|P:Q@1K|2K|4K] [seed]
+        silicontrol grid --x AXIS [--y AXIS] [--no-sheet] [options] "<prompt>" [512|1024|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed]
 
         An XY grid: one or two settings swept, ONE JOB PER CELL in the queue — each an ordinary
         job, its image in the history like any other, carrying "grid" and "cell". Every series of the
@@ -331,7 +341,7 @@ extension RemoteControlHelp {
         format, steps, edit, ref, subject (a grid does not cite named subjects), queue_full, busy (an installation
         is running), write.
         """, fr: """
-        silicontrol grid --x AXE [--y AXE] [--no-sheet] [options] "<prompt>" [512|1024|WxH|P:Q@1K|2K|4K] [seed]
+        silicontrol grid --x AXE [--y AXE] [--no-sheet] [options] "<prompt>" [512|1024|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed]
 
         Une grille XY : un ou deux réglages balayés, UN TRAVAIL PAR CASE dans la file — chacun un
         travail ordinaire, son image dans l'historique comme les autres, avec "grid" et "cell". Toutes

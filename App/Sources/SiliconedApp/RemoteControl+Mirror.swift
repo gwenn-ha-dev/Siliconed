@@ -77,6 +77,7 @@ extension RemoteControl {
             throw Refusal("model", String(localized: "model \"\(d.model)\" is not ready on “\(mirror.macName)”"),
                           help: String(localized: "ready: \(ready) — silicontrol models"))
         }
+        d.sized(for: card.family)
         let traits = app.mirrorCatalog?.traits[d.model]
         try checkSolver(d.solver, family: card.family, name: card.name)
         if let traits { try checkDetail(d.detail, accepted: traits.acceptsDetail, name: card.name) }

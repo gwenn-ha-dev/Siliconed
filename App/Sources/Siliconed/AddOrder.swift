@@ -11,6 +11,8 @@ package struct AddOrder {
     package var model = ModelCard.of(.default).id
     package var prompt: String?
     package var format: (width: Int, height: Int)?
+    /// `21:9@1.5`: a proportion and its megapixels, whose sides wait for the model's multiple (`sized(for:)`).
+    package var area: SizeArea?
     package var seed: UInt64?
     package var batch = 1
     package var steps: Int?
@@ -135,20 +137,26 @@ package struct AddOrder {
         guard let prompt = positional.first else { throw .promptMissing }
         d.prompt = prompt
         for p in positional.dropFirst() {
-            if d.format == nil, SizeScales.looksLikeScale(p) {
-                // `3:4@2K`: the pixels of the rack's two-scale Size (`SizeScales`), whether or not that Beta option is on.
-                // The model's own limits are the app's to judge, with `WxH`'s.
-                do { let c = try SizeScales.parse(p); d.format = (c.width, c.height) } catch {
+            let sized = d.format != nil || d.area != nil
+            if !sized, SizeScales.looksLikeScale(p) {
+                // `3:4@2K`: the pixels of the rack's two-scale Size (`SizeScales`), whether or not that Beta option is on;
+                // `21:9@1.5`: a proportion and its megapixels. The model's own limits are the app's to judge, with `WxH`'s.
+                do {
+                    switch try SizeScales.parse(p) {
+                    case .cell(let c): d.format = (c.width, c.height)
+                    case .area(let a): d.area = a
+                    }
+                } catch {
                     switch error {
                     case .unknownRatio(let r): throw .unknownRatio(r)
                     case .unknownResolution(let r): throw .unknownResolution(r)
                     case .unreadable: throw .unreadableScale(p)
                     }
                 }
-            } else if d.format == nil, p.lowercased().contains("x") || p.contains("×") {
+            } else if !sized, p.lowercased().contains("x") || p.contains("×") {
                 guard let f = Format.parse(p) else { throw .unreadableFormat(p) }
                 d.format = (f.width, f.height)
-            } else if d.format == nil, p == "512" || p == "1024" {
+            } else if !sized, p == "512" || p == "1024" {
                 d.format = (Int(p)!, Int(p)!)
             } else if d.seed == nil, let g = UInt64(p) {
                 d.seed = g
@@ -157,5 +165,13 @@ package struct AddOrder {
             }
         }
         return d
+    }
+
+    /// **The sides of a `21:9@1.5`, once the model is known**: its family's multiple (`SizeArea.sides`), before anything
+    /// reads `format` — the app's size field takes the same sides.
+    package mutating func sized(for family: Family) {
+        guard let a = area else { return }
+        format = a.sides(multiple: Format.multiple(for: family))
+        area = nil
     }
 }

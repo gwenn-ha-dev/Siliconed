@@ -5637,42 +5637,42 @@
         }
       }
     },
-    "1K, 2K or 4K, e.g. 3:4@2K" : {
+    "1K, 2K, 4K or megapixels, e.g. 3:4@2K or 21:9@1.5" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1K, 2K oder 4K, z. B. 3:4@2K"
+            "value" : "1K, 2K, 4K oder Megapixel, z. B. 3:4@2K oder 21:9@1.5"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1K, 2K o 4K, p. ej. 3:4@2K"
+            "value" : "1K, 2K, 4K o megapíxeles, p. ej. 3:4@2K o 21:9@1.5"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1K, 2K ou 4K, par exemple 3:4@2K"
+            "value" : "1K, 2K, 4K ou des mégapixels, par exemple 3:4@2K ou 21:9@1.5"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1K, 2K o 4K, ad es. 3:4@2K"
+            "value" : "1K, 2K, 4K o megapixel, ad es. 3:4@2K o 21:9@1.5"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1K、2K、4Kのいずれか（例：3:4@2K）"
+            "value" : "1K、2K、4K、またはメガピクセル（例：3:4@2K、21:9@1.5）"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1K、2K 或 4K，例如 3:4@2K"
+            "value" : "1K、2K、4K 或百万像素，例如 3:4@2K 或 21:9@1.5"
           }
         }
       }
@@ -26903,6 +26903,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "可选。将一张图像拖到这里，提示词就会变成指令：“把她的夹克改成红色”。"
+          }
+        }
+      }
+    },
+    "Or a proportion and megapixels, like 21:9@1.5." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oder ein Seitenverhältnis und Megapixel, etwa 21:9@1.5."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O una proporción y megapíxeles, por ejemplo 21:9@1.5."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ou une proportion et des mégapixels, comme 21:9@1.5."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oppure proporzioni e megapixel, ad esempio 21:9@1.5."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "または縦横比とメガピクセルで（例：21:9@1.5）。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "或写成比例和百万像素，如 21:9@1.5。"
           }
         }
       }
@@ -50625,42 +50665,42 @@
         }
       }
     },
-    "proportion@resolution, e.g. 3:4@2K" : {
+    "proportion@resolution or proportion@megapixels, e.g. 3:4@2K or 21:9@1.5" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Seitenverhältnis@Auflösung, z. B. 3:4@2K"
+            "value" : "Seitenverhältnis@Auflösung oder Seitenverhältnis@Megapixel, z. B. 3:4@2K oder 21:9@1.5"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "proporción@resolución, p. ej. 3:4@2K"
+            "value" : "proporción@resolución o proporción@megapíxeles, p. ej. 3:4@2K o 21:9@1.5"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "proportion@résolution, par exemple 3:4@2K"
+            "value" : "proportion@résolution ou proportion@mégapixels, par exemple 3:4@2K ou 21:9@1.5"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "proporzioni@risoluzione, ad es. 3:4@2K"
+            "value" : "proporzioni@risoluzione o proporzioni@megapixel, ad es. 3:4@2K o 21:9@1.5"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "縦横比@解像度（例：3:4@2K）"
+            "value" : "縦横比@解像度または縦横比@メガピクセル（例：3:4@2K、21:9@1.5）"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "比例@分辨率，例如 3:4@2K"
+            "value" : "比例@分辨率或比例@百万像素，例如 3:4@2K 或 21:9@1.5"
           }
         }
       }
@@ -53609,42 +53649,42 @@
         }
       }
     },
-    "“%@” isn’t a size: write it as width × height, like 832x1216." : {
+    "“%@” isn’t a size: write it as width × height, like 832x1216, or as a proportion and megapixels, like 21:9@1.5." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "„%@“ ist kein Format: Schreiben Sie Breite × Höhe, etwa 832x1216."
+            "value" : "„%@“ ist kein Format: Schreiben Sie Breite × Höhe, etwa 832x1216, oder Seitenverhältnis und Megapixel, etwa 21:9@1.5."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "«%@» no es un tamaño: escríbelo como ancho × alto, por ejemplo 832x1216."
+            "value" : "«%@» no es un tamaño: escríbelo como ancho × alto, por ejemplo 832x1216, o como proporción y megapíxeles, por ejemplo 21:9@1.5."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "« %@ » n’est pas une taille : écrivez largeur × hauteur, comme 832x1216."
+            "value" : "« %@ » n’est pas une taille : écrivez largeur × hauteur, comme 832x1216, ou une proportion et des mégapixels, comme 21:9@1.5."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "«%@» non è una dimensione: scrivila come larghezza × altezza, ad esempio 832x1216."
+            "value" : "«%@» non è una dimensione: scrivila come larghezza × altezza, ad esempio 832x1216, o come proporzioni e megapixel, ad esempio 21:9@1.5."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "「%@」はサイズではありません：幅 × 高さの形で、832x1216のように入力してください。"
+            "value" : "「%@」はサイズではありません：幅 × 高さの形で832x1216のように、または縦横比とメガピクセルで21:9@1.5のように入力してください。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@”不是尺寸：请写成宽 × 高，如 832x1216。"
+            "value" : "“%@”不是尺寸：请写成宽 × 高，如 832x1216，或写成比例和百万像素，如 21:9@1.5。"
           }
         }
       }

@@ -235,6 +235,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
         MainWindow.shared.otherMacs.stop()
         EngineWorker.shared.stop()
         MainWindow.shared.local.stopWatchingVolumes()
+        MainWindow.shared.local.flushKept()
     }
 
     /// `siliconed://hf?…` — « Use this model » on Hugging Face, through the site's relay page; at launch too.

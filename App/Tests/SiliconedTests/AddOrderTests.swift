@@ -19,9 +19,14 @@ final class AddOrderTests: XCTestCase {
         XCTAssertEqual(d.seed, 7)
         // A proportion and a resolution: the rack's two-scale Size.
         d = try order(["a cat", "3:4@2K"])
-        let cell = try SizeScales.parse("3:4@2K")
-        XCTAssertEqual(d.format?.width, cell.width); XCTAssertEqual(d.format?.height, cell.height)
+        XCTAssertEqual(d.format?.width, 1728); XCTAssertEqual(d.format?.height, 2304)
         XCTAssertNil(d.seed)
+        // A proportion and its megapixels: the sides wait for the model's multiple, then a second size is one too many.
+        d = try order(["a cat", "21:9@1.5", "7"])
+        XCTAssertNil(d.format); XCTAssertEqual(d.area, SizeArea(SizeRatio(21, 9), megapixels: 1.5)); XCTAssertEqual(d.seed, 7)
+        d.sized(for: .qwenImage21)
+        XCTAssertEqual(d.format?.width, 1920); XCTAssertEqual(d.format?.height, 832); XCTAssertNil(d.area)
+        XCTAssertEqual(AddOrder.parse(["a cat", "21:9@1.5", "832x1216"]).failure, .extraArgument("832x1216"))
         // The model's default and a drawn seed are the app's: nothing typed, nothing read.
         d = try order(["a cat"])
         XCTAssertNil(d.format); XCTAssertNil(d.seed)

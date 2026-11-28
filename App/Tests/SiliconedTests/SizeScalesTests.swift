@@ -155,15 +155,19 @@ final class SizeScalesTests: XCTestCase {
     func testSilicontrolNotation() throws {
         for ratio in SizeScales.ratios {
             for q in SizeResolution.allCases {
-                XCTAssertEqual(try SizeScales.parse("\(ratio)@\(q.rawValue)"), cell(ratio, q))
-                XCTAssertEqual(try SizeScales.parse("\(ratio)@\(q.rawValue.lowercased())"), cell(ratio, q))
+                XCTAssertEqual(try SizeScales.parse("\(ratio)@\(q.rawValue)"), .cell(cell(ratio, q)))
+                XCTAssertEqual(try SizeScales.parse("\(ratio)@\(q.rawValue.lowercased())"), .cell(cell(ratio, q)))
             }
         }
-        let c = try SizeScales.parse("3:4@2K")
-        XCTAssertEqual([c.width, c.height], [1728, 2304])
+        XCTAssertEqual(try SizeScales.parse("3:4@2K").sides(multiple: 16).height, 2304)
         XCTAssertThrowsError(try SizeScales.parse("21:9@1K")) { XCTAssertEqual($0 as? SizeScaleError, .unknownRatio("21:9")) }
-        XCTAssertEqual(try SizeScales.parse("3:4@4K").format, RecommendedFormat(3552, 4736))
+        XCTAssertEqual(try SizeScales.parse("3:4@4K"), .cell(cell(SizeRatio(3, 4), .fourK)))
         XCTAssertThrowsError(try SizeScales.parse("3:4@8K")) { XCTAssertEqual($0 as? SizeScaleError, .unknownResolution("8K")) }
+        for bad in ["3:4@1e3", "3:4@inf", "3:4@0", "3:4@-1", "3:4@1.5MP", "3:4@."] {
+            XCTAssertThrowsError(try SizeScales.parse(bad), bad) {
+                guard case .unknownResolution = $0 as! SizeScaleError else { return XCTFail(bad) }
+            }
+        }
         for bad in ["3:4", "3@2K", "a:b@2K", "3:4@", "0:4@1K", "3:4@2K@1K"] {
             XCTAssertThrowsError(try SizeScales.parse(bad), bad) {
                 if case .unreadable = $0 as! SizeScaleError {} else if bad == "3:4@" {} else { XCTFail(bad) }
@@ -172,6 +176,41 @@ final class SizeScalesTests: XCTestCase {
         XCTAssertTrue(SizeScales.looksLikeScale("3:4@2K"))
         XCTAssertFalse(SizeScales.looksLikeScale("832x1216"))
         XCTAssertFalse(SizeScales.looksLikeScale("1024"))
+    }
+
+    /// **A proportion and its megapixels** (`21:9@1.5`, issue 21): each side the family's multiple nearest the exact one, the
+    /// area and the proportion within a few percent; then `Format.check` judges, as for a size typed by hand.
+    func testProportionAndMegapixels() throws {
+        func sides(_ text: String, _ family: Family) throws -> (width: Int, height: Int) {
+            guard case .area(let a) = try SizeScales.parse(text) else { throw SizeScaleError.unreadable(text) }
+            return a.sides(multiple: Format.multiple(for: family))
+        }
+        for family in [Family.krea2, .qwenImage21] {
+            let (w, h) = try sides("21:9@1.5", family)
+            let m = Format.multiple(for: family)
+            XCTAssertEqual([w % m, h % m], [0, 0], "\(family)")
+            XCTAssertEqual(Double(w * h) / (1.5 * 1024 * 1024), 1, accuracy: 0.03, "\(family)")
+            XCTAssertEqual(Double(w) / Double(h) / (21.0 / 9), 1, accuracy: 0.03, "\(family)")
+            XCTAssertNoThrow(try Format.check(width: w, height: h, family: family), "\(family)")
+        }
+        XCTAssertEqual(try sides("21:9@1.5", .krea2).width, 1920); XCTAssertEqual(try sides("21:9@1.5", .krea2).height, 816)
+        XCTAssertEqual(try sides("21:9@1,5", .qwenImage21).width, 1920); XCTAssertEqual(try sides("21:9@1,5", .qwenImage21).height, 832)
+        // 1 MP is 1024², as 1K: a quarter is the smallest square the models draw.
+        XCTAssertEqual(try sides("1:1@0.25", .krea2).width, 512); XCTAssertEqual(try sides("1:1@0.25", .krea2).height, 512)
+        XCTAssertEqual(try sides("1:1@1", .zImage).width, 1024)
+        // A side under 512: refused, and the refusal says so.
+        let (w, h) = try sides("16:9@0.25", .krea2)
+        XCTAssertThrowsError(try Format.check(width: w, height: h, family: .krea2)) {
+            guard case .imageTooSmall? = $0 as? EngineError else { return XCTFail("\($0)") }
+        }
+        // Past the family's farthest proportion (MiniMax H3's 4:1), with both sides at least 512: refused for the proportion.
+        let (fw, fh) = try sides("5:1@1.5", .h3)
+        XCTAssertThrowsError(try Format.check(width: fw, height: fh, family: .h3)) {
+            guard case .formatRefused(_, _, .ratioTooFar, 4)? = $0 as? EngineError else { return XCTFail("\($0)") }
+        }
+        // An absurd area stays an integer, and the check refuses its side.
+        let (bw, _) = try sides("1:1@99999999999999999999", .zImage)
+        XCTAssertThrowsError(try Format.check(width: bw, height: bw, family: .zImage))
     }
 
     /// The default menu is not touched: its list is the one the check has always judged.

@@ -8,8 +8,10 @@
 // (`Curtain.mode`), the beta « Negative LoRA Strengths » switch
 // (`negativeLoRAKey`), the file format of the last export (`exportFormatKey`), the folder of « Save Every Image To… », off
 // unless the user turns it on — each new image is then written there (`EveryImage`) —, the frames of the main window and of the Prompt Lab's (a place on the screen, nothing of what was made), the Macs paired and the lending switch (`OtherMacs`) — like the system language the app follows —, the licenses accepted, which the library keeps itself (`<local>/accepted-licenses.json`) because its
-// engine refuses a render without them, and where the library is when the user moved it (`<local>/library-location`,
-// `AppState+Place.swift`). The named subjects (`Subjects.swift`) live in memory, like
+// engine refuses a render without them, where the library is when the user moved it (`<local>/library-location`,
+// `AppState+Place.swift`), and the rack's settings per model with the last model (`<local>/kept-settings.json`,
+// `KeptSettings`, issue 21): the LoRAs' file names and strengths, the steps, the solver, the size — settings, never the
+// prompt, the seed nor the images. The named subjects (`Subjects.swift`) live in memory, like
 // the history.
 //
 // **The models in front** are the library's families, in the order it declares them (`frontFamilies`): nothing is
@@ -76,7 +78,8 @@ final class AppState {
         didSet {
             guard stepsBeta != oldValue else { return }
             UserDefaults.standard.set(stepsBeta, forKey: Self.stepsBetaKey)
-            if !stepsBeta { steps = card?.defaultSteps ?? 8 }
+            // On again, the steps kept for the model come back (`KeptSettings`): they were kept while the switch was off.
+            steps = (stepsBeta ? keptSteps : nil) ?? card?.defaultSteps ?? 8
         }
     }
     private static let negativeLoRAKey = "negativeLoRAStrengths"
@@ -174,8 +177,8 @@ final class AppState {
     }
     var prompt = ""
     var orientation = RecommendedFormat.Orientation.square { didSet { orientationChanged() } }
-    var format = ModelCard.recommendedFormats[0]
-    var loras: [LoRASlot] = []
+    var format = ModelCard.recommendedFormats[0] { didSet { keepForm() } }
+    var loras: [LoRASlot] = [] { didSet { keepForm() } }
     /// **The render's images, each with its role** (`AppState+Inputs.swift`): the image edited and the references
     /// (a model that reads images), the image an img2img starts from (a model that starts from one), the neutral ones waiting
     /// for a role. Brought by the Prompt Lab, a drop, « Edit This Image », ⌘V or the remote control; `references` and
@@ -189,7 +192,7 @@ final class AppState {
         set { chosenStartStrength = newValue }
     }
     var chosenStartStrength: Double?
-    var steps = 8
+    var steps = 8 { didSet { keepForm() } }
     /// **More detail** (`Detail`): Normal is the render as the model makes it. What a render takes is
     /// `effectiveDetail`: on a model that offers none (`DenoisingModule.acceptsDetail`), Normal.
     var detail = Detail.normal
@@ -204,7 +207,7 @@ final class AppState {
     /// **The solver** (`Solver`), offered with More Solvers on the models in front
     /// (`offeredSolvers`). What a render takes is `effectiveSolver`: a choice the form's model does
     /// not offer is Euler.
-    var solver = Solver.euler
+    var solver = Solver.euler { didSet { keepForm() } }
     /// The families whose samplers walk every solver (`FamilyTraits.everySolver`).
     static let solverFamilies = Set(Family.allCases.filter(\.traits.everySolver))
     /// The solvers the rack offers: all four with More Solvers on those families, Euler alone otherwise.
@@ -559,7 +562,12 @@ final class AppState {
         subjects = SubjectLibrary(library: library)
         cards = library.cards()
         readySet = Set(library.models().map(\.id))
-        identifier = defaultIdentifier
+        // The last model, if it still renders (`KeptForm.reopened`); its settings come back with it (`modelChanged`).
+        kept = library.keptForm()
+        let known = cards
+        identifier = kept.reopened(ready: readySet, accepted: { id in known.first { $0.id == id }.map(library.isLicenseAccepted) ?? false })
+            ?? defaultIdentifier
+        keeping = true
         CoreAI.neuralEngine = neuralEngine
         readEditors()
         watchVolumes()
@@ -577,6 +585,13 @@ final class AppState {
     /// **The models, read once per catalog**: `Model.named` reads the map headers on disk, and the
     /// views ask for the chosen model at every drawing (`offersDetail`, the formats). Emptied by `refreshCatalog`.
     @ObservationIgnored var modelsRead: [String: Model?] = [:]
+
+    /// **The rack's settings kept per model, and the last model** (`KeptForm`, issue 21): read from the library at launch,
+    /// changed with the rack (`keepForm`), written a moment after (`keepWrite`).
+    @ObservationIgnored var kept = KeptForm()
+    /// Whether a change of the rack is kept: not while the state is made, nor while `modelChanged` puts a model's settings back.
+    @ObservationIgnored var keeping = false
+    @ObservationIgnored var keepWrite: Task<Void, Never>?
 
     /// **B, this Mac's memory budget** (`MemoryBudget.budget`: ¾ · RAM − 2 GiB, or
     /// `SILICONED_MEMORY_BUDGET_GB`), read once: it depends on the RAM and nothing else, so what this

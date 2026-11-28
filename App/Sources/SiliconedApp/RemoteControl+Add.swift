@@ -50,14 +50,14 @@ extension RemoteControl {
             return Refusal("usage", String(localized: "--strength expects a number above 0 and at most 1 (0.65 or 65%), not \"\(v)\""))
         case .promptMissing:
             return Refusal("usage", String(localized: "the prompt is missing"),
-                           help: "silicontrol add [--model id] \"<prompt>\" [512|1024|WxH|P:Q@1K|2K|4K] [seed] — silicontrol help add")
+                           help: "silicontrol add [--model id] \"<prompt>\" [512|1024|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed] — silicontrol help add")
         case .unknownRatio(let r):
             return Refusal("format", String(localized: "no such proportion: \"\(r)\""),
                            help: String(localized: "proportions: \(SizeScales.ratioList) — silicontrol help add"))
         case .unknownResolution(let r):
-            return Refusal("format", String(localized: "no such resolution: \"\(r)\""), help: String(localized: "1K, 2K or 4K, e.g. 3:4@2K"))
+            return Refusal("format", String(localized: "no such resolution: \"\(r)\""), help: String(localized: "1K, 2K, 4K or megapixels, e.g. 3:4@2K or 21:9@1.5"))
         case .unreadableScale(let p):
-            return Refusal("format", String(localized: "unreadable size: \"\(p)\""), help: String(localized: "proportion@resolution, e.g. 3:4@2K"))
+            return Refusal("format", String(localized: "unreadable size: \"\(p)\""), help: String(localized: "proportion@resolution or proportion@megapixels, e.g. 3:4@2K or 21:9@1.5"))
         case .unreadableFormat(let p):
             return Refusal("format", String(localized: "unreadable format: \"\(p)\""), help: String(localized: "width x height, e.g. 832x1216"))
         case .extraArgument(let p):
@@ -147,6 +147,7 @@ extension RemoteControl {
                         help: String(localized: "ready: \(readySet) — silicontrol models"))
         }
         let card = b.cards().first { $0.id == model.identifier }
+        d.sized(for: model.card.family)
         try checkSolver(d.solver, family: card?.family, name: card?.name ?? model.name)
         try checkDetail(d.detail, accepted: model.chain.denoising.acceptsDetail, name: card?.name ?? model.name)
         try checkVideoFormat(d.videoFormat, video: model.family.traits.video, name: card?.name ?? model.name)
