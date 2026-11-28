@@ -101,7 +101,7 @@ struct DiTBox: View {
     // ── Size in two scales (Beta): a proportion, then a resolution; the table is `SizeScales` ──
 
     /// The two menus and the pixels they give. The shown choice is read from the form's size, so a size typed by hand, or
-    /// restored with an image, shows « Custom » instead of a proportion it is not. Each menu offers only what the chosen
+    /// restored with an image, shows « Custom » instead of a proportion it is not, and no resolution. Each menu offers only what the chosen
     /// model renders (`AppState.offers`): Anima's 2K is the square alone, MiniMax-H3-Image has no 1K.
     @ViewBuilder private var scales: some View {
         let current = app.sizeCell
@@ -123,16 +123,19 @@ struct DiTBox: View {
             }
             .labelsHidden().fixedSize()
             .help(approximateHelp(current))
-            Picker("Resolution", selection: Binding<SizeResolution?>(
-                get: { current?.resolution },
-                set: { if let q = $0 { app.selectScale(ratio, q) } })) {
-                if current == nil { Text("Custom").tag(SizeResolution?.none) }
-                ForEach(SizeResolution.allCases.filter { app.offers(SizeScales.cell(ratio, $0)!) }, id: \.self) { q in
-                    Text(verbatim: q.rawValue).tag(Optional(q))
+            // Off the table the resolution has no menu: « Custom » once, in the proportion's (issue 21); a proportion chosen
+            // brings the size back into the table at the first resolution the model offers, and the menu with it.
+            if let current {
+                Picker("Resolution", selection: Binding<SizeResolution>(
+                    get: { current.resolution },
+                    set: { app.selectScale(ratio, $0) })) {
+                    ForEach(SizeResolution.allCases.filter { app.offers(SizeScales.cell(ratio, $0)!) }, id: \.self) { q in
+                        Text(verbatim: q.rawValue).tag(q)
+                    }
                 }
+                .labelsHidden().fixedSize()
+                .help("1K is about 1 megapixel, 2K about 4, 4K about 16")
             }
-            .labelsHidden().fixedSize()
-            .help("1K is about 1 megapixel, 2K about 4, 4K about 16")
             Text(verbatim: Figures.size(app.format.width, app.format.height)).monospacedDigit().foregroundStyle(Palette.secondary)
         } accessory: {
             sizePencil

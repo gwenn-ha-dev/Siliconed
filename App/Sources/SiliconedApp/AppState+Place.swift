@@ -117,7 +117,9 @@ extension AppState {
 
     /// **The app reads another library from now on**: its catalog; the form keeps what it can.
     private func switchLibrary(to new: Library) {
+        flushKept()
         library = new
+        kept = new.keptForm()
         if !new.isElsewhere { try? FileManager.default.createDirectory(atPath: new.map(""), withIntermediateDirectories: true) }
         libraryReachable = new.isReachable
         refreshCatalog()

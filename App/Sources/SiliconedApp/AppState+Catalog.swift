@@ -186,10 +186,26 @@ extension AppState {
 
     func modelChanged() {
         readModelCatalog()
-        // A LoRA from another model would be refused at render (`LoRA.Failure.wrongTarget`).
-        let valid = Set(compatibleLoras.map(\.path))
-        loras.removeAll { !$0.path.isEmpty && !valid.contains($0.path) }
-        steps = card?.defaultSteps ?? 8
+        let wasKeeping = keeping
+        keeping = false
+        defer { keeping = wasKeeping; keepForm() }
+        // **The settings kept for this model come back** (issue 21), read against the library as it is now, without a word
+        // (`KeptSettings.restored`): a LoRA gone is left out, a solver no longer offered is Euler, a size refused the model's
+        // first. A model never kept keeps what the rack holds, as before.
+        if mirror == nil, let card, let k = kept.models[identifier] {
+            let r = k.restored(on: card, available: compatibleLoras, offered: offeredSolvers, chooseSteps: stepsBeta,
+                               negativeStrengths: negativeLoRAStrengths, accepts: acceptsSteps)
+            loras = r.loras.map { LoRASlot(path: $0.path, strength: $0.strength, on: $0.on) }
+            steps = r.steps
+            solver = r.solver
+            format = RecommendedFormat(r.width, r.height)
+            orientation = format.orientation
+        } else {
+            // A LoRA from another model would be refused at render (`LoRA.Failure.wrongTarget`).
+            let valid = Set(compatibleLoras.map(\.path))
+            loras.removeAll { !$0.path.isEmpty && !valid.contains($0.path) }
+            steps = card?.defaultSteps ?? 8
+        }
         // A role the new model does not offer becomes neutral, never another: the image stays, waiting (`LabInputs.conforming`).
         conformInputs()
         // A size typed by hand stays while the new model takes it (`Format.check(…, family:)`: each family has its multiple
@@ -200,6 +216,40 @@ extension AppState {
         if !offered || (try? checkFormat(width: format.width, height: format.height)) == nil {
             format = formats[0]; orientation = format.orientation
         }
+    }
+
+    /// Whether the chosen model has a schedule for `steps` (`DenoisingModule.check`); `false` when it is not installed.
+    func acceptsSteps(_ steps: Int) -> Bool { (try? chain?.denoising.check(steps: steps, startImage: false)) != nil }
+
+    /// The steps kept for the chosen model, if it has a schedule for them — what Choose Steps switched on brings back.
+    var keptSteps: Int? { kept.models[identifier].map(\.steps).flatMap { acceptsSteps($0) ? $0 : nil } }
+
+    /// **The rack's settings, kept for the chosen model** (`KeptSettings`): at each change, written to the library half a
+    /// second after the last one — a strength dragged writes once, not at each of its values —, and at quit (`flushKept`).
+    /// Not in a mirror (its models and LoRAs are the other Mac's), nor while the library's disk is away (its LoRAs would
+    /// read as gone, and be forgotten).
+    func keepForm() {
+        guard keeping, mirror == nil, libraryReachable, card != nil else { return }
+        let rack = RackSettings(loras: loras.map { RackSettings.LoRA(path: $0.path, strength: $0.strength, on: $0.on) },
+                                steps: steps, solver: solver, width: format.width, height: format.height)
+        let k = KeptSettings(rack, keeping: kept.models[identifier], chooseSteps: stepsBeta, negativeStrengths: negativeLoRAStrengths)
+        guard kept.models[identifier] != k || kept.model != identifier else { return }
+        kept.models[identifier] = k
+        kept.model = identifier
+        keepWrite?.cancel()
+        keepWrite = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard let self, !Task.isCancelled else { return }
+            flushKept()
+        }
+    }
+
+    /// Writes what is kept now, if a write is waiting: at quit, before another library is read.
+    func flushKept() {
+        guard let pending = keepWrite else { return }
+        pending.cancel()
+        keepWrite = nil
+        try? library.keep(kept)
     }
 
     /// **The chosen model's format rules** (`Format.check(…, family:)`, the engine's preflight); the
@@ -221,7 +271,10 @@ extension AppState {
     /// the engine's own rules (sides ≥ 512, multiples of 16, at most 8192 px a side; no area ceiling, B decides), and the
     /// model's (its family's multiple and largest side). The refusal, translated.
     func setCustomFormat(_ text: String) -> Problem? {
-        guard let (w, h) = Format.parse(text.trimmingCharacters(in: .whitespaces)) else {
+        let typed = text.trimmingCharacters(in: .whitespaces)
+        // `21:9@1.5` (issue 21), or `3:4@2K`: the sides `silicontrol add` takes for the same words, at the model's multiple.
+        let scale = SizeScales.looksLikeScale(typed) ? (try? SizeScales.parse(typed))?.sides(multiple: formatMultiple) : nil
+        guard let (w, h) = scale ?? Format.parse(typed) else {
             return Problem(EngineError.formatUnreadable(text: text))
         }
         do { try checkFormat(width: w, height: h) } catch { return Problem(error) }

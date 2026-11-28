@@ -138,7 +138,7 @@ struct Problem: Equatable, Sendable {
                 return String(localized: "\(Figures.size(w, h)): this model draws from 1:\(String(bound)) to \(String(bound)):1.")
             }
         case .formatUnreadable(let t):                               // format_unreadable
-            return String(localized: "“\(t)” isn’t a size: write it as width × height, like 832x1216.")
+            return String(localized: "“\(t)” isn’t a size: write it as width × height, like 832x1216, or as a proportion and megapixels, like 21:9@1.5.")
         case let .promptSyntax(position, reason):                    // prompt_syntax
             switch reason {
             case .unclosedGroup:

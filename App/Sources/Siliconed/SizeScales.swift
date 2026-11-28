@@ -2,7 +2,8 @@ import Foundation
 
 // **The two-scale Size choice** (Settings › Advanced › Beta): a proportion, then a resolution, and the app works out the
 // pixels. One table for every family, a pure function: the rack's menus and `silicontrol add`/`grid` (`3:4@2K`) read
-// the same cells, so that a size means the same pixels wherever it is asked. The default Size menu (`ModelCard.recommendedFormats`)
+// the same cells, so that a size means the same pixels wherever it is asked. Beside the table, a proportion and an area
+// (`21:9@1.5`, `SizeArea`), read by the size typed by hand and by `silicontrol`, whatever the Beta option. The default Size menu (`ModelCard.recommendedFormats`)
 // is untouched; this is a second way to reach a format, and `Format.check` still has the last word.
 
 /// A proportion offered by the two-scale Size choice: width : height, as the user reads it (`3:4` is a portrait).
@@ -44,8 +45,45 @@ package struct SizeCell: Sendable, Hashable {
     package var isApproximate: Bool { deviation >= 0.001 }
 }
 
+/// **A proportion and an area typed** (`21:9@1.5`, issue 21): any proportion, in megapixels of 1024² as 1K is — so that
+/// `1:1@1` is the 1K square and `1:1@0.25` is 512². The sides are worked out once the model is known: they depend on its
+/// multiple (`Format.multiple(for:)`), and `Format.check` judges them as a size typed by hand.
+package struct SizeArea: Sendable, Hashable {
+    package let ratio: SizeRatio
+    package let megapixels: Double
+    package init(_ ratio: SizeRatio, megapixels: Double) { self.ratio = ratio; self.megapixels = megapixels }
+
+    /// **Each side the multiple of `multiple` nearest the exact one** (`√(area · W/H)`, `√(area · H/W)`): the area and the
+    /// proportion are then each within a multiple per side of what was asked, the closest the grid of multiples comes
+    /// to both — 21:9 at 1.5 is 1920 × 816 in multiples of 16 (area −0.4 %, proportion +0.8 %), 1920 × 832 in 32's.
+    /// A side never rounds to 0; one too long is left to `Format.check`, bounded here only so that it stays an integer.
+    package func sides(multiple: Int) -> (width: Int, height: Int) {
+        let area = megapixels * 1024 * 1024
+        let r = Double(ratio.width) / Double(ratio.height)
+        func side(_ exact: Double) -> Int {
+            let n = min((exact / Double(multiple)).rounded(), 1e9)
+            return max(1, Int(n)) * multiple
+        }
+        return (side((area * r).squareRoot()), side((area / r).squareRoot()))
+    }
+}
+
+/// What `P:Q@…` names: a cell of the table (`3:4@2K`), or a proportion and an area (`21:9@1.5`).
+package enum SizeScale: Sendable, Hashable {
+    case cell(SizeCell)
+    case area(SizeArea)
+
+    /// The pixels for a family whose sides are multiples of `multiple`: a cell's are the table's.
+    package func sides(multiple: Int) -> (width: Int, height: Int) {
+        switch self {
+        case .cell(let c): return (c.width, c.height)
+        case .area(let a): return a.sides(multiple: multiple)
+        }
+    }
+}
+
 package enum SizeScaleError: Error, Equatable, Sendable {
-    /// Not `W:H@1K|2K`.
+    /// Not `W:H@1K|2K`, nor `W:H@` a number of megapixels.
     case unreadable(String)
     /// A well-formed proportion that the table does not have.
     case unknownRatio(String)
@@ -137,16 +175,24 @@ package enum SizeScales {
         return cell.area <= largest
     }
 
-    /// **`3:4@2K`** → the cell. `@` and `:` mean nothing to a shell, so it is typed without quotes; `x` is already
-    /// `WxH`'s. Case does not matter (`3:4@2k`).
-    package static func parse(_ text: String) throws(SizeScaleError) -> SizeCell {
+    /// **`3:4@2K`** → the cell, **`21:9@1.5`** → a proportion and its megapixels. `@` and `:` mean nothing to a shell, so it is
+    /// typed without quotes; `x` is already `WxH`'s. Case does not matter (`3:4@2k`); the megapixels take a point or a
+    /// comma (`1,5`, as a French spreadsheet writes them), digits only. A table resolution keeps the table's proportions:
+    /// `21:9@1K` is refused, `21:9@1` is not.
+    package static func parse(_ text: String) throws(SizeScaleError) -> SizeScale {
         let parts = text.split(separator: "@", omittingEmptySubsequences: false)
         guard parts.count == 2 else { throw .unreadable(text) }
         let sides = parts[0].split(separator: ":", omittingEmptySubsequences: false)
         guard sides.count == 2, let w = Int(sides[0]), let h = Int(sides[1]), w > 0, h > 0 else { throw .unreadable(text) }
-        guard let resolution = SizeResolution(rawValue: parts[1].uppercased()) else { throw .unknownResolution(String(parts[1])) }
-        guard let c = cell(SizeRatio(w, h), resolution) else { throw .unknownRatio("\(w):\(h)") }
-        return c
+        let ratio = SizeRatio(w, h)
+        if let resolution = SizeResolution(rawValue: parts[1].uppercased()) {
+            guard let c = cell(ratio, resolution) else { throw .unknownRatio("\(w):\(h)") }
+            return .cell(c)
+        }
+        let digits = parts[1].replacingOccurrences(of: ",", with: ".")
+        guard !digits.isEmpty, digits.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }),
+              let megapixels = Double(digits), megapixels > 0 else { throw .unknownResolution(String(parts[1])) }
+        return .area(SizeArea(ratio, megapixels: megapixels))
     }
 
     /// Whether `text` is written as a scale (a colon and an `@`), so a caller can tell it from `WxH`.
