@@ -229,7 +229,8 @@ package final class H3Decoder: RenderDecoder {
     /// Whether both VAEs hold under `budget`, each alone over the floor the render gives back.
     static func admit(video: String, audio: String, shape: H3Render.Shape, budget: Int) throws -> Admitted {
         try H3AudioDecoder.admit(path: audio, latents: shape.audio, budget: budget)
-        try H3VAEDecoder.admit(path: video, latentHeight: shape.latentHeight, latentWidth: shape.latentWidth, budget: budget)
+        try H3VAEDecoder.admit(path: video, latentHeight: shape.latentHeight, latentWidth: shape.latentWidth, budget: budget,
+                               pending: Movie.held(width: 16 * shape.latentWidth, height: 16 * shape.latentHeight))
         return Admitted(video: video, audio: audio, shape: shape, budget: budget)
     }
 
@@ -266,20 +267,24 @@ package final class H3Decoder: RenderDecoder {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let path = folder.appendingPathComponent("movie.mp4").path
-        let movie = try Movie(path: path, width: 16 * shape.latentWidth, height: 16 * shape.latentHeight,
-                              framesPerSecond: H3Render.framesPerSecond, sound: sound)
+        let (width, height) = (16 * shape.latentWidth, 16 * shape.latentHeight)
         var poster: [Float]?
         do {
-            let video = try await H3VAEDecoder.open(path: a.video, latentHeight: shape.latentHeight, latentWidth: shape.latentWidth, budget: a.budget)
+            // The movie made once the decoder's plan counted it whole (`Movie.held`), its buffers born as frames go in.
+            let video = try await H3VAEDecoder.open(path: a.video, latentHeight: shape.latentHeight, latentWidth: shape.latentWidth, budget: a.budget,
+                                                    pending: Movie.held(width: width, height: height))
             defer { video.close() }
-            let tap = Self.frames
-            try await video.frames(Array(latent[..<at]), count: shape.latentFrames) { f, frame in
-                tap?(f, frame)
-                if f == 0 { poster = frame }
-                try await movie.append(frame)
-            }
-            try await movie.finish()
-        } catch { movie.cancel(); throw error }
+            let movie = try Movie(path: path, width: width, height: height, framesPerSecond: H3Render.framesPerSecond, sound: sound)
+            do {
+                let tap = Self.frames
+                try await video.frames(Array(latent[..<at]), count: shape.latentFrames) { f, frame in
+                    tap?(f, frame)
+                    if f == 0 { poster = frame }
+                    try await movie.append(frame)
+                }
+                try await movie.finish()
+            } catch { movie.cancel(); throw error }
+        }
         guard let data = FileManager.default.contents(atPath: path), let poster else { throw EngineError.videoWriteFailed(file: path) }
         return Decoded(pixels: poster.map { 2 * $0 - 1 }, movie: Movie.File(data: data, frames: shape.frames, framesPerSecond: H3Render.framesPerSecond))
     }

@@ -297,8 +297,10 @@ package final class MiniMaxH3ViTDecoder {
     }
 
     /// The decoder `vit` of latents `latentHeight × latentWidth` from the VAE at `path`, its stage planned under `budget`;
-    /// its buffers made first, so that the plan's floor counts them (the caller's clip, made before this call, too).
-    package static func open(_ vit: MiniMaxH3ViT, path: String, latentHeight: Int, latentWidth: Int, budget: Int) async throws -> MiniMaxH3ViTDecoder {
+    /// its buffers made first, so that the plan's floor counts them (the caller's clip, made before this call, too), and
+    /// `pending` bytes the caller will hold beside it that are not allocated yet.
+    package static func open(_ vit: MiniMaxH3ViT, path: String, latentHeight: Int, latentWidth: Int, budget: Int,
+                             pending: Int = 0) async throws -> MiniMaxH3ViTDecoder {
         guard let device = MTLCreateSystemDefaultDevice() else { throw ProgramError("no Metal device") }
         let file = try SafeTensors(path)
         let kernel = try file.floats("post_quant_conv.weight"), kernelBias = try file.floats("post_quant_conv.bias")
@@ -307,7 +309,7 @@ package final class MiniMaxH3ViTDecoder {
         let buffers = ([Float](repeating: 0, count: MiniMaxH3ViT.latentChannels * vit.frames * latentHeight * latentWidth),
                        [[Float]](repeating: [Float](repeating: 0, count: tileValues), count: 2 * across))
         let layers = try await Layers.open(device, vit.declaration(batch: vit.batch(latentHeight: latentHeight, latentWidth: latentWidth)),
-                                           files: [file], budget: budget)
+                                           files: [file], budget: budget, pending: pending)
         return MiniMaxH3ViTDecoder(vit: vit, latentHeight: latentHeight, latentWidth: latentWidth, layers: layers,
                                    kernel: kernel, kernelBias: kernelBias, buffers: buffers)
     }

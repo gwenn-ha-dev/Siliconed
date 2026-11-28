@@ -46,6 +46,13 @@ package final class Movie {
     /// Sound samples a buffer handed to the encoder.
     static let soundChunk = 4096
 
+    /// **What a movie of `width × height` frames holds, from its creation to its end**, in bytes: the writer, the pool's
+    /// BGRA buffers and the encoder's, born as the first frames go in, none of them allocated before. Measured on the
+    /// 28/11 (124 frames with the render's sound, fed faster than any decoder does, the footprint after each `append`):
+    /// 24.9 MiB at 896 × 512, 37.7 at 1344 × 768, still from the 9th frame on; about 15 MiB plus 23.4 bytes a pixel,
+    /// bounded above by 16 MiB and 24 bytes a pixel.
+    package static func held(width: Int, height: Int) -> Int { 16 << 20 + 24 * width * height }
+
     let path: String, width: Int, height: Int, framesPerSecond: Int
     private let folder: URL, partial: URL
     private let writer: AVAssetWriter

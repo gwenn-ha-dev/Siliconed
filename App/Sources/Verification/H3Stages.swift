@@ -38,7 +38,7 @@ enum H3Stages {
         let (count, h, w) = (entry.shape[1], entry.shape[2], entry.shape[3])
         let path = try component("video-vae.safetensors"), values = Array(latent)
         let video = try blocking { () async throws -> [Float] in
-            let decoder = try await H3VAEDecoder.open(path: path, latentHeight: h, latentWidth: w, budget: MemoryBudget.machineCeiling())
+            let decoder = try await H3VAEDecoder.open(path: path, latentHeight: h, latentWidth: w, budget: MemoryBudget.machineCeiling(), pending: 0)
             defer { decoder.close() }
             print("h3 vae: " + decoder.described)
             // The frames laid as the golden's `[3, F, H, W]`.
@@ -190,10 +190,11 @@ enum H3Stages {
         let path = invocation.extras["--mp4"] ?? FileManager.default.temporaryDirectory.appendingPathComponent("h3-movie-\(invocation.size).mp4").path
         let (frames, values) = (H3VAEDecoder.frames(latentFrames: count), Array(latent))
         try blocking { () async throws in
+            let decoder = try await H3VAEDecoder.open(path: videoPath, latentHeight: h, latentWidth: w, budget: MemoryBudget.machineCeiling(),
+                                                      pending: Movie.held(width: 16 * w, height: 16 * h))
+            defer { decoder.close() }
             let movie = try Movie(path: path, width: 16 * w, height: 16 * h, framesPerSecond: 24, sound: nil)
             do {
-                let decoder = try await H3VAEDecoder.open(path: videoPath, latentHeight: h, latentWidth: w, budget: MemoryBudget.machineCeiling())
-                defer { decoder.close() }
                 try await decoder.frames(values, count: count) { _, frame in try await movie.append(frame) }
                 try await movie.finish()
             } catch { movie.cancel(); throw error }

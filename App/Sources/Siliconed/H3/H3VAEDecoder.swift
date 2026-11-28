@@ -56,20 +56,23 @@ package final class H3VAEDecoder {
         return vit.held(latentHeight: latentHeight, latentWidth: latentWidth) + (overlap + 1) * pixels
     }
 
-    /// The decoder of latents `latentHeight × latentWidth` from the VAE at `path`, its stage planned under `budget`.
-    package static func open(path: String, latentHeight: Int, latentWidth: Int, budget: Int) async throws -> H3VAEDecoder {
+    /// The decoder of latents `latentHeight × latentWidth` from the VAE at `path`, its stage planned under `budget` over
+    /// `pending` bytes the caller will hold beside it, not allocated yet (the movie its frames go to, `Movie.held`).
+    package static func open(path: String, latentHeight: Int, latentWidth: Int, budget: Int, pending: Int) async throws -> H3VAEDecoder {
         let pixels = 3 * latentHeight * MiniMaxH3ViT.factor * latentWidth * MiniMaxH3ViT.factor
         let buffers = ([Float](repeating: 0, count: vit.clipValues(latentHeight: latentHeight, latentWidth: latentWidth)),
                        [Float](repeating: 0, count: overlap * pixels), [Float](repeating: 0, count: pixels))
-        let decoder = try await MiniMaxH3ViTDecoder.open(vit, path: path, latentHeight: latentHeight, latentWidth: latentWidth, budget: budget)
+        let decoder = try await MiniMaxH3ViTDecoder.open(vit, path: path, latentHeight: latentHeight, latentWidth: latentWidth, budget: budget,
+                                                         pending: pending)
         return H3VAEDecoder(decoder, buffers: buffers)
     }
 
-    /// Whether the decoder holds under `budget` over the floor the render gives back (`Layers.admit`).
-    package static func admit(path: String, latentHeight: Int, latentWidth: Int, budget: Int) throws {
+    /// Whether the decoder holds under `budget` over the floor the render gives back (`Layers.admit`), `pending` bytes
+    /// beside it as `open` counts them.
+    package static func admit(path: String, latentHeight: Int, latentWidth: Int, budget: Int, pending: Int) throws {
         let extra = held(latentHeight: latentHeight, latentWidth: latentWidth) - vit.held(latentHeight: latentHeight, latentWidth: latentWidth)
         try vit.admit(path: path, latentHeight: latentHeight, latentWidth: latentWidth, budget: budget,
-                      floor: Stage.restingFloor() + 4 * extra)
+                      floor: Stage.restingFloor() + 4 * extra + pending)
     }
 
     /// What `open` would specialize at latents `latentHeight × latentWidth` under `budget` (`MiniMaxH3ViT.prepare`).
