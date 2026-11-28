@@ -80,14 +80,15 @@ enum H3Stages {
         let (height, width) = (k.shape[0], k.shape[1])
         let canvas = PillowResample.lanczos(source, width: width, height: height), expected = bytes(kp, k.shape)
         report.add(Judge.identity("canvas", differing: zip(canvas.bytes, expected).filter { $0 != $1 }.count, of: expected.count, unit: "byte"))
-        let planes = H3VAEEncoder.planes(rgb: expected, height: height, width: width)
+        let planes = MiniMaxH3VAEEncoder.planes(rgb: expected, height: height, width: width)
         report.add(Judge.identical("pixels", planes, goldens.float32("pixels")))
         let path = try component("video-vae.safetensors")
         let z = try blocking { () async throws -> [Float] in
-            try await H3VAEEncoder.moments([planes], height: height, width: width, path: path, budget: MemoryBudget.machineCeiling())[0]
+            try await MiniMaxH3VAEEncoder.moments([(planes, height, width)], path: path, budget: MemoryBudget.machineCeiling())[0]
         }
-        report.add(Judge.planes("moments", engine: z, oracle: moments, witness: witness.float32("moments"), planes: H3VAEEncoder.momentChannels))
-        report.add(Judge.planes("latent", engine: H3VAEEncoder.sampled(z), oracle: latent, witness: witness.float32("latent"),
+        var noise = TorchNoise(seed: MiniMaxH3VAEEncoder.keyframeSeed)
+        report.add(Judge.planes("moments", engine: z, oracle: moments, witness: witness.float32("moments"), planes: MiniMaxH3VAEEncoder.momentChannels))
+        report.add(Judge.planes("latent", engine: MiniMaxH3VAEEncoder.sampled(z, noise: &noise), oracle: latent, witness: witness.float32("latent"),
                                 planes: MiniMaxH3ViT.latentChannels))
         return report
     }
@@ -121,7 +122,7 @@ enum H3Stages {
         let pixels = try Qwen3VLImages.pixels(rgb)
         report.add(Judge.identical("pixel_values", withExtendedLifetime(pixels) { Array(pixels.values) }, goldens.float32("pixel_values")))
         let tokenizer = try Tokenizer(directory: try component("tokenizer"))
-        let p = try MiniMaxH3Text.presented(prompt, grids: [(pixels.gridHeight, pixels.gridWidth)], tokenizer: tokenizer)
+        let p = try MiniMaxH3Text.presented(prompt, grids: [(pixels.gridHeight, pixels.gridWidth)], label: .bracketed, tokenizer: tokenizer)
         report.add(Judge.identity("ids", differing: zip(p.ids, ids).filter { $0 != Int($1) }.count + abs(p.ids.count - ids.count), of: ids.count, unit: "token"))
         let visual = (0..<p.ids.count).map { i in p.blocks.contains { $0.contains(i) } ? Int32(0) : 1 }
         report.add(Judge.identity("tags", differing: zip(visual, tags).filter { $0 != $1 }.count + abs(visual.count - tags.count), of: tags.count, unit: "token"))
@@ -345,7 +346,7 @@ enum H3Stages {
             report.add(Judge.identical("video noise (seed \(seed), after the conditions')", noise.video, latent))
             report.add(Judge.identical("audio noise", noise.audio, audio))
             let plane = clean.count / anchors.count
-            conditions = noise.conditions.enumerated().map { k, n in H3Denoiser.noised(Array(clean[(k * plane)..<((k + 1) * plane)]), noise: n) }
+            conditions = noise.conditions.enumerated().map { k, n in MiniMaxH3Block.noised(Array(clean[(k * plane)..<((k + 1) * plane)]), noise: n) }
             report.add(Judge.identical("noised conditions (\(anchors.map(\.rawValue).joined(separator: ", ")))", conditions.flatMap { $0 },
                                        goldens.float32("condition_in")))
             var i = 0

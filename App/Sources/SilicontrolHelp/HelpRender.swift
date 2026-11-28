@@ -62,12 +62,12 @@ extension RemoteControlHelp {
                               the window's Seeds is one (help grid).
           --ref IMAGE|i7     editing by instruction: an image file or an image of the history.
                               Repeatable, in order, up to the model's "max_references" (1 to 3
-                              for Qwen-Image-2.1). Only for a model with "edit": true.
+                              for Qwen-Image-2.1; 3 for h3-image too). Only for a model with "edit": true.
                               THE FIRST --ref IS IMAGE 1, THE ONE EDITED; the others are what the
                               prompt borrows from. The prompt says what changes, and may name the
-                              images by number (« image 1 », « image 2 »): Qwen-Image-2.1 reads
-                              them as <image1>, <image2>. Leave the format out: the output then
-                              follows image 1 (help edit).
+                              images by number: Qwen-Image-2.1 reads them as <image1>, <image2>
+                              (« image 1 » works too), h3-image as <Picture 1>, <Picture 2>. Leave
+                              the format out: the output then follows image 1 (help edit).
           --image IMAGE|i7    img2img: the render starts from this image (a file, or an image of the
                               history) instead of noise, and keeps its composition. Only for a
                               model with "start_image": true (Z-Image, Anima, Krea 2, MOSS-Image); not with
@@ -194,12 +194,13 @@ extension RemoteControlHelp {
                               une série : les Graines de la fenêtre en sont une (help grid).
           --ref IMAGE|i7      édition par instruction : un fichier image ou une image de l'historique.
                               Répétable, dans l'ordre, jusqu'au "max_references" du modèle (1 à 3
-                              pour Qwen-Image-2.1). Seulement pour un modèle "edit": true.
+                              pour Qwen-Image-2.1 ; 3 pour h3-image aussi). Seulement pour un modèle "edit": true.
                               LE PREMIER --ref EST L'IMAGE 1, CELLE QU'ON ÉDITE ; les autres sont ce
                               où le prompt puise. Le prompt dit ce qui change, et peut nommer les
-                              images par leur numéro (« image 1 », « image 2 ») : Qwen-Image-2.1
-                              les lit comme <image1>, <image2>. Ne pas donner de format : la sortie
-                              suit alors l'image 1 (help edit).
+                              images par leur numéro : Qwen-Image-2.1 les lit comme <image1>,
+                              <image2> (« image 1 » marche aussi), h3-image comme <Picture 1>,
+                              <Picture 2>. Ne pas donner de format : la sortie suit alors l'image 1
+                              (help edit).
           --image IMAGE|i7    img2img : le rendu part de cette image (un fichier, ou une image de
                               l'historique) au lieu du bruit, et garde sa composition. Seulement
                               pour un modèle "start_image": true (Z-Image, Anima, Krea 2, MOSS-Image) ; pas
@@ -420,7 +421,7 @@ extension RemoteControlHelp {
         (« replace the cloudy sky with a blue sky »), not a description. The images are not
         re-noised: the model reads them, and the new image starts from noise.
 
-        THE IMAGES, IN ORDER — one --ref each, 1 to "max_references" (Qwen-Image-2.1: 3):
+        THE IMAGES, IN ORDER — one --ref each, 1 to "max_references" (Qwen-Image-2.1: 3), h3-image's 3 too:
           --ref A --ref B --ref C   →   image 1 = A, image 2 = B, image 3 = C
           image 1 is THE ONE EDITED; the others are what the prompt borrows from.
           A --ref is a file (PNG, JPEG, HEIC…; relative to the current directory) or an image
@@ -430,13 +431,20 @@ extension RemoteControlHelp {
           "change her jacket to red"
           "remove the second person from image 1 and put the dog of image 2 in her place"
           Qwen-Image-2.1's encoder sees the images: it reads them as <image1>, <image2>… in front
-          of the prompt.
+          of the prompt. h3-image names them <Picture 1>, <Picture 2>…: write them so
+          ("put the dog of <Picture 2> next to the woman in <Picture 1>"). Its publisher always
+          writes an edit out at length (what stays, what changes): a short instruction does the
+          edit, but may spoil what should stay (the lettering of a sign, a mug). The prompt goes
+          as typed: the short-prompt writer leaves an edit alone.
 
         THE OUTPUT'S SIZE — leave the format out, the output follows image 1:
           Qwen-Image-2.1: about 1024² (1 megapixel) at image 1's proportions, each side a
           multiple of 32 and at least 512.
-          The app edits up to 1024² of AREA: a very elongated image 1 has its long side
-          shortened, and a typed format beyond 1024² is refused ("format").
+          h3-image: image 1's proportions at 2048² (4 megapixels, its smallest), each side a
+          multiple of 32 above.
+          The app edits up to the model's AREA (1024² for Qwen-Image-2.1, 2304x2048 for
+          h3-image): a very elongated image 1 has its long side shortened, and a typed format
+          beyond it is refused ("format").
           The answer's "width"/"height" say it. A typed format overrides it.
 
         COST — each reference lengthens the render (the sequence grows by its tokens). The
@@ -451,7 +459,7 @@ extension RemoteControlHelp {
         (« replace the cloudy sky with a blue sky »), pas une description. Les images ne sont pas
         rebruitées : le modèle les lit, et la nouvelle image part du bruit.
 
-        LES IMAGES, DANS L'ORDRE — un --ref chacune, de 1 à "max_references" (Qwen-Image-2.1 : 3) :
+        LES IMAGES, DANS L'ORDRE — un --ref chacune, de 1 à "max_references" (Qwen-Image-2.1 : 3), les 3 d'h3-image aussi :
           --ref A --ref B --ref C   →   image 1 = A, image 2 = B, image 3 = C
           l'image 1 est CELLE QU'ON ÉDITE ; les autres sont ce où le prompt puise.
           Un --ref est un fichier (PNG, JPEG, HEIC… ; relatif au répertoire courant) ou une image
@@ -461,13 +469,20 @@ extension RemoteControlHelp {
           "change her jacket to red"
           "remove the second person from image 1 and put the dog of image 2 in her place"
           L'encodeur de Qwen-Image-2.1 voit les images : il les lit comme <image1>, <image2>… devant
-          le prompt.
+          le prompt. h3-image les nomme <Picture 1>, <Picture 2>… : les écrire ainsi
+          ("put the dog of <Picture 2> next to the woman in <Picture 1>"). Son éditeur écrit
+          toujours une édition en long (ce qui reste, ce qui change) : une consigne courte fait
+          l'édition, mais peut abîmer ce qui devait rester (le lettrage d'un panneau, d'un mug).
+          Le prompt part tel que tapé : le rédacteur des prompts courts laisse une édition.
 
         LA TAILLE DE SORTIE — sans format, la sortie suit l'image 1 :
           Qwen-Image-2.1 : environ 1024² (1 mégapixel) aux proportions de l'image 1, chaque côté
           multiple de 32 et d'au moins 512.
-          L'app édite jusqu'à 1024² de SURFACE : une image 1 très allongée voit son grand côté
-          raccourci, et un format tapé au-delà de 1024² est refusé ("format").
+          h3-image : les proportions de l'image 1 à 2048² (4 mégapixels, son minimum), chaque côté
+          au multiple de 32 au-dessus.
+          L'app édite jusqu'à la SURFACE du modèle (1024² pour Qwen-Image-2.1, 2304x2048 pour
+          h3-image) : une image 1 très allongée voit son grand côté raccourci, et un format tapé
+          au-delà est refusé ("format").
           "width"/"height" de la réponse la disent. Un format tapé l'emporte.
 
         LE COÛT — chaque référence allonge le rendu (la séquence grandit de ses jetons).

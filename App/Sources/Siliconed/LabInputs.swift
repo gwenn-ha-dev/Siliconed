@@ -170,7 +170,8 @@ package enum LabInputs {
     /// text as typed and its start alone — then its end, where it holds its frames (`endsOnImage`): a video's
     /// `<Picture 1>` and `<Picture 2>`, or `<Picture 1>` for an end alone.
     package static func carry<ID>(text: String, slots: [Slot<ID>], subjects: [NamedSubjects.Subject],
-                                  capacity: Int, startsFromImage: Bool = false, endsOnImage: Bool = false) -> Result<Carry<ID>, Refusal> {
+                                  capacity: Int, citation: ImageCitation = .tag, startsFromImage: Bool = false,
+                                  endsOnImage: Bool = false) -> Result<Carry<ID>, Refusal> {
         guard capacity > 0 else {
             let held: [Role] = !startsFromImage ? [] : endsOnImage ? [.start, .end] : [.start]
             let images = held.compactMap { role in slots.first { $0.role == role }.map { Image<ID>.plain($0.id, role) } }
@@ -188,7 +189,7 @@ package enum LabInputs {
         }
         let rewritten: NamedSubjects.Rewritten
         do {
-            rewritten = try NamedSubjects.rewrite(text, subjects: subjects, capacity: capacity, first: plain.count + 1)
+            rewritten = try NamedSubjects.rewrite(text, subjects: subjects, capacity: capacity, first: plain.count + 1, citation: citation)
         } catch {
             return .failure(.subject(error))
         }
@@ -233,9 +234,10 @@ package enum LabInputs {
         package let why: Why
     }
 
-    /// `<image3>`, `image 3`, `Picture 3` — the three forms `NamedSubjects.Phrasing.Reference` knows, in any case.
+    /// `<image3>`, `<Picture 3>` (the two `ImageCitation`s), `image 3`, `Picture 3` (prose), in any case: a tag whole, its
+    /// angle brackets with it.
     private static let imageReference = try! NSRegularExpression(
-        pattern: "<image\\s*([0-9]+)>|\\b(?:image|picture)\\s+([0-9]+)\\b", options: [.caseInsensitive])
+        pattern: "<(?:image|picture)\\s*([0-9]+)>|\\b(?:image|picture)\\s+([0-9]+)\\b", options: [.caseInsensitive])
 
     /// **The words the model does not read**, in the order of the text: under a model that reads no image (`capacity` 0),
     /// every `@name` the library knows (`known`: the subjects' keys, `NamedSubjects.key`); under any model, a reference to an

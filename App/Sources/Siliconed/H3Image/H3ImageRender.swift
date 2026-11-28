@@ -19,34 +19,128 @@ import SiliCore
 ///   - **Three stages, each planned under B**: the encoder, then the refiner and the DiT after it (the refiner's stage
 ///     let go before the DiT's opens: `H3ImageDenoiser`), the decoder beside the DiT's last evaluation where B holds both.
 package enum H3ImageRender {
-    /// **MiniMax-H3-Image's part of the render** (`RenderLoop`): the prompt's tokens, Qwen3-VL-32B's hidden_states[50]
-    /// (kept by `RenderCache`), the DiT on the VAE's grid, the decoder.
+    /// **An image's draws, in the pipeline's order** (`MiniMaxH3ImageEditVaeEncoderStep`, then `prepare_latents`, then
+    /// `MiniMaxH3ImageEditPrepareReferenceLatentsStep`): each reference's posterior sample off the request's generator
+    /// (its moments' whole grid, then cut to patches), the image's noise `[24, h, w]`, each reference's noise on its cut
+    /// grid. `conditions`: each reference noised to 0.999 (`MiniMaxH3Block.noised`), what the DiT holds.
+    static func drawn(seed: UInt64, moments: [(values: [Float], height: Int, width: Int)], image count: Int) -> (conditions: [[Float]], image: [Float]) {
+        var generator = TorchNoise(seed: seed)
+        let clean = moments.map { m in
+            H3ImageReferences.patched(MiniMaxH3VAEEncoder.sampled(m.values, noise: &generator), height: m.height, width: m.width).latent
+        }
+        func draw(_ n: Int) -> [Float] {
+            var v = [Float](repeating: 0, count: n)
+            v.withUnsafeMutableBufferPointer { generator.fill($0.baseAddress!, count: $0.count) }
+            return v
+        }
+        let image = draw(count)
+        return (clean.map { MiniMaxH3Block.noised($0, noise: draw($0.count)) }, image)
+    }
+
+    /// **MiniMax-H3-Image's part of the render** (`RenderLoop`): the prompt's tokens after an edit's references,
+    /// Qwen3-VL-32B's hidden_states[50] (kept by `RenderCache`), the references' moments, the DiT on the VAE's grid with
+    /// the references held, the decoder.
     struct Parts: RenderParts {
         typealias Decoder = H3ImageVAEDecoder
         private let inputs: RenderInputs<H3ImageTextModule, H3ImageDenoisingModule, NoImageEncoding, H3ImageDecodingModule>
-        private var ids: [Int] = [], hidden: HostTensor?
+        /// An edit's references: each one's two copies (`H3ImageReferences.copies`), the VAE's cut to whole cells, and the
+        /// sides of its condition latent (whole patches); the encoder that reads them.
+        private let vae: [(rgb: [UInt8], height: Int, width: Int)], vision: [Qwen3VLImages.RGB8]
+        private let grids: [(height: Int, width: Int)]
+        private let encoding: H3ImageEncodingModule?
+        private var ids: [Int] = [], hidden: HostTensor?, presentation: MiniMaxH3Text.Presentation?
+        /// Each reference's moments `[48, h, w]` (`MiniMaxH3VAEEncoder.moments`), sampled again for each seed (`drawn`).
+        private var moments: [(values: [Float], height: Int, width: Int)] = []
 
-        init(_ request: Request, _ admitted: Admission, model: Model) throws { inputs = try RenderInputs(request, admitted, model: model) }
+        init(_ request: Request, _ admitted: Admission, model: Model) throws {
+            inputs = try RenderInputs(request, admitted, model: model)
+            encoding = request.references.isEmpty ? nil : model.chain.encoding as? H3ImageEncodingModule
+            guard request.references.isEmpty || encoding != nil else { throw EngineError.notOnEngine(model: model.identifier) }
+            var vae: [(rgb: [UInt8], height: Int, width: Int)] = [], vision: [Qwen3VLImages.RGB8] = []
+            for (i, reference) in request.references.enumerated() {
+                // `MiniMaxH3ImageEditResizeStep`'s floor: the pipeline refuses a smaller side.
+                guard min(reference.width, reference.height) >= H3ImageReferences.multiple else {
+                    throw EngineError.imageTooSmall(side: min(reference.width, reference.height), minimum: H3ImageReferences.multiple)
+                }
+                let copies = H3ImageReferences.copies(reference.rgb8)
+                // A vision copy kept at a short edge of 1024 with a long side off the multiple of 32: the processor would
+                // resample it bicubically, which is not ported — refused before any computation, not after the text.
+                let fitted = Qwen3VLImages.smartResize(height: copies.vision.height, width: copies.vision.width)
+                guard fitted == (copies.vision.height, copies.vision.width) else {
+                    throw ProgramError("h3-image: reference \(i + 1), \(reference.width) × \(reference.height): its vision copy would be "
+                                       + "resampled to \(fitted.width) × \(fitted.height) (bicubic), which is not ported")
+                }
+                vae.append(H3ImageReferences.cells(copies.vae))
+                vision.append(copies.vision)
+            }
+            grids = vae.map { (height: $0.height / H3ImageReferences.cell / 2 * 2, width: $0.width / H3ImageReferences.cell / 2 * 2) }
+            (self.vae, self.vision) = (vae, vision)
+        }
 
-        var encodes: Bool { false }
+        var encodes: Bool { !vae.isEmpty }
         var decoderPath: String { inputs.decoding.path }
 
+        /// The prompt's tokens, after each reference's label and vision block (its vision copy's grid, in patches of 16).
         mutating func tokens() throws -> Int {
-            ids = try MiniMaxH3Text.admitted(inputs.request.prompt, tokenizer: try Tokenizer(directory: inputs.text.tokenizer))
+            let tokenizer = try Tokenizer(directory: inputs.text.tokenizer)
+            guard !vision.isEmpty else {
+                ids = try MiniMaxH3Text.admitted(inputs.request.prompt, tokenizer: tokenizer)
+                return ids.count
+            }
+            let p = try MiniMaxH3Text.presented(inputs.request.prompt, grids: vision.map { Qwen3VLImages.grid(height: $0.height, width: $0.width) },
+                                                label: .bare, tokenizer: tokenizer)
+            (presentation, ids) = (p, p.ids)
             return ids.count
         }
 
         mutating func encode(ahead: Stage.Ahead?) throws -> Bool {
-            let (ids, map) = (ids, inputs.text.map)
+            let (ids, map, presentation) = (ids, inputs.text.map, presentation)
+            let pictures = try vision.map { try Qwen3VLImages.pixels($0) }
             var key = RenderCache.Key("H3ImageRender.encode")
             try key.file(map)
             key.integers(ids)
-            let (hidden, cached) = try RenderCache.conditioning(key, of: inputs.model) { try MiniMaxH3Text.hidden(ids, map: map) }
+            for picture in pictures {
+                key.integers([picture.gridHeight, picture.gridWidth])
+                key.floats(picture.values)
+            }
+            let (hidden, cached) = try RenderCache.conditioning(key, of: inputs.model) {
+                guard let presentation else { return try MiniMaxH3Text.hidden(ids, map: map) }
+                guard let hidden = try MiniMaxH3Text.states(presentation, pictures: pictures, map: map)["hidden"] else {
+                    throw ProgramError("h3-image: the encoder gave no hidden state")
+                }
+                return hidden
+            }
             self.hidden = hidden
             return cached
         }
 
-        func image(ahead: Stage.Ahead?) throws -> Latent? { nil }
+        /// The references' moments, kept for each seed's sample (`begin`): no latent to start from.
+        mutating func image(ahead: Stage.Ahead?) throws -> Latent? {
+            guard let path = encoding?.path else { return nil }
+            ahead?.next()
+            let pictures = vae.map { (MiniMaxH3VAEEncoder.planes(rgb: $0.rgb, height: $0.height, width: $0.width), $0.height, $0.width) }
+            let all = try blocking { try await MiniMaxH3VAEEncoder.moments(pictures, path: path, budget: MemoryBudget.machineCeiling()) }
+            moments = zip(all, vae).map { ($0, $1.height / H3ImageReferences.cell, $1.width / H3ImageReferences.cell) }
+            return nil
+        }
+
+        /// An image's references sampled and noised by its seed's draws, around the image's noise (`H3ImageRender.drawn`).
+        func begin(_ dit: any RenderDenoiser, seed: UInt64) throws {
+            guard !moments.isEmpty else { return }
+            // The DiT `denoiser` opened: H3-Image's own, never another's — its references would go unwritten without a word.
+            guard let denoiser = dit as? H3ImageDenoiser else { preconditionFailure("h3-image: the references for another DiT") }
+            try denoiser.hold(H3ImageRender.drawn(seed: seed, moments: moments, image: imageValues).conditions)
+        }
+
+        /// The image's noise drawn after the references' posteriors: the seed's first draws are theirs.
+        func noise(_ space: LatentSpace, height: Int, width: Int, seed: UInt64) -> [Float] {
+            guard !moments.isEmpty else { return Latent.noise(space, height: height, width: width, seed: seed).values }
+            return H3ImageRender.drawn(seed: seed, moments: moments, image: imageValues).image
+        }
+
+        /// The image's latent values, `[24, H/16, W/16]` as `[96, H/32, W/32]`: the draws between the posteriors and the
+        /// references' noise.
+        private var imageValues: Int { LatentSpace.h3Image.channels * inputs.admitted.height * inputs.admitted.width }
 
         /// Its text refined before its DiT opens, their stages one after the other.
         var opensAhead: Bool { false }
@@ -54,7 +148,8 @@ package enum H3ImageRender {
         /// `height`, `width`: the render's grid (32 px a cell); the DiT's latent is the VAE's, twice as fine.
         func denoiser(height: Int, width: Int) throws -> any RenderDenoiser {
             guard let hidden else { preconditionFailure("the text before the DiT") }
-            return try H3ImageDenoiser(map: inputs.denoising.map, hidden: hidden, loras: inputs.loras, latentHeight: 2 * height, latentWidth: 2 * width)
+            return try H3ImageDenoiser(map: inputs.denoising.map, hidden: hidden, loras: inputs.loras, latentHeight: 2 * height, latentWidth: 2 * width,
+                                       references: grids, pictures: presentation?.blocks ?? [])
         }
 
         /// The refined text given as the DiT opened (`H3ImageDenoiser`).
@@ -62,10 +157,21 @@ package enum H3ImageRender {
 
         func prepare(height: Int, width: Int) throws -> [Preparation] {
             let file = try MapWeights.dit(inputs.denoising.map, marker: H3ImageSession.marker)
-            let geometry = H3ImageSession.Geometry(latentHeight: 2 * height, latentWidth: 2 * width, text: ids.count)
+            let geometry = H3ImageSession.Geometry(latentHeight: 2 * height, latentWidth: 2 * width, text: ids.count,
+                                                   references: grids.map { .init(height: $0.height, width: $0.width) },
+                                                   pictures: presentation?.blocks ?? [])
+            // The references' tower is not prepared: it compiles as it loads, as H3's keyframes' and Qwen-Image 2.1's.
             return try Qwen3Encoder(config: .miniMaxH3, path: inputs.text.map).prepare(tokens: ids.count)
+                + (encoding.map { try MiniMaxH3VAEEncoder.prepare(path: $0.path, budget: MemoryBudget.machineCeiling()) } ?? [])
                 + MiniMaxH3Refiner.prepare(rows: ids.count, file: file, loras: inputs.loras, on: .h3Image)
                 + H3ImageSession.prepare(file: file, geometry: geometry, loras: inputs.loras, budget: MemoryBudget.machineCeiling())
+        }
+
+        /// Judged before the text, as the VAE is: the references' encoder too, which opens after the 32B encoder — a
+        /// refusal of it there would come minutes late on a small Mac.
+        func admitDecoder(height: Int, width: Int, budget: Int) throws -> H3ImageVAEDecoder.Admitted {
+            if let path = encoding?.path { try MiniMaxH3VAEEncoder.admit(path: path, budget: budget) }
+            return try H3ImageVAEDecoder.admit(path: decoderPath, latentHeight: height, latentWidth: width, budget: budget)
         }
     }
 }
@@ -83,10 +189,12 @@ package final class H3ImageDenoiser {
     /// it in place, and its caller holds none past the next.
     private var velocities: [Float]
 
-    /// `hidden`: the encoder's hidden_states[50] `[T, 5120]`; `loras`, on the refiner's and the DiT's products. `boundaries`:
-    /// the functions that write block 0's inner boundaries loaded too, and the refined text kept (a check's).
+    /// `hidden`: the encoder's hidden_states[50] `[T, 5120]`; `loras`, on the refiner's and the DiT's products. An edit's:
+    /// `references`, each reference's latent sides (even), in packed order; `pictures`, the text's vision blocks (rows from
+    /// its first). `boundaries`: the functions that write block 0's inner boundaries loaded too, and the refined text kept
+    /// (a check's).
     package init(map path: String, hidden: HostTensor, loras: LoRAStack = .none, latentHeight: Int, latentWidth: Int,
-                 boundaries: Bool = false) throws {
+                 references: [(height: Int, width: Int)] = [], pictures: [Range<Int>] = [], boundaries: Bool = false) throws {
         let file = try MapWeights.dit(path, marker: H3ImageSession.marker)
         self.file = file
         curve = try MiniMaxH3Curve.curve(file, times: MiniMaxH3Curve.times(H3ImageDenoisingModule(map: path).sigmas(steps: 6)))
@@ -94,12 +202,22 @@ package final class H3ImageDenoiser {
         let rows = try blocking { try await MiniMaxH3Refiner.refine(hidden, file: file, loras: loras, on: .h3Image) }.rows
         text = boundaries ? rows : nil
         velocities = [Float](repeating: 0, count: LatentSpace.h3Image.channels / 4 * latentHeight * latentWidth)
-        let geometry = H3ImageSession.Geometry(latentHeight: latentHeight, latentWidth: latentWidth, text: hidden.shape[0])
+        let geometry = H3ImageSession.Geometry(latentHeight: latentHeight, latentWidth: latentWidth, text: hidden.shape[0],
+                                               references: references.map { .init(height: $0.height, width: $0.width) }, pictures: pictures)
+        let held = !references.isEmpty ? try MiniMaxH3Curve.curve(file, times: [MiniMaxH3Block.heldTime])[0] : nil
         session = try blocking {
             let session = try await H3ImageSession.open(file: file, geometry: geometry, loras: loras, taps: boundaries, budget: budget)
             await session.setText(rows)
+            if let held { await session.setCurve(condition: held) }
             return session
         }
+    }
+
+    /// **An edit's references**, each condition latent `[24, h, w]` in packed order already noised (`MiniMaxH3Block.noised`):
+    /// held for every evaluation until the next.
+    package func hold(_ conditions: [[Float]]) throws {
+        let s = UncheckedSendable(session)
+        try blocking { await s.value.setConditions(conditions) }
     }
 
     /// What the DiT is: its arithmetic and its plan under B.
@@ -109,8 +227,17 @@ package final class H3ImageDenoiser {
     /// (`tapCounts` values each) — made before the DiT is planned, so that its floor counts them.
     package typealias Taps = [H3ImageDiT.Tap: UnsafeMutableBufferPointer<Float>]
 
-    package static func tapCounts(latentHeight: Int, latentWidth: Int, text: Int) -> [H3ImageDiT.Tap: Int] {
-        H3ImageSession.tapCounts(H3ImageSession.Geometry(latentHeight: latentHeight, latentWidth: latentWidth, text: text))
+    package static func tapCounts(latentHeight: Int, latentWidth: Int, text: Int, references: [(height: Int, width: Int)] = []) -> [H3ImageDiT.Tap: Int] {
+        H3ImageSession.tapCounts(H3ImageSession.Geometry(latentHeight: latentHeight, latentWidth: latentWidth, text: text,
+                                                         references: references.map { .init(height: $0.height, width: $0.width) }))
+    }
+
+    /// The rows' rotary positions `(t, h, w)` as the reference lays its rows, `[text | references | image]` (a check's).
+    package static func positions(latentHeight: Int, latentWidth: Int, text: Int, references: [(height: Int, width: Int)]) -> [(Double, Double, Double)] {
+        let g = H3ImageSession.Geometry(latentHeight: latentHeight, latentWidth: latentWidth, text: text,
+                                        references: references.map { .init(height: $0.height, width: $0.width) })
+        let all = g.positions()
+        return Array(all[g.image..<g.sequence] + all[0..<g.image])
     }
 
     /// Step `step`'s `model_out` for the latent `[24, h, w]`; `taps`, the boundaries a check reads too.

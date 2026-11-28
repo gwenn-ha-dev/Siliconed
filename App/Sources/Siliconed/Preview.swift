@@ -74,17 +74,17 @@ package struct PreviewProjection: Sendable, Hashable {
 
     package var channels: Int { weights.count / 3 }
 
-    /// **x̂₀ = x − σ·v, projected**, cell by cell. `x` and `v` are `[channels, h, w]`, planar.
-    /// `sigma = 0` projects `x` as is.
+    /// **x̂₀ = x − σ·v, projected**, cell by cell. `x` and `v` are `[channels, frames, h, w]`, planar: a video's latent
+    /// shows its first frame (`frames` 1: an image's `[channels, h, w]`). `sigma = 0` projects `x` as is.
     package func apply(x: UnsafePointer<Float>, v: UnsafePointer<Float>?, sigma: Float,
-                          height: Int, width: Int) -> [UInt8] {
-        let plane = height * width
+                          height: Int, width: Int, frames: Int = 1) -> [UInt8] {
+        let plane = height * width, stride = frames * plane
         var rgba = [UInt8](repeating: 255, count: plane * 4)
         for p in 0..<plane {
             var r = bias[0], g = bias[1], b = bias[2]
             for c in 0..<channels {
-                var z = x[c * plane + p]
-                if let v, sigma != 0 { z -= sigma * v[c * plane + p] }
+                var z = x[c * stride + p]
+                if let v, sigma != 0 { z -= sigma * v[c * stride + p] }
                 r += weights[c * 3] * z; g += weights[c * 3 + 1] * z; b += weights[c * 3 + 2] * z
             }
             for (k, value) in [r, g, b].enumerated() {

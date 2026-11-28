@@ -143,16 +143,16 @@ extension RemoteControl {
         let variants = alternatives.variants
         // Named subjects (they stay here): each expanded prompt rewritten — refused whole if one is —, and
         // a model that reads no images has none. A grid cites none, as here.
-        let capacity = (traits?.readsImages ?? false) ? traits?.maxReferences ?? 0 : 0
+        let capacity = (traits?.readsImages ?? false) ? traits?.maxReferences ?? 0 : 0, citation = traits?.citation ?? .tag
         for v in variants {
-            if case .failure(let f)? = app.rewrite(v.prompt, capacity: capacity, editImages: references.count) {
+            if case .failure(let f)? = app.rewrite(v.prompt, capacity: capacity, citation: citation, editImages: references.count) {
                 if grid { break }
                 let p = Problem(f)
                 throw Refusal("subject", p.title, help: p.suggestion ?? "silicontrol subjects")
             }
         }
         if grid {
-            if variants.contains(where: { app.rewrite($0.prompt, capacity: capacity) != nil }) {
+            if variants.contains(where: { app.rewrite($0.prompt, capacity: capacity, citation: citation) != nil }) {
                 throw Refusal("subject", String(localized: "a grid does not cite named subjects yet"), help: "silicontrol add")
             }
             try addGridOnMirror(mirror, d, prompt: prompt, card: card, format: format, steps: steps, stack: stack,
@@ -165,7 +165,7 @@ extension RemoteControl {
                                           solver: d.solver)
             settings.strength = strength
             settings.videoFormat = d.videoFormat
-            let used = app.namedJob(v.prompt, settings: &settings, references: references, capacity: capacity,
+            let used = app.namedJob(v.prompt, settings: &settings, references: references, capacity: capacity, citation: citation,
                                     holding: traits?.holdsStartImage == true ? [start, end].compactMap { $0 }.count : 0)
             var job = Job(ordinal: 0, settings: settings, seeds: (0..<d.batch).map { firstNumber &+ UInt64($0) },
                           references: used, previews: d.previews ?? app.previews, defaultSteps: card.defaultSteps, plan: nil)

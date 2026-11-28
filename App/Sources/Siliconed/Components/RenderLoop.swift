@@ -290,12 +290,14 @@ package enum RenderLoop {
                 if request.previews {
                     let projection = space.preview
                     let (ph, pw) = (height * projection.cell, width * projection.cell)
+                    // The first stream's frames: a video's latent is `[channels, frames, h, w]`, an image's one frame.
+                    let frames = max(1, streams[0].count / (projection.channels * ph * pw))
                     let rgba = derivative.withUnsafeBufferPointer { v in
                         if let estimate = walks[0].1.estimate {
-                            return projection.apply(x: estimate, v: v.baseAddress!, sigma: 0, height: ph, width: pw)
+                            return projection.apply(x: estimate, v: v.baseAddress!, sigma: 0, height: ph, width: pw, frames: frames)
                         }
                         return latent.withUnsafeBufferPointer {
-                            projection.apply(x: $0.baseAddress!, v: v.baseAddress!, sigma: schedule[step + 1], height: ph, width: pw)
+                            projection.apply(x: $0.baseAddress!, v: v.baseAddress!, sigma: schedule[step + 1], height: ph, width: pw, frames: frames)
                         }
                     }
                     emit(.preview(Engine.Preview(image: n, index: done, total: plan.evaluations, height: ph, width: pw, rgba: rgba)))

@@ -27,8 +27,21 @@ package struct TextFormat: Hashable, Sendable, CustomStringConvertible {
     /// **The text stage reads the reference images too** (`ImageTextModule`): the encoder sees them
     /// with the prompt, and the denoiser expects the slots they left in the sequence.
     package let readsImages: Bool
-    package init(_ name: String, readsImages: Bool = false) { self.name = name; self.readsImages = readsImages }
+    /// How its prompt names an image it reads (`ImageCitation`): the label its template puts in front of each.
+    package let citation: ImageCitation
+    package init(_ name: String, readsImages: Bool = false, citation: ImageCitation = .tag) {
+        self.name = name; self.readsImages = readsImages; self.citation = citation
+    }
     package var description: String { name }
+}
+
+/// **How a prompt names the images its encoder reads**: Qwen's `<image1>` (its edit-prompt rewriter writes it literally,
+/// `QwenLM/Qwen-Image-2.1@1993c3a4`, `prompt_rewrite/prompts/system_prompt_edit.txt:59`), MiniMax's `<Picture 1>` ("the
+/// prompt refers to them in order as `<Picture 1>`, `<Picture 2>`", diffusers 0.43, `minimax_h3_image`; its README).
+package enum ImageCitation: String, Codable, Sendable {
+    case tag, picture
+    /// Image `n`, from 1.
+    package func name(_ n: Int) -> String { self == .tag ? "<image\(n)>" : "<Picture \(n)>" }
 }
 
 /// **A latent's space**: the VAE that defined it. The same number of channels does not mean the
@@ -167,6 +180,10 @@ package protocol DenoisingModule: Sendable {
     /// default the reference's own size under 1024² (its ratio kept), raised to the floor and kept
     /// under the area cap.
     func editFormat(referenceWidth: Int, referenceHeight: Int) -> (width: Int, height: Int)
+    /// **The largest area the app edits at**, in pixels: `editFormat`'s result is capped to it, a format asked beyond it
+    /// refused (the command line's). By default 1024²: Qwen-Image-2.1 renders 1024×1536 with three references, but in
+    /// 523 s; its own rule already lands near 1 megapixel at image 1's proportions.
+    var editingSurface: Int { get }
     /// **What the denoiser refuses before any computation**: a step count it has no schedule for, a
     /// starting image (img2img) when its pipeline has none. By default, nothing.
     func check(steps: Int, startImage: Bool) throws
@@ -200,6 +217,7 @@ package protocol DecodingModule: Sendable {
 
 package extension DenoisingModule {
     var maxReferences: Int { 0 }
+    var editingSurface: Int { 1024 * 1024 }
     func preparedReferences(_ images: [ImageRGB]) throws -> [ImageRGB] { images }
     func editFormat(referenceWidth: Int, referenceHeight: Int) -> (width: Int, height: Int) {
         // The area brought under 1024² at the reference's ratio, each side floored to the multiple.

@@ -39,20 +39,19 @@ extension AppState {
         if let q = editQuote { return quoted(q).map { RecommendedFormat($0.width, $0.height) } ?? format }
         guard let first = framingImage, let denoising = chain?.denoising else { return format }
         let f = denoising.editFormat(referenceWidth: first.width, referenceHeight: first.height)
-        return Self.cappedForEditing(RecommendedFormat(f.width, f.height))
+        return Self.cappedForEditing(RecommendedFormat(f.width, f.height), surface: denoising.editingSurface)
     }
 
-    /// **An edit's area, in the app: 1024² at most**. The engine renders up
-    /// to 1024×1536 with three references, but that is 523 s: it stays with the developer's command line.
-    /// The denoiser's own rule already lands near 1024² (about 1 megapixel at image 1's proportions);
-    /// only an image elongated enough that its short side is raised to 512 goes beyond — its long side
-    /// then gives way, to a multiple of 32, the short side kept.
-    nonisolated static let editingSurface = 1024 * 1024
+    /// The denoiser's `editingSurface`; 1024² in a mirror, where no chain is read here (the other Mac caps its own quote).
+    var editingSurface: Int { chain?.denoising.editingSurface ?? 1024 * 1024 }
 
-    static func cappedForEditing(_ f: RecommendedFormat) -> RecommendedFormat {
-        guard f.width * f.height > editingSurface else { return f }
-        if f.width >= f.height { return RecommendedFormat(editingSurface / f.height / 32 * 32, f.height) }
-        return RecommendedFormat(f.width, editingSurface / f.width / 32 * 32)
+    /// **An edit's area, in the app: the denoiser's** (`DenoisingModule.editingSurface`, 1024² by default). Its own rule
+    /// already lands under it; only an image elongated enough that its short side is raised to the floor goes beyond — its
+    /// long side then gives way, to a multiple of 32, the short side kept.
+    nonisolated static func cappedForEditing(_ f: RecommendedFormat, surface: Int) -> RecommendedFormat {
+        guard f.width * f.height > surface else { return f }
+        if f.width >= f.height { return RecommendedFormat(surface / f.height / 32 * 32, f.height) }
+        return RecommendedFormat(f.width, surface / f.width / 32 * 32)
     }
 
     /// Why "Generate" is grayed out, or `nil`: the app does not try what the request would refuse

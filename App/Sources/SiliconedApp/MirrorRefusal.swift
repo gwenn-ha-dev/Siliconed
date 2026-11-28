@@ -12,8 +12,8 @@ extension AppRefusal {
             String(localized: "Image i\(String(o)) is no longer in the history.")
         case .tooManyReferences(let count, let model, let max):
             String(localized: "\(count) references: \(ModelCard.withID(model)?.name ?? model) reads \(max) at most")
-        case .editSurface(let w, let h):
-            AppState.editSurfaceRefusal(width: w, height: h)
+        case .editSurface(let w, let h, let surface):
+            AppState.editSurfaceRefusal(width: w, height: h, surface: surface)
         case .loraNotInstalled(let name):
             String(localized: "This LoRA isn’t installed on this Mac: \(name)")
         case .seedCount:
@@ -61,10 +61,10 @@ extension AppRefusal {
 }
 
 extension AppState {
-    /// An edit beyond `editingSurface`, refused by the side of that square.
-    nonisolated static func editSurfaceRefusal(width: Int, height: Int) -> String {
-        let side = String(Int(Double(editingSurface).squareRoot()))
-        return String(localized: "the app edits up to \(side)² of area, not \(Figures.size(width, height))")
+    /// An edit beyond the denoiser's `editingSurface`, refused by that area in megapixels.
+    nonisolated static func editSurfaceRefusal(width: Int, height: Int, surface: Int) -> String {
+        let most = Figures.megapixels(surface)
+        return String(localized: "this model edits up to \(most) megapixels, not \(Figures.size(width, height))")
     }
 }
 

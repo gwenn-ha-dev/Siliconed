@@ -115,7 +115,8 @@ extension Engine {
     /// floor and the threshold, a prompt the writer cannot write goes as typed, and the render says so.
     private func written(_ request: Request, model: Model, cancellation: Cancellation?,
                          emit: (Event) -> Void) throws -> (Request, typed: String?) {
-        guard let short = model.card.family.traits.shortPrompt else { return (request, nil) }
+        // An edit's instruction goes as typed: the writer would write it out without seeing its pictures.
+        guard let short = model.card.family.traits.shortPrompt, request.references.isEmpty else { return (request, nil) }
         let typed = try short.tokens(request.prompt, model)
         guard typed < short.below else { return (request, nil) }
         // The switch off says nothing more; a writer missing is said.

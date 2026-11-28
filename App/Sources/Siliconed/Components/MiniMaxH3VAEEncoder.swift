@@ -2,13 +2,15 @@ import CoreAI
 import Foundation
 import SiliCore
 
-/// **MiniMax-H3's video VAE encoder on one keyframe, tiled as published**: a picture to the condition latent the DiT
-/// reads, as diffusers 0.43 runs `encode_vae_condition` on one frame (`modular_pipelines/minimax_h3/encoders.py`,
-/// `AutoencoderKLMiniMaxH3._encode_clip`, `MiniMaxH3VideoEncoder3d`), in f32 as the pipeline pins it
-/// (`_keep_in_fp32_modules`), on Comfy-Org's fp16 weights widened (the file the app installs: it carries the encoder).
+/// **MiniMax-H3's video VAE encoder on one picture, tiled as published**: a picture to the condition latent the DiT
+/// reads — H3's keyframe, as diffusers 0.43 runs `encode_vae_condition` on one frame (`modular_pipelines/minimax_h3/
+/// encoders.py`, `AutoencoderKLMiniMaxH3._encode_clip`, `MiniMaxH3VideoEncoder3d`), and H3-Image's edit reference, as
+/// `MiniMaxH3ImageEditVaeEncoderStep` runs it (`AutoencoderKLMiniMaxH3Image._encode`: "the MiniMax-H3 video encoder run
+/// over a single frame"; its file holds the same 118 tensors in f32, the video's in fp16, equal at fp16's rounding,
+/// read 28/11) —, in f32 as both pipelines pin it (`_keep_in_fp32_modules`), on the file the family installs.
 ///
 ///     pixels [3, H, W] ─ /255, ImageNet's scale ─ tiles of 256 px (overlap ≥ 64) ─ the CNN ─ moments [48, 16, 16] a tile
-///       ─ the tiles blended in the latent (overlap / 16) ─ mean + exp(½·clamp(logvar)) · randn (seed 42) ─ f16 ─ normalized
+///       ─ the tiles blended in the latent (overlap / 16) ─ mean + exp(½·clamp(logvar)) · randn ─ f16 ─ normalized
 ///
 ///     CNN:    conv_in (3 → 128) ─ 6 levels 128 ↓ 256 ↓ 256 ↓ 512 ↓ 512 · 1024 ─ GroupNorm ─ SiLU ─ conv_out (→ 48) ─ quant_conv
 ///     level:  resnet₁(resnet₀(x)), then ↓ on the first four          resnet: x + conv₂(SiLU(GN(conv₁(SiLU(GN(x))))))
@@ -24,23 +26,24 @@ import SiliCore
 ///   - **The tiling is the conditioning**: 256-px tiles laid as the decoder lays them (`MiniMaxH3ViT.split`), each
 ///     encoded alone and stitched as `_stitch_tiles` does it in the latent — a tile's top overlap with the one above as
 ///     encoded, then its left with the one on its left.
-///   - **The latent is a sample, not the mode**: drawn by torch's CPU generator under a seed of its own, 42, whatever the
-///     request's (`keyframe_encode_seed`), rounded to f16 ("~11 bits of every conditioning latent"), then normalized by
-///     the VAE's `latents_mean` and `latents_std`.
+///   - **The latent is a sample, not the mode**, drawn by torch's CPU generator, rounded to f16 ("~11 bits of every
+///     conditioning latent"), then normalized by the VAE's `latents_mean` and `latents_std`. Whose generator is the
+///     family's: H3's keyframe under a seed of its own, 42, whatever the request's (`keyframe_encode_seed`); H3-Image's
+///     reference off the request's own, before the image's noise (`sampled(_:noise:)`).
 ///
 /// **As the engine's bands, each layer whole on its tile**: a tile is always 256², so every layer is one function of a
 /// fixed shape that reads its plane whole and mirrors it itself — one compilation for every format, the planes a tile's
 /// (32 MiB at most), the weights resident (≈ 60 M in f32, 0.24 GB). Not `FluxVAE`'s bands: its windows pad with zeros
 /// from band to band, and a tile has nothing to cut.
-package enum H3VAEEncoder {
+package enum MiniMaxH3VAEEncoder {
     static let widths = [128, 256, 256, 512, 512, 1024]
     /// The levels a ↓ ends (`spatial_downsample_factors` (2, 2, 2, 2, 1, 1)).
     static let downs = 4
     static let groups = 32, eps = 1e-6
     /// The moments a position gives: the latent's mean and log-variance.
     package static let momentChannels = 2 * MiniMaxH3ViT.latentChannels
-    /// `keyframe_encode_seed`.
-    static let seed: UInt64 = 42
+    /// `keyframe_encode_seed`: H3's generator, a keyframe's own.
+    package static let keyframeSeed: UInt64 = 42
     static let tile = MiniMaxH3ViT.tile, factor = MiniMaxH3ViT.factor
 
     enum Kind: String, Sendable { case first, resnet, down, tail }
@@ -143,8 +146,8 @@ package enum H3VAEEncoder {
             var ends: (Bands.Plane, Bands.Plane)!
             bands = Bands.surveyed(positions: positions, element: .float32, factors: false) { p in
                 func layer(_ kind: Kind, _ name: String, _ x: Bands.Plane, _ y: Bands.Plane) {
-                    let w = Dictionary(uniqueKeysWithValues: H3VAEEncoder.weights(kind, layer: name, cin: x.channels, cout: y.channels).map { ($0.name, $0.key) })
-                    p.layer(H3VAEEncoder.function(kind, cin: x.channels, cout: y.channels), reads: [Bands.Read("x", x)], writes: [Bands.Write("y", y)],
+                    let w = Dictionary(uniqueKeysWithValues: MiniMaxH3VAEEncoder.weights(kind, layer: name, cin: x.channels, cout: y.channels).map { ($0.name, $0.key) })
+                    p.layer(MiniMaxH3VAEEncoder.function(kind, cin: x.channels, cout: y.channels), reads: [Bands.Read("x", x)], writes: [Bands.Write("y", y)],
                             weights: w, whole: true)
                 }
                 let picture = p.plane(3, rows: tile, width: tile)
@@ -164,7 +167,7 @@ package enum H3VAEEncoder {
                         x = y
                     }
                 }
-                let moments = p.plane(H3VAEEncoder.momentChannels, rows: x.rows, width: x.width, apart: true)
+                let moments = p.plane(MiniMaxH3VAEEncoder.momentChannels, rows: x.rows, width: x.width, apart: true)
                 layer(.tail, "encoder", x, moments)
                 ends = (picture, moments)
             }
@@ -172,7 +175,7 @@ package enum H3VAEEncoder {
         }
 
         /// The weights the calls read, each with its recipe.
-        func residents(_ file: SafeTensors) -> [Weights.Entry] { bands.weights.map { ($0, $0, H3VAEEncoder.recipe($0, in: file)) } }
+        func residents(_ file: SafeTensors) -> [Weights.Entry] { bands.weights.map { ($0, $0, MiniMaxH3VAEEncoder.recipe($0, in: file)) } }
     }
 
     /// Every layer whole: the plan's bound on a band never binds; one candidate.
@@ -202,8 +205,11 @@ package enum H3VAEEncoder {
     /// torch's CPU generator of seed 42 for each (`DiagonalGaussianDistribution`: log-variance clamped to [−30, 20],
     /// σ = exp(½ · logvar), mean + σ · randn), rounded to f16, then `(z − latents_mean) / latents_std` in f32.
     package static func conditions(rgb pictures: [[UInt8]], height: Int, width: Int, path: String, budget: Int) async throws -> [[Float]] {
-        try await moments(pictures.map { planes(rgb: $0, height: height, width: width) }, height: height, width: width, path: path, budget: budget)
-            .map(sampled)
+        try await moments(pictures.map { (planes(rgb: $0, height: height, width: width), height, width) }, path: path, budget: budget)
+            .map { z in
+                var noise = TorchNoise(seed: keyframeSeed)
+                return sampled(z, noise: &noise)
+            }
     }
 
     /// 8-bit RGB `[H, W, 3]` to the encoder's planes `[3, H, W]`: `/255`, `− pixel_mean`, `/ pixel_std`, each in f32.
@@ -217,11 +223,11 @@ package enum H3VAEEncoder {
         return planes
     }
 
-    /// The moments' posterior sampled at `seed`, a generator of its own each picture (`encoders.py`: one
-    /// `manual_seed(42)` a keyframe), rounded to f16 and normalized: what the DiT's condition rows read.
-    package static func sampled(_ z: [Float]) -> [Float] {
+    /// The moments' posterior sampled off `noise` (its next `24 · plane` draws, as `randn` of the mean's shape takes
+    /// them), rounded to f16 and normalized: what the DiT's condition rows read.
+    package static func sampled(_ z: [Float], noise: inout TorchNoise) -> [Float] {
         let c = MiniMaxH3ViT.latentChannels, plane = z.count / momentChannels
-        var noise = TorchNoise(seed: seed), draws = [Float](repeating: 0, count: c * plane)
+        var draws = [Float](repeating: 0, count: c * plane)
         draws.withUnsafeMutableBufferPointer { noise.fill($0.baseAddress!, count: $0.count) }
         var out = [Float](repeating: 0, count: c * plane)
         for ch in 0..<c {
@@ -234,14 +240,15 @@ package enum H3VAEEncoder {
         return out
     }
 
-    /// **The moments `[48, H/16, W/16]` of each picture's planes** (`[3, H, W]` already in ImageNet's scale), its tiles
-    /// through the stage at `path` opened once under `budget`, stitched as `_stitch_tiles` does in the latent.
-    package static func moments(_ pictures: [[Float]], height: Int, width: Int, path: String, budget: Int) async throws -> [[Float]] {
+    /// **The moments `[48, H/16, W/16]` of each picture's planes** (`[3, H, W]` already in ImageNet's scale, each its own
+    /// size: sides multiples of 16, past one tile), its tiles through the stage at `path` opened once under `budget`,
+    /// stitched as `_stitch_tiles` does in the latent.
+    package static func moments(_ pictures: [(planes: [Float], height: Int, width: Int)], path: String, budget: Int) async throws -> [[Float]] {
         let (plan, c) = try candidates(path: path, budget: budget)
         let stage = try await BandStage.open(c)
         defer { _ = stage.stage.close() }
         var all: [[Float]] = []
-        for pixels in pictures { all.append(try await moments(pixels, height: height, width: width, stage: stage, plan: plan)) }
+        for p in pictures { all.append(try await moments(p.planes, height: p.height, width: p.width, stage: stage, plan: plan)) }
         return all
     }
 

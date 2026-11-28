@@ -187,12 +187,13 @@ extension RemoteControl {
             references = try d.references.map { try referenceImage($0, cwd: cwd) }
             if d.format == nil, let first = references.first {
                 let f = model.chain.denoising.editFormat(referenceWidth: first.width, referenceHeight: first.height)
-                let capped = AppState.cappedForEditing(RecommendedFormat(f.width, f.height))
+                let capped = AppState.cappedForEditing(RecommendedFormat(f.width, f.height), surface: model.chain.denoising.editingSurface)
                 d.format = (capped.width, capped.height)
             }
-            // The app edits up to `AppState.editingSurface` of area; beyond is the CLI's.
-            if let (w, h) = d.format, w * h > AppState.editingSurface {
-                throw Refusal("format", AppState.editSurfaceRefusal(width: w, height: h),
+            // The app edits up to the denoiser's area (`DenoisingModule.editingSurface`); beyond is the CLI's.
+            let surface = model.chain.denoising.editingSurface
+            if let (w, h) = d.format, w * h > surface {
+                throw Refusal("format", AppState.editSurfaceRefusal(width: w, height: h, surface: surface),
                             help: String(localized: "leave the format out (the output follows image 1)"))
             }
         }

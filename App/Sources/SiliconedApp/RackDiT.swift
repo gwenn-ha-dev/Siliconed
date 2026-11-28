@@ -195,7 +195,9 @@ struct DiTBox: View {
             } accessory: {
                 Image(systemName: "lock.fill").imageScale(.small).foregroundStyle(Palette.secondary)
             }
-            .help("An edit keeps the framing of image 1: about 1 megapixel at its proportions, each side at least 512, 1024² at most")
+            .help(app.editingSurface > 1024 * 1024
+                  ? String(localized: "An edit keeps the framing of image 1: at its proportions, at the model’s smallest area, \(Figures.megapixels(app.editingSurface)) megapixels at most")
+                  : String(localized: "An edit keeps the framing of image 1: about 1 megapixel at its proportions, each side at least 512, 1024² at most"))
         }
         // The lot is the series' seed axis: its ± on the Seed's line, choosing how many seeds and where they go — the same count
         // as the Seeds stepper under.

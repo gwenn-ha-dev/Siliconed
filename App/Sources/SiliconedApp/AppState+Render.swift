@@ -39,7 +39,7 @@ extension AppState {
             // reading the rewrite, the text kept as typed.
             let (start, end) = (usedStart, usedEnd)
             let used = namedJob(expanded, settings: &settings, references: edit, model: model(identifier),
-                                capacity: mirror != nil ? imageCapacity : nil,
+                                capacity: mirror != nil ? imageCapacity : nil, citation: mirror != nil ? imageCitation : nil,
                                 holding: holdsStart ? [start, end].compactMap { $0 }.count : 0)
             // A frame the model holds has no strength (`holdsStart`): the image goes all the same (`Job.start`).
             if start != nil && !holdsStart { settings.strength = startStrength }
@@ -104,7 +104,7 @@ extension AppState {
             let cellEnd = holds && model?.chain.acceptsStartImage == true ? end : nil
             if named {
                 used = namedJob(cell.prompt, settings: &s, references: used, model: model, capacity: mirror != nil ? imageCapacity : nil,
-                                holding: holds ? [cellStart, cellEnd].compactMap { $0 }.count : 0)
+                                citation: mirror != nil ? imageCitation : nil, holding: holds ? [cellStart, cellEnd].compactMap { $0 }.count : 0)
             }
             // A models axis: a cell whose sampler walks Euler only renders Euler (its caption says none).
             if let model, !model.chain.denoising.solvers.contains(s.solver) { s.solver = .euler }

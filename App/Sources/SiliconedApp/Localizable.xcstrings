@@ -8129,6 +8129,46 @@
         }
       }
     },
+    "An edit keeps the framing of image 1: at its proportions, at the model’s smallest area, %@ megapixels at most" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Bearbeitung behält den Bildausschnitt von Bild 1: in seinen Proportionen, bei der kleinsten Fläche des Modells, höchstens %@ Megapixel"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una edición conserva el encuadre de la imagen 1: en sus proporciones, con la superficie mínima del modelo, %@ megapíxeles como máximo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une édition garde le cadrage de l’image 1 : à ses proportions, à la plus petite surface du modèle, %@ mégapixels au plus"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una modifica mantiene l’inquadratura dell’immagine 1: nelle sue proporzioni, alla superficie minima del modello, al massimo %@ megapixel"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集では画像1のフレーミングが保たれます：その縦横比で、モデルの最小面積、最大%@メガピクセルです"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑会保留图像 1 的构图：保持其比例，取模型的最小面积，最大 %@ 百万像素"
+          }
+        }
+      }
+    },
     "An enlargement has no seed of its own: vary the image it was made from" : {
       "localizations" : {
         "de" : {
@@ -18938,6 +18978,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "图像 1 是被编辑的那一张。提示词可以按序号指代它们：“把图像 2 里的狗放到图像 1 的女人旁边”。"
+          }
+        }
+      }
+    },
+    "Image 1 is the one edited. The prompt names them <Picture 1>, <Picture 2>…: “put the dog of <Picture 2> next to the woman in <Picture 1>”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bild 1 ist das bearbeitete Bild. Der Prompt benennt die Bilder <Picture 1>, <Picture 2>…: „setze den Hund aus <Picture 2> neben die Frau in <Picture 1>“."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La imagen 1 es la que se edita. El prompt las nombra <Picture 1>, <Picture 2>…: «pon el perro de <Picture 2> junto a la mujer de <Picture 1>»."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’image 1 est celle qu’on édite. Le prompt les nomme <Picture 1>, <Picture 2>… : « mets le chien de <Picture 2> à côté de la femme de <Picture 1> »."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’immagine 1 è quella che viene modificata. Il prompt le nomina <Picture 1>, <Picture 2>…: «metti il cane di <Picture 2> accanto alla donna di <Picture 1>»."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集されるのは画像1です。プロンプトでは<Picture 1>、<Picture 2>…と指定します：「<Picture 2>の犬を<Picture 1>の女性の隣に置いて」。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "图像 1 是被编辑的那一张。提示词用 <Picture 1>、<Picture 2>… 指代它们：“把 <Picture 2> 里的狗放到 <Picture 1> 的女人旁边”。"
           }
         }
       }
@@ -51797,46 +51877,6 @@
         }
       }
     },
-    "the app edits up to %@² of area, not %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "die App bearbeitet bis zu %1$@² Fläche, nicht %2$@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "la app edita hasta %1$@² de superficie, no %2$@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "l’app édite jusqu’à %1$@² de surface, pas %2$@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "l’app modifica fino a %1$@² di superficie, non %2$@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Appが編集できるのは面積%1$@²までで、%2$@は扱えません"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 App 的编辑面积最大为 %1$@²，而不是 %2$@"
-          }
-        }
-      }
-    },
     "the app shows the license and the space on disk: the user accepts there" : {
       "localizations" : {
         "de" : {
@@ -52799,6 +52839,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这张图像在 %@ 像素以上无法容纳该比例"
+          }
+        }
+      }
+    },
+    "this model edits up to %@ megapixels, not %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dieses Modell bearbeitet bis zu %1$@ Megapixel, nicht %2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "este modelo edita hasta %1$@ megapíxeles, no %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ce modèle édite jusqu’à %1$@ mégapixels, pas %2$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "questo modello modifica fino a %1$@ megapixel, non %2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このモデルが編集できるのは%1$@メガピクセルまでで、%2$@は扱えません"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此模型的编辑面积最大为 %1$@ 百万像素，而不是 %2$@"
           }
         }
       }

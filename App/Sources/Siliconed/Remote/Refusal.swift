@@ -19,7 +19,8 @@ package enum AppRefusal: Codable, Equatable, Sendable {
     /// An image of the history asked for by its `i` ordinal, no longer there.
     case imageGone(Int)
     case tooManyReferences(count: Int, model: String, max: Int)
-    case editSurface(width: Int, height: Int)
+    /// `surface`: the denoiser's (`DenoisingModule.editingSurface`), in pixels.
+    case editSurface(width: Int, height: Int, surface: Int)
     /// `name`: the LoRA's file name without its path or suffix.
     case loraNotInstalled(name: String)
     case seedCount

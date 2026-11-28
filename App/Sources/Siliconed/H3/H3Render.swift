@@ -76,7 +76,7 @@ package enum H3Render {
         private let keyframes: [(image: ImageRGB, encoding: H3KeyframeModule)]
         private let anchors: [H3Anchor]
         private var ids: [Int] = [], hidden: HostTensor?
-        /// The keyframes' presentation to the encoder, and their condition latents `[24, 1, h, w]` (`H3VAEEncoder`).
+        /// The keyframes' presentation to the encoder, and their condition latents `[24, 1, h, w]` (`MiniMaxH3VAEEncoder`).
         private var presentation: MiniMaxH3Text.Presentation?, conditions: [[Float]] = []
 
         init(_ request: Request, _ admitted: Admission, model: Model) throws {
@@ -98,7 +98,7 @@ package enum H3Render {
             }
             // Each keyframe is on the canvas already (`Request.image`): its grid is the canvas's, as `pixels` will count it.
             let grid = Qwen3VLImages.grid(height: inputs.request.height, width: inputs.request.width)
-            let p = try MiniMaxH3Text.presented(inputs.request.prompt, grids: keyframes.map { _ in grid }, tokenizer: tokenizer)
+            let p = try MiniMaxH3Text.presented(inputs.request.prompt, grids: keyframes.map { _ in grid }, label: .bracketed, tokenizer: tokenizer)
             (presentation, ids) = (p, p.ids)
             return ids.count
         }
@@ -129,7 +129,7 @@ package enum H3Render {
             guard let path = keyframes.first?.encoding.path else { return nil }
             ahead?.next()
             let (rgb, height, width) = (keyframes.map(\.image.rgb8.bytes), inputs.request.height, inputs.request.width)
-            conditions = try blocking { try await H3VAEEncoder.conditions(rgb: rgb, height: height, width: width, path: path, budget: MemoryBudget.machineCeiling()) }
+            conditions = try blocking { try await MiniMaxH3VAEEncoder.conditions(rgb: rgb, height: height, width: width, path: path, budget: MemoryBudget.machineCeiling()) }
             return nil
         }
 
@@ -139,7 +139,7 @@ package enum H3Render {
             // The DiT `denoiser` opened: H3's own, never another's — its conditions would go unwritten without a word.
             guard let denoiser = dit as? H3Denoiser else { preconditionFailure("h3: the keyframes for another DiT") }
             let noise = H3Render.noise(seed: seed, shape, keyframes: conditions.count).conditions
-            try denoiser.hold(zip(conditions, noise).map { H3Denoiser.noised($0, noise: $1) })
+            try denoiser.hold(zip(conditions, noise).map { MiniMaxH3Block.noised($0, noise: $1) })
         }
 
         /// Its text refined before its DiT opens, their stages one after the other.
@@ -172,7 +172,7 @@ package enum H3Render {
                                               audio: shape.audio, text: ids.count, anchors: anchors, pictures: presentation?.blocks ?? [])
             // A keyframe's tower is not prepared: it compiles as it loads, as Qwen-Image 2.1's edit's.
             return try Qwen3Encoder(config: .miniMaxH3, path: inputs.text.map).prepare(tokens: ids.count)
-                + (keyframes.first.map { try H3VAEEncoder.prepare(path: $0.encoding.path, budget: MemoryBudget.machineCeiling()) } ?? [])
+                + (keyframes.first.map { try MiniMaxH3VAEEncoder.prepare(path: $0.encoding.path, budget: MemoryBudget.machineCeiling()) } ?? [])
                 + MiniMaxH3Refiner.prepare(rows: ids.count, file: file, loras: inputs.loras, on: .h3)
                 + H3Session.prepare(file: file, geometry: geometry, loras: inputs.loras, budget: MemoryBudget.machineCeiling())
         }
@@ -180,7 +180,7 @@ package enum H3Render {
         /// Judged before the text, as the VAEs are: the keyframes' encoder too, which opens after the 32B encoder — a refusal
         /// of it there would come minutes late on a small Mac.
         func admitDecoder(height: Int, width: Int, budget: Int) throws -> H3Decoder.Admitted {
-            if let path = keyframes.first?.encoding.path { try H3VAEEncoder.admit(path: path, budget: budget) }
+            if let path = keyframes.first?.encoding.path { try MiniMaxH3VAEEncoder.admit(path: path, budget: budget) }
             return try H3Decoder.admit(video: inputs.decoding.path, audio: inputs.decoding.audio, shape: shape,
                                        format: inputs.request.videoFormat, budget: budget)
         }
