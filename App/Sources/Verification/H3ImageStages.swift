@@ -5,14 +5,14 @@ import Siliconed
 // **MiniMax-H3-Image, stage by stage** — `siliconed check h3-image <stage>`.
 //
 //     tokenizer → text → text-long → refiner → refiner-long → tables → dit → dit-lora → trajectory → pace → vae → edit-vae
-//     → edit-text → dit-edit → render
+//     → edit-text → edit-vision → dit-edit → render
 //
 // The goldens are written by `tools/oracle/h3-image.py` under `h3-image/` in the goldens folder, in its own environment
 // (diffusers 0.43, `tools/oracle/requirements-h3.txt`). The tokenizer is the installed family's
 // (`store/composants/h3-image/tokenizer`), never a download folder.
 
 enum H3ImageStages {
-    static let all: [Stage] = [tokenizer, text, textLong, refiner, refinerLong, tables, dit, ditLoRA, trajectory, pace, vae, editVAE, editText, ditEdit, render]
+    static let all: [Stage] = [tokenizer, text, textLong, refiner, refinerLong, tables, dit, ditLoRA, trajectory, pace, vae, editVAE, editText, editVision, ditEdit, render]
 
     static let model = "h3-image"
 
@@ -373,6 +373,34 @@ enum H3ImageStages {
         let patched = H3ImageReferences.patched(sampled, height: cut.height / 16, width: cut.width / 16)
         report.add(Judge.planes("latent \(patched.width)×\(patched.height)", engine: patched.latent, oracle: latent,
                                 witness: witness.float32("latent"), planes: MiniMaxH3ViT.latentChannels))
+        return report
+    }
+
+    // MARK: - An edit's vision copy off the multiple of 32
+
+    /// **The processor's own resize** (`Qwen3VLImages.fitted`, torch's uint8 bicubic): a vision copy keeps a short edge of
+    /// 1024 whatever the long one, and `smart_resize` brings the long one to the multiple of 32 — up on either axis, and
+    /// down. Exact: the copies are kept by the resize step, and the pixels are those of the bytes torch resamples.
+    static let editVision = Stage(
+        model: model, name: "edit-vision",
+        proves: "an edit's vision copy whose long side is off the multiple of 32 (1024 × 1500, 1300 × 1024, 1024 × 1037: kept by the resize step), brought there by the processor's own resize, torch's interpolate in uint8, bicubic with antialias, then normalized and cut to patches",
+        oracle: "tools/oracle/h3-image.py edit-vision", weights: [],
+        rule: "the grids and the pixels identical"
+    ) { invocation in
+        let report = Report(title: "\(model) edit-vision")
+        let goldens = try invocation.goldens.open("h3-image/goldens-h3-image-edit-vision.safetensors")
+        for i in 0..<3 {
+            guard let e = goldens.entries["cut\(i)"], let p = goldens.pointer("cut\(i)"), let grid = goldens.int32("grid\(i)") else {
+                throw Skip("\(goldens.path): no cut\(i) or grid\(i)")
+            }
+            let bytes = Array(UnsafeBufferPointer(start: p.assumingMemoryBound(to: UInt8.self), count: e.shape.reduce(1, *)))
+            let cut = Qwen3VLImages.RGB8(bytes: bytes, width: e.shape[1], height: e.shape[0])
+            let pixels = try Qwen3VLImages.pixels(H3ImageReferences.copies(cut).vision)
+            let size = "\(cut.width)×\(cut.height)"
+            report.add(Judge.identity("grid \(size): \(pixels.gridWidth)×\(pixels.gridHeight)",
+                                      differing: [pixels.gridHeight, pixels.gridWidth] == [Int(grid[1]), Int(grid[2])] ? 0 : 1, of: 1, unit: "grid"))
+            report.add(Judge.identical("pixel_values \(size)", withExtendedLifetime(pixels) { Array(pixels.values) }, goldens.float32("pixel_values\(i)")))
+        }
         return report
     }
 

@@ -15,7 +15,7 @@ final class Qwen3VLTests: XCTestCase {
         XCTAssertTrue(Qwen3VLImages.smartResize(height: 100, width: 100) == (256, 256))  // min_pixels 65 536
     }
 
-    /// Patches in 2×2 merge-block order, the time copy, and the fused normalization.
+    /// Patches in 2×2 merge-block order, the time copy, the fused normalization, and the resize off the multiple of 32.
     func testPixelValuesLayout() throws {
         // 256² (min_pixels): a 16×16 patch grid; each patch's red value is its raster index.
         var bytes = [UInt8](repeating: 0, count: 256 * 256 * 3)
@@ -30,8 +30,11 @@ final class Qwen3VLTests: XCTestCase {
             XCTAssertEqual(p.values[k * 1536 + 256], expected)          // the temporal copy
             XCTAssertEqual(p.values[k * 1536 + 512], (0 - 127.5) / 127.5) // green
         }
-        XCTAssertThrowsError(try Qwen3VLImages.pixels(Qwen3VLImages.RGB8(bytes: [UInt8](repeating: 0, count: 300 * 300 * 3),
-                                                                         width: 300, height: 300)))
+        // Off the multiple of 32, the processor's own resize (torch's bicubic, `TorchResample`): 300² → 288², a flat
+        // picture kept flat (its weights sum to one in fixed point).
+        let flat = try Qwen3VLImages.pixels(Qwen3VLImages.RGB8(bytes: [UInt8](repeating: 200, count: 300 * 300 * 3), width: 300, height: 300))
+        XCTAssertEqual(flat.gridHeight, 18); XCTAssertEqual(flat.gridWidth, 18)
+        XCTAssertTrue(flat.values.allSatisfy { $0 == (200 - 127.5) / 127.5 })
     }
 
     /// Bilinear `align_corners=True` on 48²: the grid's corners land on the table's corners.

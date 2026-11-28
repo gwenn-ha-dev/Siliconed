@@ -56,6 +56,10 @@ The recipe is the publisher's: 6 distilled steps, one PDD head per step, no guid
                                                dequantized int8 layers               -> goldens-h3-image-edit-text
     h3-image.py edit-text-w8a8                 the same in bfloat16, the int8 layers by ComfyUI's int8 product
                                                                                   -> witness-w8a8-h3-image-edit-text
+    h3-image.py edit-vision                    three cuts with a short edge of 1024 and a long one off the multiple of 32
+                                               (a side up, a side up the other way, a side down), each through the resize
+                                               step's vision copy and the processor's own resize (torch's uint8 bicubic)
+                                                                                  -> goldens-h3-image-edit-vision
     h3-image.py dit-edit [--size 512]          an edit's evaluation at step 0, float32 on the dequantized int8 weights: the
                                                two references encoded and sampled off the request's generator (seed 3001),
                                                the presentation to hidden_states[50], `[text | references | image]`, the
@@ -1089,6 +1093,32 @@ def stage_edit_text(dtype: torch.dtype):
         write("witness-w8a8-h3-image-edit-text", payload, {**manifest, "dtype": "bfloat16", **products.describe()})
 
 
+#: Cuts whose short edge is 1024 and long one off the multiple of 32 (left, top, right, bottom): the resize step keeps the
+#: vision copy as it is, and the processor's `smart_resize` resamples it: 1024 × 1500 up to 1504, 1300 × 1024 up to 1312,
+#: 1024 × 1037 down to 1024.
+EDIT_VISION_BOXES = [(200, 100, 1224, 1600), (100, 900, 1400, 1924), (500, 200, 1524, 1237)]
+
+
+def stage_edit_vision():
+    """**The processor's own resize** on an edit's vision copies (`edit_resized`, then H3-Image's `Qwen3VLProcessor`
+    `image_processor`, one picture per call) -> goldens-h3-image-edit-vision: `cut<i>` uint8 `[H, W, 3]`,
+    `pixel_values<i>`, `grid<i>`."""
+    import numpy as np
+    from transformers import Qwen3VLProcessor
+    processor = Qwen3VLProcessor.from_pretrained(common.snapshot(REPOSITORY, ["processor"]) / "processor").image_processor
+    source, payload = edit_source(), {}
+    for i, box in enumerate(EDIT_VISION_BOXES):
+        cut = source.crop(box)
+        vision = edit_resized(cut)[1]
+        assert vision.size == cut.size, f"cut {i}: the resize step changed {cut.size} to {vision.size}"
+        out = processor(images=[vision], return_tensors="pt")
+        payload.update({f"cut{i}": torch.from_numpy(np.array(cut)), f"pixel_values{i}": out["pixel_values"].float(),
+                        f"grid{i}": out["image_grid_thw"].to(torch.int32)})
+        print(f"  cut {i} {cut.size}: grid {out['image_grid_thw'][0].tolist()}", flush=True)
+    write("goldens-h3-image-edit-vision", payload, {"boxes": EDIT_VISION_BOXES, "processor": f"{REPOSITORY} processor/",
+                                                     "resample": "torch.nn.functional.interpolate bicubic antialias, uint8"})
+
+
 #: The edit cases' seed: not the keyframe's 42, so that a reference sampled off a generator of its own would show.
 EDIT_SEED = 3001
 #: The modulation rows of an edit, the references' as the engine's condition stream (`MiniMaxH3Block.Streams`).
@@ -1260,7 +1290,7 @@ def main() -> None:
     global OUT
     common.unbuffered()
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("stage", choices=["tokenizer", "text", "text-w8a8", "refiner", "refiner-bf16", "tables", "dit", "dit-w8a8", "dit-lora", "dit-lora-w8a8", "trajectory", "trajectory-w8a8", "vae", "vae-witness", "vae-bf16", "edit-vae", "edit-vae-witness", "edit-text", "edit-text-w8a8", "dit-edit", "dit-edit-w8a8", "render"])
+    p.add_argument("stage", choices=["tokenizer", "text", "text-w8a8", "refiner", "refiner-bf16", "tables", "dit", "dit-w8a8", "dit-lora", "dit-lora-w8a8", "trajectory", "trajectory-w8a8", "vae", "vae-witness", "vae-bf16", "edit-vae", "edit-vae-witness", "edit-text", "edit-text-w8a8", "edit-vision", "dit-edit", "dit-edit-w8a8", "render"])
     p.add_argument("--variant", choices=["compact"], help="text, text-w8a8: the Compact's published int8 encoder (required)")
     p.add_argument("--size", default="512", help="dit, dit-w8a8, trajectory, trajectory-w8a8, vae, vae-witness, vae-bf16, render: 512, or WIDTHxHEIGHT (768x512: the orientation counter-test)")
     p.add_argument("--long", action="store_true", help="text, text-w8a8, refiner, refiner-bf16: the long prompt (844 tokens)")
@@ -1283,7 +1313,7 @@ def main() -> None:
      "vae": lambda: stage_vae(args.size, torch.float32), "vae-witness": lambda: stage_vae(args.size, torch.float64),
      "vae-bf16": lambda: stage_vae(args.size, torch.bfloat16), "edit-vae": lambda: stage_edit_vae(torch.float32),
      "edit-vae-witness": lambda: stage_edit_vae(torch.float64), "edit-text": lambda: stage_edit_text(torch.float32),
-     "edit-text-w8a8": lambda: stage_edit_text(torch.bfloat16), "dit-edit": lambda: stage_edit_dit(args.size),
+     "edit-text-w8a8": lambda: stage_edit_text(torch.bfloat16), "edit-vision": stage_edit_vision, "dit-edit": lambda: stage_edit_dit(args.size),
      "dit-edit-w8a8": lambda: stage_edit_dit_w8a8(args.size), "render": lambda: stage_render(args.size)}[args.stage]()
 
 

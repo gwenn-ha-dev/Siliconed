@@ -261,6 +261,8 @@ package struct RemoteTraits: Codable, Equatable, Sendable {
     /// Whether its render is a video (`FamilyTraits.video`): the rack's video format.
     package var video: Bool
     package var acceptsDetail: Bool
+    /// The largest area an edit renders at there (`DenoisingModule.editingSurface`): the rack's help and the form's cap.
+    package var editingSurface: Int
     /// The step counts the denoiser has a schedule for, among 1…50.
     package var steps: [Int]
     /// The rack's module names.
@@ -268,11 +270,11 @@ package struct RemoteTraits: Codable, Equatable, Sendable {
     /// How this model's weights are stored on the lending Mac (`WeightFormats`): the rack's labels.
     package var weights: WeightFormats
     package init(maxReferences: Int, readsImages: Bool, citation: ImageCitation = .tag, startsFromImage: Bool, holdsStartImage: Bool = false,
-                 video: Bool = false, acceptsDetail: Bool, steps: [Int], text: String?, encoding: String?, decoding: String?, weights: WeightFormats) {
+                 video: Bool = false, acceptsDetail: Bool, editingSurface: Int = 1024 * 1024, steps: [Int], text: String?, encoding: String?, decoding: String?, weights: WeightFormats) {
         self.weights = weights
         self.maxReferences = maxReferences; self.readsImages = readsImages; self.citation = citation; self.startsFromImage = startsFromImage
         self.holdsStartImage = holdsStartImage; self.video = video
-        self.acceptsDetail = acceptsDetail
+        self.acceptsDetail = acceptsDetail; self.editingSurface = editingSurface
         self.steps = steps; self.text = text; self.encoding = encoding; self.decoding = decoding
     }
 }

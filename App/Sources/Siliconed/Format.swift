@@ -46,6 +46,14 @@ package enum Format {
     /// formats were measured and judged at; B still decides whether the Mac renders them.
     package static let editSurface = 1024 * 1536
 
+    /// **An edit's area, in the app: the denoiser's** (`DenoisingModule.editingSurface`, 1024² by default). Its own rule
+    /// already lands under it; only an image elongated enough that its short side is raised to the floor goes beyond — its
+    /// long side then gives way, to a multiple of 32, the short side kept.
+    package static func cappedForEditing(width: Int, height: Int, surface: Int) -> (width: Int, height: Int) {
+        guard width * height > surface else { return (width, height) }
+        return width >= height ? (surface / height / 32 * 32, height) : (width, surface / width / 32 * 32)
+    }
+
     /// **The multiple each side of `family` must be.**
     package static func multiple(for family: Family) -> Int { family.traits.sideMultiple ?? multiple }
 

@@ -42,16 +42,13 @@ extension AppState {
         return Self.cappedForEditing(RecommendedFormat(f.width, f.height), surface: denoising.editingSurface)
     }
 
-    /// The denoiser's `editingSurface`; 1024² in a mirror, where no chain is read here (the other Mac caps its own quote).
-    var editingSurface: Int { chain?.denoising.editingSurface ?? 1024 * 1024 }
+    /// The denoiser's `editingSurface`; in a mirror, the lender's (`RemoteTraits.editingSurface`: no chain is read here).
+    var editingSurface: Int { (mirror != nil ? traits?.editingSurface : chain?.denoising.editingSurface) ?? 1024 * 1024 }
 
-    /// **An edit's area, in the app: the denoiser's** (`DenoisingModule.editingSurface`, 1024² by default). Its own rule
-    /// already lands under it; only an image elongated enough that its short side is raised to the floor goes beyond — its
-    /// long side then gives way, to a multiple of 32, the short side kept.
+    /// `Format.cappedForEditing` on the app's format.
     nonisolated static func cappedForEditing(_ f: RecommendedFormat, surface: Int) -> RecommendedFormat {
-        guard f.width * f.height > surface else { return f }
-        if f.width >= f.height { return RecommendedFormat(surface / f.height / 32 * 32, f.height) }
-        return RecommendedFormat(f.width, surface / f.width / 32 * 32)
+        let c = Format.cappedForEditing(width: f.width, height: f.height, surface: surface)
+        return RecommendedFormat(c.width, c.height)
     }
 
     /// Why "Generate" is grayed out, or `nil`: the app does not try what the request would refuse

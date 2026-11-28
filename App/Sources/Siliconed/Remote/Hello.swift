@@ -20,7 +20,8 @@ package struct Hello: Codable, Equatable, Sendable {
     /// its movie after its first frame's PNG, `RemoteEntry.movie`, its last image, `RemoteJob.end`, `Origin.endOf`, a model that
     /// holds its frames, `RemoteTraits.holdsStartImage`, and a video's crop refused, `AppRefusal.cropVideo`; 16: a video's codec,
     /// `RemoteJob.videoFormat`, `RemoteEntry.Movie.format`, and its sound's WAV after its movie, `RemoteEntry.Movie.sound`;
-    /// 17: an edit's area refused names the model's, `AppRefusal.editSurface(surface:)`).
+    /// 17: an edit's area refused names the model's, `AppRefusal.editSurface(surface:)`, and a model's traits carry it,
+    /// `RemoteTraits.editingSurface`).
     package static let protocolVersion = 17
 
     package let protocolVersion: Int

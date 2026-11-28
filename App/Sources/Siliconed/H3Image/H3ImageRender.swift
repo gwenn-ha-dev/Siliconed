@@ -57,21 +57,15 @@ package enum H3ImageRender {
             encoding = request.references.isEmpty ? nil : model.chain.encoding as? H3ImageEncodingModule
             guard request.references.isEmpty || encoding != nil else { throw EngineError.notOnEngine(model: model.identifier) }
             var vae: [(rgb: [UInt8], height: Int, width: Int)] = [], vision: [Qwen3VLImages.RGB8] = []
-            for (i, reference) in request.references.enumerated() {
+            for reference in request.references {
                 // `MiniMaxH3ImageEditResizeStep`'s floor: the pipeline refuses a smaller side.
                 guard min(reference.width, reference.height) >= H3ImageReferences.multiple else {
                     throw EngineError.imageTooSmall(side: min(reference.width, reference.height), minimum: H3ImageReferences.multiple)
                 }
                 let copies = H3ImageReferences.copies(reference.rgb8)
-                // A vision copy kept at a short edge of 1024 with a long side off the multiple of 32: the processor would
-                // resample it bicubically, which is not ported — refused before any computation, not after the text.
-                let fitted = Qwen3VLImages.smartResize(height: copies.vision.height, width: copies.vision.width)
-                guard fitted == (copies.vision.height, copies.vision.width) else {
-                    throw ProgramError("h3-image: reference \(i + 1), \(reference.width) × \(reference.height): its vision copy would be "
-                                       + "resampled to \(fitted.width) × \(fitted.height) (bicubic), which is not ported")
-                }
                 vae.append(H3ImageReferences.cells(copies.vae))
-                vision.append(copies.vision)
+                // The processor's resize here, not in `encode`: the text counts its slots on this grid (`tokens`).
+                vision.append(Qwen3VLImages.fitted(copies.vision))
             }
             grids = vae.map { (height: $0.height / H3ImageReferences.cell / 2 * 2, width: $0.width / H3ImageReferences.cell / 2 * 2) }
             (self.vae, self.vision) = (vae, vision)
