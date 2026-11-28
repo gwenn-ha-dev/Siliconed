@@ -4341,42 +4341,42 @@
         }
       }
     },
-    "%lld rows on the ANE" : {
+    "%lld rows on the Neural Engine" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld Zeilen auf der ANE"
+            "value" : "%lld Zeilen auf der Neural Engine"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld filas en el ANE"
+            "value" : "%lld filas en el Neural Engine"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld rangées à l’ANE"
+            "value" : "%lld rangées au Neural Engine"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld righe sull’ANE"
+            "value" : "%lld righe sul Neural Engine"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ANE に %lld 行"
+            "value" : "Neural Engine に %lld 行"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ANE 上 %lld 行"
+            "value" : "Neural Engine 上 %lld 行"
           }
         }
       }
@@ -7445,52 +7445,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ANE %@"
-          }
-        }
-      }
-    },
-    "ANE %@ + GPU %@ TFLOP/s" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANE %@ + GPU %@ TFLOP/s"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "ANE %1$@ + GPU %2$@ TFLOP/s"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANE %@ + GPU %@ TFLOP/s"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANE %@ + GPU %@ TFLOP/s"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANE %@ + GPU %@ TFLOP/s"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANE %@ + GPU %@ TFLOP/s"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ANE %@ + GPU %@ TFLOP/s"
           }
         }
       }
@@ -24298,6 +24252,52 @@
         }
       }
     },
+    "Neural Engine %@ + GPU %@ TFLOP/s" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neural Engine %@ + GPU %@ TFLOP/s"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Neural Engine %1$@ + GPU %2$@ TFLOP/s"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neural Engine %@ + GPU %@ TFLOP/s"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neural Engine %@ + GPU %@ TFLOP/s"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neural Engine %@ + GPU %@ TFLOP/s"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neural Engine %@ + GPU %@ TFLOP/s"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neural Engine %@ + GPU %@ TFLOP/s"
+          }
+        }
+      }
+    },
     "Never under %@ px on a side" : {
       "localizations" : {
         "de" : {
@@ -25304,7 +25304,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auf diesem Mac hat niemand geantwortet: Nichts wurde entfernt."
+            "value" : "Auf jenem Mac hat niemand geantwortet: Nichts wurde entfernt."
           }
         },
         "es" : {
@@ -25316,7 +25316,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Personne n’a répondu sur ce Mac : rien n’a été retiré."
+            "value" : "Personne n’a répondu sur ce Mac-là : rien n’a été retiré."
           }
         },
         "it" : {
@@ -26650,7 +26650,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sur ce Mac : Réglages › Mac › Prêter ce Mac, puis Appairer un Mac…"
+            "value" : "Sur ce Mac-là : Réglages › Mac › Prêter ce Mac, puis Appairer un Mac…"
           }
         },
         "it" : {
@@ -33330,7 +33330,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Siliconed y prend au plus %1$@ des %2$@ de ce Mac."
+            "value" : "Siliconed prend au plus %1$@ des %2$@ de ce Mac-là."
           }
         },
         "it" : {
@@ -35766,7 +35766,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dieser Mac hat das Entfernen abgelehnt: Nichts wurde entfernt."
+            "value" : "Jener Mac hat das Entfernen abgelehnt: Nichts wurde entfernt."
           }
         },
         "es" : {
@@ -35778,7 +35778,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce Mac a refusé le retrait : rien n’a été retiré."
+            "value" : "Ce Mac-là a refusé le retrait : rien n’a été retiré."
           }
         },
         "it" : {
@@ -35806,7 +35806,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dieser Mac bietet %@ nicht an."
+            "value" : "Jener Mac bietet %@ nicht an."
           }
         },
         "es" : {
@@ -35818,7 +35818,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce Mac ne propose pas %@."
+            "value" : "Ce Mac-là ne propose pas %@."
           }
         },
         "it" : {
@@ -35846,7 +35846,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dieser Mac fragt bereits wegen einer anderen Entfernung: Versuchen Sie es nach der Antwort erneut."
+            "value" : "Jener Mac fragt bereits wegen einer anderen Entfernung: Versuchen Sie es nach der Antwort erneut."
           }
         },
         "es" : {
@@ -35858,7 +35858,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce Mac demande déjà pour un autre retrait : réessayez une fois la réponse donnée."
+            "value" : "Ce Mac-là demande déjà pour un autre retrait : réessayez une fois la réponse donnée."
           }
         },
         "it" : {
@@ -35886,7 +35886,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dieser Mac ist beschäftigt: Seine Bibliothek kann sich ändern, sobald Rendering, Installation oder Messung fertig sind."
+            "value" : "Jener Mac ist beschäftigt: Seine Bibliothek kann sich ändern, sobald Rendering, Installation oder Messung fertig sind."
           }
         },
         "es" : {
@@ -35898,7 +35898,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce Mac est occupé : sa bibliothèque pourra changer une fois son rendu, son installation ou sa mesure terminés."
+            "value" : "Ce Mac-là est occupé : sa bibliothèque pourra changer une fois son rendu, son installation ou sa mesure terminés."
           }
         },
         "it" : {
@@ -36852,7 +36852,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das Laufwerk der Bibliothek dieses Macs ist nicht angeschlossen."
+            "value" : "Das Laufwerk der Bibliothek jenes Macs ist nicht angeschlossen."
           }
         },
         "es" : {
@@ -36864,7 +36864,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le disque de la bibliothèque de ce Mac n’est pas branché."
+            "value" : "Le disque de la bibliothèque de ce Mac-là n’est pas branché."
           }
         },
         "it" : {
@@ -42538,7 +42538,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dies ist die Bibliothek von „%@“: Nur dieser Mac kann sie öffnen, verschieben oder im Finder zeigen."
+            "value" : "Dies ist die Bibliothek von „%@“: Nur jener Mac kann sie öffnen, verschieben oder im Finder zeigen."
           }
         },
         "es" : {
@@ -42550,7 +42550,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "C’est la bibliothèque de « %@ » : seul ce Mac peut l’ouvrir, la déplacer ou la montrer dans le Finder."
+            "value" : "C’est la bibliothèque de « %@ » : seul ce Mac-là peut l’ouvrir, la déplacer ou la montrer dans le Finder."
           }
         },
         "it" : {
@@ -47706,48 +47706,48 @@
         }
       }
     },
-    "busy: ANE %@, GPU %@" : {
+    "busy: Neural Engine %@, GPU %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ausgelastet: ANE %1$@, GPU %2$@"
+            "value" : "ausgelastet: Neural Engine %1$@, GPU %2$@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "busy: ANE %1$@, GPU %2$@"
+            "value" : "busy: Neural Engine %1$@, GPU %2$@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ocupado: ANE %1$@, GPU %2$@"
+            "value" : "ocupado: Neural Engine %1$@, GPU %2$@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "occupés : ANE %1$@, GPU %2$@"
+            "value" : "occupés : Neural Engine %1$@, GPU %2$@"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "occupato: ANE %1$@, GPU %2$@"
+            "value" : "occupato: Neural Engine %1$@, GPU %2$@"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "稼働：ANE %1$@、GPU %2$@"
+            "value" : "稼働：Neural Engine %1$@、GPU %2$@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "占用：ANE %1$@，GPU %2$@"
+            "value" : "占用：Neural Engine %1$@，GPU %2$@"
           }
         }
       }
@@ -52140,7 +52140,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "refusé : ce Mac a oublié celui-ci ; appairez de nouveau"
+            "value" : "refusé : ce Mac-là a oublié celui-ci ; appairez de nouveau"
           }
         },
         "it" : {
@@ -52248,7 +52248,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "das Entfernen von „%@“ wartet auf einen Klick an diesem Mac"
+            "value" : "das Entfernen von „%@“ wartet auf einen Klick an jenem Mac"
           }
         },
         "es" : {
@@ -52260,7 +52260,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "retirer de « %@ » attend un clic sur ce Mac"
+            "value" : "retirer de « %@ » attend un clic sur ce Mac-là"
           }
         },
         "it" : {
