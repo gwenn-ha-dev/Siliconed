@@ -148,13 +148,16 @@ package struct RemoteJob: Codable, Equatable, Sendable {
     package var strength: Double?
     /// **A video's last frame** (`Request.lastImage`): read only where the lender's model holds its frames.
     package var end: RemoteReference?
+    /// **A video's codec** (`Request.videoFormat`); `nil`: HEVC.
+    package var videoFormat: SiliconedMovie.Format?
 
     package init(ordinal: Int, model: String, modelName: String, prompt: String, width: Int, height: Int, steps: Int,
                  defaultSteps: Int?, loras: [RemoteLoRA], seeds: [UInt64], detail: Detail, solver: Solver,
                  previews: Bool, references: [RemoteReference] = [],
                  variations: [Variation] = [], modelPrompt: String? = nil, subjectImages: Int? = nil,
-                 start: RemoteReference? = nil, strength: Double? = nil, end: RemoteReference? = nil) {
-        self.start = start; self.strength = strength; self.end = end
+                 start: RemoteReference? = nil, strength: Double? = nil, end: RemoteReference? = nil,
+                 videoFormat: SiliconedMovie.Format? = nil) {
+        self.start = start; self.strength = strength; self.end = end; self.videoFormat = videoFormat
         self.references = references; self.variations = variations
         self.modelPrompt = modelPrompt; self.subjectImages = subjectImages
         self.ordinal = ordinal; self.model = model; self.modelName = modelName; self.prompt = prompt
@@ -211,11 +214,27 @@ package struct RemoteEntry: Codable, Equatable, Sendable {
     /// An enlargement's source, by its history ordinal (`nil`: it left the history): the borrowing Mac lays
     /// it under the enlarged image, as the curtain does here — it has no original of its own.
     package var enlargedFrom: Int?
-    /// A video's movie: its bytes at the blob's end, its frames and their rate.
+    /// A video's movie: its bytes after the PNG, then its sound's WAV (`sound` bytes, 0: none), its frames, their rate and
+    /// its codec.
     package var movie: Movie?
     package struct Movie: Codable, Equatable, Sendable {
         package var bytes: Int, frames: Int, framesPerSecond: Int
-        package init(bytes: Int, frames: Int, framesPerSecond: Int) { (self.bytes, self.frames, self.framesPerSecond) = (bytes, frames, framesPerSecond) }
+        package var format: SiliconedMovie.Format, sound: Int
+        package init(bytes: Int, frames: Int, framesPerSecond: Int, format: SiliconedMovie.Format, sound: Int) {
+            (self.bytes, self.frames, self.framesPerSecond, self.format, self.sound) = (bytes, frames, framesPerSecond, format, sound)
+        }
+        package init(_ file: SiliconedMovie.File) {
+            self.init(bytes: file.data.count, frames: file.frames, framesPerSecond: file.framesPerSecond, format: file.format, sound: file.sound?.count ?? 0)
+        }
+        /// The file again from the blob it came at the end of; `nil`: its counts do not fit it.
+        package func file(in blob: Data) -> (png: Data, movie: SiliconedMovie.File)? {
+            let tail = bytes + sound
+            guard bytes >= 0, sound >= 0, tail <= blob.count else { return nil }
+            let rest = Data(blob.suffix(tail))
+            return (Data(blob.prefix(blob.count - tail)),
+                    SiliconedMovie.File(data: Data(rest.prefix(bytes)), frames: frames, framesPerSecond: framesPerSecond,
+                                        format: format, sound: sound > 0 ? Data(rest.suffix(sound)) : nil))
+        }
     }
 
     package init(ordinal: Int, job: RemoteJob, width: Int, height: Int, seed: UInt64, timings: Engine.Timings,
@@ -237,6 +256,8 @@ package struct RemoteTraits: Codable, Equatable, Sendable {
     package var startsFromImage: Bool
     /// Whether that image is a frame it holds (`DenoisingModule.holdsStartImage`): no strength.
     package var holdsStartImage: Bool
+    /// Whether its render is a video (`FamilyTraits.video`): the rack's video format.
+    package var video: Bool
     package var acceptsDetail: Bool
     /// The step counts the denoiser has a schedule for, among 1…50.
     package var steps: [Int]
@@ -244,11 +265,11 @@ package struct RemoteTraits: Codable, Equatable, Sendable {
     package var text: String?, encoding: String?, decoding: String?
     /// How this model's weights are stored on the lending Mac (`WeightFormats`): the rack's labels.
     package var weights: WeightFormats
-    package init(maxReferences: Int, readsImages: Bool, startsFromImage: Bool, holdsStartImage: Bool = false, acceptsDetail: Bool,
+    package init(maxReferences: Int, readsImages: Bool, startsFromImage: Bool, holdsStartImage: Bool = false, video: Bool = false, acceptsDetail: Bool,
                  steps: [Int], text: String?, encoding: String?, decoding: String?, weights: WeightFormats) {
         self.weights = weights
         self.maxReferences = maxReferences; self.readsImages = readsImages; self.startsFromImage = startsFromImage
-        self.holdsStartImage = holdsStartImage
+        self.holdsStartImage = holdsStartImage; self.video = video
         self.acceptsDetail = acceptsDetail
         self.steps = steps; self.text = text; self.encoding = encoding; self.decoding = decoding
     }

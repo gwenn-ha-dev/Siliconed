@@ -143,6 +143,7 @@ final class RemoteControl {
             .merging(r.isVariation ? ["variation": Self.json(r.variations)] : [:]) { a, _ in a }
             .merging(r.detail == .normal ? [:] : ["detail": r.detail.rawValue]) { a, _ in a }
             .merging(r.solver == .euler ? [:] : ["solver": r.solver.rawValue]) { a, _ in a }
+            .merging(r.videoFormat == .hevc ? [:] : ["video_format": r.videoFormat.rawValue]) { a, _ in a }
             // The image it starts from — an img2img's, with its strength, or a video's first frame, held, with none.
             .merging(t.start.map { ["start_image": $0.name] } ?? [:]) { a, _ in a }
             .merging(r.strength.map { ["strength": Response.number($0)] } ?? [:]) { a, _ in a }
@@ -171,7 +172,10 @@ final class RemoteControl {
             "references": r.references,
             "loras": r.loras.map { ["lora": Self.shortName($0.path), "strength": Response.number($0.strength)] }]
         if r.isVariation { o["variation"] = Self.json(r.variations) }
-        if let m = e.movie { o["video"] = ["frames": m.frames, "fps": m.framesPerSecond, "seconds": Response.number(m.seconds), "bytes": m.data.count] }
+        if let m = e.movie {
+            o["video"] = ["frames": m.frames, "fps": m.framesPerSecond, "seconds": Response.number(m.seconds), "bytes": m.data.count,
+                          "format": m.format.rawValue, "sound_bytes": m.sound?.count ?? 0]
+        }
         if let start = e.start { o["start_image"] = start.name }
         if let s = r.strength { o["strength"] = Response.number(s) }
         if let end = e.end { o["last_image"] = end.name }

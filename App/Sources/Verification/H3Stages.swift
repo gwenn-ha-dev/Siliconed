@@ -11,7 +11,7 @@ import Siliconed
 // (diffusers 0.43, `tools/oracle/requirements-h3.txt`).
 
 enum H3Stages {
-    static let all: [Stage] = [vae, keyframe, keyframeText, audio, movie, dit, ditKeyframe, trajectory, pace, render]
+    static let all: [Stage] = [vae, keyframe, keyframeText, audio, movie, dit, ditLoRA, ditKeyframe, trajectory, pace, render]
 
     static let model = "h3"
 
@@ -231,6 +231,62 @@ enum H3Stages {
         oracle: "tools/oracle/h3-video.py dit --size {size}; dit-w8a8 --size {size}", weights: ["DiT"],
         rule: "the rule against diffusers in float32 on the dequantized int8 weights (the curve form's recipe, ComfyUI's), with the W8A8 run beside it; model_out per latent plane, audio_out per channel; the orientation counter-test"
     ) { invocation in try evaluated(invocation) }
+
+    /// **The same evaluation under a user's LoRA** (H3-Image's `dit-lora`): read in its published file (musubi-tuner's flat
+    /// names), recognized by its base, beside each product of the blocks; the bar the W8A8 run under the same LoRA.
+    static let ditLoRA = Stage(
+        model: model, name: "dit-lora",
+        proves: "the evaluation of `dit` under a user's LoRA read in its published file (the golden's: musubi-tuner's flat names, its alpha, the blocks' four products, strength 1), recognized as this family's by its base, the low-rank path beside each product: the refined text, the video's velocity per latent plane and the audio's per channel",
+        sizes: ["768x512"], options: ["--lora"],
+        oracle: "tools/oracle/h3-video.py dit --size {size} (the reference without the LoRA, said beside); under it, dit-lora --lora FILE --size {size} (h3/goldens-h3-dit-lora-user-{size}-22, whose manifest names the LoRA's file) and dit-lora-w8a8 --lora FILE --size {size} (its bar)",
+        weights: ["DiT", "the LoRA"],
+        rule: "the file recognized as this family's, every module applied; text_in, model_out and audio_out against the float32 reference under the LoRA: no further than the W8A8 run under the same LoRA is from it, + 25 % (H3-Image's dit-lora rule, 28/11)"
+    ) { invocation in
+        let stem = "h3/goldens-h3-dit-lora-user-\(invocation.size)-22"
+        let goldens = try invocation.goldens.open(stem + ".safetensors"), info = try invocation.goldens.manifest(stem)
+        guard let named = info["user_lora"] as? String, let step = info["step"] as? Int else { throw Skip("\(stem): no user_lora or step in its manifest") }
+        guard let file = invocation.extras["--lora"] else { throw Skip("the golden's LoRA is not given: --lora <\(named)>") }
+        guard (file as NSString).lastPathComponent == named else { throw UsageError("--lora \(file): the golden's is \(named)") }
+        let report = Report(title: "\(model) dit-lora compact \(invocation.size)", half: "W8A8")
+        let lora = try LoRAFile(file)
+        let unapplied = lora.unapplied(by: LoRAStack.modules(of: .h3))
+        report.add(Judge.holds("modules applied", unapplied.isEmpty && lora.family() == .h3,
+                               note: "\(lora.modules.count - unapplied.count) of \(lora.modules.count), base \(lora.base ?? "none")"
+                                   + (unapplied.first.map { ", not \($0)" } ?? "")))
+        let stack = try LoRAStack([LoRAEntry(file)], on: .h3)
+        let half = try invocation.goldens.int8("h3/witness-w8a8-h3-dit-lora-user-\(invocation.size)-22.safetensors",
+                                               script: "tools/oracle/h3-video.py dit-lora-w8a8 --lora \(named) --size \(invocation.size)")
+        let base = try invocation.goldens.open("h3/goldens-h3-dit-compact-\(invocation.size)-22.safetensors")
+        let text = try invocation.goldens.open("h3-image/goldens-h3-image-text-compact.safetensors")
+        guard let latentEntry = goldens.entries["latent_in"], let latent = goldens.float32("latent_in"), let audio = goldens.float32("audio_in"),
+              let audioEntry = goldens.entries["audio_in"], let l1 = base.float32("latent_in"), Array(latent) == Array(l1),
+              let hiddenEntry = text.entries["hidden"], let hidden = text.float32("hidden") else {
+            throw Skip("\(stem): its inputs missing, or not the dit golden's")
+        }
+        let (frames, h, w, a) = (latentEntry.shape[1], latentEntry.shape[2], latentEntry.shape[3], audioEntry.shape[0] / 2)
+        let path = try MapCheck.use(Library.processWide.map(Family.h3.ditMap(.compact)), golden: .eightBit)
+        let (velocity, refined): ((video: [Float], audio: [Float]), [Float]) = try {
+            let denoiser = try H3Denoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), frames: frames,
+                                          latentHeight: h, latentWidth: w, audio: a, loras: stack, boundaries: true)
+            defer { denoiser.close() }
+            print("h3 dit-lora: " + denoiser.described)
+            return (try denoiser.velocity(Array(latent), audio: Array(audio), step: step), denoiser.text!)
+        }()
+        for (name, engine, columns) in [("text_in", refined, MiniMaxH3Refiner.width), ("model_out", velocity.video, h * w),
+                                        ("audio_out", velocity.audio, 32)] {
+            guard let underLoRA = goldens.float32(name), let alone = base.float32(name), let halfUnder = half.float32(name) else {
+                report.add(Judge.missing(name)); continue
+            }
+            let reference = channelError(Array(halfUnder), underLoRA, columns: columns)
+            let moved = channelError(Array(alone), underLoRA, columns: columns).worst
+            let ours = channelError(engine, underLoRA, columns: columns)
+            let threshold = max(Judge.floor, 1.25 * reference.worst)
+            report.add(Measure(boundary: name, worst: ours.worst, median: ours.median, channel: ours.channel, atWitness: nil,
+                               threshold: threshold, passed: ours.worst <= threshold,
+                               note: String(format: "W8A8 under the LoRA %.2e (median %.2e); the LoRA alone %.2e", reference.worst, reference.median, moved)))
+        }
+        return report
+    }
 
     /// **The same evaluation with keyframes** (fl2va), on its own case: their presentation to hidden_states[50] (each
     /// vision block tagged visual), their latents noised to t = 0.999 by the seed's first draws, one a keyframe in packed

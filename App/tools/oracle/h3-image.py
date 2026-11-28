@@ -24,6 +24,12 @@ The recipe is the publisher's: 6 distilled steps, one PDD head per step, no guid
                                                by ComfyUI's code (`load_dit`): the refined text, the image's embedding,
                                                block 0's attention and feed-forward, blocks 0, 1, 25, 49, block 49's
                                                modulation rows, the velocity  -> goldens-h3-image-dit-compact-<size>
+    h3-image.py dit-lora --lora FILE [--size 512]   `dit` with a user's LoRA merged into the float32 dequantized weights, as
+                                               diffusers 0.43 converts it (`_convert_non_diffusers_minimax_h3_lora_to_diffusers`),
+                                               strength 1               -> goldens-h3-image-dit-lora-user-<size>
+    h3-image.py dit-lora-w8a8 --lora FILE [--size 512]   its bar: `dit-w8a8`, the LoRA beside each product in bfloat16 as
+                                               PEFT adds it (the int8 codes untouched)
+                                                                 -> witness-w8a8-h3-image-dit-lora-user-<size>
     h3-image.py trajectory [--size 512]        the six steps in float32 (the published scheduler)
                                                                         -> goldens-h3-image-trajectory-compact-<size>
     h3-image.py trajectory-w8a8 [--size 512]   each step in W8A8 from the reference's latent
@@ -442,7 +448,50 @@ def curve_norm_out(projection):
     return forward
 
 
-def load_dit(dtype: torch.dtype):
+class LoraMerged:
+    """A `quantized.Variant` with a LoRA merged on read, `W' = W + B @ A` in float32 on the dequantized weight (the algebra
+    of what PEFT adds beside, `(x · Aᵀ) · Bᵀ`, up to float32 rounding); `pairs` by the map's module names, any `alpha`
+    already folded by diffusers' converter. Every module must name a weight of the map."""
+
+    def __init__(self, base, pairs: dict):
+        self.base, self.keys = base, base.keys
+        self.factors = {module + ".weight": pair for module, pair in pairs.items()}
+        missing = sorted(set(self.factors) - set(base.keys))
+        if missing:
+            raise SystemExit(f"{len(missing)} LoRA modules without a DiT weight, e.g. {missing[:3]}")
+        self.merged: set[str] = set()
+
+    def tensor(self, key: str, dtype: torch.dtype) -> torch.Tensor:
+        if key not in self.factors:
+            return self.base.tensor(key, dtype)
+        a, b = self.factors[key]
+        self.merged.add(key)
+        return (self.base.tensor(key, torch.float32) + b.float() @ a.float()).to(dtype)
+
+    def under(self, prefix: str, dtype: torch.dtype) -> dict:
+        n = len(prefix)
+        return {k[n:]: self.tensor(k, dtype) for k in self.keys if k.startswith(prefix)}
+
+    def describe(self) -> dict:
+        return self.base.describe()
+
+
+def read_lora(path: Path) -> dict:
+    """A user's LoRA as diffusers 0.43 loads it into H3: its file through `_convert_non_diffusers_minimax_h3_lora_to_diffusers`
+    (the names, `qkv` split in thirds, `fc1`'s halves swapped, `.alpha` folded), PEFT's α = r for a file without one
+    (scale 1, `get_peft_kwargs`). -> {map module: (A, B)}."""
+    from safetensors.torch import load_file
+    from diffusers.loaders.lora_conversion_utils import _convert_non_diffusers_minimax_h3_lora_to_diffusers as convert
+    state = convert(load_file(str(path)))
+    pairs = {}
+    for key, value in state.items():
+        module, side = key.removeprefix("transformer.").rsplit(".lora_", 1)
+        pairs.setdefault(module, [None, None])[{"A.weight": 0, "B.weight": 1}[side]] = value
+    assert all(a is not None and b is not None for a, b in pairs.values()), "a LoRA module without both factors"
+    return {m: (a, b) for m, (a, b) in pairs.items()}
+
+
+def load_dit(dtype: torch.dtype, lora: dict | None = None):
     """`MiniMaxH3ImageTransformer2DModel` on `meta`, from the Compact's published file (`quantized.Variant`: the int8 codes
     dequantized by comfy_kitchen in float32, rounded once to `dtype`; the blocks streamed), the curve form's recipe set in
     by ComfyUI's code: the time as `_time_embedding`, each `adaln_proj` and the final layer's as `AdalnProj` in float32,
@@ -457,6 +506,8 @@ def load_dit(dtype: torch.dtype):
     model.rope = MiniMaxH3ImageRotaryPosEmbed(model.config.rope_freq_dim, model.config.rope_theta)
     f, source = dit_file()
     variant = quantized.Variant("h3-image", "compact")
+    if lora:
+        variant = LoraMerged(variant, lora)
     curve_keys = {"time_proj.", "time_embedder.", "pdd_proj_out.", "norm_out.linear."}
     wanted = {k for k in model.state_dict() if not k.startswith(tuple(curve_keys)) and ".adaln_proj." not in k}
     if set(variant.keys) != wanted:
@@ -587,6 +638,73 @@ def stage_dit(size: str):
     model, _ = load_dit(torch.float32)
     payload, manifest = evaluate_dit(model, size, torch.float32)
     write(f"goldens-h3-image-dit-compact-{common.parse_size(size)[2]}", payload, {**manifest, "dtype": "float32"})
+
+
+def stage_dit_lora(size: str, lora: Path):
+    """`dit` with a user's LoRA merged into the float32 dequantized weights, strength 1, on the `dit` golden's own inputs
+    (`read_lora`, `LoraMerged`); then what the LoRA moves against the DiT alone (the `dit` golden), per latent plane: the
+    golden discriminates only if that gap is far above the engine's error on the DiT alone."""
+    import hashlib
+    if not lora.is_file():
+        raise SystemExit(f"{lora}: no such file")
+    digest = hashlib.sha256(lora.read_bytes()).hexdigest()
+    pairs = read_lora(lora)
+    ranks = sorted({a.shape[0] for a, _ in pairs.values()})
+    print(f"  {lora.name}: {len(pairs)} map modules, ranks {ranks}")
+    model, _ = load_dit(torch.float32, lora=pairs)
+    payload, manifest = evaluate_dit(model, size, torch.float32)
+    merged = model.variant.merged
+    assert merged == set(model.variant.factors), f"{len(set(model.variant.factors) - merged)} LoRA modules never read"
+    name = common.parse_size(size)[2]
+    moved = {}
+    base_path = OUT / f"goldens-h3-image-dit-compact-{name}.safetensors"
+    if base_path.is_file():
+        base = common.read_golden(OUT, f"goldens-h3-image-dit-compact-{name}", f"h3-image.py dit --size {size}")
+        for key in ("text_in", "block0_out", "block49_out", "model_out"):
+            x, y = payload[key].double(), base[key].double()
+            moved[key] = float((x - y).norm() / y.norm())
+            print(f"  the LoRA moves {key}: |d|/|alone| = {moved[key]:.3e}")
+    write(f"goldens-h3-image-dit-lora-user-{name}", payload,
+          {**manifest, "dtype": "float32", "user_lora": lora.name, "user_lora_sha256": digest, "user_lora_ranks": ranks,
+           "user_lora_weight": 1.0, "user_lora_modules": len(pairs), "user_vs_alone": moved,
+           "lora_converter": "diffusers 0.43 _convert_non_diffusers_minimax_h3_lora_to_diffusers"})
+
+
+class LoraBeside:
+    """One linear's forward, then PEFT's `lora_B(lora_A(x))` beside it in the module's dtype (bfloat16), the scale folded
+    by the converter: what a LoRA adds to a layer whose weight it leaves as published (an int8 one's codes)."""
+
+    def __init__(self, forward, a: torch.Tensor, b: torch.Tensor):
+        self.forward, self.a, self.b = forward, a, b
+
+    def __call__(self, x: torch.Tensor) -> torch.Tensor:
+        return self.forward(x) + (x @ self.a.to(x.dtype).T) @ self.b.to(x.dtype).T
+
+
+def stage_dit_lora_w8a8(size: str, lora: Path):
+    """The bar of `dit-lora`: `dit-w8a8` (ComfyUI's int8 products on the published codes, bfloat16 elsewhere) with the
+    user's LoRA beside each product it adapts (`LoraBeside`), on the same inputs -> witness-w8a8-h3-image-dit-lora-user-<size>."""
+    import hashlib
+    if not lora.is_file():
+        raise SystemExit(f"{lora}: no such file")
+    pairs = read_lora(lora)
+    model, _ = load_dit(torch.bfloat16)
+    products = quantized.Int8Products(model, model.variant)
+    adapted = 0
+    for name, m in model.named_modules():
+        if name in pairs:
+            assert isinstance(m, torch.nn.Linear), name
+            a, b = pairs[name]
+            m.forward = LoraBeside(m.forward, a, b)
+            adapted += 1
+    assert adapted == len(pairs), f"{len(pairs) - adapted} LoRA modules without a linear"
+    payload, manifest = evaluate_dit(model, size, torch.bfloat16)
+    assert products.calls == len(products.layers), (products.calls, len(products.layers))
+    write(f"witness-w8a8-h3-image-dit-lora-user-{common.parse_size(size)[2]}",
+          {k: v for k, v in payload.items() if k not in ("latent_in", "timestep")},
+          {**manifest, "dtype": "bfloat16", "int8": products.describe(), "user_lora": lora.name,
+           "user_lora_sha256": hashlib.sha256(lora.read_bytes()).hexdigest(), "user_lora_modules": adapted,
+           "lora": "beside each product in bfloat16 (PEFT's), the codes untouched"})
 
 
 def stage_dit_w8a8(size: str):
@@ -790,10 +908,11 @@ def main() -> None:
     global OUT
     common.unbuffered()
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("stage", choices=["tokenizer", "text", "text-w8a8", "refiner", "refiner-bf16", "tables", "dit", "dit-w8a8", "trajectory", "trajectory-w8a8", "vae", "vae-witness", "vae-bf16", "render"])
+    p.add_argument("stage", choices=["tokenizer", "text", "text-w8a8", "refiner", "refiner-bf16", "tables", "dit", "dit-w8a8", "dit-lora", "dit-lora-w8a8", "trajectory", "trajectory-w8a8", "vae", "vae-witness", "vae-bf16", "render"])
     p.add_argument("--variant", choices=["compact"], help="text, text-w8a8: the Compact's published int8 encoder (required)")
     p.add_argument("--size", default="512", help="dit, dit-w8a8, trajectory, trajectory-w8a8, vae, vae-witness, vae-bf16, render: 512, or WIDTHxHEIGHT (768x512: the orientation counter-test)")
     p.add_argument("--long", action="store_true", help="text, text-w8a8, refiner, refiner-bf16: the long prompt (844 tokens)")
+    p.add_argument("--lora", type=Path, help="dit-lora: the user's LoRA file")
     p.add_argument("--goldens", help="output folder (default: $SILICONED_GOLDENS, else ./goldens)")
     args = p.parse_args()
     if args.stage.startswith("text") and args.variant != "compact":
@@ -806,6 +925,8 @@ def main() -> None:
      "text-w8a8": lambda: stage_text_w8a8(args.long), "refiner": lambda: stage_refiner(args.long, torch.float32),
      "refiner-bf16": lambda: stage_refiner(args.long, torch.bfloat16), "tables": stage_tables,
      "dit": lambda: stage_dit(args.size), "dit-w8a8": lambda: stage_dit_w8a8(args.size),
+     "dit-lora": lambda: stage_dit_lora(args.size, args.lora or p.error("dit-lora takes --lora FILE")),
+     "dit-lora-w8a8": lambda: stage_dit_lora_w8a8(args.size, args.lora or p.error("dit-lora-w8a8 takes --lora FILE")),
      "trajectory": lambda: stage_trajectory(args.size), "trajectory-w8a8": lambda: stage_trajectory_w8a8(args.size),
      "vae": lambda: stage_vae(args.size, torch.float32), "vae-witness": lambda: stage_vae(args.size, torch.float64),
      "vae-bf16": lambda: stage_vae(args.size, torch.bfloat16), "render": lambda: stage_render(args.size)}[args.stage]()

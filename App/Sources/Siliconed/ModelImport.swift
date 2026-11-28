@@ -234,6 +234,10 @@ extension LoRAFile {
     /// Why no family applies the file: the closest one's modules it does not reach — a family reaching none of them is
     /// not close (all missing all, the first one would be named: issue 17, a LoRA of one family refused as another's).
     func refusal() -> String {
+        if !fitting.isEmpty {
+            return "its modules are those of \(fitting.map(\.rawValue).joined(separator: ", ")), and its file names "
+                + (base.map { "\($0) as its base, none of theirs" } ?? "no base")
+        }
         let closest = Family.allCases.map { ($0, unapplied(by: LoRAStack.modules(of: $0))) }.min { $0.1.count < $1.1.count }
         guard let closest, closest.1.count < modules.count else {
             return "none of its \(modules.count) modules is one a family adapts, e.g. \(modules.keys.sorted().prefix(2).joined(separator: ", "))"

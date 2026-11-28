@@ -54,7 +54,7 @@ package enum H3ImageRender {
         /// `height`, `width`: the render's grid (32 px a cell); the DiT's latent is the VAE's, twice as fine.
         func denoiser(height: Int, width: Int) throws -> any RenderDenoiser {
             guard let hidden else { preconditionFailure("the text before the DiT") }
-            return try H3ImageDenoiser(map: inputs.denoising.map, hidden: hidden, latentHeight: 2 * height, latentWidth: 2 * width)
+            return try H3ImageDenoiser(map: inputs.denoising.map, hidden: hidden, loras: inputs.loras, latentHeight: 2 * height, latentWidth: 2 * width)
         }
 
         /// The refined text given as the DiT opened (`H3ImageDenoiser`).
@@ -64,8 +64,8 @@ package enum H3ImageRender {
             let file = try MapWeights.dit(inputs.denoising.map, marker: H3ImageSession.marker)
             let geometry = H3ImageSession.Geometry(latentHeight: 2 * height, latentWidth: 2 * width, text: ids.count)
             return try Qwen3Encoder(config: .miniMaxH3, path: inputs.text.map).prepare(tokens: ids.count)
-                + MiniMaxH3Refiner.prepare(rows: ids.count, file: file)
-                + H3ImageSession.prepare(file: file, geometry: geometry, budget: MemoryBudget.machineCeiling())
+                + MiniMaxH3Refiner.prepare(rows: ids.count, file: file, loras: inputs.loras, on: .h3Image)
+                + H3ImageSession.prepare(file: file, geometry: geometry, loras: inputs.loras, budget: MemoryBudget.machineCeiling())
         }
     }
 }
@@ -83,19 +83,20 @@ package final class H3ImageDenoiser {
     /// it in place, and its caller holds none past the next.
     private var velocities: [Float]
 
-    /// `hidden`: the encoder's hidden_states[50] `[T, 5120]`. `boundaries`: the functions that write block 0's inner
-    /// boundaries loaded too, and the refined text kept (a check's).
-    package init(map path: String, hidden: HostTensor, latentHeight: Int, latentWidth: Int, boundaries: Bool = false) throws {
+    /// `hidden`: the encoder's hidden_states[50] `[T, 5120]`; `loras`, on the refiner's and the DiT's products. `boundaries`:
+    /// the functions that write block 0's inner boundaries loaded too, and the refined text kept (a check's).
+    package init(map path: String, hidden: HostTensor, loras: LoRAStack = .none, latentHeight: Int, latentWidth: Int,
+                 boundaries: Bool = false) throws {
         let file = try MapWeights.dit(path, marker: H3ImageSession.marker)
         self.file = file
         curve = try MiniMaxH3Curve.curve(file, times: MiniMaxH3Curve.times(H3ImageDenoisingModule(map: path).sigmas(steps: 6)))
         let budget = MemoryBudget.machineCeiling()
-        let rows = try blocking { try await MiniMaxH3Refiner.refine(hidden, file: file) }.rows
+        let rows = try blocking { try await MiniMaxH3Refiner.refine(hidden, file: file, loras: loras, on: .h3Image) }.rows
         text = boundaries ? rows : nil
         velocities = [Float](repeating: 0, count: LatentSpace.h3Image.channels / 4 * latentHeight * latentWidth)
         let geometry = H3ImageSession.Geometry(latentHeight: latentHeight, latentWidth: latentWidth, text: hidden.shape[0])
         session = try blocking {
-            let session = try await H3ImageSession.open(file: file, geometry: geometry, taps: boundaries, budget: budget)
+            let session = try await H3ImageSession.open(file: file, geometry: geometry, loras: loras, taps: boundaries, budget: budget)
             await session.setText(rows)
             return session
         }

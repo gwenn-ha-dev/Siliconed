@@ -148,7 +148,8 @@ package enum H3Render {
         func denoiser(height: Int, width: Int) throws -> any RenderDenoiser {
             guard let hidden else { preconditionFailure("the text before the DiT") }
             return try H3Denoiser(map: inputs.denoising.map, hidden: hidden, frames: shape.latentFrames, latentHeight: shape.latentHeight,
-                                  latentWidth: shape.latentWidth, audio: shape.audio, anchors: anchors, pictures: presentation?.blocks ?? [])
+                                  latentWidth: shape.latentWidth, audio: shape.audio, anchors: anchors, pictures: presentation?.blocks ?? [],
+                                  loras: inputs.loras)
         }
 
         /// The refined text given as the DiT opened (`H3Denoiser`).
@@ -172,15 +173,16 @@ package enum H3Render {
             // A keyframe's tower is not prepared: it compiles as it loads, as Qwen-Image 2.1's edit's.
             return try Qwen3Encoder(config: .miniMaxH3, path: inputs.text.map).prepare(tokens: ids.count)
                 + (keyframes.first.map { try H3VAEEncoder.prepare(path: $0.encoding.path, budget: MemoryBudget.machineCeiling()) } ?? [])
-                + MiniMaxH3Refiner.prepare(rows: ids.count, file: file)
-                + H3Session.prepare(file: file, geometry: geometry, budget: MemoryBudget.machineCeiling())
+                + MiniMaxH3Refiner.prepare(rows: ids.count, file: file, loras: inputs.loras, on: .h3)
+                + H3Session.prepare(file: file, geometry: geometry, loras: inputs.loras, budget: MemoryBudget.machineCeiling())
         }
 
         /// Judged before the text, as the VAEs are: the keyframes' encoder too, which opens after the 32B encoder — a refusal
         /// of it there would come minutes late on a small Mac.
         func admitDecoder(height: Int, width: Int, budget: Int) throws -> H3Decoder.Admitted {
             if let path = keyframes.first?.encoding.path { try H3VAEEncoder.admit(path: path, budget: budget) }
-            return try H3Decoder.admit(video: inputs.decoding.path, audio: inputs.decoding.audio, shape: shape, budget: budget)
+            return try H3Decoder.admit(video: inputs.decoding.path, audio: inputs.decoding.audio, shape: shape,
+                                       format: inputs.request.videoFormat, budget: budget)
         }
 
         func prepareDecoder(height: Int, width: Int, budget: Int) throws -> [Preparation] {
@@ -212,6 +214,7 @@ package final class H3Decoder: RenderDecoder {
     package struct Admitted: Sendable {
         let video, audio: String
         let shape: H3Render.Shape
+        let format: Movie.Format
         let budget: Int
     }
 
@@ -227,11 +230,11 @@ package final class H3Decoder: RenderDecoder {
     deinit { audio?.close() }
 
     /// Whether both VAEs hold under `budget`, each alone over the floor the render gives back.
-    static func admit(video: String, audio: String, shape: H3Render.Shape, budget: Int) throws -> Admitted {
+    static func admit(video: String, audio: String, shape: H3Render.Shape, format: Movie.Format, budget: Int) throws -> Admitted {
         try H3AudioDecoder.admit(path: audio, latents: shape.audio, budget: budget)
         try H3VAEDecoder.admit(path: video, latentHeight: shape.latentHeight, latentWidth: shape.latentWidth, budget: budget,
                                pending: Movie.held(width: 16 * shape.latentWidth, height: 16 * shape.latentHeight))
-        return Admitted(video: video, audio: audio, shape: shape, budget: budget)
+        return Admitted(video: video, audio: audio, shape: shape, format: format, budget: budget)
     }
 
     static func prepare(video: String, audio: String, shape: H3Render.Shape, budget: Int) throws -> [Preparation] {
@@ -266,7 +269,7 @@ package final class H3Decoder: RenderDecoder {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("siliconed-movie-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let path = folder.appendingPathComponent("movie.mp4").path
+        let path = folder.appendingPathComponent("movie." + a.format.fileExtension).path
         let (width, height) = (16 * shape.latentWidth, 16 * shape.latentHeight)
         var poster: [Float]?
         do {
@@ -274,7 +277,8 @@ package final class H3Decoder: RenderDecoder {
             let video = try await H3VAEDecoder.open(path: a.video, latentHeight: shape.latentHeight, latentWidth: shape.latentWidth, budget: a.budget,
                                                     pending: Movie.held(width: width, height: height))
             defer { video.close() }
-            let movie = try Movie(path: path, width: width, height: height, framesPerSecond: H3Render.framesPerSecond, sound: sound)
+            let movie = try Movie(path: path, width: width, height: height, framesPerSecond: H3Render.framesPerSecond,
+                                  format: a.format, sound: sound)
             do {
                 let tap = Self.frames
                 try await video.frames(Array(latent[..<at]), count: shape.latentFrames) { f, frame in
@@ -286,6 +290,7 @@ package final class H3Decoder: RenderDecoder {
             } catch { movie.cancel(); throw error }
         }
         guard let data = FileManager.default.contents(atPath: path), let poster else { throw EngineError.videoWriteFailed(file: path) }
-        return Decoded(pixels: poster.map { 2 * $0 - 1 }, movie: Movie.File(data: data, frames: shape.frames, framesPerSecond: H3Render.framesPerSecond))
+        return Decoded(pixels: poster.map { 2 * $0 - 1 }, movie: Movie.File(data: data, frames: shape.frames, framesPerSecond: H3Render.framesPerSecond,
+                                                                              format: a.format, sound: sound.wav))
     }
 }

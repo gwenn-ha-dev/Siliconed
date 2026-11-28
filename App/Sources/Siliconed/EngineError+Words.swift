@@ -167,6 +167,7 @@ extension EngineError {
             case .notALoRA: return "\(file) is a model, not a LoRA."
             case .noTarget: return "The LoRA \(file) adapts modules that no model of this app has."
             case .inconsistent: return "The LoRA \(file) is damaged."
+            case .unknownBase: return "The LoRA \(file) has the modules of several models, and its file names none of them as the one it was trained for."
             case .unsupportedKind:
                 return "The LoRA \(file) is of a kind this app does not apply (LoKr, LoHa, DoRA, rsLoRA, a text encoder's, or ranks that vary by module)."
             }
@@ -258,6 +259,7 @@ extension EngineError {
         case .imageWriteFailed, .videoWriteFailed: return "Check that the folder exists and that you can write to it."
         case .unsupportedLoRA(_, .notALoRA): return "Import it as a model instead."
         case .unsupportedLoRA(_, .noTarget): return "Choose a LoRA made for one of the app's models."
+        case .unsupportedLoRA(_, .unknownBase): return "Choose a LoRA whose page names one of the app's models as its base."
         case .unsupportedLoRA(_, .unsupportedKind): return "Choose a plain LoRA (lora_A and lora_B, or lora_down and lora_up) made for the model's DiT."
         case .unsupportedLoRA: return "Import the LoRA again from its .safetensors."
         case .loraForOtherModel: return "Choose a LoRA made for this model, or remove this one from the stack."

@@ -38,6 +38,7 @@ extension RemoteControl {
                                       format: format, steps: steps, loras: stack, references: references.count, detail: d.detail,
                                       solver: d.solver)
         settings.strength = strength
+        settings.videoFormat = d.videoFormat
         let (run, jobs) = app.enqueueGrid(g, settings: settings, references: references, previews: d.previews ?? app.previews,
                                           start: start, end: end)
         // The form takes the grid, as after a click, and the axes the window brackets (a models, steps, listed seeds or images

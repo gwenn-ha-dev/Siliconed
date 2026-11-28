@@ -131,6 +131,7 @@ extension AppState {
         loras = r.loras.map(allowedStrength)
         detail = r.detail
         solver = r.solver
+        videoFormat = r.videoFormat
     }
 
     /// **A Siliconed PNG dropped on the canvas**: the form takes what its metadata says

@@ -165,9 +165,27 @@ package final class LoRAFile {
 
     /// **The family whose DiT applies the whole file**: recognized by its tensors (names and shapes), not by what
     /// its metadata claims. `nil` when none does, or — never seen — when several do.
+    ///
+    /// **Where DiTs share their modules** (MiniMax-H3's image, video and reference DiTs, one block), the file's word
+    /// decides among them (`FamilyTraits.loraBases`): read 28/11 on three files of the same tensors, `minimax_h3_image`,
+    /// `minimax_h3` and `minimax_h3_ref2va` — the last a DiT the app does not have, its file refused rather than applied
+    /// to one that has its shapes. A file naming no base is one such family's only where no other has its modules.
     package func family() -> Family? {
-        let fitting = Family.allCases.filter { unapplied(by: LoRAStack.modules(of: $0)).isEmpty }
-        return fitting.count == 1 ? fitting[0] : nil
+        let named = fitting.filter { f in
+            f.traits.loraBases.isEmpty || base.map(f.traits.loraBases.contains) ?? (fitting.count == 1)
+        }
+        return named.count == 1 ? named[0] : nil
+    }
+
+    /// The families whose DiT has every module of the file, at its shape: its tensors' word alone.
+    var fitting: [Family] { Family.allCases.filter { unapplied(by: LoRAStack.modules(of: $0)).isEmpty } }
+
+    /// **The base the file names**, in its normal form (lowercase letters and digits): kohya's and ai-toolkit's
+    /// `ss_base_model_version`, else the model spec's `modelspec.architecture` before `/lora`. `nil` when it names none.
+    package var base: String? {
+        let said = metadata["ss_base_model_version"] ?? metadata["modelspec.architecture"].map { $0.replacingOccurrences(of: "/lora", with: "") }
+        let normal = said.map { String($0.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) && $0.isASCII }.map(Character.init)) }
+        return normal?.isEmpty == false ? normal : nil
     }
 
     package var ranks: (largest: Int, smallest: Int) {
@@ -207,12 +225,13 @@ package struct LoRAStack {
     package init(_ loras: [LoRAEntry], on family: Family) throws {
         try self.init(loras)
         let modules = Self.modules(of: family)
-        for entry in entries where !entry.file.unapplied(by: modules).isEmpty {
+        for entry in entries where entry.file.family() != family {
             let name = (entry.file.path as NSString).lastPathComponent
             if let other = entry.file.family() {
                 throw EngineError.loraForOtherModel(lora: name, target: other.rawValue, model: family.rawValue)
             }
-            throw EngineError.unsupportedLoRA(file: name, reason: .noTarget)
+            let fits = entry.file.unapplied(by: modules).isEmpty
+            throw EngineError.unsupportedLoRA(file: name, reason: fits || !entry.file.fitting.isEmpty ? .unknownBase : .noTarget)
         }
     }
 

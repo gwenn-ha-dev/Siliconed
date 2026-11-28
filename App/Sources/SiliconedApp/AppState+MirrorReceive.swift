@@ -189,11 +189,10 @@ extension AppState {
             return
         }
         guard let e = link.pending.removeValue(forKey: id), link.entries[e.ordinal] == nil else { return }
-        // A video's movie follows its first frame's PNG in the blob (`RemoteEntry.movie`).
-        let tail = e.movie?.bytes ?? 0
-        guard tail >= 0, tail <= data.count else { return }
-        let png = Data(data.prefix(data.count - tail))
-        let movie = e.movie.map { Movie.File(data: Data(data.suffix(tail)), frames: $0.frames, framesPerSecond: $0.framesPerSecond) }
+        // A video's movie and its sound follow its first frame's PNG in the blob (`RemoteEntry.movie`).
+        let read = e.movie.map { $0.file(in: data) }
+        if case .some(nil) = read { return }
+        let (png, movie) = (read??.png ?? data, read??.movie)
         // An enlargement's waiter is taken now, in the order the answers come: a refusal of the next enlargement that
         // arrives while this image is decoded must not take it. A new enlargement only: one sent again at a join
         // answers no request.

@@ -65,6 +65,9 @@ final class AddOrderTests: XCTestCase {
         XCTAssertEqual(AddOrder.parse(["a cat", "--steps", "0"]).failure, .badValue(.steps, "0"))
         XCTAssertEqual(AddOrder.parse(["a cat", "--detail", "max"]).failure, .badValue(.detail, "max"))
         XCTAssertEqual(AddOrder.parse(["a cat", "--solver", "heun"]).failure, .badValue(.solver, "heun"))
+        XCTAssertEqual(AddOrder.parse(["a cat", "--video-format", "av1"]).failure, .badValue(.videoFormat, "av1"))
+        XCTAssertEqual(AddOrder.parse(["a wave", "--video-format", "ProRes"]).success?.videoFormat, .proRes)
+        XCTAssertEqual(AddOrder.parse(["a wave"]).success?.videoFormat, .hevc)
         XCTAssertEqual(AddOrder.parse(["a cat", "--lora", "flat:nan"]).failure, .badValue(.lora, "flat:nan"))
         XCTAssertEqual(AddOrder.parse(["a cat", "--strength", "2"]).failure, .badValue(.strength, "2"))
         XCTAssertEqual(AddOrder.parse(["a cat", "1:1@3K"]).failure, .unknownResolution("3K"))
@@ -128,4 +131,5 @@ final class AddOrderTests: XCTestCase {
 
 private extension Result {
     var failure: Failure? { if case .failure(let f) = self { f } else { nil } }
+    var success: Success? { if case .success(let s) = self { s } else { nil } }
 }

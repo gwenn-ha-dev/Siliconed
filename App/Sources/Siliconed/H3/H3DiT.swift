@@ -83,7 +83,7 @@ final class H3Session {
     /// **The DiT's declaration** (`MiniMaxH3Block.declaration`): the two streams' patches and velocities and the text
     /// kept aside besides the shared tensors, the two heads resident; the video's rows the ANE's share. `taps`: block 0's
     /// attention and feed-forward values too (a check's).
-    static func declaration(_ g: Geometry, _ a: Arithmetic, rank: Int, taps: Bool) -> Block.Declaration {
+    static func declaration(_ g: Geometry, _ a: Arithmetic, rank: Int, ranks: [String: Int] = [:], taps: Bool) -> Block.Declaration {
         let (n, r, p) = (g.video, g.audioRows, g.palier)
         let t: [(String, Int)] = [("patches", n * patch * 4), ("audio_patches", r * audioChannels * 4),
                                   ("saved", p * Self.d * 2), ("saved-factors", p * 2)]
@@ -95,7 +95,7 @@ final class H3Session {
                                           tensors: t.map { SiliCore.Stage.Tensor($0.0, bytes: $0.1) }
                                             + [SiliCore.Stage.Tensor("velocity", bytes: n * patch * 4, .apart),
                                                SiliCore.Stage.Tensor("audio_velocity", bytes: r * audioChannels * 4, .apart)],
-                                          residents: heads, edges: ["embed": n, "embed-audio": r, "final": n, "final-audio": r], taps: taps)
+                                          residents: heads, edges: ["embed": n, "embed-audio": r, "final": n, "final-audio": r], ranks: ranks, taps: taps)
     }
 
     /// The video's DiT: its file's rank, the audio beside, the keyframes' point where it has some.
@@ -106,23 +106,27 @@ final class H3Session {
     static let marker = MiniMaxH3Block.marker
 
     /// **The DiT of `file` at `geometry` under `budget`**, in the shared forms under the Neural Engine switch
-    /// (`Arithmetic.block`), its tables written.
-    static func open(file: SafeTensors, geometry: Geometry, taps: Bool = false, budget: Int) async throws -> H3Session {
+    /// (`Arithmetic.block`), the LoRAs' factors and its tables written.
+    static func open(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false, budget: Int) async throws -> H3Session {
         guard Arithmetic.codes(file, marker: marker) else { throw ProgramError("h3: \(marker) is not int8: the Compact alone") }
         let rank = try MiniMaxH3Curve.rank(file)
         for (key, rows) in [("final_layer.video_out.weight", patch), ("final_layer.audio_out.weight", audioChannels)] where file.tensors[key]?.shape != [rows, d] {
             throw ProgramError("h3: \(key) is not one head [\(rows), \(d)]")
         }
-        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: marker, budget: budget) { declaration(geometry, $0, rank: rank, taps: taps) }
+        let ranks = MiniMaxH3Block.ranks(loras, on: .h3)
+        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: marker, budget: budget) {
+            declaration(geometry, $0, rank: rank, ranks: ranks, taps: taps)
+        }
         let session = H3Session(block, geometry: geometry, streams: streams(rank, geometry), arithmetic: arithmetic)
+        try MiniMaxH3Block.writeLowRank(loras, on: .h3, ranks: ranks, into: block.stage)
         await session.writeTables()
         return session
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.
-    static func prepare(file: SafeTensors, geometry: Geometry, budget: Int) throws -> [Preparation] {
-        let rank = try MiniMaxH3Curve.rank(file)
-        return try Arithmetic.prepare(file: file, codes: marker, budget: budget) { declaration(geometry, $0, rank: rank, taps: false) }
+    static func prepare(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, budget: Int) throws -> [Preparation] {
+        let rank = try MiniMaxH3Curve.rank(file), ranks = MiniMaxH3Block.ranks(loras, on: .h3)
+        return try Arithmetic.prepare(file: file, codes: marker, budget: budget) { declaration(geometry, $0, rank: rank, ranks: ranks, taps: false) }
     }
 
     private init(_ block: Block, geometry: Geometry, streams: MiniMaxH3Block.Streams, arithmetic: Arithmetic) {
@@ -358,15 +362,16 @@ package final class H3Denoiser {
 
     /// `hidden`: the encoder's hidden_states[50] `[T, 5120]`; `frames`, `latentHeight`, `latentWidth`: the video latent's;
     /// `audio`: the audio's latents a channel. `anchors`: the keyframes it holds, in packed order (`hold` gives each
-    /// image's before its first step), `pictures` the text's rows of their vision blocks. `boundaries`: the functions that write
+    /// image's before its first step), `pictures` the text's rows of their vision blocks; `loras`, on the refiner's and the
+    /// DiT's products. `boundaries`: the functions that write
     /// block 0's inner boundaries loaded too, and the refined text kept (a check's).
     package init(map path: String, hidden: HostTensor, frames: Int, latentHeight: Int, latentWidth: Int, audio: Int,
-                 anchors: [H3Anchor] = [], pictures: [Range<Int>] = [], boundaries: Bool = false) throws {
+                 anchors: [H3Anchor] = [], pictures: [Range<Int>] = [], loras: LoRAStack = .none, boundaries: Bool = false) throws {
         let file = try MapWeights.dit(path, marker: H3Session.marker)
         curve = try MiniMaxH3Curve.curve(file, times: MiniMaxH3Curve.times(H3DenoisingModule.schedule))
         audioCurve = try MiniMaxH3Curve.curve(file, times: MiniMaxH3Curve.times(H3DenoisingModule.audioSchedule))
         let budget = MemoryBudget.machineCeiling()
-        let rows = try blocking { try await MiniMaxH3Refiner.refine(hidden, file: file) }.rows
+        let rows = try blocking { try await MiniMaxH3Refiner.refine(hidden, file: file, loras: loras, on: .h3) }.rows
         text = boundaries ? rows : nil
         velocities = [Float](repeating: 0, count: H3Session.channels * frames * latentHeight * latentWidth)
         audioVelocities = [Float](repeating: 0, count: 2 * audio * H3Session.audioChannels)
@@ -374,7 +379,7 @@ package final class H3Denoiser {
                                           anchors: anchors, pictures: pictures)
         let curve = !anchors.isEmpty ? try MiniMaxH3Curve.curve(file, times: [Self.keyframeTime])[0] : nil
         session = try blocking {
-            let session = try await H3Session.open(file: file, geometry: geometry, taps: boundaries, budget: budget)
+            let session = try await H3Session.open(file: file, geometry: geometry, loras: loras, taps: boundaries, budget: budget)
             await session.setText(rows)
             if let curve { await session.setCurve(condition: curve) }
             return session

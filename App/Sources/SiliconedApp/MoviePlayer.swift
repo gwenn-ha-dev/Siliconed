@@ -37,7 +37,7 @@ struct MoviePlayer: NSViewRepresentable {
     private func load(_ view: AVPlayerView, _ coordinator: Coordinator) {
         guard let movie = entry.movie else { return }
         // A file of this player's own: two players of one entry (the canvas, the curtain) must not remove each other's.
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("siliconed-\(entry.id.uuidString)-\(UUID().uuidString).mp4")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("siliconed-\(entry.id.uuidString)-\(UUID().uuidString).\(entry.fileExtension)")
         guard (try? movie.data.write(to: url, options: .atomic)) != nil else { return }
         coordinator.file = url
         let player = AVQueuePlayer()

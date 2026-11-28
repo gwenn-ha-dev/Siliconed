@@ -37,6 +37,14 @@ import SiliCore
 ///     part one product over its columns (`columns`), the ANE refusing a product of 21 504 or 28 672 columns cut after it.
 ///   - **No GQA**: 56 heads of 128 on 5376 wide, the attention 7168 wide.
 ///
+/// **A LoRA beside the four products of every block** (`LoRA.swift`): `attn.qkv_proj`, `attn.out_proj`, `mlp.fc1`, `mlp.fc2`
+/// under their published names (the trainers' for both DiTs: ai-toolkit's `diffusion_model.blocks.N.…`, musubi-tuner's
+/// `lora_unet_blocks_N_…`, read 28/11 on one file of each), fused as the file fuses them, so a module's `up` lands on the
+/// product whole and each part of it reads its own columns (`columns`). The low-rank path reads the input before the
+/// rotation, under the product's factor. The `qkv` read is `[q; k; v]` stacked, the file's and every trainer's but
+/// DiffSynth's, which keeps the original checkpoint's per-head interleave (`[head 0: q k v, head 1: …]`, de-interleaved by
+/// diffusers 0.43's `_convert_non_diffusers_minimax_h3_lora_to_diffusers`, known by peft's `.default.` infix).
+///
 /// **No sandwich norm bounds an update**: the text's rows of the last blocks reach 4 · 10⁶ in the reference (block 49 at
 /// 512², the prompt's third token), a feed-forward's true value past f16. Each update enters the stream as (Δ̂, G),
 /// its factors never multiplied out (`residual16(_:_:plus:factors:)`, Qwen-Image 2.1's and MOSS-Image's): measured
@@ -50,6 +58,32 @@ package enum MiniMaxH3Block {
     /// A product of the DiT alone, by which its file is found under a checkpoint's prefix (`MapWeights.dit`) and its
     /// element says the Compact (`Arithmetic.codes`).
     static let marker = "blocks.0.attn.qkv_proj.weight"
+
+    /// **The products a LoRA adapts**, by the functions' argument: its module under the block's prefix, `[in, out]`.
+    static let adapted: [(name: String, module: String, inn: Int, out: Int)] = [
+        ("qkv", "attn.qkv_proj", d, 3 * inner), ("out", "attn.out_proj", inner, d), ("fc1", "mlp.fc1", d, 2 * hidden), ("fc2", "mlp.fc2", hidden, d)]
+
+    /// Block i's products as a LoRA adapts them.
+    static func loraProducts(_ i: Int) -> [LoRAProduct] {
+        adapted.map { LoRAProduct(name: $0.name, key: blocks[i] + "." + $0.module, inn: $0.inn, out: $0.out) }
+    }
+
+    /// **Every module of the blocks a LoRA may adapt**, by its published name.
+    package static func loraModules() -> [String: LoRAStack.Shape] {
+        Dictionary(uniqueKeysWithValues: blocks.indices.flatMap(loraProducts).map { ($0.key, LoRAStack.Shape(out: $0.out, inn: $0.inn)) })
+    }
+
+    /// The ranks the blocks' functions are written at, by argument (`LoRAStack.ranks`): none for an empty stack.
+    static func ranks(_ loras: LoRAStack, on family: Family) -> [String: Int] {
+        loras.ranks(blocks.indices.flatMap(loraProducts), on: family)
+    }
+
+    /// The LoRAs' factors written into every block's tensors (`<block>.<name>_down`, `_up`), at the ranks it was opened with.
+    static func writeLowRank(_ loras: LoRAStack, on family: Family, ranks: [String: Int], into stage: SiliCore.Stage) throws {
+        for (i, b) in blocks.enumerated() {
+            try loras.write(loraProducts(i), on: family, ranks: ranks, element: .float16, prefix: b + ".", into: stage.pointer)
+        }
+    }
 
     /// The text's palier: 512, then by 512 (Krea 2's): no prompt up to it asks for a new shape.
     static func palier(_ text: Int) -> Int { max(512, (text + 511) / 512 * 512) }
@@ -94,11 +128,15 @@ package enum MiniMaxH3Block {
                                                                 ("fc1_target", ["fc1"]), ("fc2_target", ["fc2"])]
 
     /// The arguments of `function` over `rows`, `keys` the attention's.
-    static func arguments(_ function: String, _ s: Streams, rows: Int, keys: Int, weights: SharedWeights, neural: Bool = false) -> [Argument] {
+    static func arguments(_ function: String, _ s: Streams, rows: Int, keys: Int, weights: SharedWeights, ranks: [String: Int] = [:],
+                          neural: Bool = false) -> [Argument] {
         let one = [1, 1, 1]
         let x: [Argument] = [("x", [1, rows, d], .f16), ("x_factor", [1, rows, 1], .f16)] + s.tags.map { ($0, [1, rows, 1], .f16) }
         func gains(_ names: [String]) -> [Argument] { names.flatMap { n in s.modalities.map { (n + "_" + $0, [1, 1, d], .f16) } } }
-        func product(_ name: String, _ inn: Int, _ out: Int) -> [Argument] { weights.arguments(name, inn: inn, out: out, neural: neural) }
+        func product(_ name: String, _ inn: Int, _ out: Int) -> [Argument] {
+            weights.arguments(name, inn: inn, out: out, neural: neural)
+                + (ranks[name].map { [(name + "_down", [inn, $0], .f16), (name + "_up", [$0, out], .f16)] } ?? [])
+        }
         func final(_ curve: String, _ head: String, _ width: Int) -> [Argument] {
             [("x", [1, rows, d], .f16), ("x_factor", [1, rows, 1], .f16), (curve, [1, s.rank], .f32), ("final_ada", [s.rank, 2 * d], .f32),
              ("final_ada_bias", [2 * d], .f32), ("final_norm", [d], .f32), (head, [d, width], .f32), (head + "_bias", [width], .f32)]
@@ -133,15 +171,17 @@ package enum MiniMaxH3Block {
     /// `function` written op by op; `out-taps` and `ffn-taps` (the GPU's, for a check's block 0) also give the attention's
     /// and the feed-forward's true values, `attention` and `feed` `[1, rows, d]` f16. `neural`: the ANE's function of a
     /// step both units take (`Block.Build.neural`).
-    static func module(_ function: String, _ s: Streams, rows: Int, keys: Int, weights: SharedWeights, neural: Bool = false) -> Aicode.Module {
-        var m = Aicode.Module(arguments: arguments(function, s, rows: rows, keys: keys, weights: weights, neural: neural).map { ($0.name, Aicode.tensor($0.shape, $0.element)) })
+    static func module(_ function: String, _ s: Streams, rows: Int, keys: Int, weights: SharedWeights, ranks: [String: Int] = [:],
+                       neural: Bool = false) -> Aicode.Module {
+        var m = Aicode.Module(arguments: arguments(function, s, rows: rows, keys: keys, weights: weights, ranks: ranks, neural: neural).map { ($0.name, Aicode.tensor($0.shape, $0.element)) })
         let b = m.body
         let names = m.argumentNames
         func a(_ name: String) -> Int { names.firstIndex(of: name)! }
         var constants = Aicode.ScalingConstants()
-        /// The product of `name` on x (rotated, under F) over `columns` of its outputs.
-        func product(_ x: Int, _ name: String, columns: Range<Int>? = nil) -> Int {
-            m.product(x, name, input: x, adapted: false, columns: columns, neural: neural, constants: &constants)
+        /// The product of `name` on x (rotated, under F) over `columns` of its outputs, its LoRA beside on `plain`, x
+        /// before the rotation under F.
+        func product(_ x: Int, _ name: String, plain: @autoclosure () -> Int, columns: Range<Int>? = nil) -> Int {
+            m.product(x, name, input: plain(), adapted: (ranks[name] ?? 0) > 0, columns: columns, neural: neural, constants: &constants)
         }
         func rotation(_ t: Int) -> Int { b.rotation(t, of: weights) }
         /// A row's own value of gain `name`, by its tags (`[1, rows, d]`).
@@ -201,7 +241,8 @@ package enum MiniMaxH3Block {
         case "pre":
             let n = modulated("norm1", "s1", "t1")
             let (unit, f) = b.ranged16(rotation(n), target: a("qkv_target"))
-            func third(_ i: Int) -> Int { product(unit, "qkv", columns: (i * inner)..<((i + 1) * inner)) }
+            let plain = (ranks["qkv"] ?? 0) > 0 ? b.binary(.divide, n, f) : n
+            func third(_ i: Int) -> Int { product(unit, "qkv", plain: plain, columns: (i * inner)..<((i + 1) * inner)) }
             m.outputs = [("qh", third(0)), ("kh", third(1)), ("vh", third(2)), ("pre_factor", f)]
 
         case "heads":
@@ -232,18 +273,19 @@ package enum MiniMaxH3Block {
 
         case "out", "out-taps":
             let (u, f) = b.ranged16(rotation(a("o")), target: a("out_target"))
-            let p = product(u, "out")
+            let p = product(u, "out", plain: b.binary(.divide, a("o"), f))
             let (y, yf) = b.residual16(a("x"), a("x_factor"), plus: b.binary(.mul, row("g1"), p), factors: [f])
             m.outputs = [("y", y), ("y_factor", yf)] + (function == "out-taps" ? [("attention", b.binary(.mul, p, f))] : [])
 
         default:
             let n = modulated("norm2", "s2", "t2")
             let (r, f2) = b.ranged16(rotation(n), target: a("fc1_target"))
-            let gate = product(r, "fc1", columns: 0..<hidden), value = product(r, "fc1", columns: hidden..<(2 * hidden))
+            let plain = (ranks["fc1"] ?? 0) > 0 ? b.binary(.divide, n, f2) : n
+            let gate = product(r, "fc1", plain: plain, columns: 0..<hidden), value = product(r, "fc1", plain: plain, columns: hidden..<(2 * hidden))
             // SiLU(gate F₂) · value F₂ = F₂² g₁ g₃ · (gate/g₁) σ(gate F₂) (value/g₃) (`gatedSiLU16`).
             let (swiglu, g1, g3) = b.gatedSiLU16(gate, value, factor: f2)
             let (h, g4) = b.ranged16(rotation(swiglu), target: a("fc2_target"))
-            let p = product(h, "fc2")
+            let p = product(h, "fc2", plain: b.binary(.divide, swiglu, g4))
             let (y, yf) = b.residual16(a("x"), a("x_factor"), plus: b.binary(.mul, row("g2"), p), factors: [f2, f2, g1, g3, g4])
             // The tap's true value (block 0's, within f16): p · (F₂ g₁) · (F₂ g₃) · g₄, each pair a small factor by a large one.
             let feed = { b.binary(.mul, b.binary(.mul, b.binary(.mul, p, b.binary(.mul, f2, g1)), b.binary(.mul, f2, g3)), g4) }
@@ -284,7 +326,8 @@ package enum MiniMaxH3Block {
     /// every row up to `keys` a key. `edges`: each edge's rows. `taps`: block 0's attention and feed-forward values too
     /// (a check's).
     static func declaration(_ name: String, _ s: Streams, _ a: Arithmetic, keys k: Int, sequence: Int, shareable n: Int,
-                            tensors: [SiliCore.Stage.Tensor], residents: [Weights.Entry], edges: [String: Int], taps: Bool) -> Block.Declaration {
+                            tensors: [SiliCore.Stage.Tensor], residents: [Weights.Entry], edges: [String: Int], ranks: [String: Int] = [:],
+                            taps: Bool) -> Block.Declaration {
         precondition(a.shared, "MiniMax-H3: the Compact's shared forms alone")
         var d = Block.Declaration(name, rows: k)
         d.perRow = [.init("x", width: Self.d, .float16, next: "y", factor: "x_factor"), .init("x_factor", width: 1, .float16, next: "y_factor")]
@@ -297,6 +340,7 @@ package enum MiniMaxH3Block {
         if taps { d.perRow += [.init("attention", width: Self.d, .float16), .init("feed", width: Self.d, .float16)] }
         d.tensors = tensors + s.curves.map { SiliCore.Stage.Tensor($0, bytes: s.rank * 4) } + [SiliCore.Stage.Tensor("mask", bytes: k * 2)]
             + s.gains.map { SiliCore.Stage.Tensor($0, bytes: Self.d * 2) }
+        for (i, b) in blocks.enumerated() { d.tensors += LoRAStack.tensors(loraProducts(i), ranks: ranks, element: .float16, prefix: b + ".") }
         d.residents = others(s) + residents
         d.groups = blocks.map { Block.Group($0, form: "shared", weights: block($0 + ".", weights: a.weights)) }
         d.cycle = blocks
@@ -304,7 +348,7 @@ package enum MiniMaxH3Block {
         d.forms = [Block.Form("shared", steps: [.init("pre"), .init("heads", on: .gpu), .init("attention", on: .gpu, whole: ["k", "v"]),
                                                 .init("out", bind: ["y": .rows("mid"), "y_factor": .rows("mid_factor")], taps: true),
                                                 .init("ffn", bind: ["x": .rows("mid"), "x_factor": .rows("mid_factor")], taps: true)]) { step, b in
-            module(step + (b.tapped ? "-taps" : ""), s, rows: b.rows, keys: k, weights: a.weights, neural: b.neural)
+            module(step + (b.tapped ? "-taps" : ""), s, rows: b.rows, keys: k, weights: a.weights, ranks: ranks, neural: b.neural)
         }]
         d.passes = [Block.Pass("sequence", rows: 0..<sequence, shareable: 0..<n)]
         for (f, rows) in edges.merging(["modulation": n], uniquingKeysWith: { kept, _ in kept }) {

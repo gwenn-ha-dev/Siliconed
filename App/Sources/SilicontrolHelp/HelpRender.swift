@@ -79,6 +79,12 @@ extension RemoteControlHelp {
                               true (MiniMax H3). Filled to the format, its centre kept; with no
                               --image and no format, the format follows it. Jobs and images say
                               "last_image".
+          --video-format hevc|h264|prores
+                              the rack's Video, on a model that makes videos (MiniMax H3): hevc
+                              (default, the smallest file), h264 (plays everywhere), prores
+                              (ProRes 422 HQ in a .mov, its sound uncompressed: for editing,
+                              6 to 30 times larger). Written as the frames are decoded. Jobs say
+                              "video_format", images "video.format", when it is not hevc.
           --preview, --no-preview
                               a preview at every step in the app (writes nothing). Default: the
                               DiT box's « Preview every step » switch.
@@ -201,6 +207,13 @@ extension RemoteControlHelp {
                               "last_image": true (MiniMax H3). Ajustée au format, son centre gardé ;
                               sans --image ni format, le format la suit. Travaux et images disent
                               "last_image".
+          --video-format hevc|h264|prores
+                              la Vidéo du rack, sur un modèle qui fait des vidéos (MiniMax H3) : hevc
+                              (défaut, le fichier le plus léger), h264 (se lit partout), prores
+                              (ProRes 422 HQ dans un .mov, son son non compressé : pour le montage,
+                              6 à 30 fois plus lourd). Écrite à mesure que les images sont
+                              décodées. Travaux et images disent "video_format", "video.format",
+                              s'il n'est pas hevc.
           --preview, --no-preview
                               un aperçu à chaque pas dans l'app (n'écrit rien). Défaut : l'interrupteur
                               « Aperçu à chaque pas » de la boîte DiT.
@@ -511,23 +524,27 @@ extension RemoteControlHelp {
 
         Writes images of the history to disk, in the three formats of the window's Save and Export panels.
           DEST = a .png, .jpg (.jpeg) or .heic file (a single image): written, or REPLACED if it exists; the extension decides.
+                 A video: its movie in the codec it was rendered in (.mp4, or .mov for ProRes), whatever the extension; to a
+                 .wav, its sound alone, as the render made it (32-bit float).
           DEST = a folder (created if needed): naming and no-overwrite as in « wait ». --format says the format of its files (png by
                  default; the panel's pop-up remembers the last one used, the command does not).
         The PNG carries its metadata (prompt, seed, model, LoRAs); JPEG (0.9) and HEIC (0.85) are plain pictures, without metadata.
 
         Answer: {"ok": true, "files": [{"image": "i7", "path": "/abs/…"}]}
-        FAILURES: usage, unknown_image, write.
+        FAILURES: usage, unknown_image, no_sound (a .wav of a silent video), write.
         """, fr: """
         silicontrol save i7 [i8 …] DEST [--format png|jpeg|heic]
 
         Écrit des images de l'historique sur le disque, dans les trois formats des panneaux Enregistrer et Exporter de la fenêtre.
           DEST = un fichier .png, .jpg (.jpeg) ou .heic (une seule image) : écrit, ou REMPLACÉ s'il existe ; l'extension décide.
+                 Une vidéo : son film dans le codec de son rendu (.mp4, ou .mov en ProRes), quelle que soit l'extension ; vers un
+                 .wav, son son seul, tel que le rendu l'a fait (flottant 32 bits).
           DEST = un dossier (créé au besoin) : nommage et non-écrasement de « wait ». --format dit le format de ses fichiers (png par
                  défaut ; le menu du panneau retient le dernier utilisé, la commande non).
         Le PNG porte ses métadonnées (prompt, graine, modèle, LoRA) ; le JPEG (0,9) et le HEIC (0,85) sont des images simples, sans métadonnées.
 
         Réponse : {"ok": true, "files": [{"image": "i7", "path": "/abs/…"}]}
-        ÉCHECS  : usage, unknown_image, write.
+        ÉCHECS  : usage, unknown_image, no_sound (un .wav d'une vidéo muette), write.
         """),
 
         "vary": Page(en: """

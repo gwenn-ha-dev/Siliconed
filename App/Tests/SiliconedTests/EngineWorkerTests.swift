@@ -71,6 +71,7 @@ final class EngineWorkerTests: XCTestCase {
         request.solver = .dpmpp2m
         request.variations = [Variation(seed: 9, strength: 0.25)]
         request.rewrite = "Write it out."
+        request.videoFormat = .proRes
         let library = Library(root: URL(fileURLWithPath: "/tmp/models"), local: URL(fileURLWithPath: "/tmp/mac"))
         let (order, blobs) = RenderOrder.of(request, seeds: [7, 8], model: "some-model", library: library,
                                             neuralEngine: true, firstBlob: 40)
@@ -140,6 +141,13 @@ final class EngineWorkerTests: XCTestCase {
             .preview(Engine.Preview(image: 0, index: 1, total: 6, height: 2, width: 3, rgba: (0..<24).map { UInt8($0 * 10) })),
             .decoding(seconds: 0.4),
             .image(index: 1, rendered),
+            .image(index: 2, { var r = rendered
+                r.movie = Movie.File(data: Data((0..<301).map { UInt8($0 % 251) }), frames: 22, framesPerSecond: 24, format: .proRes,
+                                     sound: Data((0..<97).map { UInt8($0 * 3 % 256) }))
+                return r }()),
+            .image(index: 3, { var r = rendered
+                r.movie = Movie.File(data: Data(repeating: 7, count: 64), frames: 5, framesPerSecond: 24, format: .h264, sound: nil)
+                return r }()),
             .warning("a fallback"),
             .held([held]),
             .memory(Engine.MemorySeries(buckets: [.init(index: 2, low: 1 << 30, high: 2 << 30)], marks: [.init(stage: .text, at: 0.25)])),
@@ -158,6 +166,8 @@ final class EngineWorkerTests: XCTestCase {
                 // Bit for bit: the app makes the PNG from these floats.
                 XCTAssertEqual(r.image, rendered.image)
                 XCTAssertEqual(try r.png(), try rendered.png())
+                // A video's movie and its WAV after the image's pixels, each its own bytes again.
+                if case .image(_, let sent) = event { XCTAssertEqual(r.movie, sent.movie) }
             }
         }
     }

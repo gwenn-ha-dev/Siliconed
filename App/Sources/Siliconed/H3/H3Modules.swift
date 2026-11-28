@@ -157,6 +157,11 @@ extension FamilyTraits {
         maximumRatio: 4,
         isBeta: true,
         agreement: Agreement(notice: H3License.notice, text: H3License.text),
+        // The blocks' and the refiner's products, the same as H3-Image's (`MiniMaxH3Block`, `MiniMaxH3Refiner`): told apart by
+        // the file's base, musubi-tuner's `ss_base_model_version` `minimax_h3`, the model spec's `MiniMax-H3/lora` (read
+        // 28/11; a Ref2VA LoRA names `minimax_h3_ref2va`, a DiT the app does not have).
+        loraModules: { MiniMaxH3Block.loraModules().merging(MiniMaxH3Refiner.loraModules()) { a, _ in a } },
+        loraBases: ["minimaxh3"],
         video: true,
         model: { try Model.h3(in: $0, card: $1, dit: $2) },
         render: RenderLoop.render(H3Render.Parts.self),
