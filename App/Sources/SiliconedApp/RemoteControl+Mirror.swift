@@ -49,7 +49,7 @@ extension RemoteControl {
             var o: [String: Any] = ["id": f.id, "name": f.name, "default_steps": f.defaultSteps,
                                     "formats": f.formats.map { "\($0.width)x\($0.height)" },
                                     "commercial_license": f.license.commercial, "license": f.license.text,
-                                    "default": f.id == ModelCard.of(.default).id, "ready": app.readySet.contains(f.id)]
+                                    "default": f.id == app.identifier, "ready": app.readySet.contains(f.id)]
             if let t = catalog?.traits[f.id] {
                 o["start_image"] = t.startsFromImage
                 o["edit"] = t.maxReferences > 0
@@ -73,9 +73,7 @@ extension RemoteControl {
         // The rules of `add` here, with what the other Mac published of its models — which judges again.
         try checkUsage(d, grid: grid)
         guard app.readySet.contains(d.model), let card = app.cards.first(where: { $0.id == d.model }) else {
-            let ready = app.visibleReady.map(\.id).joined(separator: ", ")
-            throw Refusal("model", String(localized: "model \"\(d.model)\" is not ready on “\(mirror.macName)”"),
-                          help: String(localized: "ready: \(ready) — silicontrol models"))
+            throw Refusal("model", String(localized: "model \"\(d.model)\" is not ready on “\(mirror.macName)”"), help: readyHelp)
         }
         d.sized(for: card.family)
         let traits = app.mirrorCatalog?.traits[d.model]
@@ -112,7 +110,7 @@ extension RemoteControl {
         }
         // An edit with no format typed: image 1's, derived on the other Mac.
         let typed = d.format.map { RecommendedFormat($0.0, $0.1) }
-        let format = typed ?? RecommendedFormat(1024, 1024)
+        let format = typed ?? { let f = defaultFormat(d.model, card: card); return RecommendedFormat(f.0, f.1) }()
         if typed != nil || references.isEmpty {
             do { try Format.check(width: format.width, height: format.height, family: card.family) } catch {
                 let p = Problem(error)
@@ -143,16 +141,16 @@ extension RemoteControl {
         let variants = alternatives.variants
         // Named subjects (they stay here): each expanded prompt rewritten — refused whole if one is —, and
         // a model that reads no images has none. A grid cites none, as here.
-        let capacity = (traits?.readsImages ?? false) ? traits?.maxReferences ?? 0 : 0
+        let capacity = (traits?.readsImages ?? false) ? traits?.maxReferences ?? 0 : 0, citation = traits?.citation ?? .tag
         for v in variants {
-            if case .failure(let f)? = app.rewrite(v.prompt, capacity: capacity, editImages: references.count) {
+            if case .failure(let f)? = app.rewrite(v.prompt, capacity: capacity, citation: citation, editImages: references.count) {
                 if grid { break }
                 let p = Problem(f)
                 throw Refusal("subject", p.title, help: p.suggestion ?? "silicontrol subjects")
             }
         }
         if grid {
-            if variants.contains(where: { app.rewrite($0.prompt, capacity: capacity) != nil }) {
+            if variants.contains(where: { app.rewrite($0.prompt, capacity: capacity, citation: citation) != nil }) {
                 throw Refusal("subject", String(localized: "a grid does not cite named subjects yet"), help: "silicontrol add")
             }
             try addGridOnMirror(mirror, d, prompt: prompt, card: card, format: format, steps: steps, stack: stack,
@@ -165,7 +163,7 @@ extension RemoteControl {
                                           solver: d.solver)
             settings.strength = strength
             settings.videoFormat = d.videoFormat
-            let used = app.namedJob(v.prompt, settings: &settings, references: references, capacity: capacity,
+            let used = app.namedJob(v.prompt, settings: &settings, references: references, capacity: capacity, citation: citation,
                                     holding: traits?.holdsStartImage == true ? [start, end].compactMap { $0 }.count : 0)
             var job = Job(ordinal: 0, settings: settings, seeds: (0..<d.batch).map { firstNumber &+ UInt64($0) },
                           references: used, previews: d.previews ?? app.previews, defaultSteps: card.defaultSteps, plan: nil)
@@ -324,7 +322,7 @@ extension RemoteControl {
                     o["sheet"] = path ?? NSNull()
                 } catch {
                     o["sheet"] = NSNull()
-                    o["write_error"] = "\(error)"
+                    o["write_error"] = Self.said(error)
                 }
                 finish(c, o)
             }
@@ -368,7 +366,7 @@ extension RemoteControl {
                           help: "silicontrol wait, then retry")
         }
         let first = mirror.nextRequest
-        let jobs = app.vary(e, amount, count: count)
+        let jobs = try app.vary(e, amount, count: count)
         guard mirror.nextRequest - first == jobs.count else {
             throw Refusal("ref", app.problem?.text ?? String(localized: "This image could not be varied"))
         }

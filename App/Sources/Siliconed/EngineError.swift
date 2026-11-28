@@ -82,8 +82,8 @@ package enum EngineError: Error, Equatable, Sendable, Codable, LocalizedError, C
     case invalidSteps(steps: Int, allowed: [Int])
     /// More reference images than the model reads (`max` 0: it does no reference editing).
     case tooManyReferences(count: Int, max: Int)
-    /// A side under `Format.minimumSide` — the models are out of their domain below. `side`: the
-    /// image's smaller side in pixels.
+    /// **A picture given to the render** (an edit's reference, a starting image) whose smaller side, `side` in pixels, is
+    /// under what the model reads: never the canvas's, which is `formatRefused(.sideTooShort)`.
     case imageTooSmall(side: Int, minimum: Int)
     /// A format the engine, or this model, does not render (see `FormatRefusal`). `bound`: the rule
     /// broken, in its own unit — the multiple each side must be, the longest side in pixels, the
@@ -104,6 +104,10 @@ package enum EngineError: Error, Equatable, Sendable, Codable, LocalizedError, C
     /// A prompt shorter than the model reads, its writer not asked or not there (`FamilyTraits.ShortPrompt.floor`): `tokens`
     /// counted, `min` at least.
     case promptTooShort(tokens: Int, min: Int)
+    /// **A text longer than the model's encoder reads**, an edit's pictures with the prompt: `rows` the sequence counted
+    /// (each picture's label and vision block, then the prompt), `max` the encoder's longest. The prompt alone within its
+    /// bound (`promptTooLong` otherwise): what makes it long is the pictures — their count, their proportions.
+    case textTooLong(rows: Int, max: Int)
     /// An XY grid (`RenderGrid`) whose axes do not make a grid (see `GridRefusal`).
     case gridRefused(reason: GridRefusal)
     /// An XY grid of more cells than `max` (`RenderGrid.maxCells`): one render per cell.
@@ -173,6 +177,8 @@ package enum EngineError: Error, Equatable, Sendable, Codable, LocalizedError, C
     package enum FormatRefusal: String, Sendable, Equatable, Codable, CaseIterable {
         /// A side that is not a multiple of the model's `Format.multiple(for:)` (its VAE's factor times its patch).
         case notMultiple = "not_multiple"
+        /// A side shorter than the engine draws (`Format.minimumSide`).
+        case sideTooShort = "side_too_short"
         /// A side longer than the model computes (`Format.maximumSide(for:)`: a position table's reach).
         case sideTooLong = "side_too_long"
         /// An area smaller than the model draws (`Format.minimumArea(for:)`); the bound is that area, in pixels.
@@ -191,6 +197,8 @@ package enum EngineError: Error, Equatable, Sendable, Codable, LocalizedError, C
         case unmatchedClose = "unmatched_close"
         /// A `{` inside a group: groups do not nest.
         case nestedGroup = "nested_group"
+        /// A group with the same alternative twice: the same prompt twice.
+        case repeatedAlternative = "repeated_alternative"
     }
 
     /// Why an XY grid is refused — `code` refines into `grid_refused.<rawValue>`.

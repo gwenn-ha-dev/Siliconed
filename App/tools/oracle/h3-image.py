@@ -43,6 +43,30 @@ The recipe is the publisher's: 6 distilled steps, one PDD head per step, no guid
     h3-image.py vae-witness [--size …]         the same in float64                -> witness-h3-image-vae-f64-<size>
     h3-image.py vae-bf16 [--size …]            the same in bfloat16, the float32-pinned modules kept so
                                                                                   -> witness-bf16-h3-image-vae-<size>
+    h3-image.py edit-vae                       an edit's reference to its condition latent (`MiniMaxH3ImageEditVaeEncoderStep`):
+                                               a 1100 × 1500 cut of the 2048² render kept at its size, cropped to the VAE's
+                                               cells, the video's encoder on one frame tiled as published, the posterior
+                                               sampled off the request's generator, f16, cropped to patches, normalized;
+                                               a 600 × 800 cut through the resize step  -> goldens-h3-image-edit-vae
+    h3-image.py edit-vae-witness               the same in float64 (the moments; the sample on the same float32 draws)
+                                                                                  -> witness-h3-image-edit-vae-f64
+    h3-image.py edit-text                      an edit's presentation, by `MiniMaxH3ImageEditTextEncoderStep` itself: the two
+                                               references' vision copies, `Picture i: ` and a vision block each, the prompt;
+                                               the 32B's tower, then layers 0 to 3 (the deepstack additions), float32 on the
+                                               dequantized int8 layers               -> goldens-h3-image-edit-text
+    h3-image.py edit-text-w8a8                 the same in bfloat16, the int8 layers by ComfyUI's int8 product
+                                                                                  -> witness-w8a8-h3-image-edit-text
+    h3-image.py edit-vision                    three cuts with a short edge of 1024 and a long one off the multiple of 32
+                                               (a side up, a side up the other way, a side down), each through the resize
+                                               step's vision copy and the processor's own resize (torch's uint8 bicubic)
+                                                                                  -> goldens-h3-image-edit-vision
+    h3-image.py dit-edit [--size 512]          an edit's evaluation at step 0, float32 on the dequantized int8 weights: the
+                                               two references encoded and sampled off the request's generator (seed 3001),
+                                               the presentation to hidden_states[50], `[text | references | image]`, the
+                                               image's noise then the references', the references at 0.999
+                                                                        -> goldens-h3-image-dit-edit-compact-<size>
+    h3-image.py dit-edit-w8a8 [--size 512]     the same in bfloat16 on the golden's inputs, the int8 layers by ComfyUI's product
+                                                                 -> witness-w8a8-h3-image-dit-edit-compact-<size>
     h3-image.py render [--size 2048]           the render end to end in float32 on its own prompt (236 tokens): the
                                                tokenizer step, the encoder, the six steps, the tiled decoder
                                                                                   -> goldens-h3-image-render-<size>
@@ -245,6 +269,48 @@ def stage_text_w8a8(long: bool):
     out = encode(model, ids)
     write(f"witness-w8a8-h3-image-text{'-long' if long else ''}-compact", out,
           {"taps": TAPS, "text_encoder_layer": TEXT_LAYER, "weights": variant.describe(), "long": long, **products.describe()})
+
+
+def vision_encoder(dtype: torch.dtype):
+    """The encoder (`load_text_encoder`) with the tower too: the file's `visual.` tensors in `dtype` (Comfy-Org's file,
+    the bytes H3's and H3-Image's repositories carry alike: one sha256). An edit's and a keyframe's (`h3-video.py`)."""
+    from safetensors import safe_open
+    model, variant = load_text_encoder(dtype)
+    with safe_open(str(variant.path), framework="pt") as f:
+        model.visual.load_state_dict({k.removeprefix("visual."): f.get_tensor(k).to(dtype) for k in f.keys() if k.startswith("visual.")},
+                                     strict=True, assign=True)
+    model.visual.rotary_pos_emb = type(model.visual.rotary_pos_emb)(model.visual.config)    # no tensor of the file
+    return model, variant
+
+
+def vision_encode(model, p: types.SimpleNamespace, dtype: torch.dtype, layers: tuple[int, ...]) -> dict:
+    """`get_qwen3vl_prompt_embeds` on the presentation (`text_encoder.model`: a full mask, the processor's token types,
+    the pixels in the encoder's dtype), stopped after the last of `layers`: the tower's `merged` and `deepstack<j>`,
+    each layer's `layer<i>_out` (before a deepstack addition; layer 49's is hidden_states[50]), float32."""
+    pixel_values = p.pixel_values.to(dtype)
+    out = model.visual(pixel_values, grid_thw=p.grid, return_dict=True)
+    payload = {"merged": out.pooler_output.float()}
+    for j, feature in enumerate(out.deepstack_features):
+        payload[f"deepstack{j}"] = feature.float()
+    hooks = []
+
+    def record(i):
+        def hook(_module, _inputs, output):
+            payload[f"layer{i}_out"] = (output[0] if isinstance(output, tuple) else output)[0].float().clone()
+            if i == layers[-1]:
+                raise Stop
+        return hook
+    for i in layers:
+        hooks.append(model.language_model.layers[i].register_forward_hook(record(i)))
+    input_ids = torch.tensor([p.ids], dtype=torch.long)
+    try:
+        model(input_ids=input_ids, attention_mask=torch.ones_like(input_ids), mm_token_type_ids=p.mm, pixel_values=pixel_values,
+              image_grid_thw=p.grid, use_cache=False)
+    except Stop:
+        pass
+    for h in hooks:
+        h.remove()
+    return payload
 
 
 # ------------------------------------------------------------------ the token refiner
@@ -878,6 +944,322 @@ def stage_vae(size: str, dtype: torch.dtype):
                           "input": "goldens-h3-image-trajectory-compact-512 latent_final, repeated over the grid"})
 
 
+#: An edit's references, cut from the 2048² render (any picture would do; the golden keeps its bytes), as (left, top,
+#: right, bottom): one whose short edge is within the VAE's bounds, kept at its size, neither side a multiple of 16
+#: (the encoder step's crops at the top left, then to whole patches); one under them, resized up to them.
+EDIT_KEPT_BOX, EDIT_SMALL_BOX = (300, 200, 1400, 1700), (500, 300, 1100, 1100)
+
+
+def edit_source():
+    """The 2048² render (`goldens-h3-image-render-2048` `image`, in [0, 1]) truncated to 8 bits, a PIL RGB image."""
+    from PIL import Image
+    image = common.read_golden(OUT, "goldens-h3-image-render-2048", "h3-image.py render --size 2048")["image"]
+    pixels = (image.clamp(0, 1) * 255).to(torch.uint8).permute(1, 2, 0).contiguous()
+    return Image.fromarray(pixels.numpy(), "RGB")
+
+
+def edit_resized(image):
+    """**`MiniMaxH3ImageEditResizeStep`'s two copies of a reference**, by the step's own `bound_short_edge` and the
+    pipeline's `VaeImageProcessor(vae_scale_factor=16).resize` (PIL's Lanczos): the VAE's (short edge kept within
+    [1024, 2048], else to the nearer bound, both sides to multiples of 32) and the vision's (short edge to 1024)."""
+    from diffusers.image_processor import VaeImageProcessor
+    from diffusers.modular_pipelines.minimax_h3_image.before_encoder import bound_short_edge
+    processor = VaeImageProcessor(vae_scale_factor=16, do_normalize=False)
+
+    def resize(low, high):
+        size = bound_short_edge(*image.size, low, high, 32)
+        return image if image.size == size else processor.resize(image, height=size[1], width=size[0])
+    return resize(1024, 2048), resize(1024, 1024)
+
+
+def stage_edit_vae(dtype: torch.dtype):
+    """**An edit's reference to its condition latent**, `MiniMaxH3ImageEditVaeEncoderStep` step by step on the VAE's own
+    `_encode` (the video's encoder on one frame, tiled): the reference cut from the 2048² render (`EDIT_KEPT_BOX`,
+    1100 × 1500: kept at its size by the resize step), cropped at the top left to whole VAE cells (1088 × 1488), `/255`
+    and ImageNet's scale in float32; the moments `[48, 93, 68]`; the posterior sampled off **the request's generator**
+    (`torch.Generator().manual_seed(SEED)`, its first draws), rounded to fp16, cropped to whole patches (`[24, 92, 68]`),
+    normalized; checked equal to the published path (`vae.encode(...).latent_dist.sample(generator)`). The small
+    reference (`EDIT_SMALL_BOX`, 600 × 800) through the resize step: 1024 × 1376 for the VAE, the same for the vision ->
+    `goldens-h3-image-edit-vae` (`source`, `reference`, `small`, `small_vae`, `small_vision` uint8 `[H, W, 3]`,
+    `pixels`, `moments`, `latent`). In float64 -> `witness-h3-image-edit-vae-f64`: the moments, and the sample of them on
+    the same float32 draws."""
+    import numpy as np
+    source = edit_source()
+    reference, vision = edit_resized(source.crop(EDIT_KEPT_BOX))
+    assert reference.size == (1100, 1500) and vision.size == (1024, 1408), f"{reference.size} {vision.size}"
+    small = source.crop(EDIT_SMALL_BOX)
+    small_vae, small_vision = edit_resized(small)
+    assert small_vae.size == (1024, 1376) and small_vision.size == (1024, 1376), f"{small_vae.size} {small_vision.size}"
+    model, recipe = load_vae(dtype)
+    wide = torch.float64 if dtype == torch.float64 else torch.float32
+    raw = torch.from_numpy(np.array(reference)).permute(2, 0, 1)[None]
+    raw = raw[..., : raw.shape[-2] // 16 * 16, : raw.shape[-1] // 16 * 16]
+    pixel_mean = torch.tensor(PIXEL_MEAN).view(1, -1, 1, 1).to(wide)
+    pixel_std = torch.tensor(PIXEL_STD).view(1, -1, 1, 1).to(wide)
+    pixels = (raw.to(wide).div(255.0) - pixel_mean) / pixel_std
+    moments = model._encode(pixels.to(dtype))
+    mean, logvar = moments.chunk(2, dim=1)
+    draws = torch.randn(mean.shape, generator=torch.Generator().manual_seed(SEED), dtype=torch.float32)
+    sample = (mean + torch.exp(0.5 * logvar.clamp(-30.0, 20.0)) * draws.to(dtype)).to(torch.float16).to(wide)
+    sample = sample[..., : sample.shape[-2] // 2 * 2, : sample.shape[-1] // 2 * 2]
+    latents_mean = torch.tensor(model.config.latents_mean).view(1, -1, 1, 1).to(wide)
+    latents_std = torch.tensor(model.config.latents_std).view(1, -1, 1, 1).to(wide)
+    latent = ((sample - latents_mean) / latents_std)[0]
+    if dtype == torch.float32:
+        # The step's own lines (`encoders.py`), on the published `encode`.
+        posterior = model.encode(pixels, return_dict=False)[0]
+        published = posterior.sample(generator=torch.Generator().manual_seed(SEED)).to(torch.float16).float()
+        published = published[..., : published.shape[-2] // 2 * 2, : published.shape[-1] // 2 * 2]
+        published = ((published - latents_mean) / latents_std)[0]
+        assert torch.equal(published, latent), f"the encoder step differs: {float((published - latent).abs().max())}"
+    assert moments.shape == (1, 48, 93, 68) and latent.shape == (24, 92, 68), f"{list(moments.shape)} {list(latent.shape)}"
+    print(f"  edit-vae: moments {list(moments.shape)} rms {float(moments.double().pow(2).mean().sqrt()):.4f}, latent "
+          f"{list(latent.shape)} rms {float(latent.double().pow(2).mean().sqrt()):.4f}", flush=True)
+    payload = {"moments": moments[0].float(), "latent": latent.float()}
+    if dtype == torch.float32:
+        def b(image):
+            return torch.from_numpy(np.array(image))
+        payload = {"source": b(source.crop(EDIT_KEPT_BOX)), "reference": b(reference), "small": b(small),
+                   "small_vae": b(small_vae), "small_vision": b(small_vision), "pixels": pixels[0].float(), **payload}
+    stem = "goldens-h3-image-edit-vae" if dtype == torch.float32 else "witness-h3-image-edit-vae-f64"
+    write(stem, payload, {"dtype": str(dtype).removeprefix("torch."), "seed": SEED, **recipe,
+                          "source": f"goldens-h3-image-render-2048 image, truncated to 8 bits, crops {EDIT_KEPT_BOX} and {EDIT_SMALL_BOX}",
+                          "resize": "bound_short_edge, VaeImageProcessor(vae_scale_factor=16).resize: PIL LANCZOS"})
+
+
+#: An edit's prompt naming its two references (the publisher's guide: the pictures by `<Picture i>`, the change asked).
+EDIT_PROMPT = ("Put the woman of <Picture 1> into the library of <Picture 2>, sitting at a reading table by the window, "
+               "the same blazer and earrings, warm afternoon light, a candid editorial photograph.")
+#: The language model's layers the edit-text case runs: the deepstack additions end after layer 2.
+EDIT_TEXT_LAYERS = 4
+
+
+def edit_presentation() -> types.SimpleNamespace:
+    """**An edit's presentation, by the pipeline's own step** (`MiniMaxH3ImageEditTextEncoderStep.__call__`, its encoder
+    replaced by a recorder of what it is handed): the vision copies of the two references (`edit_resized` of the
+    `EDIT_KEPT_BOX` and `EDIT_SMALL_BOX` cuts: 1024 × 1408 and 1024 × 1376) through H3-Image's own `Qwen3VLProcessor`
+    (`processor/`); for each in order `Picture i: ` (no angle brackets), `<|vision_start|>`, its `<|image_pad|>`,
+    `<|vision_end|>`; then `EDIT_PROMPT`; the vision blocks tagged image (0), the rest text (1)."""
+    from diffusers.modular_pipelines import PipelineState
+    from diffusers.modular_pipelines.minimax_h3_image import encoders
+    from diffusers.modular_pipelines.minimax_h3_image.modular_pipeline import MiniMaxH3ImageModularPipeline as Pipeline
+    from transformers import Qwen2TokenizerFast, Qwen3VLProcessor
+    root = common.snapshot(REPOSITORY, ["tokenizer", "processor"])
+    tokenizer, processor = Qwen2TokenizerFast.from_pretrained(root / "tokenizer"), Qwen3VLProcessor.from_pretrained(root / "processor")
+    source = edit_source()
+    visions = [edit_resized(source.crop(box))[1] for box in (EDIT_KEPT_BOX, EDIT_SMALL_BOX)]
+    seen = {}
+
+    def recorder(text_encoder, processor, token_ids, vision_inputs, **_):
+        seen.update(ids=list(token_ids), vision=vision_inputs)
+        return torch.zeros(len(token_ids), 1)
+    encoders.get_qwen3vl_prompt_embeds = recorder
+    components = types.SimpleNamespace(
+        tokenizer=tokenizer, processor=processor, max_sequence_length=Pipeline.max_sequence_length.fget(None),
+        text_encoder_layer=Pipeline.text_encoder_layer.fget(None), text_tag=Pipeline.text_tag.fget(None),
+        image_tag=Pipeline.image_tag.fget(None), _execution_device=torch.device("cpu"),
+        text_encoder=types.SimpleNamespace(dtype=torch.float32))
+    state = PipelineState()
+    state.set("prompt", EDIT_PROMPT)
+    state.set("vision_images", visions)
+    encoders.MiniMaxH3ImageEditTextEncoderStep()(components, state)
+    ids, grid = seen["ids"], seen["vision"]["image_grid_thw"]
+    tags = state.get("text_token_tags").tolist()
+    print(f"  {len(ids)} tokens: grids {grid.tolist()}, prompt {len(tokenizer(EDIT_PROMPT, add_special_tokens=False)['input_ids'])}", flush=True)
+    return types.SimpleNamespace(ids=ids, tags=tags, grid=grid, pixel_values=seen["vision"]["pixel_values"], visions=visions,
+                                 mm=torch.tensor(processor.create_mm_token_type_ids([ids]), dtype=torch.long))
+
+
+def stage_edit_text(dtype: torch.dtype):
+    """**An edit's presentation to the encoder** (`edit_presentation`), the tower alone (its outputs `merged` and
+    `deepstack<j>`), then the language model to layer `EDIT_TEXT_LAYERS − 1`. float32: the tower's bf16 weights widened,
+    the int8 layers dequantized -> goldens-h3-image-edit-text (`ids`, `tags`, `vision0`, `vision1` uint8 `[H, W, 3]`,
+    `pixel_values`, `image_grid_thw`, the outputs); bfloat16 with ComfyUI's int8 products -> witness-w8a8-h3-image-edit-text."""
+    import numpy as np
+    p = edit_presentation()
+    model, variant = vision_encoder(dtype)
+    products = quantized.Int8Products(model, variant) if dtype == torch.bfloat16 else None
+    payload = vision_encode(model, p, dtype, tuple(range(EDIT_TEXT_LAYERS)))
+    for k, v in payload.items():
+        print(f"  {k}: {list(v.shape)} rms {float(v.double().pow(2).mean().sqrt()):.4f}", flush=True)
+    manifest = {"prompt": EDIT_PROMPT, "layers": EDIT_TEXT_LAYERS, "weights": variant.describe(),
+                "vision": "the file's `visual.` tensors, bfloat16 as published", "processor": f"{REPOSITORY} processor/"}
+    if dtype == torch.float32:
+        payload = {"ids": torch.tensor(p.ids, dtype=torch.int32), "tags": torch.tensor(p.tags, dtype=torch.int32),
+                   **{f"vision{i}": torch.from_numpy(np.array(v)) for i, v in enumerate(p.visions)},
+                   "pixel_values": p.pixel_values.float(), "image_grid_thw": p.grid.to(torch.int32), **payload}
+        write("goldens-h3-image-edit-text", payload, {**manifest, "dtype": "float32"})
+    else:
+        write("witness-w8a8-h3-image-edit-text", payload, {**manifest, "dtype": "bfloat16", **products.describe()})
+
+
+#: Cuts whose short edge is 1024 and long one off the multiple of 32 (left, top, right, bottom): the resize step keeps the
+#: vision copy as it is, and the processor's `smart_resize` resamples it: 1024 × 1500 up to 1504, 1300 × 1024 up to 1312,
+#: 1024 × 1037 down to 1024.
+EDIT_VISION_BOXES = [(200, 100, 1224, 1600), (100, 900, 1400, 1924), (500, 200, 1524, 1237)]
+
+
+def stage_edit_vision():
+    """**The processor's own resize** on an edit's vision copies (`edit_resized`, then H3-Image's `Qwen3VLProcessor`
+    `image_processor`, one picture per call) -> goldens-h3-image-edit-vision: `cut<i>` uint8 `[H, W, 3]`,
+    `pixel_values<i>`, `grid<i>`."""
+    import numpy as np
+    from transformers import Qwen3VLProcessor
+    processor = Qwen3VLProcessor.from_pretrained(common.snapshot(REPOSITORY, ["processor"]) / "processor").image_processor
+    source, payload = edit_source(), {}
+    for i, box in enumerate(EDIT_VISION_BOXES):
+        cut = source.crop(box)
+        vision = edit_resized(cut)[1]
+        assert vision.size == cut.size, f"cut {i}: the resize step changed {cut.size} to {vision.size}"
+        out = processor(images=[vision], return_tensors="pt")
+        payload.update({f"cut{i}": torch.from_numpy(np.array(cut)), f"pixel_values{i}": out["pixel_values"].float(),
+                        f"grid{i}": out["image_grid_thw"].to(torch.int32)})
+        print(f"  cut {i} {cut.size}: grid {out['image_grid_thw'][0].tolist()}", flush=True)
+    write("goldens-h3-image-edit-vision", payload, {"boxes": EDIT_VISION_BOXES, "processor": f"{REPOSITORY} processor/",
+                                                     "resample": "torch.nn.functional.interpolate bicubic antialias, uint8"})
+
+
+#: The edit cases' seed: not the keyframe's 42, so that a reference sampled off a generator of its own would show.
+EDIT_SEED = 3001
+#: The modulation rows of an edit, the references' as the engine's condition stream (`MiniMaxH3Block.Streams`).
+EDIT_GAINS = [f"{g}_{m}" for g in ("s1", "t1", "g1", "s2", "t2", "g2") for m in ("image", "text", "condition")]
+
+
+def stage_edit_dit(size: str):
+    """**An edit's evaluation at step 0 (σ = 1)**, as the modular pipeline prepares it (`MiniMaxH3ImageEditCoreDenoiseStep`),
+    in float32 on the dequantized int8 weights. The two references' VAE copies (`EDIT_KEPT_BOX`, kept at 1100 × 1500;
+    `EDIT_SMALL_BOX`, resized to 1024 × 1376) encoded as `MiniMaxH3ImageEditVaeEncoderStep` does, their posteriors sampled
+    in turn off the request's generator (`EDIT_SEED`); the presentation (`edit_presentation`) to hidden_states[50]; the
+    layout `[text | references | image]` (`build_image_packed_sequence`: a clock slot each, its own grid); the image's
+    noise off the same generator, then a noise per reference (`MiniMaxH3ImagePrepareLatentsStep`, `…EditPrepareLatentsStep`);
+    the references noised to 0.999 (`scale_noise`), held there (`MiniMaxH3ImageSetTimestepsStep`'s row plan); the
+    transformer as the loop calls it; the generated rows' `model_out` -> goldens-h3-image-dit-edit-compact-<size>:
+    `moments<i>`, `reference<i>` (sampled, cut to patches, normalized), `latent_in`, `reference_noise<i>`,
+    `condition_in<i>`, `positions` (float64), `hidden`, `tags` (the text's), the boundaries in the reference's rows."""
+    import gc
+    import numpy as np
+    from diffusers.modular_pipelines.minimax_h3_image.before_denoise import build_image_packed_sequence, patchify_video_latents
+    from diffusers.utils.torch_utils import randn_tensor
+    height, width, name = common.parse_size(size)
+    lh, lw = height // 16, width // 16
+    source = edit_source()
+    copies = [edit_resized(source.crop(box))[0] for box in (EDIT_KEPT_BOX, EDIT_SMALL_BOX)]
+    vae, recipe_vae = load_vae(torch.float32)
+    generator = torch.Generator().manual_seed(EDIT_SEED)
+    latents_mean = torch.tensor(vae.config.latents_mean).view(1, -1, 1, 1)
+    latents_std = torch.tensor(vae.config.latents_std).view(1, -1, 1, 1)
+    pixel_mean, pixel_std = torch.tensor(PIXEL_MEAN).view(1, -1, 1, 1), torch.tensor(PIXEL_STD).view(1, -1, 1, 1)
+    payload, references = {}, []
+    for k, image in enumerate(copies):
+        # `MiniMaxH3ImageEditVaeEncoderStep`'s lines, the request's generator.
+        pixels = torch.from_numpy(np.array(image)).permute(2, 0, 1)[None]
+        pixels = pixels[..., : pixels.shape[-2] // 16 * 16, : pixels.shape[-1] // 16 * 16]
+        pixels = (pixels.to(torch.float32).div(255.0) - pixel_mean) / pixel_std
+        posterior = vae.encode(pixels, return_dict=False)[0]
+        latent = posterior.sample(generator=generator).to(torch.float16).float()
+        latent = latent[..., : latent.shape[-2] // 2 * 2, : latent.shape[-1] // 2 * 2]
+        latent = (latent - latents_mean) / latents_std
+        payload[f"moments{k}"] = posterior.parameters[0].float().clone()
+        payload[f"reference{k}"] = latent[0].clone()
+        references.append(latent)
+    del vae
+    gc.collect()
+    p = edit_presentation()
+    encoder, variant = vision_encoder(torch.float32)
+    hidden = vision_encode(encoder, p, torch.float32, (TEXT_LAYER - 1,))[f"layer{TEXT_LAYER - 1}_out"]
+    del encoder
+    gc.collect()
+    tags = torch.tensor(p.tags, dtype=torch.long)
+    grids = [tuple(r.shape[-2:]) for r in references]
+    positions, row_tags, image_indices, text_indices, num_reference_rows = build_image_packed_sequence(tags, grids, lh, lw, (1, 2, 2), image_tag=0)
+    noise = randn_tensor((1, 24, 1, lh, lw), generator=generator, dtype=torch.float32)
+    sched = scheduler()
+    conditions = []
+    for k, latent in enumerate(references):
+        reference_noise = randn_tensor(latent.shape, generator=generator, dtype=torch.float32)
+        noised = sched.scale_noise(latent, torch.tensor(0.999), reference_noise)
+        payload[f"reference_noise{k}"] = reference_noise[0].clone()
+        payload[f"condition_in{k}"] = noised[0].clone()
+        conditions.append(patchify_video_latents(noised[:, :, None], (1, 2, 2)))
+    rows = torch.cat(conditions + [patchify_video_latents(noise, (1, 2, 2))])
+    assert sum(c.shape[0] for c in conditions) == num_reference_rows
+    # `MiniMaxH3ImageSetTimestepsStep` at step 0: t = 1 − σ₀ through float32, the references at 0.999.
+    timestep = torch.tensor([1.0 - 1.0], dtype=torch.float32)
+    row_timesteps = torch.full((positions.shape[0],), float(timestep[0]), dtype=torch.float32)
+    row_timesteps[image_indices[:num_reference_rows]] = 0.999
+    unique, indices = torch.unique(row_timesteps, sorted=True, return_inverse=True)
+    model, _ = load_dit(torch.float32)
+    taps = {}
+
+    def keep(tap, pick=lambda o: o):
+        def hook(_m, _i, o):
+            taps[tap] = pick(o)[0].float().clone()
+        return hook
+    model.proj_in.register_forward_hook(keep("img_in_out"))
+    model.token_refiner.register_forward_hook(keep("text_in"))
+    model.transformer_blocks[0].attn.register_forward_hook(keep("block0_attn_out"))
+    model.transformer_blocks[0].ff.register_forward_hook(keep("block0_ff_out"))
+    for b in BLOCKS:
+        model.transformer_blocks[b].register_forward_hook(keep(f"block{b}_out"))
+    out = model(hidden_states=rows[None], encoder_hidden_states=hidden[None], timestep=unique, timestep_indices=indices,
+                token_tags=row_tags, position_ids=positions, image_indices=image_indices, text_indices=text_indices,
+                pdd_step_index=0, return_dict=False)[0]
+    velocity = unpatchify(out[0, num_reference_rows:].float(), lh, lw)
+    # Block 49's modulation: the image's and the text's rows at t, the references' (image) at 0.999, the engine's order.
+    order = {"s1": (1, True), "t1": (0, False), "g1": (2, False), "s2": (4, True), "t2": (3, False), "g2": (5, False)}
+    at = {t: model.transformer_blocks[49].adaln_proj.projection(model.time_proj(torch.tensor([t], dtype=torch.float32)))
+          for t in (float(timestep[0]), 0.999)}
+    modulation = torch.stack([at[t][order[g][0]][m] + (1.0 if order[g][1] else 0.0) for g in order
+                              for t, m in ((float(timestep[0]), 0), (float(timestep[0]), 1), (0.999, 0))])
+    payload.update({"latent_in": noise[0, :, 0].clone(), "positions": positions.clone(), "hidden": hidden.clone(),
+                    "tags": tags.to(torch.int32), "model_out": velocity, "block49_modulation": modulation.float(), **taps})
+    for k, v in payload.items():
+        print(f"  {k}: {list(v.shape)} rms {float(v.double().pow(2).mean().sqrt()):.4f}", flush=True)
+    write(f"goldens-h3-image-dit-edit-compact-{name}", payload,
+          {"size": name, "sigma": 1.0, "seed": EDIT_SEED, "text_rows": hidden.shape[0], "reference_rows": num_reference_rows,
+           "reference_grids": [list(g) for g in grids], "pdd_step_index": 0, "gains": EDIT_GAINS, "prompt": EDIT_PROMPT,
+           "dtype": "float32", **model.recipe, "dequantized": model.variant.describe(), "text_weights": variant.describe(), **recipe_vae})
+
+
+def stage_edit_dit_w8a8(size: str):
+    """The Compact's bar for `dit-edit`: the f32 golden's text, tags, noise and noised references, the same evaluation in
+    bfloat16, every int8 layer by ComfyUI's default int8 product -> witness-w8a8-h3-image-dit-edit-compact-<size>."""
+    from diffusers.modular_pipelines.minimax_h3_image.before_denoise import build_image_packed_sequence, patchify_video_latents
+    height, width, name = common.parse_size(size)
+    lh, lw = height // 16, width // 16
+    g = common.read_golden(OUT, f"goldens-h3-image-dit-edit-compact-{name}", f"h3-image.py dit-edit --size {size}")
+    conditions = [g[f"condition_in{k}"] for k in range(2)]
+    grids = [tuple(c.shape[-2:]) for c in conditions]
+    positions, row_tags, image_indices, text_indices, num_reference_rows = build_image_packed_sequence(
+        g["tags"].long(), grids, lh, lw, (1, 2, 2), image_tag=0)
+    rows = torch.cat([patchify_video_latents(c[None, :, None], (1, 2, 2)) for c in conditions]
+                     + [patchify_video_latents(g["latent_in"][None, :, None], (1, 2, 2))])
+    row_timesteps = torch.zeros(positions.shape[0], dtype=torch.float32)
+    row_timesteps[image_indices[:num_reference_rows]] = 0.999
+    unique, indices = torch.unique(row_timesteps, sorted=True, return_inverse=True)
+    model, _ = load_dit(torch.bfloat16)
+    products = quantized.Int8Products(model, model.variant)
+    taps = {}
+
+    def keep(tap, pick=lambda o: o):
+        def hook(_m, _i, o):
+            taps[tap] = pick(o)[0].float().clone()
+        return hook
+    model.proj_in.register_forward_hook(keep("img_in_out"))
+    model.token_refiner.register_forward_hook(keep("text_in"))
+    model.transformer_blocks[0].attn.register_forward_hook(keep("block0_attn_out"))
+    model.transformer_blocks[0].ff.register_forward_hook(keep("block0_ff_out"))
+    for b in BLOCKS:
+        model.transformer_blocks[b].register_forward_hook(keep(f"block{b}_out"))
+    out = model(hidden_states=rows[None].to(torch.bfloat16), encoder_hidden_states=g["hidden"][None].to(torch.bfloat16),
+                timestep=unique, timestep_indices=indices, token_tags=row_tags, position_ids=positions,
+                image_indices=image_indices, text_indices=text_indices, pdd_step_index=0, return_dict=False)[0]
+    assert products.calls == len(products.layers), (products.calls, len(products.layers))
+    payload = {"model_out": unpatchify(out[0, num_reference_rows:].float(), lh, lw), **taps}
+    write(f"witness-w8a8-h3-image-dit-edit-compact-{name}", payload,
+          {"size": name, "dtype": "bfloat16", "int8": products.describe(), "input": f"goldens-h3-image-dit-edit-compact-{name}"})
+
+
 def stage_render(size: str):
     """**The render, end to end in float32 on the dequantized int8 weights**: `RENDER_PROMPT` through the pipeline's
     tokenizer step, Qwen3-VL-32B to hidden_states[50], the six steps at that size, the decoder tiled as published ->
@@ -908,7 +1290,7 @@ def main() -> None:
     global OUT
     common.unbuffered()
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("stage", choices=["tokenizer", "text", "text-w8a8", "refiner", "refiner-bf16", "tables", "dit", "dit-w8a8", "dit-lora", "dit-lora-w8a8", "trajectory", "trajectory-w8a8", "vae", "vae-witness", "vae-bf16", "render"])
+    p.add_argument("stage", choices=["tokenizer", "text", "text-w8a8", "refiner", "refiner-bf16", "tables", "dit", "dit-w8a8", "dit-lora", "dit-lora-w8a8", "trajectory", "trajectory-w8a8", "vae", "vae-witness", "vae-bf16", "edit-vae", "edit-vae-witness", "edit-text", "edit-text-w8a8", "edit-vision", "dit-edit", "dit-edit-w8a8", "render"])
     p.add_argument("--variant", choices=["compact"], help="text, text-w8a8: the Compact's published int8 encoder (required)")
     p.add_argument("--size", default="512", help="dit, dit-w8a8, trajectory, trajectory-w8a8, vae, vae-witness, vae-bf16, render: 512, or WIDTHxHEIGHT (768x512: the orientation counter-test)")
     p.add_argument("--long", action="store_true", help="text, text-w8a8, refiner, refiner-bf16: the long prompt (844 tokens)")
@@ -929,7 +1311,10 @@ def main() -> None:
      "dit-lora-w8a8": lambda: stage_dit_lora_w8a8(args.size, args.lora or p.error("dit-lora-w8a8 takes --lora FILE")),
      "trajectory": lambda: stage_trajectory(args.size), "trajectory-w8a8": lambda: stage_trajectory_w8a8(args.size),
      "vae": lambda: stage_vae(args.size, torch.float32), "vae-witness": lambda: stage_vae(args.size, torch.float64),
-     "vae-bf16": lambda: stage_vae(args.size, torch.bfloat16), "render": lambda: stage_render(args.size)}[args.stage]()
+     "vae-bf16": lambda: stage_vae(args.size, torch.bfloat16), "edit-vae": lambda: stage_edit_vae(torch.float32),
+     "edit-vae-witness": lambda: stage_edit_vae(torch.float64), "edit-text": lambda: stage_edit_text(torch.float32),
+     "edit-text-w8a8": lambda: stage_edit_text(torch.bfloat16), "edit-vision": stage_edit_vision, "dit-edit": lambda: stage_edit_dit(args.size),
+     "dit-edit-w8a8": lambda: stage_edit_dit_w8a8(args.size), "render": lambda: stage_render(args.size)}[args.stage]()
 
 
 if __name__ == "__main__":

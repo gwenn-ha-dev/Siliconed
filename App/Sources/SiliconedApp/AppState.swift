@@ -369,6 +369,8 @@ final class AppState {
     /// **The images that left the app** — saved, exported, written by `silicontrol save`. The others
     /// exist only in this process: quitting asks before losing them.
     var saved: Set<Entry.ID> = []
+    /// The images Save Every Image To… could not write, with why (`saveIfAsked`): what the remote control says of them.
+    var saveFailures: [Entry.ID: String] = [:]
     var unsaved: [Entry] { history.filter { !saved.contains($0.id) } }
     /// The window's undo manager: removing images from the history is undone with ⌘Z.
     weak var undoManager: UndoManager?

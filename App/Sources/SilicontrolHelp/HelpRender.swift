@@ -3,7 +3,7 @@
 extension RemoteControlHelp {
     static let renderPages: [String: Page] = [
         "add": Page(en: """
-        silicontrol add [options] "<prompt>" [512|1024|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed]
+        silicontrol add [options] "<prompt>" [N|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed]
 
         Puts a request in the app's queue and returns at once (unless --wait). This page is
         complete. Options and arguments go in any order; the first argument that is not an option
@@ -13,11 +13,14 @@ extension RemoteControlHelp {
         ARGUMENTS
           "<prompt>"          ONE argument: always in quotes. An extra word is refused.
                               {a|b|c} in it: one job per alternative (ALTERNATIVES below).
-          512 | 1024 | WxH    format. 512 = 512x512, 1024 = 1024x1024; WxH = width x height
-                              (832x1216 = portrait, the "formats" of « models »). Each side
-                              ≥ 512 and a multiple of 16 (32 for qwen-image-2.1) (32 for h3-image), ≤ 8192
-                              (≤ 2048 for anima); no area limit, the memory decides
-                              ("insufficient_memory"). Default: 1024x1024.
+          N | WxH             format. N = NxN, any number a side can be (512, 1024, 2048…: a multiple
+                              of 16 from 512 to 8192); WxH = width x height (832x1216 = portrait, the
+                              "formats" of « models »). Each side ≥ 512 and a multiple of 16
+                              (32 for qwen-image-2.1 and h3-image), ≤ 8192 (≤ 2048 for anima); no area
+                              limit, the memory decides ("insufficient_memory"). Default: the window's size
+                              for the window's model, another model's first "formats".
+                              A number no side can be (42, 1000) is the seed; after a size, any
+                              number is (2048 11: 2048x2048, seed 11; 1024 2048: seed 2048).
           P:Q@1K|2K|4K        the same, as a proportion and a resolution: the app's Size in Two Scales,
                               accepted whether or not that Beta option is on (no quotes needed). 1K is
                               about 1 megapixel, 2K about 4, 4K about 16. Proportions: 1:1, 4:5, 3:4, 2:3, 9:16,
@@ -37,10 +40,11 @@ extension RemoteControlHelp {
                               the multiple of the model's nearest the exact one: 21:9@1.5 is 1920x816 in
                               multiples of 16, 1920x832 in multiples of 32. Judged as WxH: a side under
                               512 is refused (16:9@0.25), and the refusal says why.
-          seed                integer. Absent: drawn at random, returned in "seeds".
+          seed                a whole number from 0. Absent: drawn at random, returned in "seeds".
 
         OPTIONS
-          --model ID          an "id" of « models ». Default: the one it marks "default".
+          --model ID          an "id" of « models ». Default: the window's model, the one « models »
+                              marks "default".
           --lora NAME[:STRENGTH]
                               repeatable, 3 at most. NAME = a "loras.lora" of « models » (or its
                               displayed name, or a path). STRENGTH: 1 by default, 0.8 attenuates,
@@ -62,12 +66,12 @@ extension RemoteControlHelp {
                               the window's Seeds is one (help grid).
           --ref IMAGE|i7     editing by instruction: an image file or an image of the history.
                               Repeatable, in order, up to the model's "max_references" (1 to 3
-                              for Qwen-Image-2.1). Only for a model with "edit": true.
+                              for Qwen-Image-2.1; 3 for h3-image too). Only for a model with "edit": true.
                               THE FIRST --ref IS IMAGE 1, THE ONE EDITED; the others are what the
                               prompt borrows from. The prompt says what changes, and may name the
-                              images by number (« image 1 », « image 2 »): Qwen-Image-2.1 reads
-                              them as <image1>, <image2>. Leave the format out: the output then
-                              follows image 1 (help edit).
+                              images by number: Qwen-Image-2.1 reads them as <image1>, <image2>
+                              (« image 1 » works too), h3-image as <Picture 1>, <Picture 2>. Leave
+                              the format out: the output then follows image 1 (help edit).
           --image IMAGE|i7    img2img: the render starts from this image (a file, or an image of the
                               history) instead of noise, and keeps its composition. Only for a
                               model with "start_image": true (Z-Image, Anima, Krea 2, MOSS-Image); not with
@@ -135,7 +139,7 @@ extension RemoteControlHelp {
         installation is running: no render until it is done), library_absent (the library's disk is not connected), write;
         on a Mac followed also link and refused (help errors).
         """, fr: """
-        silicontrol add [options] "<prompt>" [512|1024|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed]
+        silicontrol add [options] "<prompt>" [N|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed]
 
         Met une demande dans la file de l'app et rend la main tout de suite (sauf --wait).
         Cette page est complète. Options et arguments vont dans n'importe quel ordre ; le premier
@@ -146,11 +150,15 @@ extension RemoteControlHelp {
         ARGUMENTS
           "<prompt>"          UN argument : toujours entre guillemets. Un mot en trop est refusé.
                               {a|b|c} dedans : un travail par alternative (ALTERNATIVES plus bas).
-          512 | 1024 | WxH    format. 512 = 512x512, 1024 = 1024x1024 ; WxH = largeur x hauteur
-                              (832x1216 = portrait, les "formats" de « models »). Chaque côté
-                              ≥ 512 et multiple de 16 (32 pour qwen-image-2.1) (32 pour h3-image), ≤ 8192
-                              (≤ 2048 pour anima) ; pas de limite de surface, la mémoire décide
-                              ("insufficient_memory"). Défaut : 1024x1024.
+          N | WxH             format. N = NxN, tout nombre qu'un côté peut être (512, 1024, 2048… : un
+                              multiple de 16 de 512 à 8192) ; WxH = largeur x hauteur (832x1216 =
+                              portrait, les "formats" de « models »). Chaque côté ≥ 512 et multiple de
+                              16 (32 pour qwen-image-2.1 et h3-image), ≤ 8192 (≤ 2048 pour anima) ; pas
+                              de limite de surface, la mémoire décide ("insufficient_memory"). Défaut :
+                              la taille de la fenêtre pour le modèle de la fenêtre, le premier des
+                              "formats" d'un autre modèle. Un nombre qu'aucun côté ne peut être (42,
+                              1000) est la graine ; après une taille, tout nombre l'est (2048 11 :
+                              2048x2048, graine 11 ; 1024 2048 : graine 2048).
           P:Q@1K|2K|4K        la même chose, en proportion et résolution : la Taille en deux échelles de
                               l'app, acceptée que cette option Bêta soit allumée ou non (sans guillemets).
                               1K vaut environ 1 mégapixel, 2K environ 4, 4K environ 16. Proportions : 1:1, 4:5, 3:4,
@@ -171,10 +179,11 @@ extension RemoteControlHelp {
                               côté au multiple du modèle le plus proche du côté exact : 21:9@1.5 donne
                               1920x816 en multiples de 16, 1920x832 en multiples de 32. Jugée comme WxH :
                               un côté sous 512 est refusé (16:9@0.25), et le refus dit pourquoi.
-          seed                entier. Absente : tirée au hasard, rendue dans "seeds".
+          seed                un nombre entier à partir de 0. Absente : tirée au hasard, rendue dans "seeds".
 
         OPTIONS
-          --model ID          un "id" de « models ». Défaut : celui qu'il marque "default".
+          --model ID          un "id" de « models ». Défaut : le modèle de la fenêtre, celui que
+                              « models » marque "default".
           --lora NOM[:FORCE]  répétable, 3 au plus. NOM = un "loras.lora" de « models » (ou son
                               nom affiché, ou un chemin). FORCE : 1 par défaut, 0.8 atténue,
                               > 1 appuie.
@@ -194,12 +203,13 @@ extension RemoteControlHelp {
                               une série : les Graines de la fenêtre en sont une (help grid).
           --ref IMAGE|i7      édition par instruction : un fichier image ou une image de l'historique.
                               Répétable, dans l'ordre, jusqu'au "max_references" du modèle (1 à 3
-                              pour Qwen-Image-2.1). Seulement pour un modèle "edit": true.
+                              pour Qwen-Image-2.1 ; 3 pour h3-image aussi). Seulement pour un modèle "edit": true.
                               LE PREMIER --ref EST L'IMAGE 1, CELLE QU'ON ÉDITE ; les autres sont ce
                               où le prompt puise. Le prompt dit ce qui change, et peut nommer les
-                              images par leur numéro (« image 1 », « image 2 ») : Qwen-Image-2.1
-                              les lit comme <image1>, <image2>. Ne pas donner de format : la sortie
-                              suit alors l'image 1 (help edit).
+                              images par leur numéro : Qwen-Image-2.1 les lit comme <image1>,
+                              <image2> (« image 1 » marche aussi), h3-image comme <Picture 1>,
+                              <Picture 2>. Ne pas donner de format : la sortie suit alors l'image 1
+                              (help edit).
           --image IMAGE|i7    img2img : le rendu part de cette image (un fichier, ou une image de
                               l'historique) au lieu du bruit, et garde sa composition. Seulement
                               pour un modèle "start_image": true (Z-Image, Anima, Krea 2, MOSS-Image) ; pas
@@ -272,7 +282,7 @@ extension RemoteControlHelp {
         """),
 
         "grid": Page(en: """
-        silicontrol grid --x AXIS [--y AXIS] [--no-sheet] [options] "<prompt>" [512|1024|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed]
+        silicontrol grid --x AXIS [--y AXIS] [--no-sheet] [options] "<prompt>" [N|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed]
 
         An XY grid: one or two settings swept, ONE JOB PER CELL in the queue — each an ordinary
         job, its image in the history like any other, carrying "grid" and "cell". Every series of the
@@ -341,7 +351,7 @@ extension RemoteControlHelp {
         format, steps, edit, ref, subject (a grid does not cite named subjects), queue_full, busy (an installation
         is running), write.
         """, fr: """
-        silicontrol grid --x AXE [--y AXE] [--no-sheet] [options] "<prompt>" [512|1024|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed]
+        silicontrol grid --x AXE [--y AXE] [--no-sheet] [options] "<prompt>" [N|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed]
 
         Une grille XY : un ou deux réglages balayés, UN TRAVAIL PAR CASE dans la file — chacun un
         travail ordinaire, son image dans l'historique comme les autres, avec "grid" et "cell". Toutes
@@ -420,7 +430,7 @@ extension RemoteControlHelp {
         (« replace the cloudy sky with a blue sky »), not a description. The images are not
         re-noised: the model reads them, and the new image starts from noise.
 
-        THE IMAGES, IN ORDER — one --ref each, 1 to "max_references" (Qwen-Image-2.1: 3):
+        THE IMAGES, IN ORDER — one --ref each, 1 to "max_references" (Qwen-Image-2.1: 3), h3-image's 3 too:
           --ref A --ref B --ref C   →   image 1 = A, image 2 = B, image 3 = C
           image 1 is THE ONE EDITED; the others are what the prompt borrows from.
           A --ref is a file (PNG, JPEG, HEIC…; relative to the current directory) or an image
@@ -430,13 +440,20 @@ extension RemoteControlHelp {
           "change her jacket to red"
           "remove the second person from image 1 and put the dog of image 2 in her place"
           Qwen-Image-2.1's encoder sees the images: it reads them as <image1>, <image2>… in front
-          of the prompt.
+          of the prompt. h3-image names them <Picture 1>, <Picture 2>…: write them so
+          ("put the dog of <Picture 2> next to the woman in <Picture 1>"). Its publisher always
+          writes an edit out at length (what stays, what changes): a short instruction does the
+          edit, but may spoil what should stay (the lettering of a sign, a mug). The prompt goes
+          as typed: the short-prompt writer leaves an edit alone.
 
         THE OUTPUT'S SIZE — leave the format out, the output follows image 1:
           Qwen-Image-2.1: about 1024² (1 megapixel) at image 1's proportions, each side a
           multiple of 32 and at least 512.
-          The app edits up to 1024² of AREA: a very elongated image 1 has its long side
-          shortened, and a typed format beyond 1024² is refused ("format").
+          h3-image: image 1's proportions at 2048² (4 megapixels, its smallest), each side a
+          multiple of 32 above.
+          The app edits up to the model's AREA (1024² for Qwen-Image-2.1, 2304x2048 for
+          h3-image): a very elongated image 1 has its long side shortened, and a typed format
+          beyond it is refused ("format").
           The answer's "width"/"height" say it. A typed format overrides it.
 
         COST — each reference lengthens the render (the sequence grows by its tokens). The
@@ -451,7 +468,7 @@ extension RemoteControlHelp {
         (« replace the cloudy sky with a blue sky »), pas une description. Les images ne sont pas
         rebruitées : le modèle les lit, et la nouvelle image part du bruit.
 
-        LES IMAGES, DANS L'ORDRE — un --ref chacune, de 1 à "max_references" (Qwen-Image-2.1 : 3) :
+        LES IMAGES, DANS L'ORDRE — un --ref chacune, de 1 à "max_references" (Qwen-Image-2.1 : 3), les 3 d'h3-image aussi :
           --ref A --ref B --ref C   →   image 1 = A, image 2 = B, image 3 = C
           l'image 1 est CELLE QU'ON ÉDITE ; les autres sont ce où le prompt puise.
           Un --ref est un fichier (PNG, JPEG, HEIC… ; relatif au répertoire courant) ou une image
@@ -461,13 +478,20 @@ extension RemoteControlHelp {
           "change her jacket to red"
           "remove the second person from image 1 and put the dog of image 2 in her place"
           L'encodeur de Qwen-Image-2.1 voit les images : il les lit comme <image1>, <image2>… devant
-          le prompt.
+          le prompt. h3-image les nomme <Picture 1>, <Picture 2>… : les écrire ainsi
+          ("put the dog of <Picture 2> next to the woman in <Picture 1>"). Son éditeur écrit
+          toujours une édition en long (ce qui reste, ce qui change) : une consigne courte fait
+          l'édition, mais peut abîmer ce qui devait rester (le lettrage d'un panneau, d'un mug).
+          Le prompt part tel que tapé : le rédacteur des prompts courts laisse une édition.
 
         LA TAILLE DE SORTIE — sans format, la sortie suit l'image 1 :
           Qwen-Image-2.1 : environ 1024² (1 mégapixel) aux proportions de l'image 1, chaque côté
           multiple de 32 et d'au moins 512.
-          L'app édite jusqu'à 1024² de SURFACE : une image 1 très allongée voit son grand côté
-          raccourci, et un format tapé au-delà de 1024² est refusé ("format").
+          h3-image : les proportions de l'image 1 à 2048² (4 mégapixels, son minimum), chaque côté
+          au multiple de 32 au-dessus.
+          L'app édite jusqu'à la SURFACE du modèle (1024² pour Qwen-Image-2.1, 2304x2048 pour
+          h3-image) : une image 1 très allongée voit son grand côté raccourci, et un format tapé
+          au-delà est refusé ("format").
           "width"/"height" de la réponse la disent. Un format tapé l'emporte.
 
         LE COÛT — chaque référence allonge le rendu (la séquence grandit de ses jetons).

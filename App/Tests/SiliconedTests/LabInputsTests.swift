@@ -182,6 +182,14 @@ final class LabInputsTests: XCTestCase {
         XCTAssertEqual(sent(text, capacity: 3, carried: 1), text)
     }
 
+    /// MiniMax's tag goes whole, its angle brackets with it.
+    func testAPictureTagTheRenderDoesNotCarryIsLeftOutWhole() {
+        let text = "the dog of <Picture 3> beside <Picture 1>"
+        let inert = L.inert(in: text, known: [], capacity: 3, carried: 2)
+        XCTAssertEqual(inert.map { String(text[$0.range]) }, ["<Picture 3>"])
+        XCTAssertEqual(sent(text, capacity: 3, carried: 2), "the dog of beside <Picture 1>")
+    }
+
     func testAReferenceToAnImageTheRenderDoesNotCarryIsLeftOut() {
         XCTAssertEqual(sent("put the dog of <image3> next to the woman in <image1>", capacity: 3, carried: 2),
                        "put the dog of next to the woman in <image1>")

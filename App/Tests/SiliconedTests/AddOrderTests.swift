@@ -31,6 +31,26 @@ final class AddOrderTests: XCTestCase {
         d = try order(["a cat"])
         XCTAssertNil(d.format); XCTAssertNil(d.seed)
         XCTAssertEqual(d.model, ModelCard.of(.default).id)
+        XCTAssertEqual(try AddOrder.parse(["a cat"], model: "h3-image").get().model, "h3-image", "the app's: the window's model")
+        XCTAssertEqual(try AddOrder.parse(["a cat", "--model", "anima"], model: "h3-image").get().model, "anima")
+    }
+
+    /// **A bare number is a square before it is a seed** (28/11, the chaos monkey: `"a cat" 2048` queued seed 2048 at the
+    /// default size, `"…" 2048 11` was refused): the first number a side can be is the size, the next one the seed.
+    func testABareSideIsASquareBeforeASeed() throws {
+        var d = try order(["a cat", "2048"])
+        XCTAssertEqual(d.format?.width, 2048); XCTAssertEqual(d.format?.height, 2048); XCTAssertNil(d.seed)
+        d = try order(["a cat", "2048", "11"])
+        XCTAssertEqual(d.format?.width, 2048); XCTAssertEqual(d.seed, 11)
+        d = try order(["a cat", "1024", "2048"])
+        XCTAssertEqual(d.format?.width, 1024); XCTAssertEqual(d.seed, 2048, "once sized, a side is the seed")
+        d = try order(["a cat", "42"])
+        XCTAssertNil(d.format); XCTAssertEqual(d.seed, 42)
+        d = try order(["a cat", "1000"])
+        XCTAssertNil(d.format); XCTAssertEqual(d.seed, 1000, "no side is 1000: a multiple of 16 is")
+        XCTAssertEqual(AddOrder.parse(["a cat", "--", "-3"]).failure, .badSeed("-3"))
+        XCTAssertEqual(AddOrder.parse(["a cat", "4.5"]).failure, .badSeed("4.5"))
+        XCTAssertEqual(AddOrder.parse(["a cat", "dog"]).failure, .extraArgument("dog"))
     }
 
     /// Flags anywhere, before the prompt or after it; the last value of one given twice, except those that add up.

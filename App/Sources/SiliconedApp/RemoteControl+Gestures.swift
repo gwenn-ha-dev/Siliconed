@@ -9,6 +9,7 @@
 
 import AppKit
 import Foundation
+import ScreenCaptureKit
 import Siliconed
 
 extension RemoteControl {
@@ -28,8 +29,16 @@ extension RemoteControl {
             case "--strength":
                 throw Refusal("usage", String(localized: "--strength expects a number above 0 and at most 1 (0.65 or 65%), not \"\(value)\""),
                               help: "silicontrol help start-image")
+            case "image":
+                throw Refusal("usage", String(localized: "an image of the Prompt Lab is its number (1, 2…), not \"\(value)\""),
+                              help: "silicontrol lab")
+            case "--box":
+                throw Refusal("usage", String(localized: "--box expects x,y,width,height in pixels, not \"\(value)\""), help: "silicontrol help crop")
+            case "--ratio":
+                throw Refusal("usage", String(localized: "--ratio expects width:height, like 3:4, not \"\(value)\""), help: "silicontrol help crop")
             default:
-                throw Refusal("usage", String(localized: "\(what) does not read: \"\(value)\""), help: "silicontrol help \(command)")
+                let words = GestureOrder.accepted(what).joined(separator: ", ")
+                throw Refusal("usage", String(localized: "\"\(value)\" isn’t one of: \(words)"), help: "silicontrol help \(command)")
             }
         }
     }
@@ -119,14 +128,14 @@ extension RemoteControl {
 
     // MARK: - A window, as a picture
 
-    /// **`snapshot FILE.png`**: one of the app's windows drawn by the app itself into a PNG — its frame, title bar and toolbar
-    /// included —, at the screen's scale. Not a screen capture: nothing but this app's own drawing is read, so no Screen Recording
-    /// permission is asked, and it works from a session that has no display (ssh), where `screencapture` cannot. The main
+    /// **`snapshot FILE.png`**: one of the app's windows into a PNG — its frame, title bar and toolbar included —, at the screen's
+    /// scale: as the window server composes it when Siliconed may record the screen (`windowServerPicture`), else drawn by the
+    /// app itself, which asks no permission and works from a session that has no display (ssh) — refused when that drawing
+    /// comes out empty, as SwiftUI's own layers leave the main window. The main
     /// window unless `--window` names another by a word of its title or by its number in `windows`, the list every answer
     /// carries (a sheet, a popover and a bubble are windows too, untitled: by number). `--appearance light|dark` draws it in
-    /// that appearance, whatever the system's, and puts the window's own back. **What the window server composes is not
-    /// in it**: glass and materials come as their plain fill, a shadow not at all. Each listed window carries its `id`, the
-    /// window server's number, which `screencapture -l` takes for a real capture of the glass.
+    /// that appearance, whatever the system's, and puts the window's own back. In the app's drawing, glass and materials come
+    /// as their plain fill. Each listed window carries its `id`, the window server's number, which `screencapture -l` takes.
     func snapshot(_ file: String, window word: String?, appearance: GestureOrder.SnapshotAppearance?, cwd: String, _ c: Connection) throws {
         let shown = NSApp.windows.filter { $0.isVisible && $0.contentView != nil }
         let main = shown.first { $0.delegate === MainWindow.shared }
@@ -155,11 +164,26 @@ extension RemoteControl {
             if appearance != nil { try? await Task.sleep(for: .milliseconds(400)) }
             defer { if appearance != nil { target.appearance = own } }
             view.layoutSubtreeIfNeeded()
-            guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
-                finish(c, Response.failure("snapshot", String(localized: "the window could not be drawn")))
-                return
+            let bitmap: NSBitmapImageRep, source: String
+            if let shot = await Self.windowServerPicture(target) {
+                (bitmap, source) = (shot, "window_server")
+            } else {
+                guard let drawn = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+                    finish(c, Response.failure("snapshot", String(localized: "the window could not be drawn")))
+                    return
+                }
+                view.cacheDisplay(in: view.bounds, to: drawn)
+                // SwiftUI draws the main window in layers of its own, which no view draws: the app's drawing then holds
+                // the title bar's buttons over nothing (22/11 to 28/11). Refused, never answered `ok` with an empty picture.
+                guard !Self.blank(drawn, below: target.frame.height - target.contentLayoutRect.height, of: view.bounds.height) else {
+                    // With the windows and their numbers, what a capture by the window server takes.
+                    let refusal = Response.failure("snapshot", String(localized: "this window draws in layers the app can’t read back"),
+                                                   help: String(localized: "give Siliconed Screen Recording (System Settings › Privacy & Security), or: screencapture -l \(String(target.windowNumber)) FILE.png"))
+                    finish(c, refusal.merging(["window": target.title, "windows": listed]) { a, _ in a })
+                    return
+                }
+                (bitmap, source) = (drawn, "app")
             }
-            view.cacheDisplay(in: view.bounds, to: bitmap)
             guard let png = bitmap.representation(using: .png, properties: [:]) else {
                 finish(c, Response.failure("snapshot", String(localized: "the window could not be drawn")))
                 return
@@ -167,12 +191,43 @@ extension RemoteControl {
             do {
                 try png.write(to: URL(fileURLWithPath: path), options: .atomic)
             } catch {
-                finish(c, Response.failure("write", error.localizedDescription))
+                finish(c, Response.failure("write", Self.said(error)))
                 return
             }
             finish(c, ["ok": true, "path": path, "window": target.title, "pixels": [bitmap.pixelsWide, bitmap.pixelsHigh],
-                       "appearance": appearance?.rawValue ?? NSNull(), "windows": listed])
+                       "appearance": appearance?.rawValue ?? NSNull(), "source": source, "windows": listed])
         }
+    }
+
+    /// **The window as the window server composes it** — glass, materials and all, even behind another window —, when this
+    /// Mac lets Siliconed record the screen; `nil` otherwise. Never asked for: the permission is the user's to give.
+    private static func windowServerPicture(_ window: NSWindow) async -> NSBitmapImageRep? {
+        guard CGPreflightScreenCaptureAccess(),
+              let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false),
+              let shown = content.windows.first(where: { $0.windowID == CGWindowID(window.windowNumber) }) else { return nil }
+        let filter = SCContentFilter(desktopIndependentWindow: shown)
+        let configuration = SCStreamConfiguration()
+        configuration.width = Int(filter.contentRect.width * CGFloat(filter.pointPixelScale))
+        configuration.height = Int(filter.contentRect.height * CGFloat(filter.pointPixelScale))
+        configuration.showsCursor = false
+        configuration.ignoreShadowsSingleWindow = true
+        guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration) else { return nil }
+        return NSBitmapImageRep(cgImage: image)
+    }
+
+    /// **Nothing drawn under the title bar**: every pixel of a grid over the window's content transparent. `bar` and `height`
+    /// in points, the title bar's and the window's.
+    private static func blank(_ bitmap: NSBitmapImageRep, below bar: CGFloat, of height: CGFloat) -> Bool {
+        let top = Int(CGFloat(bitmap.pixelsHigh) * min(1, bar / max(1, height)))
+        let steps = 48
+        for j in 0..<steps {
+            let y = top + (bitmap.pixelsHigh - top - 1) * j / (steps - 1)
+            for i in 0..<steps {
+                let x = (bitmap.pixelsWide - 1) * i / (steps - 1)
+                if let color = bitmap.colorAt(x: x, y: y), color.alphaComponent > 0 { return false }
+            }
+        }
+        return true
     }
 
     // MARK: - The history

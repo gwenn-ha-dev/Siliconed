@@ -230,33 +230,70 @@ final class MainWindow: NSObject, NSWindowDelegate {
     var keyMonitor: Any?
 
 
-    /// Quitting: nothing to lose, it quits. Otherwise the alert says what would be lost, and offers to
-    /// export what was never saved first — the export writes off the main thread, and the app quits once it has.
+    /// What quitting decides: now, not at all, or once what was never saved is exported.
+    enum QuitDecision { case now, cancel, afterExport([Entry]) }
+
+    /// **Quit, from the menu, ⌘Q or an Apple event** (`Delegate.quitEvent`): decided here, before AppKit's `terminate`, which
+    /// refuses silently while a sheet is open — the Models sheet made ⌘Q do nothing and an AppleScript `quit` answer « user
+    /// canceled » (28/11). Decided, it quits without asking again (`quitDecided`).
+    func quit() {
+        switch decideQuit() {
+        case .now: quitDecided()
+        case .cancel: return
+        case .afterExport(let lost): Task { if await local.export(lost) { quitDecided() } }
+        }
+    }
+
+    /// **Decided, the app ends as `terminate` ends it** — the end announced (`willTerminateNotification`: the delegate stops
+    /// the worker, the socket, the other Macs), then the process exits — without `terminate` itself: it refuses silently while a
+    /// sheet is open, and a SwiftUI sheet is held by SwiftUI's state, which `endSheet` does not end (the Models sheet stayed,
+    /// 28/11).
+    private func quitDecided() {
+        NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: NSApp)
+        exit(0)
+    }
+
+    /// **AppKit's own way to quit** (`applicationShouldTerminate`), for whatever calls `terminate` itself: the same decision.
     func mayQuit() -> NSApplication.TerminateReply {
-        let lost = local.unsaved
-        guard !lost.isEmpty || local.busy else { return .terminateNow }
+        switch decideQuit() {
+        case .now: return .terminateNow
+        case .cancel: return .terminateCancel
+        case .afterExport(let lost):
+            Task { NSApp.reply(toApplicationShouldTerminate: await self.local.export(lost)) }
+            return .terminateLater
+        }
+    }
+
+    /// Nothing to lose, it quits. Otherwise the alert says what would be lost — a render under way, the named subjects
+    /// (the Prompt Lab's, in memory only), images never saved — and offers to export what was never saved first.
+    private func decideQuit() -> QuitDecision {
+        let lost = local.unsaved, subjects = local.subjects.all.count
+        guard !lost.isEmpty || local.busy || subjects > 0 else { return .now }
         let alert = NSAlert()
+        let named = subjects == 1 ? String(localized: "The Prompt Lab’s named subject disappears when the app quits.")
+                                  : String(localized: "The Prompt Lab’s \(subjects) named subjects disappear when the app quits.")
         if lost.isEmpty {
-            alert.messageText = String(localized: "A render is in progress.")
-            alert.informativeText = String(localized: "Quitting stops it, and empties the queue.")
+            alert.messageText = local.busy ? String(localized: "A render is in progress.")
+                                           : String(localized: "Siliconed keeps nothing on disk.")
+            alert.informativeText = [local.busy ? String(localized: "Quitting stops it, and empties the queue.") : nil,
+                                     subjects > 0 ? named : nil].compactMap { $0 }.joined(separator: "\n\n")
             alert.addButton(withTitle: String(localized: "Quit"))
             alert.addButton(withTitle: String(localized: "Cancel"))
-            return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+            return alert.runModal() == .alertFirstButtonReturn ? .now : .cancel
         }
         alert.messageText = lost.count == 1 ? String(localized: "One image was never saved.")
                                             : String(localized: "\(lost.count) images were never saved.")
         alert.informativeText = String(localized: "Siliconed keeps nothing on disk: what is not saved disappears when the app quits.")
             + (local.busy ? "\n\n" + String(localized: "Quitting also stops the render in progress.") : "")
+            + (subjects > 0 ? "\n\n" + named : "")
         alert.addButton(withTitle: lost.count == 1 ? String(localized: "Save…") : String(localized: "Export…"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.addButton(withTitle: String(localized: "Quit Without Saving"))
         alert.buttons[2].hasDestructiveAction = true
         switch alert.runModal() {
-        case .alertFirstButtonReturn:
-            Task { NSApp.reply(toApplicationShouldTerminate: await self.local.export(lost)) }
-            return .terminateLater
-        case .alertThirdButtonReturn: return .terminateNow
-        default: return .terminateCancel
+        case .alertFirstButtonReturn: return .afterExport(lost)
+        case .alertThirdButtonReturn: return .now
+        default: return .cancel
         }
     }
 

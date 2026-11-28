@@ -73,14 +73,21 @@ extension Engine {
         }
         stages.changed = { tell() }
         return try CoreAI.under {
+            let writingStart = Date()
             let (request, typed) = try written(request, model: model, cancellation: cancellation) { event in
                 if case .stage(let stage, _) = event { stages.begin(stage) }
                 onProgress?(event)
                 tell()
             }
+            let writing = typed == nil ? 0 : Date().timeIntervalSince(writingStart)
             @Sendable func stamped(_ render: Render) -> Render {
                 var render = render
                 render.typed = typed
+                // The writer ran once, before the batch's first image: its seconds are that image's, as the text's are.
+                if writing > 0, render.seed == seeds.first {
+                    render.timings.writing = writing
+                    render.timings.total += writing
+                }
                 render.strength = Render.strength(of: request, holdsStart: model.chain.denoising.holdsStartImage)
                 render.loraOrigins = render.loras.map(Render.LoRAOrigin.init)
                 (render.footprints.stages, render.footprints.neuralEngine) = stages.held()
@@ -115,7 +122,8 @@ extension Engine {
     /// floor and the threshold, a prompt the writer cannot write goes as typed, and the render says so.
     private func written(_ request: Request, model: Model, cancellation: Cancellation?,
                          emit: (Event) -> Void) throws -> (Request, typed: String?) {
-        guard let short = model.card.family.traits.shortPrompt else { return (request, nil) }
+        // An edit's instruction goes as typed: the writer would write it out without seeing its pictures.
+        guard let short = model.card.family.traits.shortPrompt, request.references.isEmpty else { return (request, nil) }
         let typed = try short.tokens(request.prompt, model)
         guard typed < short.below else { return (request, nil) }
         // The switch off says nothing more; a writer missing is said.

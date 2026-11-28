@@ -4,14 +4,15 @@ import Siliconed
 
 // **MiniMax-H3-Image, stage by stage** — `siliconed check h3-image <stage>`.
 //
-//     tokenizer → text → text-long → refiner → refiner-long → tables → dit → dit-lora → trajectory → pace → vae → render
+//     tokenizer → text → text-long → refiner → refiner-long → tables → dit → dit-lora → trajectory → pace → vae → edit-vae
+//     → edit-text → edit-vision → dit-edit → render
 //
 // The goldens are written by `tools/oracle/h3-image.py` under `h3-image/` in the goldens folder, in its own environment
 // (diffusers 0.43, `tools/oracle/requirements-h3.txt`). The tokenizer is the installed family's
 // (`store/composants/h3-image/tokenizer`), never a download folder.
 
 enum H3ImageStages {
-    static let all: [Stage] = [tokenizer, text, textLong, refiner, refinerLong, tables, dit, ditLoRA, trajectory, pace, vae, render]
+    static let all: [Stage] = [tokenizer, text, textLong, refiner, refinerLong, tables, dit, ditLoRA, trajectory, pace, vae, editVAE, editText, editVision, ditEdit, render]
 
     static let model = "h3-image"
 
@@ -321,6 +322,225 @@ enum H3ImageStages {
         report.add(Judge.planes("image RGB", engine: image, oracle: expected, witness: witness.float32("image"),
                                 reference: half.float32("image").map(Array.init), planes: 3))
         if let m = Judge.orientation(image, expected, height: 16 * h, width: 16 * w) { report.add(m) }
+        return report
+    }
+
+    // MARK: - An edit's reference
+
+    /// **An edit's reference against `MiniMaxH3ImageEditVaeEncoderStep`**: the resize step's copies (a cut kept at its size,
+    /// a small one resized up), the VAE's copy cut to cells, the encoder's moments (the video's encoder on one frame, on this
+    /// family's f32 file), the latent sampled off the request's generator and cut to patches. 1100 × 1500: neither side a
+    /// multiple of 16, 8 × 6 tiles (both blends, h ≠ w), an odd latent row cut.
+    static let editVAE = Stage(
+        model: model, name: "edit-vae",
+        proves: "an edit's reference to its condition latent: the resize step's two copies (a short edge within [1024, 2048] kept as it is, a smaller one resized up by PIL's Lanczos, the vision's at 1024), the VAE's copy cut at the top left to cells of 16, ImageNet's scale, the video VAE's encoder on that one frame (f32 on this family's file) tiled as published, the posterior sampled off the request's generator, rounded to f16, cut to whole patches and normalized",
+        oracle: "tools/oracle/h3-image.py edit-vae; edit-vae-witness", weights: ["VAE"],
+        rule: "the copies identical to the byte and the scaled pixels to the bit; the moments and the latent per plane, at the fp64 witness: no further from it than diffusers' own float32 (the encoder is f32 in every pipeline), + 25 %"
+    ) { invocation in
+        let report = Report(title: "\(model) edit-vae")
+        let goldens = try invocation.goldens.open("h3-image/goldens-h3-image-edit-vae.safetensors")
+        let witness = try invocation.goldens.open("h3-image/witness-h3-image-edit-vae-f64.safetensors")
+        let manifest = try invocation.goldens.manifest("h3-image/goldens-h3-image-edit-vae")
+        func picture(_ name: String) throws -> Qwen3VLImages.RGB8 {
+            guard let e = goldens.entries[name], let p = goldens.pointer(name) else { throw Skip("\(goldens.path): no \(name)") }
+            let bytes = Array(UnsafeBufferPointer(start: p.assumingMemoryBound(to: UInt8.self), count: e.shape.reduce(1, *)))
+            return Qwen3VLImages.RGB8(bytes: bytes, width: e.shape[1], height: e.shape[0])
+        }
+        guard let seed = manifest["seed"] as? Int, let moments = goldens.float32("moments"), let latent = goldens.float32("latent") else {
+            throw Skip("\(goldens.path): seed, moments or latent missing")
+        }
+        func same(_ name: String, _ got: Qwen3VLImages.RGB8, _ expected: Qwen3VLImages.RGB8) {
+            guard (got.width, got.height) == (expected.width, expected.height) else {
+                report.add(Judge.identity("\(name) \(got.width)×\(got.height) for \(expected.width)×\(expected.height)", differing: 1, of: 1, unit: "size"))
+                return
+            }
+            report.add(Judge.identity(name, differing: zip(got.bytes, expected.bytes).filter { $0 != $1 }.count, of: expected.bytes.count, unit: "byte"))
+        }
+        let reference = try picture("reference"), small = H3ImageReferences.copies(try picture("small"))
+        same("kept copy (VAE)", H3ImageReferences.copies(try picture("source")).vae, reference)
+        same("resized copy (VAE)", small.vae, try picture("small_vae"))
+        same("resized copy (vision)", small.vision, try picture("small_vision"))
+        let cut = H3ImageReferences.cells(reference)
+        let planes = MiniMaxH3VAEEncoder.planes(rgb: cut.rgb, height: cut.height, width: cut.width)
+        report.add(Judge.identical("pixels \(cut.width)×\(cut.height)", planes, goldens.float32("pixels")))
+        let path = try vaePath()
+        let z = try blocking { () async throws -> [Float] in
+            try await MiniMaxH3VAEEncoder.moments([(planes, cut.height, cut.width)], path: path, budget: MemoryBudget.machineCeiling())[0]
+        }
+        report.add(Judge.planes("moments", engine: z, oracle: moments, witness: witness.float32("moments"), planes: MiniMaxH3VAEEncoder.momentChannels))
+        var noise = TorchNoise(seed: UInt64(seed))
+        let sampled = MiniMaxH3VAEEncoder.sampled(z, noise: &noise)
+        let patched = H3ImageReferences.patched(sampled, height: cut.height / 16, width: cut.width / 16)
+        report.add(Judge.planes("latent \(patched.width)×\(patched.height)", engine: patched.latent, oracle: latent,
+                                witness: witness.float32("latent"), planes: MiniMaxH3ViT.latentChannels))
+        return report
+    }
+
+    // MARK: - An edit's vision copy off the multiple of 32
+
+    /// **The processor's own resize** (`Qwen3VLImages.fitted`, torch's uint8 bicubic): a vision copy keeps a short edge of
+    /// 1024 whatever the long one, and `smart_resize` brings the long one to the multiple of 32 — up on either axis, and
+    /// down. Exact: the copies are kept by the resize step, and the pixels are those of the bytes torch resamples.
+    static let editVision = Stage(
+        model: model, name: "edit-vision",
+        proves: "an edit's vision copy whose long side is off the multiple of 32 (1024 × 1500, 1300 × 1024, 1024 × 1037: kept by the resize step), brought there by the processor's own resize, torch's interpolate in uint8, bicubic with antialias, then normalized and cut to patches",
+        oracle: "tools/oracle/h3-image.py edit-vision", weights: [],
+        rule: "the grids and the pixels identical"
+    ) { invocation in
+        let report = Report(title: "\(model) edit-vision")
+        let goldens = try invocation.goldens.open("h3-image/goldens-h3-image-edit-vision.safetensors")
+        for i in 0..<3 {
+            guard let e = goldens.entries["cut\(i)"], let p = goldens.pointer("cut\(i)"), let grid = goldens.int32("grid\(i)") else {
+                throw Skip("\(goldens.path): no cut\(i) or grid\(i)")
+            }
+            let bytes = Array(UnsafeBufferPointer(start: p.assumingMemoryBound(to: UInt8.self), count: e.shape.reduce(1, *)))
+            let cut = Qwen3VLImages.RGB8(bytes: bytes, width: e.shape[1], height: e.shape[0])
+            let pixels = try Qwen3VLImages.pixels(H3ImageReferences.copies(cut).vision)
+            let size = "\(cut.width)×\(cut.height)"
+            report.add(Judge.identity("grid \(size): \(pixels.gridWidth)×\(pixels.gridHeight)",
+                                      differing: [pixels.gridHeight, pixels.gridWidth] == [Int(grid[1]), Int(grid[2])] ? 0 : 1, of: 1, unit: "grid"))
+            report.add(Judge.identical("pixel_values \(size)", withExtendedLifetime(pixels) { Array(pixels.values) }, goldens.float32("pixel_values\(i)")))
+        }
+        return report
+    }
+
+    // MARK: - An edit's text
+
+    /// **An edit shown to the encoder** (`MiniMaxH3ImageEditTextEncoderStep`): the two references' vision copies (made here
+    /// from `edit-vae`'s cuts) through the processor, `Picture i: ` and a vision block each before the prompt, the 32B's
+    /// tower, then the language model to layer 3 — the deepstack additions and the three-axis RoPE are past by then; what
+    /// follows is `text`'s encoder. Two pictures of different grids: the order of the blocks and of their positions.
+    static let editText = Stage(
+        model: model, name: "edit-text",
+        proves: "an edit's presentation to Qwen3-VL-32B: two references' vision copies (short edge 1024, both made here from edit-vae's cuts) through Qwen3-VL's processor, `Picture i: ` (no angle brackets) and a vision block each before the prompt, the vision tags; the 32B's tower (bf16, the file's `visual.` tensors) on both, their merged rows at the slots, the deepstack rows added after layers 0, 1, 2, the positions on three axes, to layer 3 (the Compact's int8 layers)",
+        oracle: "tools/oracle/h3-image.py edit-text; edit-text-w8a8", weights: ["text encoder"],
+        rule: "the copies, the identifiers, the vision tags and the pixels identical; the tower's rows and layers 0 to 3 by the rule against the float32 run (the tower's bf16 weights widened, the int8 layers dequantized), ComfyUI's W8A8 run beside it"
+    ) { invocation in
+        let report = Report(title: "\(model) edit-text", half: "W8A8")
+        let stem = "h3-image/goldens-h3-image-edit-text"
+        let goldens = try invocation.goldens.open(stem + ".safetensors")
+        let half = try invocation.goldens.int8("h3-image/witness-w8a8-h3-image-edit-text.safetensors", script: "tools/oracle/h3-image.py edit-text-w8a8")
+        let cuts = try invocation.goldens.open("h3-image/goldens-h3-image-edit-vae.safetensors")
+        func picture(_ file: Safetensors, _ name: String) throws -> Qwen3VLImages.RGB8 {
+            guard let e = file.entries[name], let p = file.pointer(name) else { throw Skip("\(file.path): no \(name)") }
+            let bytes = Array(UnsafeBufferPointer(start: p.assumingMemoryBound(to: UInt8.self), count: e.shape.reduce(1, *)))
+            return Qwen3VLImages.RGB8(bytes: bytes, width: e.shape[1], height: e.shape[0])
+        }
+        guard let prompt = (try invocation.goldens.manifest(stem))["prompt"] as? String, let ids = goldens.int32("ids"),
+              let tags = goldens.int32("tags") else { throw Skip("\(goldens.path): the prompt, ids or tags missing") }
+        var visions: [Qwen3VLImages.RGB8] = []
+        for (i, cut) in ["source", "small"].enumerated() {
+            let made = H3ImageReferences.copies(try picture(cuts, cut)).vision, expected = try picture(goldens, "vision\(i)")
+            let differing = (made.width, made.height) == (expected.width, expected.height)
+                ? zip(made.bytes, expected.bytes).filter { $0 != $1 }.count : expected.bytes.count
+            report.add(Judge.identity("vision copy \(i + 1) \(made.width)×\(made.height)", differing: differing, of: expected.bytes.count, unit: "byte"))
+            visions.append(made)
+        }
+        let pixels = try visions.map { try Qwen3VLImages.pixels($0) }
+        report.add(Judge.identical("pixel_values", withExtendedLifetime(pixels) { pixels.flatMap { Array($0.values) } }, goldens.float32("pixel_values")))
+        let tokenizer = try Tokenizer(directory: try tokenizerDirectory())
+        let p = try MiniMaxH3Text.presented(prompt, grids: pixels.map { ($0.gridHeight, $0.gridWidth) }, label: .bare, tokenizer: tokenizer)
+        report.add(Judge.identity("ids (\(p.ids.count))", differing: zip(p.ids, ids).filter { $0 != Int($1) }.count + abs(p.ids.count - ids.count), of: ids.count, unit: "token"))
+        let visual = (0..<p.ids.count).map { i in p.blocks.contains { $0.contains(i) } ? Int32(0) : 1 }
+        report.add(Judge.identity("tags", differing: zip(visual, tags).filter { $0 != $1 }.count + abs(visual.count - tags.count), of: tags.count, unit: "token"))
+        let path = try MapCheck.use(Library.processWide.map(Family.h3Image.encoderMap(.compact)), golden: .eightBit)
+        let layers = Array(0..<4)
+        let out = try MiniMaxH3Text.states(p, pictures: pixels, map: path, taps: Set(layers), tower: true)
+        let tower = Qwen3VLVision.Config.thirtyTwoB
+        for name in ["merged"] + tower.deepstack.indices.map({ "deepstack\($0)" }) + layers.map({ "layer\($0)_out" }) {
+            let key = name.hasSuffix("_out") ? String(name.dropLast(4)) : name
+            guard let expected = goldens.float32(name), let got = out[key]?.floats else { report.add(Judge.missing(name)); continue }
+            report.add(Judge.boundary(name, engine: got, oracle: expected, half: half.float32(name).map(Array.init), halfName: "W8A8",
+                                      columns: tower.output))
+        }
+        return report
+    }
+
+    // MARK: - An edit's DiT
+
+    /// **One evaluation of an edit at σ = 1** (`MiniMaxH3ImageEditCoreDenoiseStep`'s inputs, the golden's): the request's
+    /// generator drawn in diffusers' order — each reference's posterior, then the image's noise, then each reference's —,
+    /// the references noised to 0.999, the rotary positions of `[text | references | image]`, then the DiT with the two
+    /// references held (1564 and 1376 rows, grids 46 × 34 and 43 × 32 cells) and the text's vision blocks tagged image.
+    static let ditEdit = Stage(
+        model: model, name: "dit-edit",
+        proves: "an edit's evaluation of the Compact's DiT at σ = 1 (step 0, its head): the request's generator drawn in diffusers' order (each reference's posterior, then the image's noise, then each reference's), the references noised to 0.999 and held as the condition stream (the table's image rows at 0.999), a clock slot and a grid of its own each, the text's vision blocks tagged image; the refined text, the embedding of every image row, block 0 inside out, blocks 0, 1, 25, 49, block 49's modulation rows (the references' too), the generated rows' velocity per latent plane",
+        sizes: ["512"],
+        oracle: "tools/oracle/h3-image.py dit-edit --size {size}; dit-edit-w8a8 --size {size}", weights: ["DiT"],
+        rule: "the image's and the references' noise and the noised references to the bit (drawn after the posteriors: their order and their generator), the positions to the bit, the posterior samples per value (their exp is torch's); the rest by the rule against diffusers in float32 on the dequantized int8 weights, with the W8A8 run on the same inputs beside it (the dit stage's)"
+    ) { invocation in
+        let report = Report(title: "\(model) dit-edit compact \(invocation.size)", half: "W8A8")
+        let path = try MapCheck.use(Library.processWide.map(Family.h3Image.ditMap(.compact)), golden: .eightBit)
+        let stem = "h3-image/goldens-h3-image-dit-edit-compact-\(invocation.size)"
+        let goldens = try invocation.goldens.open(stem + ".safetensors"), manifest = try invocation.goldens.manifest(stem)
+        let half = try invocation.goldens.int8("h3-image/witness-w8a8-h3-image-dit-edit-compact-\(invocation.size).safetensors",
+                                               script: "tools/oracle/h3-image.py dit-edit-w8a8 --size \(invocation.size)")
+        guard let seed = manifest["seed"] as? Int, let latentEntry = goldens.entries["latent_in"], let latent = goldens.float32("latent_in"),
+              let hiddenEntry = goldens.entries["hidden"], let hidden = goldens.float32("hidden"), let tags = goldens.int32("tags"),
+              let positions = goldens.entries["positions"], let pp = goldens.pointer("positions") else {
+            throw Skip("\(goldens.path): the evaluation's inputs are missing")
+        }
+        let (h, w) = (latentEntry.shape[1], latentEntry.shape[2])
+        var references: [(height: Int, width: Int)] = [], conditions: [[Float]] = [], k = 0
+        var noise = TorchNoise(seed: UInt64(seed))
+        // The posteriors first, each the moments' grid whole, then cut to patches.
+        while let m = goldens.entries["moments\(k)"], let moments = goldens.float32("moments\(k)"), let clean = goldens.float32("reference\(k)") {
+            let (lh, lw) = (m.shape[1], m.shape[2])
+            let cut = H3ImageReferences.patched(MiniMaxH3VAEEncoder.sampled(Array(moments), noise: &noise), height: lh, width: lw)
+            report.add(Judge.identity("reference \(k + 1) sampled \(cut.width)×\(cut.height)", differing: zip(cut.latent, clean).filter { $0 != $1 }.count
+                                      + abs(cut.latent.count - clean.count), of: clean.count, unit: "value"))
+            references.append((cut.height, cut.width))
+            k += 1
+        }
+        guard !references.isEmpty else { throw Skip("\(goldens.path): no reference") }
+        func drawn(_ count: Int) -> [Float] {
+            var v = [Float](repeating: 0, count: count)
+            v.withUnsafeMutableBufferPointer { noise.fill($0.baseAddress!, count: $0.count) }
+            return v
+        }
+        report.add(Judge.identical("image noise (after the posteriors)", drawn(24 * h * w), latent))
+        for (k, grid) in references.enumerated() {
+            let n = drawn(24 * grid.height * grid.width)
+            report.add(Judge.identical("reference \(k + 1) noise", n, goldens.float32("reference_noise\(k)")))
+            guard let clean = goldens.float32("reference\(k)"), let expected = goldens.float32("condition_in\(k)") else { report.add(Judge.missing("condition_in\(k)")); continue }
+            let noised = MiniMaxH3Block.noised(Array(clean), noise: n)
+            report.add(Judge.identical("reference \(k + 1) noised to 0.999", noised, expected))
+            conditions.append(Array(expected))
+        }
+        let laid = H3ImageDenoiser.positions(latentHeight: h, latentWidth: w, text: hiddenEntry.shape[0], references: references)
+        let golden = UnsafeBufferPointer(start: pp.assumingMemoryBound(to: Double.self), count: positions.shape.reduce(1, *))
+        let flat = laid.flatMap { [$0.0, $0.1, $0.2] }
+        report.add(Judge.identity("positions (\(laid.count) rows)", differing: zip(flat, golden).filter { $0.bitPattern != $1.bitPattern }.count
+                                  + abs(flat.count - golden.count), of: golden.count, unit: "value"))
+        // The text's vision blocks: its rows tagged image.
+        var pictures: [Range<Int>] = [], start: Int?
+        for (i, t) in tags.enumerated() {
+            if t == 0, start == nil { start = i }
+            if t != 0, let s = start { pictures.append(s..<i); start = nil }
+        }
+        if let s = start { pictures.append(s..<tags.count) }
+        let buffers = H3ImageDenoiser.tapCounts(latentHeight: h, latentWidth: w, text: hiddenEntry.shape[0], references: references).mapValues { n in
+            let b = UnsafeMutableBufferPointer<Float>.allocate(capacity: n)
+            b.initialize(repeating: .nan)
+            return b
+        }
+        defer { buffers.values.forEach { $0.deallocate() } }
+        let (velocity, refined): ([Float], [Float]) = try {
+            let denoiser = try H3ImageDenoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), latentHeight: h, latentWidth: w,
+                                               references: references, pictures: pictures, boundaries: true)
+            defer { denoiser.close() }
+            print("h3-image dit-edit: " + denoiser.described)
+            try denoiser.hold(conditions)
+            return (try denoiser.velocity(Array(latent), step: 0, taps: buffers), denoiser.text!)
+        }()
+        var out = Dictionary(uniqueKeysWithValues: buffers.map { ($0.key.rawValue, Array($0.value)) })
+        out["text_in"] = refined
+        for name in ["text_in"] + H3ImageDiT.Tap.allCases.map(\.rawValue) {
+            report.add(goldens, name, out[name], half: half.float32(name).map(Array.init), columns: MiniMaxH3Refiner.width)
+        }
+        if goldens.float32("model_out") != nil {
+            report.add(goldens, "model_out", velocity, half: half.float32("model_out").map(Array.init), columns: h * w)
+        }
         return report
     }
 

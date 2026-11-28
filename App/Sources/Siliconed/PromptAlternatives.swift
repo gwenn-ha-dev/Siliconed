@@ -29,7 +29,8 @@ import Foundation
 // - `\{`, `\}`, `\|` are the literal characters, inside a group or out. Any other backslash stays
 //   as typed (`\n` is two characters, `\\` too).
 // - a `{` left open, a `}` that closes nothing, a `{` inside a group (nesting is not supported:
-//   its meaning — a product inside an alternative — is a grid the user would not see coming).
+//   its meaning — a product inside an alternative — is a grid the user would not see coming), a group
+//   that says one alternative twice (`{|}`, `{a|a}`: the same render twice, under the same seed).
 // - more than `maxCombinations` prompts (`EngineError.tooManyPromptVariants`): the product grows
 //   fast (six groups of two is 64 renders, ~35 min at 512² for Z-Image) and one typo should not
 //   queue an afternoon.
@@ -218,6 +219,8 @@ package struct PromptAlternatives: Equatable, Sendable {
             case "}":
                 guard var o = options else { throw .promptSyntax(position: position, reason: .unmatchedClose) }
                 o.append(text)
+                // Two alternatives alike make the same prompt twice, the same render under the same seed (`{|}`, `{a|a}`).
+                guard Set(o).count == o.count else { throw .promptSyntax(position: opening, reason: .repeatedAlternative) }
                 pieces.append(.alternatives(o))
                 text = ""; options = nil
             default:

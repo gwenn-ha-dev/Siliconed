@@ -234,7 +234,7 @@ final class H3Session {
     }
 
     /// **The keyframes' rows, once an image**: each keyframe's condition latent `[24, 1, h, w]` in packed order
-    /// (`H3VAEEncoder.condition`, noised to t = 0.999: `H3Denoiser.noised`), patched on its own into the video's first
+    /// (`MiniMaxH3VAEEncoder.condition`, noised to t = 0.999: `MiniMaxH3Block.noised`), patched on its own into the video's first
     /// rows (`MiniMaxH3PrepareConditionLatentsStep` packs each alone), which no evaluation writes again.
     func setConditions(_ latents: [[Float]]) async {
         let (c, hl, wl) = (Self.channels, g.height, g.width), frame = (hl / 2) * (wl / 2)
@@ -377,26 +377,12 @@ package final class H3Denoiser {
         audioVelocities = [Float](repeating: 0, count: 2 * audio * H3Session.audioChannels)
         let geometry = H3Session.Geometry(frames: frames, latentHeight: latentHeight, latentWidth: latentWidth, audio: audio, text: hidden.shape[0],
                                           anchors: anchors, pictures: pictures)
-        let curve = !anchors.isEmpty ? try MiniMaxH3Curve.curve(file, times: [Self.keyframeTime])[0] : nil
+        let curve = !anchors.isEmpty ? try MiniMaxH3Curve.curve(file, times: [MiniMaxH3Block.heldTime])[0] : nil
         session = try blocking {
             let session = try await H3Session.open(file: file, geometry: geometry, loras: loras, taps: boundaries, budget: budget)
             await session.setText(rows)
             if let curve { await session.setCurve(condition: curve) }
             return session
-        }
-    }
-
-    /// `keyframe_noise_aug`: the t a keyframe is noised to and held at, every step (`max(t, 0.999)`: t never reaches it).
-    package static let keyframeTime: Float = 0.999
-
-    /// **A condition latent noised to `keyframeTime`** (`MiniMaxH3Scheduler.scale_noise` on a float32 tensor):
-    /// `t · x + (1 − t) · noise`, each operation in f32.
-    package static func noised(_ condition: [Float], noise: [Float]) -> [Float] {
-        precondition(condition.count == noise.count)
-        let t = keyframeTime, u = 1 - keyframeTime
-        return (0..<condition.count).map { i in
-            let (a, b) = (t * condition[i], u * noise[i])
-            return a + b
         }
     }
 

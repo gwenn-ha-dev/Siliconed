@@ -43,7 +43,7 @@ final class RemoteUndoTests: XCTestCase {
 
     func testTheAppSentencesCrossWithTheirParameters() throws {
         let sentences: [AppRefusal] = [
-            .imageGone(7), .tooManyReferences(count: 4, model: "qwen-image-2.1", max: 3), .editSurface(width: 1536, height: 1024),
+            .imageGone(7), .tooManyReferences(count: 4, model: "qwen-image-2.1", max: 3), .editSurface(width: 1536, height: 1024, surface: 1048576),
             .loraNotInstalled(name: "Gwenn"), .seedCount, .enlargeModelDownload, .enlargeFailed,
             .cropNeeds(side: 512), .cropSmallest(side: 512), .imagesNotRestorable,
         ]

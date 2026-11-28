@@ -139,9 +139,18 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(strong.apply(x: [1, 0], v: nil, sigma: 0, height: 1, width: 1), [255, 0, 191, 255])
     }
 
+    /// A video's latent `[channels, frames, h, w]` shows its first frame: the same pixels as that frame alone.
+    func testAVideosPreviewIsItsFirstFrame() {
+        let p = PreviewProjection(weights: [1, 0, 0, 0, 0, 1], bias: [0, 0, 0])
+        // Two channels, three frames of 1 × 2 cells; frame 0 is [0.5, -1 | 0, 1], the others far from it.
+        let video: [Float] = [0.5, -1, 9, 9, 9, 9, 0, 1, -9, -9, -9, -9]
+        XCTAssertEqual(p.apply(x: video, v: nil, sigma: 0, height: 1, width: 2, frames: 3),
+                       p.apply(x: [0.5, -1, 0, 1], v: nil, sigma: 0, height: 1, width: 2))
+    }
+
     /// Every space has its fitted coefficients, channels × 3, finite and non-zero.
     func testEverySpaceHasAProjection() throws {
-        for space in [LatentSpace.flux, .qwenImage, .flux2, .h3Image] {
+        for space in [LatentSpace.flux, .qwenImage, .flux2, .h3Image, .h3] {
             let p = try XCTUnwrap(space.preview)
             XCTAssertEqual(p.channels * p.cell * p.cell, space.channels)
             XCTAssertTrue(p.weights.allSatisfy(\.isFinite) && p.weights.contains { $0 != 0 })

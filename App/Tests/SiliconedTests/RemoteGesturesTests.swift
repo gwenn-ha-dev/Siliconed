@@ -147,6 +147,17 @@ final class RemoteGesturesTests: XCTestCase {
         }
     }
 
+    /// A value of a list refused by the words it may be: every word the parser reads for it, named in its refusal.
+    func testABadWordIsRefusedWithTheWordsAccepted() {
+        for (what, word) in [("pane", "general"), ("gesture", "rewrite"), ("place", "fold"), ("step", "in"), ("role", "edited"),
+                             ("--appearance", "dark")] {
+            XCTAssertTrue(GestureOrder.accepted(what).contains(word), what)
+        }
+        XCTAssertTrue(GestureOrder.accepted("knob").allSatisfy { GestureOrder.BracketKnob.named($0) != nil || $0.hasPrefix("lora ") })
+        XCTAssertTrue(GestureOrder.accepted("role").allSatisfy { GestureOrder.LabAction.role(named: $0) != nil })
+        XCTAssertEqual(GestureOrder.accepted("--box"), [])
+    }
+
     func testACropFollowsTheEditorsFrame() {
         let box = CropSpec.box(Crop.Box(x: 100, y: 0, width: 1024, height: 1024))
         XCTAssertEqual(try box.resolve(width: 1216, height: 1024).get(), Crop.Box(x: 100, y: 0, width: 1024, height: 1024))
@@ -155,6 +166,10 @@ final class RemoteGesturesTests: XCTestCase {
         XCTAssertEqual(CropSpec.box(Crop.Box(x: -1, y: 0, width: 600, height: 600)).resolve(width: 1216, height: 1024), .failure(.outside))
         XCTAssertEqual(CropSpec.box(Crop.Box(x: 0, y: 0, width: 511, height: 600)).resolve(width: 1216, height: 1024),
                        .failure(.belowFloor(minimum: Format.minimumSide)))
+        // An empty or negative frame is too small, wherever it sits — not a frame that leaves the image.
+        for empty in [Crop.Box(x: 0, y: 0, width: 0, height: 0), Crop.Box(x: 900, y: 900, width: -5, height: 600)] {
+            XCTAssertEqual(CropSpec.box(empty).resolve(width: 1216, height: 1024), .failure(.belowFloor(minimum: Format.minimumSide)))
+        }
         XCTAssertEqual(CropSpec.box(Crop.Box(x: 0, y: 0, width: 1216, height: 1024)).resolve(width: 1216, height: 1024), .failure(.whole))
         // A 512² image has nothing to give.
         XCTAssertEqual(CropSpec.box(Crop.Box(x: 0, y: 0, width: 512, height: 512)).resolve(width: 512, height: 512),

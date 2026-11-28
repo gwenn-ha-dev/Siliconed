@@ -131,6 +131,7 @@ struct PromptField: NSViewRepresentable {
             if view.shouldChangeText(in: all, replacementString: text) {
                 view.textStorage?.replaceCharacters(in: all, with: text)
                 view.didChangeText()
+                view.undoManager?.setActionName(PromptStyle.changeName)
             } else {
                 view.string = text
                 view.undoManager?.removeAllActions(withTarget: view)
@@ -351,6 +352,8 @@ struct PromptReading: Equatable {
 
 /// The field's type: its metrics, and how much room the `@` makes for the thumbnail.
 enum PromptStyle {
+    /// The undo step of a text set or replaced from outside the keyboard (a gesture of the writer, `reuse`, `lab text`).
+    static var changeName: String { String(localized: "Change Prompt") }
     nonisolated(unsafe) static let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
     /// A little air between lines: two chips on consecutive lines do not touch.
     nonisolated(unsafe) static let paragraph: NSParagraphStyle = {

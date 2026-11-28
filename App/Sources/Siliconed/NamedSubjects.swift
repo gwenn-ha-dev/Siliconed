@@ -39,7 +39,7 @@ import Foundation
 ///   - **An unknown `@name` is refused**, never passed through as text: a typo would otherwise render
 ///     without its picture and nobody would see why.
 ///
-/// Every word the model reads is in `Phrasing`: the reference form (`<image1>`, Qwen's own convention), the instructions, where the legend goes.
+/// Every word the model reads is in `Phrasing`: the reference form (the model's `ImageCitation`: Qwen's `<image1>`, MiniMax's `<Picture 1>`), the instructions, where the legend goes.
 package enum NamedSubjects {
 
     /// **The most images one render takes**, the edit's own included.
@@ -235,7 +235,7 @@ package enum NamedSubjects {
     /// **Rewrites `prompt`** for a model whose encoder reads `capacity` images (0: none), after
     /// `first − 1` images already placed (an edit's). `capacity` is capped at `maxImages`.
     package static func rewrite(_ prompt: String, subjects: [Subject], capacity: Int,
-                                first: Int = 1) throws(Failure) -> Rewritten {
+                                first: Int = 1, citation: ImageCitation = .tag) throws(Failure) -> Rewritten {
         let found = mentions(in: prompt)
         guard !found.isEmpty else { return Rewritten(prompt: prompt, placed: [], cited: []) }
         let library = Dictionary(subjects.map { (key($0.name), $0) }, uniquingKeysWith: { a, _ in a })
@@ -261,7 +261,7 @@ package enum NamedSubjects {
                 return number - 1
             }
             images[key(s.name)] = numbers
-            sentences.append(Phrasing.retention(s.kind, from: Phrasing.references(numbers)))
+            sentences.append(Phrasing.retention(s.kind, from: Phrasing.references(numbers, citation)))
         }
         // The body: each `@name` becomes what it is and where — "the person in <image1>". **The name
         // never reaches the model**: it is the user's label, and the model reads a word as content —
@@ -271,7 +271,7 @@ package enum NamedSubjects {
         for m in found {
             body += prompt[i..<m.range.lowerBound]
             let s = library[key(m.name)]!
-            body += Phrasing.mention(s.kind, images[key(s.name)]!, after: body)
+            body += Phrasing.mention(s.kind, images[key(s.name)]!, after: body, citation)
             i = m.range.upperBound
         }
         body += prompt[i...]
@@ -308,23 +308,12 @@ package enum NamedSubjects {
     /// instructions are affirmative (`:190`) and say what is taken from each image (`:61`). Each decision
     /// is one line here.
     enum Phrasing {
-        /// The candidate forms: `<image1>` (Qwen's rule), `image 1` (plain prose), `Picture 1` (Qwen-Image-Edit-2509's template).
-        enum Reference { case tag, natural, picture }
-        /// **The form in use.**
-        static let form = Reference.tag
-
-        /// How the prompt refers to one image.
-        static func reference(_ n: Int) -> String {
-            switch form {
-            case .tag: "<image\(n)>"
-            case .natural: "image \(n)"
-            case .picture: "Picture \(n)"
-            }
-        }
+        /// How the prompt refers to one image, in the model's own form (`ImageCitation`).
+        static func reference(_ n: Int, _ citation: ImageCitation = .tag) -> String { citation.name(n) }
 
         /// The images of one subject, each named (as Qwen's rewriter does: never compressed into a range).
-        static func references(_ numbers: [Int]) -> String {
-            let each = numbers.map(reference)
+        static func references(_ numbers: [Int], _ citation: ImageCitation = .tag) -> String {
+            let each = numbers.map { reference($0, citation) }
             guard let last = each.last, each.count > 1 else { return each.first ?? "" }
             return each.dropLast().joined(separator: ", ") + " and " + last
         }
@@ -357,8 +346,8 @@ package enum NamedSubjects {
         /// **What a mention becomes in the prompt**: "the person in <image1>", "the same person in <image1>
         /// and <image2>", "the style of <image3>". `after`, the text before it: an article the user wrote
         /// ("in the @room") is not doubled, nor "style of" ("in the style of @ink").
-        static func mention(_ kind: Kind, _ numbers: [Int], after: String) -> String {
-            let from = references(numbers)
+        static func mention(_ kind: Kind, _ numbers: [Int], after: String, _ citation: ImageCitation = .tag) -> String {
+            let from = references(numbers, citation)
             let tail = after.lowercased()
             if kind == .style {
                 return tail.hasSuffix("style of ") ? from : "the style of \(from)"

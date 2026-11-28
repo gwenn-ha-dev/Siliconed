@@ -66,10 +66,13 @@ final class PromptAlternativesTests: XCTestCase {
         XCTAssertEqual(refusal("a b|c}"), .promptSyntax(position: 6, reason: .unmatchedClose))
         XCTAssertEqual(refusal("{a|b}}"), .promptSyntax(position: 6, reason: .unmatchedClose))
         XCTAssertEqual(refusal("{a|{b|c}}"), .promptSyntax(position: 4, reason: .nestedGroup))
+        // The same alternative twice is the same render twice (28/11, the chaos monkey: `{|}` queued two identical jobs).
+        XCTAssertEqual(refusal("a cat {|}"), .promptSyntax(position: 7, reason: .repeatedAlternative))
+        XCTAssertEqual(refusal("{red|blue|red} dress"), .promptSyntax(position: 1, reason: .repeatedAlternative))
         // Positions count characters as a person sees them, an escape being two.
         XCTAssertEqual(refusal("📚 \\{ {"), .promptSyntax(position: 6, reason: .unclosedGroup))
         XCTAssertEqual(EngineError.promptSyntax(position: 1, reason: .nestedGroup).code, "prompt_syntax")
-        XCTAssertEqual(EngineError.PromptRefusal.allCases.map(\.rawValue), ["unclosed_group", "unmatched_close", "nested_group"])
+        XCTAssertEqual(EngineError.PromptRefusal.allCases.map(\.rawValue), ["unclosed_group", "unmatched_close", "nested_group", "repeated_alternative"])
     }
 
     /// 64 prompts pass, 65 or more are refused with their count — before any is built.

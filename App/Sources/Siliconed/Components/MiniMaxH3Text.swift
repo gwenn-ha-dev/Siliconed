@@ -36,10 +36,18 @@ extension Qwen3Encoder.Config {
 }
 
 extension MiniMaxH3Text {
-    /// **A presentation with pictures** (`MiniMaxH3FL2VATextEncoderStep`, fl2va's): each picture's label
-    /// `<Picture i>: ` and its vision block (`<|vision_start|>`, one `<|image_pad|>` a merged token, `<|vision_end|>`),
-    /// then the prompt verbatim, no special token added. `slots`: the rows the tower's merged rows take; `blocks`: each
+    /// **A presentation with pictures** (`MiniMaxH3FL2VATextEncoderStep`, fl2va's; `MiniMaxH3ImageEditTextEncoderStep`,
+    /// an edit's): each picture's label (`Label`) and its vision block (`<|vision_start|>`, one `<|image_pad|>` a merged
+    /// token, `<|vision_end|>`), then the prompt verbatim, no special token added. `slots`: the rows the tower's merged rows take; `blocks`: each
     /// vision block's rows, the ones the DiT tags visual and not text — "what the transformer's AdaLN modulation keys off".
+    /// **How a picture is announced** before its vision block: H3's keyframe as `<Picture i>: `, H3-Image's reference as
+    /// `Picture i: ` — "the label of a reference carries no angle brackets here, unlike the `<Picture i>` the prompt refers
+    /// to it by" (diffusers 0.43, `minimax_h3_image/encoders.py`).
+    package enum Label: Sendable {
+        case bracketed, bare
+        func text(_ i: Int) -> String { self == .bracketed ? "<Picture \(i)>: " : "Picture \(i): " }
+    }
+
     package struct Presentation: Equatable, Sendable {
         package let ids: [Int]
         package let slots: [Bool]
@@ -49,7 +57,8 @@ extension MiniMaxH3Text {
     /// `grids`: each picture's grid in patches (`Qwen3VLImages.Pixels`), merged 2 × 2. The prompt's own tokens are
     /// refused past `Request.maximumPromptTokens`, never cut; the labels and the vision blocks are not the user's to
     /// shorten (two keyframes at 1024 × 512 take 1 028 rows before a word).
-    package static func presented(_ prompt: String, grids: [(height: Int, width: Int)], tokenizer: Tokenizer, merge: Int = Qwen3VLImages.merge) throws -> Presentation {
+    package static func presented(_ prompt: String, grids: [(height: Int, width: Int)], label: Label, tokenizer: Tokenizer,
+                                  merge: Int = Qwen3VLImages.merge) throws -> Presentation {
         func token(_ text: String) throws -> Int {
             let ids = tokenizer.encode(text)
             guard ids.count == 1 else { throw ProgramError("the tokenizer has no \(text) token") }
@@ -58,15 +67,17 @@ extension MiniMaxH3Text {
         let (start, pad, end) = (try token("<|vision_start|>"), try token(Qwen3VLChat.imagePad), try token("<|vision_end|>"))
         var ids: [Int] = [], slots: [Bool] = [], blocks: [Range<Int>] = []
         for (i, g) in grids.enumerated() {
-            let label = tokenizer.encode("<Picture \(i + 1)>: "), merged = g.height * g.width / (merge * merge)
-            ids += label + [start] + [Int](repeating: pad, count: merged) + [end]
-            slots += [Bool](repeating: false, count: label.count + 1) + [Bool](repeating: true, count: merged) + [false]
+            let announced = tokenizer.encode(label.text(i + 1)), merged = g.height * g.width / (merge * merge)
+            ids += announced + [start] + [Int](repeating: pad, count: merged) + [end]
+            slots += [Bool](repeating: false, count: announced.count + 1) + [Bool](repeating: true, count: merged) + [false]
             blocks.append((ids.count - merged - 2)..<ids.count)
         }
         let spoken = tokenizer.encode(prompt)
         ids += spoken
         slots += [Bool](repeating: false, count: spoken.count)
         try Request.admitPrompt(tokens: spoken.count, max: Request.maximumPromptTokens)
+        // The whole sequence, past the encoder's longest: refused, never cut (the pipeline's 4 096).
+        _ = try Qwen3Encoder.palier(ids.count)
         return Presentation(ids: ids, slots: slots, blocks: blocks)
     }
 

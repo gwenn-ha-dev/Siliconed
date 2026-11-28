@@ -150,14 +150,22 @@ extension RemoteControl {
         guard let target = family ?? lab.target else {
             throw Refusal("usage", String(localized: "no model installed: name one with --for"), help: "silicontrol help instructions")
         }
+        // A blank text is none of theirs: ours would go while the answer said theirs was set (the pane's field keeps a blank
+        // one while it is typed into; a command sets a whole text, or restores ours).
+        func theirs(_ text: String) throws -> String {
+            guard !text.allSatisfy(\.isWhitespace) else {
+                throw Refusal("usage", String(localized: "empty text"), help: String(localized: "--restore to send ours"))
+            }
+            return text
+        }
         switch order.change {
-        case .set(let text): lab.instructions.set(text, for: target, gesture)
+        case .set(let text): lab.instructions.set(try theirs(text), for: target, gesture)
         case .file(let path):
             let full = absolute(path, cwd)
             guard let text = try? String(contentsOfFile: full, encoding: .utf8) else {
                 throw Refusal("unreadable", String(localized: "cannot read \(full) as UTF-8 text"))
             }
-            lab.instructions.set(text, for: target, gesture)
+            lab.instructions.set(try theirs(text), for: target, gesture)
         case .restore: lab.instructions.set(nil, for: target, gesture)
         case nil: break
         }

@@ -27,10 +27,15 @@ package enum ZImageRender {
     /// image to start from, the DiT told the inverted time and its velocity negated, Flux's decoder.
     struct Parts: RenderParts {
         typealias Decoder = FluxVAEDecoder
-        private let inputs: RenderInputs<ZImageTextModule, ZImageDenoisingModule, FluxEncodingModule, FluxDecodingModule>
+        typealias Inputs = RenderInputs<ZImageTextModule, ZImageDenoisingModule, FluxEncodingModule, FluxDecodingModule>
+        private let inputs: Inputs
         private var ids: [Int] = [], caps: HostTensor?
 
         init(_ request: Request, _ admitted: Admission, model: Model) throws { inputs = try RenderInputs(request, admitted, model: model) }
+
+        static func admit(_ outline: RequestOutline, model: Model) throws {
+            _ = try Tokenizer(directory: Inputs.text(of: model).tokenizer).admitChat(user: outline.prompt)
+        }
 
         var encodes: Bool { inputs.start != nil }
         var decoderPath: String { inputs.decoding.path }

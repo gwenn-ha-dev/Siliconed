@@ -33,7 +33,7 @@ extension AppState {
     /// strength is the new request's; the origin is the image clicked — what the user sees and likes.
     /// The form is not touched: this is a gesture on an image, not a change of settings.
     @discardableResult
-    func vary(_ entry: Entry, _ amount: Variation.Amount, count: Int? = nil) -> [Job] {
+    func vary(_ entry: Entry, _ amount: Variation.Amount, count: Int? = nil) throws(EngineError) -> [Job] {
         guard canVary(entry), let family = cards.first(where: { $0.id == entry.settings.identifier })?.family else { return [] }
         let strength = amount.strength(for: family)
         followsRender = true
@@ -50,7 +50,7 @@ extension AppState {
             job.end = entry.end
             return job
         }
-        enqueue(jobs)
+        try enqueue(jobs)
         return jobs
     }
 
@@ -196,6 +196,13 @@ extension AppState {
         if !recipe.unreadable.isEmpty {
             let keys = recipe.unreadable.formatted(.list(type: .and))
             notes.append(String(localized: "Unreadable in the file: \(keys)."))
+        }
+
+        // **The file carries no edit's images**: those the rack holds would be edited under another image's prompt, at the
+        // size image 1 sets — not the image the file describes. They stay, set aside (neutral), as a model change leaves them.
+        if inputs.contains(where: { $0.role == .edited || $0.role == .reference }) {
+            for i in inputs.indices where inputs[i].role == .edited || inputs[i].role == .reference { inputs[i].role = .neutral }
+            notes.append(String(localized: "The images the rack was editing are set aside: a PNG doesn’t carry an edit’s images."))
         }
 
         let model = target ?? card

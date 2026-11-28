@@ -16,7 +16,9 @@ import Synchronization
 //     the render   the footprint at its most ≤ B       the budget, on this Mac
 //     the swap     no page swapped out                 a render under B that swaps is not under B
 //
-// No reference: the stage is judged against the plan's own word.
+// No golden: the stage is judged against the plan's own word. `--reference <image>`: an edit of that picture instead, at
+// the format the app derives from it (`DenoisingModule.editFormat`, capped to `editingSurface`, `--size` unused), its
+// encoder's stage among the others.
 
 enum MemoryStages {
     static let all: [Stage] = ModelCard.allCards.map(stage) + Family.allCases.filter { $0.traits.writer != nil }.map(writer)
@@ -28,13 +30,22 @@ enum MemoryStages {
         Stage(
             model: card.id, name: "memory",
             proves: "one render's memory, stage by stage (text, DiT, decoder): the footprint at its most while each lived against B less the margin its stage keeps, the process's footprint against B, no page swapped out",
-            sizes: ["512", "1024"], oracle: nil, weights: ["text encoder", "DiT", "VAE"],
+            sizes: ["512", "1024"], options: ["--reference"], oracle: nil, weights: ["text encoder", "DiT", "VAE"],
             rule: "each stage's footprint stays under B less 64 MiB; the process's under B (¾ · RAM − 2 GiB); no swap-out"
         ) { invocation in
-            let report = Report(title: "\(card.id) memory \(invocation.size)")
+            let report = Report(title: "\(card.id) memory \(invocation.extras["--reference"] == nil ? invocation.size : "edit")")
             let model = try Model.named(card.id, in: Library.processWide)
             let asked = ProcessInfo.processInfo.environment["SILICONED_MEMORY_PROMPT"]
-            let request = Request(asked ?? prompt, width: invocation.width, height: invocation.height)
+            var request = Request(asked ?? prompt, width: invocation.width, height: invocation.height)
+            if let path = invocation.extras["--reference"] {
+                let reference = try ImageRGB(contentsOf: URL(fileURLWithPath: path))
+                let d = model.chain.denoising
+                guard d.maxReferences > 0 else { throw Skip("\(card.id) reads no reference") }
+                let f = d.editFormat(referenceWidth: reference.width, referenceHeight: reference.height)
+                let (w, h) = Format.cappedForEditing(width: f.width, height: f.height, surface: d.editingSurface)
+                (request.width, request.height, request.references) = (w, h, [reference])
+                print("edit of \(reference.width)×\(reference.height) at \(w)×\(h)")
+            }
             let watch = StageWatch()
             let render: Engine.Render
             do { render = try Engine().render(request, model: model) } catch { watch.stop(); throw error }

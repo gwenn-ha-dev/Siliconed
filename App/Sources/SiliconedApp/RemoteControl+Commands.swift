@@ -221,7 +221,7 @@ extension RemoteControl {
                     finish(c, ["ok": true, "freed_bytes": freed, "compiled_bytes": app.compiledBytes ?? 0])
                 case .failure(let e):
                     let error = EngineError(e)
-                    finish(c, Response.failure(error.code, error.localizedDescription))
+                    finish(c, Response.failure(error.code, Self.said(error)))
                 }
             }
         default:

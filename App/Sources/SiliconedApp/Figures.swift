@@ -29,6 +29,11 @@ enum Figures {
     /// not `1 024`): a size is read as a pair of pixel counts, not as quantities.
     static func size(_ width: Int, _ height: Int) -> String { "\(String(width)) × \(String(height))" }
 
+    /// `1`, `4.5` — an area in megapixels of 1024² (the size menu's: 1 MP is 1024 × 1024), a tenth at most.
+    static func megapixels(_ pixels: Int) -> String {
+        (Double(pixels) / 1_048_576).formatted(.number.precision(.fractionLength(0...1)))
+    }
+
     static func strength(_ f: Double) -> String { f.formatted(.number.precision(.fractionLength(2))) }
 
     /// `6.1`, `0.84` — TFLOP/s, the unit said by its column or its sentence: a tenth from 1, a hundredth under.

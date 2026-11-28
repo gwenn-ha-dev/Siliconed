@@ -118,6 +118,8 @@ final class PromptTextView: NSTextView {
         if shouldChangeText(in: range, replacementString: text) {
             textStorage?.replaceCharacters(in: range, with: text)
             didChangeText()
+            // A step the text system leaves unnamed: Edit › Undo and `silicontrol undo` say what it undoes.
+            undoManager?.setActionName(PromptStyle.changeName)
         } else {
             string = (string as NSString).replacingCharacters(in: range, with: text)
             undoManager?.removeAllActions(withTarget: self)

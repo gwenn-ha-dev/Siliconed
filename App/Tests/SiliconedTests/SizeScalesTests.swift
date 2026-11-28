@@ -201,7 +201,7 @@ final class SizeScalesTests: XCTestCase {
         // A side under 512: refused, and the refusal says so.
         let (w, h) = try sides("16:9@0.25", .krea2)
         XCTAssertThrowsError(try Format.check(width: w, height: h, family: .krea2)) {
-            guard case .imageTooSmall? = $0 as? EngineError else { return XCTFail("\($0)") }
+            guard case .formatRefused(_, _, .sideTooShort, _)? = $0 as? EngineError else { return XCTFail("\($0)") }
         }
         // Past the family's farthest proportion (MiniMax H3's 4:1), with both sides at least 512: refused for the proportion.
         let (fw, fh) = try sides("5:1@1.5", .h3)

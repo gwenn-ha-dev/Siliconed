@@ -16,10 +16,12 @@ struct Welcome: View {
     @State private var choice: [Family: Variant] = [:]
 
     var body: some View {
-        // Whole where the canvas holds it; on a small screen it scrolls rather than lose a line.
-        ViewThatFits(in: .vertical) {
-            offer
-            ScrollView { offer.frame(maxWidth: .infinity) }.scrollBounceBehavior(.basedOnSize)
+        // Centred where the canvas holds it; taller, it scrolls rather than lose a line. One scroll view at least the
+        // canvas's height: `ViewThatFits` chose the unscrolled offer at 1500 × 900 while its last row ran under the
+        // window's edge (28/11).
+        GeometryReader { canvas in
+            ScrollView { offer.frame(maxWidth: .infinity, minHeight: canvas.size.height) }
+                .scrollBounceBehavior(.basedOnSize)
         }
     }
 
@@ -31,13 +33,10 @@ struct Welcome: View {
                     .font(.callout).foregroundStyle(Palette.secondary)
                     .frame(maxWidth: 460).fixedSize(horizontal: false, vertical: true)
             }
-            // Side by side when the canvas holds them, else the first two above the others.
-            ViewThatFits(in: .horizontal) {
-                row(AppState.frontFamilies)
-                VStack(spacing: 16) {
-                    row(Array(AppState.frontFamilies.prefix(2)))
-                    row(Array(AppState.frontFamilies.dropFirst(2)))
-                }
+            // As many side by side as the canvas holds, the rows evened out and centred: every card on screen whatever the
+            // number of families (seven at 1700 pt cut two, 28/11).
+            FlowRow(spacing: 16, centered: true, even: true) {
+                ForEach(AppState.frontFamilies, id: \.self) { card($0) }
             }
             if let title = app.libraryJob {
                 HStack(spacing: 8) {
@@ -51,13 +50,8 @@ struct Welcome: View {
         .multilineTextAlignment(.center)
     }
 
-    /// **A row of cards, all as tall as its tallest**: a card grows with its words — a long license, a version line
-    /// that wraps in the user's language — instead of cutting them.
-    private func row(_ families: [Family]) -> some View {
-        HStack(alignment: .top, spacing: 16) { ForEach(families, id: \.self) { card($0) } }
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
+    /// A card grows with its words — a long license, a version line that wraps in the user's language — instead of
+    /// cutting them; its row makes it as tall as its tallest (`FlowRow.even`).
     private func card(_ family: Family) -> some View {
         let model = ModelCard.of(family)
         let variant = choice[family] ?? family.preselectedVariant

@@ -19,8 +19,12 @@ package struct Hello: Codable, Equatable, Sendable {
     /// executed, `Engine.Held.work`, and under Debug Live its trace, `Engine.Held.traces`, `Engine.Cycle.occupancy`; 15: a video,
     /// its movie after its first frame's PNG, `RemoteEntry.movie`, its last image, `RemoteJob.end`, `Origin.endOf`, a model that
     /// holds its frames, `RemoteTraits.holdsStartImage`, and a video's crop refused, `AppRefusal.cropVideo`; 16: a video's codec,
-    /// `RemoteJob.videoFormat`, `RemoteEntry.Movie.format`, and its sound's WAV after its movie, `RemoteEntry.Movie.sound`).
-    package static let protocolVersion = 16
+    /// `RemoteJob.videoFormat`, `RemoteEntry.Movie.format`, and its sound's WAV after its movie, `RemoteEntry.Movie.sound`;
+    /// 17: an edit's area refused names the model's, `AppRefusal.editSurface(surface:)`, and a model's traits carry it,
+    /// `RemoteTraits.editingSurface`; 18: refusals the queue makes before a job enters, an edit's text past its encoder,
+    /// `EngineError.textTooLong`, a canvas side too short, `FormatRefusal.sideTooShort`, a group that repeats an alternative,
+    /// `PromptRefusal.repeatedAlternative`).
+    package static let protocolVersion = 18
 
     package let protocolVersion: Int
     /// The Mac's name, as the user knows it ("Mac mini de Gwenn").

@@ -42,7 +42,7 @@ final class Qwen3EncoderTests: XCTestCase {
     func testPaliersAndStretches() throws {
         XCTAssertEqual(try Qwen3Encoder.palier(19), 64)
         XCTAssertEqual(try Qwen3Encoder.palier(1032), 1088)
-        XCTAssertThrowsError(try Qwen3Encoder.palier(5000))
+        XCTAssertThrowsError(try Qwen3Encoder.palier(5000)) { XCTAssertEqual($0 as? EngineError, .textTooLong(rows: 5000, max: 4096)) }
         XCTAssertEqual(Qwen3Head.stretches(151_936), 16)
         XCTAssertEqual(Qwen3Head.stretches(7), 1)
     }

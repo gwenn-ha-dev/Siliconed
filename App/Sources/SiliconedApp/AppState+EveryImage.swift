@@ -40,7 +40,28 @@ final class EveryImage {
         panel.message = String(localized: "Each new image will be saved here as a PNG, with its prompt, seed and model.")
         if let folder { panel.directoryURL = folder }
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        if let refusal = Self.refusal(url.path) {
+            let alert = NSAlert()
+            alert.messageText = refusal
+            alert.informativeText = String(localized: "Choose a folder you can write to.")
+            alert.runModal()
+            return
+        }
         folder = url
+    }
+
+    /// **Why `path` cannot take every image**, judged when it is chosen — by the panel or `silicontrol set save-images` —
+    /// rather than at the first image, whose failure only the window would say: not an existing folder, or one this user
+    /// cannot write to. `nil`: it can.
+    nonisolated static func refusal(_ path: String) -> String? {
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue else {
+            return String(localized: "Not a folder: \(Library.withoutHome(path))")
+        }
+        guard FileManager.default.isWritableFile(atPath: path) else {
+            return String(localized: "You can’t write to this folder: \(Library.withoutHome(path))")
+        }
+        return nil
     }
 
     /// One writer for every image: two images of one name never race for it.
@@ -80,8 +101,12 @@ extension AppState {
             do {
                 _ = try await EveryImage.shared.write(file, in: folder, base: base, ext: ext)
                 saved.insert(id)
+                saveFailures[id] = nil
             } catch {
-                problem = Problem(error)
+                // Said in the window, and kept on the image for `silicontrol history` (`save_error`).
+                let p = Problem(error)
+                problem = p
+                saveFailures[id] = p.text
             }
         }
     }

@@ -73,6 +73,19 @@ final class HelpTraitsTests: XCTestCase {
                 text = text.replacingOccurrences(of: m[0], with: "")
             }
 
+            // A side's multiple and a longest side: « (32 for qwen-image-2.1 and h3-image) », « (≤ 2048 pour anima) », and
+            // both ways — every family with a rule of its own has its sentence. Read before the lists of models below: theirs
+            // name the families of one rule.
+            var multiples: [Family: Int] = [:], longest: [Family: Int] = [:]
+            for m in try matches(#"\((≤ )?(\d+)(?: for | pour | ?: )(\#(nameList))\)"#, in: text) {
+                let n = Int(m[2])
+                for f in try families(in: m[3]) {
+                    if m[1].isEmpty { multiples[f] = n; XCTAssertEqual(f.traits.sideMultiple, n, "\(language): \(m[0])") }
+                    else { longest[f] = n; XCTAssertEqual(f.traits.maximumSide, n, "\(language): \(m[0])") }
+                }
+                text = text.replacingOccurrences(of: m[0], with: "")
+            }
+
             // Every other list of models is all of them, or those that start from an image.
             var startLists = 0
             for m in try matches("\(oneName)(?:(?:, | and | et )\(oneName))+", in: text) {
@@ -100,14 +113,6 @@ final class HelpTraitsTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(writers.count, 3, language)
             for m in writers { XCTAssertNotNil(try XCTUnwrap(family(named: m[1])).traits.writer, "\(language): \(m[0])") }
 
-            // A side's multiple and a longest side: « (32 for qwen-image-2.1) », « (≤ 2048 pour anima) », and both ways —
-            // every family with a rule of its own has its sentence.
-            var multiples: [Family: Int] = [:], longest: [Family: Int] = [:]
-            for m in try matches(#"\((≤ )?(\d+)(?: for | pour | ?: )(\#(oneName))\)"#, in: text) {
-                let f = try XCTUnwrap(family(named: m[3])), n = Int(m[2])
-                if m[1].isEmpty { multiples[f] = n; XCTAssertEqual(f.traits.sideMultiple, n, "\(language): \(m[0])") }
-                else { longest[f] = n; XCTAssertEqual(f.traits.maximumSide, n, "\(language): \(m[0])") }
-            }
             for m in try matches(#"(?:on|sur) (\#(oneName))\W.{0,40}?\((\d+) px"#, in: text) {
                 XCTAssertEqual(try XCTUnwrap(family(named: m[1])).traits.maximumSide, Int(m[2]), "\(language): \(m[0])")
             }

@@ -251,6 +251,10 @@ struct ImagesBox: View {
         }
         if !app.edits { return Text("No image to edit: the render makes a new image from these, at the size chosen.") }
         if app.promptNamesImages && app.maxReferences > 1 {
+            // The model's own label (`TextFormat.citation`): MiniMax's `<Picture 1>` is read as such, not as prose.
+            if app.imageCitation == .picture {
+                return Text("Image 1 is the one edited. The prompt names them <Picture 1>, <Picture 2>…: “put the dog of <Picture 2> next to the woman in <Picture 1>”.")
+            }
             return Text("Image 1 is the one edited. The prompt can name them: “put the dog of image 2 next to the woman in image 1”.")
         }
         return Text("Image 1 is the one edited: the prompt says what changes.")

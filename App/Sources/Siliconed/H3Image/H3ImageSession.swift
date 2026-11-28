@@ -11,15 +11,20 @@ import SiliCore
 ///
 /// **The Compact alone** (`H3ImagePublished`): the shared forms whatever the switch, on the GPU alone or beside the ANE.
 ///
-/// **The rows**: `[image | text | the text's palier]`, every row a key at batch 1. The reference orders them text first
-/// (`build_image_packed_sequence`); the attention reads its keys in any order and every other op is a row's, so only the
-/// RoPE tables (a row's position), the tags (a row's modality) and the boundaries a check reads follow the rows. The
-/// keys past the text are masked (−10⁴).
+/// **The rows**: `[references | image | text | the text's palier]`, every row a key at batch 1. The reference orders them
+/// text first (`build_image_packed_sequence`: `[text | references | image]`); the attention reads its keys in any order
+/// and every other op is a row's, so only the RoPE tables (a row's position), the tags (a row's modality) and the
+/// boundaries a check reads follow the rows. The keys past the text are masked (−10⁴).
 ///
-/// **The positions** (diffusers' `build_image_packed_sequence`, in float64): the text's row j at (j, 0, 0); the image's at
-/// (T, h, w), T the text's length — the image one frame on the rotary clock after the text —, h and w each axis's
-/// `np.linspace(l, l + r, n, endpoint=False) · 32`, r = the axis's latent length / √(latent area), l = (1 − r) / 2: a
-/// square spans [0, 32) whatever its size.
+/// **The positions** (diffusers' `build_image_packed_sequence`, in float64): the text's row j at (j, 0, 0); each image one
+/// frame on the rotary clock after the text — reference k at T + k, the generated image at T + K, T the text's length —,
+/// each on its own grid: h and w each axis's `np.linspace(l, l + r, n, endpoint=False) · 32`, r = the axis's latent length
+/// / √(that image's latent area), l = (1 − r) / 2: a square spans [0, 32) whatever its size.
+///
+/// **An edit's references** (`MiniMaxH3ImageEditPrepareLatentsStep`): their condition latents noised to 0.999 and held
+/// there every step (`MiniMaxH3ImageSetTimestepsStep`'s row plan), tagged image as the generated rows are — the table's
+/// visual rows read at `curve_condition` (`Streams.condition`) —, never written again; the velocity read on the generated
+/// rows alone. A text with pictures tags their vision blocks image too (`MiniMaxH3ImageEditTextEncoderStep`).
 ///
 /// **A step's head** (PDD, ComfyUI's `_pdd_head` on the fused bank `final_layer.video_out` `[6 · 96, 5376]`): step 0's is
 /// the bank's first block, step i's the first plus the i-th, in f32 — written on the CPU into the head the final layer
@@ -29,14 +34,40 @@ import SiliCore
 /// (`Block.Step.taps`) in a run the GPU alone makes (`Block.run`'s `tapped`).
 final class H3ImageSession {
     struct Geometry: Equatable, Sendable {
-        /// The latent's, the image's rows (`h/2 · w/2`), the text's rows and their palier.
-        let height, width, image, text, palier: Int
+        /// The generated latent's sides; the references' rows (`condition`), and every image row, theirs and the generated
+        /// image's (`image`); the text's rows and their palier.
+        let height, width, condition, image, text, palier: Int
+        /// Each reference's latent `(h, w)` (even sides), in packed order.
+        let references: [Grid]
+        /// The rows of the text's pictures' vision blocks (tagged image), counted from the text's first.
+        let pictures: [Range<Int>]
         var keys: Int { image + palier }
         var sequence: Int { image + text }
 
-        init(latentHeight: Int, latentWidth: Int, text: Int) {
-            (height, width) = (latentHeight, latentWidth)
-            image = (latentHeight / 2) * (latentWidth / 2)
+        struct Grid: Equatable, Sendable {
+            let height, width: Int
+            var rows: Int { (height / 2) * (width / 2) }
+        }
+
+        /// The rows' positions `(t, h, w)` in the rows' order (above), `[keys]`; the palier's at the origin.
+        func positions() -> [(Double, Double, Double)] {
+            let images = references + [Grid(height: height, width: width)], clock = Double(text)
+            var out: [(Double, Double, Double)] = []
+            out.reserveCapacity(keys)
+            for (k, grid) in images.enumerated() {
+                let area = (Double(grid.height * grid.width)).squareRoot(), w = grid.width / 2
+                let (hs, ws) = (MiniMaxH3Block.axis(grid.height, area: area), MiniMaxH3Block.axis(grid.width, area: area))
+                for i in 0..<grid.rows { out.append((clock + Double(k), hs[i / w], ws[i % w])) }
+            }
+            for r in image..<keys { out.append(r < sequence ? (Double(r - image), 0, 0) : (0, 0, 0)) }
+            return out
+        }
+
+        init(latentHeight: Int, latentWidth: Int, text: Int, references: [Grid] = [], pictures: [Range<Int>] = []) {
+            precondition(references.allSatisfy { $0.height % 2 == 0 && $0.width % 2 == 0 }, "h3-image: a reference's latent cut to patches")
+            (height, width, self.references, self.pictures) = (latentHeight, latentWidth, references, pictures)
+            condition = references.reduce(0) { $0 + $1.rows }
+            image = condition + (latentHeight / 2) * (latentWidth / 2)
             self.text = text
             palier = MiniMaxH3Block.palier(text)
         }
@@ -62,14 +93,15 @@ final class H3ImageSession {
         let (n, p) = (g.image, g.palier)
         let t: [(String, Int)] = [("patches", n * patch * 4), ("head", Self.d * patch * 4), ("head_bias", patch * 4),
                                   ("saved", p * Self.d * 2), ("saved-factors", p * 2)]
-        return MiniMaxH3Block.declaration("MiniMax-H3-Image's DiT (\(a), \(g.height)×\(g.width), \(g.keys) keys)", streams(rank), a,
+        let held = g.references.isEmpty ? "" : ", \(g.references.count) reference\(g.references.count > 1 ? "s" : "")"
+        return MiniMaxH3Block.declaration("MiniMax-H3-Image's DiT (\(a), \(g.height)×\(g.width)\(held), \(g.keys) keys)", streams(rank, g), a,
                                           keys: g.keys, sequence: g.sequence, shareable: n,
                                           tensors: t.map { SiliCore.Stage.Tensor($0.0, bytes: $0.1) } + [SiliCore.Stage.Tensor("velocity", bytes: n * patch * 4, .apart)],
                                           residents: [], edges: ["embed": n, "final": n], ranks: ranks, taps: taps)
     }
 
-    /// The image's DiT: its file's rank, no audio.
-    static func streams(_ rank: Int) -> MiniMaxH3Block.Streams { .init(rank: rank, audio: false) }
+    /// The image's DiT: its file's rank, no audio; the references' stream where it holds some.
+    static func streams(_ rank: Int, _ g: Geometry) -> MiniMaxH3Block.Streams { .init(rank: rank, audio: false, condition: g.condition > 0) }
 
     // MARK: - Opening
 
@@ -89,7 +121,7 @@ final class H3ImageSession {
         let (block, arithmetic) = try await Arithmetic.block(file: file, codes: marker, budget: budget) {
             declaration(geometry, $0, rank: rank, ranks: ranks, taps: taps)
         }
-        let session = H3ImageSession(block, geometry: geometry, streams: streams(rank), arithmetic: arithmetic, bank: bank)
+        let session = H3ImageSession(block, geometry: geometry, streams: streams(rank, geometry), arithmetic: arithmetic, bank: bank)
         try MiniMaxH3Block.writeLowRank(loras, on: .h3Image, ranks: ranks, into: block.stage)
         await session.writeTables()
         return session
@@ -111,21 +143,18 @@ final class H3ImageSession {
 
     // MARK: - The tables
 
-    /// The rows' positions `(t, h, w)` in the rows' order (above), `[keys]`; the palier's at the origin.
-    func positions() -> [(Double, Double, Double)] {
-        let area = (Double(g.height * g.width)).squareRoot()
-        let (hs, ws) = (MiniMaxH3Block.axis(g.height, area: area), MiniMaxH3Block.axis(g.width, area: area)), w = g.width / 2, clock = Double(g.text)
-        return (0..<g.keys).map { r in
-            if r < g.image { return (clock, hs[r / w], ws[r % w]) }
-            return r < g.sequence ? (Double(r - g.image), 0, 0) : (0, 0, 0)
-        }
-    }
+    /// The rows' positions (`Geometry.positions`).
+    func positions() -> [(Double, Double, Double)] { g.positions() }
 
     /// **The RoPE tables, the tags, the mask** (`MiniMaxH3Block.writeRope`).
     private func writeTables() async {
         await MiniMaxH3Block.writeRope(block, positions())
         let tag = await block.rows("tag").assumingMemoryBound(to: Float16.self)
-        for r in 0..<g.keys { tag[r] = r < g.image ? 0 : 1 }
+        for r in 0..<g.keys { tag[r] = r < g.image || g.pictures.contains(where: { $0.contains(r - g.image) }) ? 0 : 1 }
+        if streams.condition {
+            let condition = await block.rows("tag_condition").assumingMemoryBound(to: Float16.self)
+            for r in 0..<g.keys { condition[r] = r < g.condition ? 1 : 0 }
+        }
         let m = await block.pointer("mask").assumingMemoryBound(to: Float16.self)
         for j in 0..<g.keys { m[j] = j < g.sequence ? 0 : -1e4 }
     }
@@ -152,6 +181,36 @@ final class H3ImageSession {
         await MiniMaxH3Block.setText(block, text)
     }
 
+    // MARK: - The references, once a session
+
+    /// **The references' rows**: each condition latent `[24, h, w]` in packed order, noised to 0.999
+    /// (`MiniMaxH3Block.noised`), patched on its own grid into the first rows, which no evaluation writes again.
+    func setConditions(_ latents: [[Float]]) async {
+        precondition(latents.count == g.references.count && zip(latents, g.references).allSatisfy { $0.count == Self.channels * $1.height * $1.width },
+                     "h3-image: \(latents.count) conditions for \(g.references.count) references")
+        let patches = await block.pointer("patches").assumingMemoryBound(to: Float.self)
+        var row = 0
+        for (latent, grid) in zip(latents, g.references) {
+            Self.patchify(latent, height: grid.height, width: grid.width, into: patches + row * Self.patch)
+            row += grid.rows
+        }
+    }
+
+    /// The references' point on the curve (`curve_condition`), once a session: t = 0.999 at every step.
+    func setCurve(condition curve: [Float]) async {
+        precondition(streams.condition && curve.count == streams.rank)
+        let e = await block.pointer("curve_condition").assumingMemoryBound(to: Float.self)
+        for i in 0..<curve.count { e[i] = curve[i] }
+    }
+
+    /// `patchify_video_latents` at one frame: "c (h p1) (w p2) → (h w) (c p1 p2)", the channel slowest.
+    static func patchify(_ latent: [Float], height: Int, width: Int, into patches: UnsafeMutablePointer<Float>) {
+        let (h2, w2) = (height / 2, width / 2)
+        for i in 0..<h2 { for j in 0..<w2 { for ch in 0..<channels { for p1 in 0..<2 { for p2 in 0..<2 {
+            patches[(i * w2 + j) * patch + ch * 4 + p1 * 2 + p2] = latent[(ch * height + 2 * i + p1) * width + 2 * j + p2]
+        } } } } }
+    }
+
     // MARK: - One evaluation
 
     /// What a check reads of an evaluation (`H3ImageDenoiser.Taps`), in the reference's rows, text first.
@@ -159,7 +218,7 @@ final class H3ImageSession {
 
     /// Each boundary's values at `g` that the DiT writes.
     static func tapCounts(_ g: Geometry) -> [H3ImageDiT.Tap: Int] {
-        var counts: [H3ImageDiT.Tap: Int] = [.imgIn: g.image * d, .modulation: MiniMaxH3Block.Streams.gains(audio: false).count * d]
+        var counts: [H3ImageDiT.Tap: Int] = [.imgIn: g.image * d, .modulation: streams(0, g).gains.count * d]
         for tap in [H3ImageDiT.Tap.block0Attention, .block0Feed, .block0, .block1, .block25, .block49] { counts[tap] = g.sequence * d }
         return counts
     }
@@ -175,11 +234,9 @@ final class H3ImageSession {
         let e = await block.pointer("curve").assumingMemoryBound(to: Float.self)
         for i in 0..<curve.count { e[i] = curve[i] }
         await writeHead(step)
-        // `patchify_video_latents`: "c (h p1) (w p2) → (h w) (c p1 p2)", the channel slowest.
+        // The generated rows after the references'.
         let (h2, w2) = (g.height / 2, g.width / 2), patches = await block.pointer("patches").assumingMemoryBound(to: Float.self)
-        for i in 0..<h2 { for j in 0..<w2 { for ch in 0..<c { for p1 in 0..<2 { for p2 in 0..<2 {
-            patches[(i * w2 + j) * Self.patch + ch * 4 + p1 * 2 + p2] = latent[(ch * g.height + 2 * i + p1) * g.width + 2 * j + p2]
-        } } } } }
+        Self.patchify(latent, height: g.height, width: g.width, into: patches + g.condition * Self.patch)
         try await block.call("embed")
         if let taps { await block.values("x", rows: 0..<n, into: taps[.imgIn]!) }
         memcpy(await block.rows("x", from: n), await block.pointer("saved"), g.palier * d * 2)
@@ -203,8 +260,8 @@ final class H3ImageSession {
             }
         }
         try await block.call("final")
-        // The image rows `[h·w, c·4]` back to `[c, h·2, w·2]`.
-        let y = await block.pointer("velocity").assumingMemoryBound(to: Float.self)
+        // The generated rows `[h·w, c·4]` back to `[c, h·2, w·2]`; the references' are never read.
+        let y = await block.pointer("velocity").assumingMemoryBound(to: Float.self) + g.condition * Self.patch
         for i in 0..<h2 { for j in 0..<w2 { for ch in 0..<c { for p1 in 0..<2 { for p2 in 0..<2 {
             velocity[(ch * g.height + 2 * i + p1) * g.width + 2 * j + p2] = y[(i * w2 + j) * Self.patch + ch * 4 + p1 * 2 + p2]
         } } } } }

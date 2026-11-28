@@ -32,7 +32,7 @@ extension RemoteControl {
                     o["sheet"] = path ?? NSNull()
                 } catch {
                     o["sheet"] = NSNull()
-                    o["write_error"] = "\(error)"
+                    o["write_error"] = Self.said(error)
                 }
                 finish(c, o)
             }
@@ -67,7 +67,7 @@ extension RemoteControl {
         var path: String?
         var o: [String: Any] = [:]
         if let folder {
-            do { path = try write(e, in: folder) } catch { o["write_error"] = "\(error)" }
+            do { path = try write(e, in: folder) } catch { o["write_error"] = Self.said(error) }
         }
         o.merge(json(e, path: path)) { a, _ in a }
         o["type"] = "image"

@@ -186,6 +186,8 @@ package enum QwenImage21Text {
         if own.contains(try Qwen3VLChat.padIdentifier(tokenizer)) { throw EngineError.promptReservedText(text: Qwen3VLChat.imagePad) }
         try Request.admitPrompt(tokens: own.count, max: Request.maximumPromptTokens)
         let (ids, slots) = try Qwen3VLChat.expanded(template(prompt: prompt, images: pictures.count), rows: pictures, tokenizer: tokenizer)
+        // The whole sequence, the references' slots in it, past the encoder's longest: refused before any weight is read.
+        _ = try Qwen3Encoder.palier(ids.count)
         return (ids, slots, tokenizer.encode(systemTurn).count, own.count)
     }
 }

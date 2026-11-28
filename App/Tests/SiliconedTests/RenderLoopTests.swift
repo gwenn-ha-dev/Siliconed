@@ -172,6 +172,7 @@ private struct LoopDecoding: DecodingModule {
 private struct LoopParts: RenderParts {
     typealias Decoder = LoopDecoder
     init(_ request: Request, _ admitted: Admission, model: Model) throws {}
+    static func admit(_ outline: RequestOutline, model: Model) throws {}
     var encodes: Bool { false }
     mutating func tokens() throws -> Int {
         Thread.sleep(forTimeInterval: RenderLoopTests.pause)

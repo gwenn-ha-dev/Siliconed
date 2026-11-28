@@ -90,6 +90,21 @@ package enum MiniMaxH3Block {
 
     /// **What tells one DiT's functions from the other's**: the curve's rank (`MiniMaxH3Curve.rank`) and whether an
     /// audio stream walks beside the visual one.
+    /// The t a condition's rows are noised to and held at, every step: H3's keyframes (`keyframe_noise_aug`, `max(t, 0.999)`:
+    /// t never reaches it) and H3-Image's references (`reference_noise_aug`).
+    package static let heldTime: Float = 0.999
+
+    /// **A condition latent noised to `heldTime`** (`MiniMaxH3Scheduler.scale_noise` on a float32 tensor):
+    /// `t · x + (1 − t) · noise`, each operation in f32.
+    package static func noised(_ condition: [Float], noise: [Float]) -> [Float] {
+        precondition(condition.count == noise.count)
+        let t = heldTime, u = 1 - heldTime
+        return (0..<condition.count).map { i in
+            let (a, b) = (t * condition[i], u * noise[i])
+            return a + b
+        }
+    }
+
     struct Streams: Sendable, Equatable {
         let rank: Int
         let audio: Bool

@@ -350,57 +350,15 @@ def keyframe_presentation(size: str, anchors: tuple[str, ...] = ("first",)) -> t
                                  mm=torch.tensor(processor.create_mm_token_type_ids([ids]), dtype=torch.long))
 
 
-def keyframe_encoder(dtype: torch.dtype):
-    """H3-Image's encoder (`h3_image.load_text_encoder`) with the tower too: the file's `visual.` tensors in `dtype`
-    (Comfy-Org's file, the bytes H3-Image's repository carries too: one sha256)."""
-    from safetensors import safe_open
-    model, variant = h3_image.load_text_encoder(dtype)
-    with safe_open(str(variant.path), framework="pt") as f:
-        model.visual.load_state_dict({k.removeprefix("visual."): f.get_tensor(k).to(dtype) for k in f.keys() if k.startswith("visual.")},
-                                     strict=True, assign=True)
-    model.visual.rotary_pos_emb = type(model.visual.rotary_pos_emb)(model.visual.config)    # no tensor of the file
-    return model, variant
-
-
-def keyframe_encode(model, p: types.SimpleNamespace, dtype: torch.dtype, layers: tuple[int, ...]) -> dict:
-    """`get_qwen3vl_prompt_embeds` on the presentation (`text_encoder.model`: a full mask, the processor's token types,
-    the pixels in the encoder's dtype), stopped after the last of `layers`: the tower's `merged` and `deepstack<j>`,
-    each layer's `layer<i>_out` (before a deepstack addition; layer 49's is hidden_states[50]), float32."""
-    pixel_values = p.pixel_values.to(dtype)
-    out = model.visual(pixel_values, grid_thw=p.grid, return_dict=True)
-    payload = {"merged": out.pooler_output.float()}
-    for j, feature in enumerate(out.deepstack_features):
-        payload[f"deepstack{j}"] = feature.float()
-    hooks = []
-
-    def record(i):
-        def hook(_module, _inputs, output):
-            payload[f"layer{i}_out"] = (output[0] if isinstance(output, tuple) else output)[0].float().clone()
-            if i == layers[-1]:
-                raise h3_image.Stop
-        return hook
-    for i in layers:
-        hooks.append(model.language_model.layers[i].register_forward_hook(record(i)))
-    input_ids = torch.tensor([p.ids], dtype=torch.long)
-    try:
-        model(input_ids=input_ids, attention_mask=torch.ones_like(input_ids), mm_token_type_ids=p.mm, pixel_values=pixel_values,
-              image_grid_thw=p.grid, use_cache=False)
-    except h3_image.Stop:
-        pass
-    for h in hooks:
-        h.remove()
-    return payload
-
-
 def stage_keyframe_text(size: str, dtype: torch.dtype):
     """**The keyframe's presentation to the encoder** (`keyframe_presentation`), the tower alone (its outputs `merged`
     and `deepstack<j>`), then the language model to layer `KEYFRAME_TEXT_LAYERS − 1`. float32: the tower's bf16 weights
     widened, the int8 layers dequantized -> goldens-h3-keyframe-text-<size> (`ids`, `tags`, `pixel_values`,
     `image_grid_thw`, the outputs); bfloat16 with ComfyUI's int8 products -> witness-w8a8-…"""
     p = keyframe_presentation(size)
-    model, variant = keyframe_encoder(dtype)
+    model, variant = h3_image.vision_encoder(dtype)
     products = quantized.Int8Products(model, variant) if dtype == torch.bfloat16 else None
-    payload = keyframe_encode(model, p, dtype, tuple(range(KEYFRAME_TEXT_LAYERS)))
+    payload = h3_image.vision_encode(model, p, dtype, tuple(range(KEYFRAME_TEXT_LAYERS)))
     for k, v in payload.items():
         print(f"  {k}: {list(v.shape)} rms {float(v.double().pow(2).mean().sqrt()):.4f}", flush=True)
     manifest = {"size": size, "prompt": KEYFRAME_PROMPT, "layers": KEYFRAME_TEXT_LAYERS, "weights": variant.describe(),
@@ -773,8 +731,8 @@ def stage_dit_keyframe(size: str, frames: int, anchors: tuple[str, ...]):
     else:
         clean = keyframe_latents(p)
         gc.collect()
-    encoder, _ = keyframe_encoder(torch.float32)
-    text = keyframe_encode(encoder, p, torch.float32, (h3_image.TEXT_LAYER - 1,))[f"layer{h3_image.TEXT_LAYER - 1}_out"]
+    encoder, _ = h3_image.vision_encoder(torch.float32)
+    text = h3_image.vision_encode(encoder, p, torch.float32, (h3_image.TEXT_LAYER - 1,))[f"layer{h3_image.TEXT_LAYER - 1}_out"]
     del encoder
     gc.collect()
     tags = torch.tensor(p.tags)

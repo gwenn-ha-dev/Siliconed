@@ -40,7 +40,7 @@ extension MirrorServer {
                 switch asked {
                 case .render(let r):
                     let job = try admit(r, images: sent, from: identity)
-                    app.enqueue([job])
+                    try app.enqueue([job])
                     host.send(.answer(request: r.ordinal, .queued(ordinal: job.ordinal, estimate: app.estimation(job),
                                                                   width: job.settings.format.width,
                                                                   height: job.settings.format.height)), to: identity)
@@ -69,7 +69,7 @@ extension MirrorServer {
         var f = RecommendedFormat(q.width, q.height)
         if app.readySet.contains(q.model), let first = q.first, first.count == 2, let m = app.model(q.model) {
             let e = m.chain.denoising.editFormat(referenceWidth: first[0], referenceHeight: first[1])
-            f = AppState.cappedForEditing(RecommendedFormat(e.width, e.height))
+            f = AppState.cappedForEditing(RecommendedFormat(e.width, e.height), surface: m.chain.denoising.editingSurface)
         }
         return RemoteQuoteAnswer(quote: q, width: f.width, height: f.height, need: nil)
     }
@@ -149,15 +149,15 @@ extension MirrorServer {
         // No format with an edit (`silicontrol add --ref`): image 1's, as this Mac's form derives it.
         if r.width == 0, r.height == 0, references.count > subjects, let first = references.first {
             let f = denoising.editFormat(referenceWidth: first.width, referenceHeight: first.height)
-            let capped = AppState.cappedForEditing(RecommendedFormat(f.width, f.height))
+            let capped = AppState.cappedForEditing(RecommendedFormat(f.width, f.height), surface: denoising.editingSurface)
             r.width = capped.width; r.height = capped.height
         }
         try Format.check(width: r.width, height: r.height, family: card.family)
         if references.count > subjects {
-            // The app edits up to 1024² of area (`AppState.editingSurface`), as on this Mac's own form; subjects alone
-            // make a new image at the size chosen.
-            guard r.width * r.height <= AppState.editingSurface else {
-                throw Refused(.editSurface(width: r.width, height: r.height))
+            // The app edits up to the denoiser's area (`DenoisingModule.editingSurface`), as on this Mac's own form; subjects
+            // alone make a new image at the size chosen.
+            guard r.width * r.height <= denoising.editingSurface else {
+                throw Refused(.editSurface(width: r.width, height: r.height, surface: denoising.editingSurface))
             }
         }
         let installed = Set(app.library.loras(for: r.model).map(\.path))
@@ -226,7 +226,7 @@ extension MirrorServer {
             throw Refused(.loraNotInstalled(name: RemoteControl.shortName(stray.path)))
         }
         // Not opened in this Mac's window: it is that Mac's.
-        return app.enqueueGrid(grid, settings: settings, references: references, previews: g.job.previews,
+        return try app.enqueueGrid(grid, settings: settings, references: references, previews: g.job.previews,
                                named: false, owner: identity, shows: false, start: start, end: end)
     }
 

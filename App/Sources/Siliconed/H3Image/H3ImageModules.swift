@@ -6,15 +6,16 @@ extension LatentSpace {
     /// The H3 image VAE as the DiT sees it: 24 channels at ×16, patched 2×2 into **96**, a cell of 32 pixels. The render's
     /// latent stays laid out as the VAE's grid (`H3ImageRender`): the preview reads its 24 channels there, one pixel per
     /// 16 px (`PreviewProjection.h3Image`).
-    package static let h3Image = LatentSpace(name: "VAE MiniMax-H3-Image", channels: 96, factor: 32, preview: .h3Image)
+    package static let h3Image = LatentSpace(name: "VAE MiniMax-H3-Image", channels: 96, factor: 32, preview: .miniMaxH3)
 }
 
 extension TextFormat {
-    package static let h3Image = TextFormat("qwen3-vl-32b · prompt alone · hidden_states[50]")
+    /// The prompt, after an edit's references (`Picture i: ` and each one's vision block): the prompt names them `<Picture i>`.
+    package static let h3Image = TextFormat("qwen3-vl-32b · prompt and references · hidden_states[50]", readsImages: true, citation: .picture)
 }
 
-/// Qwen3-VL-32B to layer 50, the prompt alone (`MiniMaxH3Text`): the Compact's int8 file, Comfy-Org's.
-package struct H3ImageTextModule: TextModule {
+/// Qwen3-VL-32B to layer 50, the prompt after an edit's references (`MiniMaxH3Text`): the Compact's int8 file, Comfy-Org's.
+package struct H3ImageTextModule: ImageTextModule {
     package var map: String
     package var tokenizer: String
     package var output: TextFormat { .h3Image }
@@ -28,6 +29,15 @@ package struct H3ImageDecodingModule: DecodingModule {
     package var path: String
     package var space: LatentSpace { .h3Image }
     package var name: String { "VAE MiniMax-H3-Image" }
+    package init(path: String) { self.path = path }
+}
+
+/// **An edit's references' encoder**: the publisher's VAE encoder, the decoder's file (`MiniMaxH3VAEEncoder`), on each
+/// reference's own copy (`H3ImageReferences`). The references are held, not started from: no img2img.
+package struct H3ImageEncodingModule: ImageEncodingModule {
+    package var path: String
+    package var space: LatentSpace { .h3Image }
+    package var name: String { "VAE MiniMax-H3-Image (encoder)" }
     package init(path: String) { self.path = path }
 }
 
@@ -62,6 +72,29 @@ package struct H3ImageDenoisingModule: DenoisingModule {
 
     package var acceptsStartImage: Bool { false }
     package var detailBell: Detail.Bell? { nil }
+
+    /// An edit's references, at most three: the app's bound for every editing family (`NamedSubjects.maxImages`); the
+    /// pipeline itself takes any count, each one more clock slot and its rows.
+    package var maxReferences: Int { 3 }
+
+    /// **The first reference's proportion at the smallest area the model draws** (`min_generation_area`, 2048²), each
+    /// side to the multiple of 32 above: the pipeline's default is 2048² whatever the references, a picture of another
+    /// proportion would then be squeezed into a square.
+    package func editFormat(referenceWidth: Int, referenceHeight: Int) -> (width: Int, height: Int) {
+        let scale = (Double(H3ImageEditing.area) / Double(referenceWidth * referenceHeight)).squareRoot()
+        func side(_ v: Int) -> Int { Int((Double(v) * scale / 32).rounded(.up)) * 32 }
+        return (side(referenceWidth), side(referenceHeight))
+    }
+
+    /// **The largest area the app edits at**: the model's floor and the rounding of `editFormat` above it (32 px on each
+    /// side at most, 2048² + 32 · (W + H) + 1024 < 2304 × 2048 up to a ratio of 8:1); a larger edit is the command line's.
+    package var editingSurface: Int { 2304 * 2048 }
+}
+
+/// What an edit of MiniMax-H3-Image is drawn at.
+enum H3ImageEditing {
+    /// `min_generation_area`: 2048².
+    static let area = 2048 * 2048
 }
 
 // ── What the app reads ──────────────────────────────────────────────────────────────────────
@@ -150,6 +183,7 @@ extension FamilyTraits {
             return try Tokenizer(directory: text.tokenizer).encode(prompt).count
         },
         model: { try Model.h3Image(in: $0, card: $1, dit: $2) },
+        admit: RenderLoop.admission(H3ImageRender.Parts.self),
         render: RenderLoop.render(H3ImageRender.Parts.self),
         prepare: RenderLoop.preparation(H3ImageRender.Parts.self))
 }
@@ -165,6 +199,7 @@ extension Model {
                    text: H3ImageTextModule(map: try map(encoder ?? b.encoderMap(.h3Image), b),
                                            tokenizer: try b.component(.h3Image, "tokenizer")),
                    denoising: H3ImageDenoisingModule(map: try map(dit, b)),
-                   decoding: H3ImageDecodingModule(path: try b.component(.h3Image, "vae.safetensors"))))
+                   decoding: H3ImageDecodingModule(path: try b.component(.h3Image, "vae.safetensors")),
+                   encoding: H3ImageEncodingModule(path: try b.component(.h3Image, "vae.safetensors"))))
     }
 }

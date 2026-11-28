@@ -83,6 +83,6 @@ extension RemoteControl {
         guard !scheduled.contains(n) else { return }
         let accepted = scheduled.map(String.init).formatted(.list(type: .or))
         throw Refusal("steps", String(localized: "This model has no schedule for \(String(n)) steps: \(accepted)."),
-                      help: defaultSteps.map { "--steps \($0) (the model's \"default_steps\")" })
+                      help: defaultSteps.map { String(localized: "--steps \(String($0)) (the model’s \"default_steps\")") })
     }
 }

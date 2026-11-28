@@ -4,9 +4,9 @@ import Foundation
 
 extension LatentSpace {
     /// The H3 video VAE as the DiT sees it: 24 channels at ×16 a frame, 4 frames a latent frame, patched 1×2×2 into
-    /// **96**, a cell of 32 pixels. The preview's projection is not fitted on this space: a step's preview is grey.
-    package static let h3 = LatentSpace(name: "VAE MiniMax H3", channels: 96, factor: 32,
-                                        preview: PreviewProjection(weights: [Float](repeating: 0, count: 96 * 3), bias: [0, 0, 0]))
+    /// **96**, a cell of 32 pixels. A step's preview is its first latent frame, H3-Image's projection (the same encoder,
+    /// the same normalization: `PreviewProjection.miniMaxH3`).
+    package static let h3 = LatentSpace(name: "VAE MiniMax H3", channels: 96, factor: 32, preview: .miniMaxH3)
 }
 
 extension TextFormat {
@@ -34,7 +34,7 @@ package struct H3DecodingModule: DecodingModule {
     package init(path: String, audio: String) { (self.path, self.audio) = (path, audio) }
 }
 
-/// **The keyframes' encoder** (fl2va, a first and/or a last frame): the video VAE's encoder on each one (`H3VAEEncoder`),
+/// **The keyframes' encoder** (fl2va, a first and/or a last frame): the video VAE's encoder on each one (`MiniMaxH3VAEEncoder`),
 /// the same file as the decoder's. The frames are held, not started from (`H3DenoisingModule.holdsStartImage`).
 package struct H3KeyframeModule: ImageEncodingModule {
     package var path: String
@@ -164,6 +164,7 @@ extension FamilyTraits {
         loraBases: ["minimaxh3"],
         video: true,
         model: { try Model.h3(in: $0, card: $1, dit: $2) },
+        admit: RenderLoop.admission(H3Render.Parts.self),
         render: RenderLoop.render(H3Render.Parts.self),
         prepare: RenderLoop.preparation(H3Render.Parts.self))
 }

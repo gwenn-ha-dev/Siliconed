@@ -27,10 +27,15 @@ package enum Krea2Render {
     /// image to start from, the DiT (the text fused once) told `modelTime`, the decoder reading the latent normalized in bf16.
     struct Parts: RenderParts {
         typealias Decoder = QwenImageVAEDecoder
-        private let inputs: RenderInputs<Krea2TextModule, Krea2DenoisingModule, QwenImageEncodingModule, QwenImageDecodingModule>
+        typealias Inputs = RenderInputs<Krea2TextModule, Krea2DenoisingModule, QwenImageEncodingModule, QwenImageDecodingModule>
+        private let inputs: Inputs
         private var ids: [Int] = [], taps: HostTensor?
 
         init(_ request: Request, _ admitted: Admission, model: Model) throws { inputs = try RenderInputs(request, admitted, model: model) }
+
+        static func admit(_ outline: RequestOutline, model: Model) throws {
+            _ = try Krea2Text.admitted(outline.prompt, tokenizer: try Tokenizer(directory: Inputs.text(of: model).tokenizer))
+        }
 
         var encodes: Bool { inputs.start != nil }
         var decoderPath: String { inputs.decoding.path }

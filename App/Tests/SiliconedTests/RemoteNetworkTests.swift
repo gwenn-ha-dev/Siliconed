@@ -265,7 +265,8 @@ final class RemoteNetworkTests: XCTestCase {
             .entry(RemoteEntry(ordinal: 7, job: job, width: 1024, height: 1024, seed: 42, timings: t,
                                footprints: Engine.Footprints(), evaluations: 8, metadata: ["parameters": "x"], png: 9)),
             .catalog(MirrorCatalog(ready: ["z-image"], traits: ["z-image": RemoteTraits(
-                maxReferences: 0, readsImages: false, startsFromImage: true, acceptsDetail: true, steps: Array(1...50),
+                maxReferences: 0, readsImages: false, startsFromImage: true, acceptsDetail: true, editingSurface: 2304 * 2048,
+                steps: Array(1...50),
                 text: "Qwen3", encoding: nil, decoding: "Flux VAE", weights: WeightFormats())], loras: [:], loraNames: [:],
                 ceiling: 10 << 30)),
         ]

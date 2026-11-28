@@ -13,9 +13,10 @@ import SiliCore
 ///           ─ (x − 127.5) / 127.5                    rescale 1/255 and normalize 0.5/0.5, FUSED
 ///           ─ patches 16×16, in 2×2 merge-block order, each DUPLICATED in time  → [N, 1536]
 ///
-/// Pitfalls: the processor's own resize (bicubic, torchvision) never runs on the pipeline's
-/// images — the oracle measured `do_resize=False` identical to the bit — so it is not ported:
-/// `pixels` refuses a size `smart_resize` would change. The normalization is the FUSED one
+/// Pitfalls: the processor's own resize never runs on Qwen-Image-2.1's images (the oracle measured
+/// `do_resize=False` identical to the bit), but it does on H3-Image's vision copies, whose short edge
+/// stays at 1024 whatever the long one: `pixels` brings a size `smart_resize` changes there by
+/// torch's uint8 bicubic (`TorchResample`), not Pillow's. The normalization is the FUSED one
 /// (`_fuse_mean_std_and_rescale_factor`: mean and std times 255), not `x/255` then `(· − 0.5)/0.5`
 /// — one rounding apart. **Transparency is ported** (`PillowAlpha`): the pipeline makes every
 /// reference RGBA, Pillow premultiplies around its Lanczos, and only this copy is laid over white
@@ -138,14 +139,16 @@ package enum Qwen3VLImages {
     /// The grid of patches of an image already at its size.
     package static func grid(height: Int, width: Int) -> (height: Int, width: Int) { (height / patch, width / patch) }
 
-    /// The processor proper, on an image already at its size: normalization and patches.
-    package static func pixels(_ image: RGB8, patch: Int = patch, merge: Int = merge, temporal: Int = 2) throws -> Pixels {
-        let factor = patch * merge
+    /// **The processor's resize**: `smart_resize`, the identity on multiples of 32, else torch's bicubic. What a text that
+    /// reserves its slots ahead counts its grid on (`MiniMaxH3Text.presented`).
+    package static func fitted(_ image: RGB8, factor: Int = patch * merge) -> RGB8 {
         let target = smartResize(height: image.height, width: image.width, factor: factor)
-        guard target == (image.height, image.width) else {
-            throw Unported(description: "\(image.width)×\(image.height): smart_resize would resample to "
-                           + "\(target.width)×\(target.height) (bicubic), which is not ported — the pipeline never asks it")
-        }
+        return TorchResample.bicubic(image, width: target.width, height: target.height)
+    }
+
+    /// The processor proper: its resize (`fitted`), normalization and patches.
+    package static func pixels(_ image: RGB8, patch: Int = patch, merge: Int = merge, temporal: Int = 2) throws -> Pixels {
+        let image = fitted(image, factor: patch * merge)
         let (gh, gw) = (image.height / patch, image.width / patch)
         let perPatch = 3 * temporal * patch * patch
         guard perPatch == Pixels.patchValues else {
@@ -363,6 +366,78 @@ package enum PillowResample {
             current = out
         }
         return current
+    }
+}
+
+/// **torch's `interpolate(mode="bicubic", antialias=True)` on uint8**, the resize of transformers' torchvision backend
+/// (`Qwen2VLImageProcessor`, `resample` 3), transcribed from `UpSampleKernel.cpp`'s generic CPU path and checked to the
+/// bit against torch 2.14 (`siliconed check h3-image edit-vision`). Pillow's own BICUBIC is one unit off on a third of
+/// the bytes: the same separable passes (horizontal first, each through 8 bits, an unchanged side skipped) and the
+/// same Keys cubic (a = −0.5) widened by the scale, but the weights in int16 at a precision fitted to the largest one,
+/// where Pillow's are 22 bits.
+package enum TorchResample {
+    static func cubic(_ x: Double) -> Double {
+        let a = -0.5, x = abs(x)
+        if x < 1 { return ((a + 2) * x - (a + 3)) * x * x + 1 }
+        if x < 2 { return ((a * x - 5 * a) * x + 8 * a) * x - 4 * a }
+        return 0
+    }
+
+    /// `_compute_index_ranges_int16_weights`: per output pixel its first input pixel and its int16 weights; the precision.
+    static func coefficients(input: Int, output: Int) -> (rows: [(first: Int, weights: [Int])], precision: Int) {
+        let scale = Double(input) / Double(output)
+        let support = scale >= 1 ? 2 * scale : 2, widest = Int(support.rounded(.up)) * 2 + 1
+        let inverse = scale >= 1 ? 1 / scale : 1
+        var rows: [(first: Int, weights: [Double])] = [], largest = 0.0
+        for i in 0..<output {
+            let center = scale * (Double(i) + 0.5)
+            // `static_cast<int64_t>`: C truncation toward zero.
+            let first = max(Int(center - support + 0.5), 0)
+            let count = min(max(min(Int(center + support + 0.5), input) - first, 0), widest)
+            var w = (0..<count).map { cubic((Double($0 + first) - center + 0.5) * inverse) }
+            let total = w.reduce(0, +)
+            if total != 0 { w = w.map { $0 / total }; largest = max(largest, w.max() ?? 0) }
+            rows.append((first, w))
+        }
+        var precision = 0
+        while precision < 22, Int(0.5 + largest * Double(1 << (precision + 1))) < 1 << 15 { precision += 1 }
+        let fixed = rows.map { row in
+            (row.first, row.weights.map { w -> Int in
+                let v = w * Double(1 << precision)
+                return Int(v < 0 ? -0.5 + v : 0.5 + v)
+            })
+        }
+        return (fixed, precision)
+    }
+
+    /// One side resampled, the other kept: `along` 0 for the width, 1 for the height.
+    static func pass(_ src: [UInt8], width w: Int, height h: Int, to size: Int, along: Int) -> [UInt8] {
+        let (rows, precision) = coefficients(input: along == 0 ? w : h, output: size)
+        let (ow, oh) = along == 0 ? (size, h) : (w, size)
+        var out = [UInt8](repeating: 0, count: 3 * ow * oh)
+        let step = along == 0 ? 3 : 3 * w
+        src.withUnsafeBufferPointer { s in
+            for y in 0..<oh {
+                for x in 0..<ow {
+                    let (first, weights) = rows[along == 0 ? x : y]
+                    let base = along == 0 ? 3 * (y * w + first) : 3 * (first * w + x)
+                    for c in 0..<3 {
+                        var sum = 1 << (precision - 1)
+                        for (j, k) in weights.enumerated() { sum += Int(s[base + j * step + c]) * k }
+                        out[3 * (y * ow + x) + c] = UInt8(min(max(sum >> precision, 0), 255))
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    package static func bicubic(_ image: Qwen3VLImages.RGB8, width: Int, height: Int) -> Qwen3VLImages.RGB8 {
+        if (image.width, image.height) == (width, height) { return image }
+        var bytes = image.bytes
+        if width != image.width { bytes = pass(bytes, width: image.width, height: image.height, to: width, along: 0) }
+        if height != image.height { bytes = pass(bytes, width: width, height: image.height, to: height, along: 1) }
+        return Qwen3VLImages.RGB8(bytes: bytes, width: width, height: height)
     }
 }
 

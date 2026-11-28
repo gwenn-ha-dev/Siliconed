@@ -319,15 +319,16 @@ extension AppState {
     /// it holds, or in a mirror (no model chain here) the `capacity` the other Mac published; `editImages` are the
     /// images the request brings itself, the subjects taking the places after them. The rack itself rewrites nothing:
     /// the lab translates, and the rack receives the translation.
-    func rewrite(_ expanded: String, model: Model? = nil, capacity given: Int? = nil,
+    func rewrite(_ expanded: String, model: Model? = nil, capacity given: Int? = nil, citation: ImageCitation? = nil,
                  editImages: Int? = nil) -> Result<NamedSubjects.Rewritten, NamedSubjects.Failure>? {
         guard !NamedSubjects.mentions(in: expanded).isEmpty else { return nil }
         // Only for a model that reads images: elsewhere `@` is the model's own (a model card may write an artist `@incase`).
         guard let capacity = given ?? model.map({ $0.chain.text.output.readsImages ? $0.chain.denoising.maxReferences : 0 }),
               capacity > 0 else { return nil }
         let first = (editImages ?? references.count) + 1
+        let citation = citation ?? model?.chain.text.output.citation ?? .tag
         return Result { () throws(NamedSubjects.Failure) in
-            try NamedSubjects.rewrite(expanded, subjects: subjects.all, capacity: capacity, first: first)
+            try NamedSubjects.rewrite(expanded, subjects: subjects.all, capacity: capacity, first: first, citation: citation)
         }
     }
 
@@ -339,20 +340,20 @@ extension AppState {
     /// `holding`: the frames of the job the model holds (`DenoisingModule.holdsStartImage`: its start, its end), which its
     /// text reads as its first images — a video's `<Picture 1>` and `<Picture 2>` are carried, not inert.
     func namedJob(_ expanded: String, settings: inout RenderSettings, references edit: [ReferenceImage],
-                  model: Model? = nil, capacity: Int? = nil, holding: Int) -> [ReferenceImage] {
+                  model: Model? = nil, capacity: Int? = nil, citation: ImageCitation? = nil, holding: Int) -> [ReferenceImage] {
         var text = expanded
         if let reads = capacity ?? model.map({ $0.chain.text.output.readsImages ? $0.chain.denoising.maxReferences : 0 }) {
             // The subjects' pictures counted first: a reference past them does not go. Counted from the placement, one
             // picture per place: nothing is decoded before the text that goes is known.
             var pictures = 0
-            if case .success(let r)? = rewrite(expanded, model: model, capacity: capacity, editImages: edit.count) {
+            if case .success(let r)? = rewrite(expanded, model: model, capacity: capacity, citation: citation, editImages: edit.count) {
                 pictures = r.placed.count
             }
             let inert = LabInputs.inert(in: expanded, known: Set(subjects.all.map(\.id)), capacity: reads,
                                         carried: edit.count + pictures + holding)
             text = LabInputs.sent(expanded, leaving: inert)
         }
-        guard case .success(let r)? = rewrite(text, model: model, capacity: capacity, editImages: edit.count),
+        guard case .success(let r)? = rewrite(text, model: model, capacity: capacity, citation: citation, editImages: edit.count),
               !r.placed.isEmpty else {
             if text != expanded { settings.modelPrompt = text }
             return edit

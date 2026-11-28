@@ -37,13 +37,15 @@ extension AppState {
 
     /// **How many images the rack's model reads** (0: none) — `LabInputs`' capacity.
     var imageCapacity: Int { promptNamesImages ? maxReferences : 0 }
+    /// How the model's prompt names its images (`TextFormat.citation`), the other Mac's in a mirror.
+    var imageCitation: ImageCitation { mirror != nil ? traits?.citation ?? .tag : chain?.text.output.citation ?? .tag }
 
     var inputSlots: [LabInputs.Slot<InputImage.ID>] { inputs.map { LabInputs.Slot(id: $0.id, role: $0.role) } }
 
     /// **What the next render receives**, numbered (`LabInputs.carry`): the edited image, the references, the subjects the
     /// text cites — or why it can not be queued.
     var carried: Result<LabInputs.Carry<InputImage.ID>, LabInputs.Refusal> {
-        LabInputs.carry(text: prompt, slots: inputSlots, subjects: subjects.all, capacity: imageCapacity,
+        LabInputs.carry(text: prompt, slots: inputSlots, subjects: subjects.all, capacity: imageCapacity, citation: imageCitation,
                         startsFromImage: startsFromImage, endsOnImage: holdsStart)
     }
 

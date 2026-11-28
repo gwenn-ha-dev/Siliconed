@@ -28,9 +28,8 @@ extension RemoteControl {
             let previous: Any = EveryImage.shared.folder?.path ?? NSNull()
             if let typed {
                 let path = absolute(typed, cwd)
-                var isFolder: ObjCBool = false
-                guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue else {
-                    throw Refusal("write", String(localized: "not a folder: \(path)"), help: String(localized: "give an existing folder"))
+                if let refusal = EveryImage.refusal(path) {
+                    throw Refusal("write", refusal, help: String(localized: "give an existing folder you can write to"))
                 }
                 EveryImage.shared.folder = URL(fileURLWithPath: path, isDirectory: true)
             } else {

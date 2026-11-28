@@ -205,9 +205,11 @@ enum Response {
         return d
     }
 
-    static func failure(_ code: String, _ message: String, help: String? = nil) -> [String: Any] {
+    static func failure(_ code: String, _ message: String, help: String? = nil, detail: String? = nil) -> [String: Any] {
         var o: [String: Any] = ["ok": false, "error": code, "message": message]
         if let help { o["hint"] = help }
+        // The engine's technical detail, as the window shows it under the sentence (`Problem.detail`).
+        if let detail { o["error_detail"] = detail }
         return o
     }
 }
