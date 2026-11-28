@@ -196,6 +196,8 @@ struct Problem: Equatable, Sendable {
             case .notALoRA: return String(localized: "\(file(f)) is a model, not a LoRA.")
             case .noTarget: return String(localized: "The LoRA \(file(f)) adapts modules that none of Siliconed’s models has.")
             case .inconsistent: return String(localized: "The LoRA \(file(f)) is damaged.")
+            case .unknownBase:
+                return String(localized: "The LoRA \(file(f)) has the modules of several models, and its file names none of them as the one it was trained for.")
             case .unsupportedKind:
                 return String(localized: "The LoRA \(file(f)) is of a kind Siliconed doesn’t apply: LoKr, LoHa, DoRA, rsLoRA, a text encoder’s, or ranks that vary by module.")
             }
@@ -342,6 +344,8 @@ struct Problem: Equatable, Sendable {
             return String(localized: "Import it as a model instead.")
         case .unsupportedLoRA(_, .noTarget):
             return String(localized: "Choose a LoRA made for one of Siliconed’s models.")
+        case .unsupportedLoRA(_, .unknownBase):
+            return String(localized: "Choose a LoRA whose page names one of Siliconed’s models as its base.")
         case .unsupportedLoRA(_, .unsupportedKind):
             return String(localized: "Choose a plain LoRA made for the model’s DiT.")
         case .unsupportedLoRA:

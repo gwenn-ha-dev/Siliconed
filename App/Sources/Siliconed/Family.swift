@@ -86,6 +86,10 @@ package struct FamilyTraits: Sendable {
     /// `.weight`), with the product's shape: said by the family's DiT. Empty: the family
     /// applies none yet.
     package var loraModules: @Sendable () -> [String: LoRAStack.Shape] = { [:] }
+    /// **The bases a LoRA's file names for the family** (`LoRAFile.base`, its normal form: lowercase letters and digits),
+    /// where another DiT has the same modules: a file is the family's only if it names one of them. Empty: the file's word
+    /// is not read, its tensors decide alone.
+    package var loraBases: [String] = []
     /// **Every tensor the family's DiT reads**, by the name its published file gives it, with its shape, as the
     /// DiT says it: what a model brought by the user is recognized against (`ModelImport`).
     package var ditTensors: @Sendable () -> [String: [Int]] = { [:] }

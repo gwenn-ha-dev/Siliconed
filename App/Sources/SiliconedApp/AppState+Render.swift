@@ -34,6 +34,7 @@ extension AppState {
                                           format: format, steps: steps, loras: activeLoRAs,
                                           references: edit.count, variations: variations, detail: effectiveDetail,
                                           solver: effectiveSolver)
+            settings.videoFormat = effectiveVideoFormat
             // **The subjects the text cites, translated here** (`namedJob`): their pictures after the edit's, the model
             // reading the rewrite, the text kept as typed.
             let (start, end) = (usedStart, usedEnd)
@@ -60,6 +61,7 @@ extension AppState {
         var settings = RenderSettings(identifier: identifier, modelName: card?.name ?? identifier, prompt: prompt,
                                       format: format, steps: steps, loras: activeLoRAs, references: renderReferences.count,
                                       variations: variations, detail: effectiveDetail, solver: effectiveSolver)
+        settings.videoFormat = effectiveVideoFormat
         if usedStart != nil && !holdsStart { settings.strength = startStrength }
         followsRender = false
         if let mirror {

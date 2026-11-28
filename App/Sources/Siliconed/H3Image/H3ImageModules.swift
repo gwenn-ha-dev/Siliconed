@@ -134,6 +134,12 @@ extension FamilyTraits {
         // its proportion and resized back with LANCZOS (its README, "Sizes"); the model is drawn at 4 to 20 Mpx.
         minimumArea: 2048 * 2048,
         agreement: Agreement(notice: H3ImageLicense.notice, text: H3ImageLicense.text),
+        // A LoRA on the refiner's and the blocks' four products (`MiniMaxH3Block`, `MiniMaxH3Refiner`): what ai-toolkit
+        // adapts (a style LoRA read 28/11, rank 16, the 200 products of the blocks and the refiner's 8).
+        loraModules: { MiniMaxH3Block.loraModules().merging(MiniMaxH3Refiner.loraModules()) { a, _ in a } },
+        // H3's video and reference DiTs have the same modules: ai-toolkit's `ss_base_model_version` `minimax_h3_image`, the
+        // model spec's `minimaxh3image/lora`.
+        loraBases: ["minimaxh3image"],
         // The publisher's own expander writes every prompt out, and the API does it unasked (H3-Image-Context-IR): the model
         // reads a detailed description of the whole image. At 2048², seed 42 (26/11), the same subject at 11, 47 and 92 tokens
         // came with faulty hands and a melted brooch, at 168 and 236 clean; 200 leaves a margin over the clean, and stays under

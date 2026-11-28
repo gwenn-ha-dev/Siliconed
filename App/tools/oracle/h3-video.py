@@ -47,6 +47,10 @@ guidance, 24 frames a second, 17n + 5 frames (5n + 2 latent frames).
                                                                          -> goldens-h3-dit-compact-<size>-<frames>
     h3-video.py dit-w8a8 [--size …] [--frames …]   the same in bfloat16, every int8 layer by ComfyUI's default int8
                                                product (`quantized.Int8Products`)   -> witness-w8a8-h3-dit-compact-…
+    h3-video.py dit-lora --lora FILE [--size …] [--frames …]   `dit` with a user's LoRA merged into the float32 weights
+                                               (`h3-image.py dit-lora`'s conversion)  -> goldens-h3-dit-lora-user-<size>-<frames>
+    h3-video.py dit-lora-w8a8 --lora FILE …    its bar: `dit-w8a8`, the LoRA beside each product in bfloat16
+                                                                    -> witness-w8a8-h3-dit-lora-user-<size>-<frames>
     h3-video.py dit-keyframe [--size 768x512] [--frames 22] [--anchors first]   the same evaluation with keyframes
                                                (fl2va), `--anchors` `first`, `last` or `first,last` (`keyframe_images`): their
                                                presentation to hidden_states[50] in float32 (each vision block tagged
@@ -514,7 +518,7 @@ def dit_file():
     return safe_open(str(quantized.pinned(source)), framework="pt"), source
 
 
-def load_dit(dtype: torch.dtype):
+def load_dit(dtype: torch.dtype, lora: dict | None = None):
     """`MiniMaxH3Transformer3DModel` on `meta`, configured by the publisher's `transformer/config.json`, from the
     Compact's file (`quantized.Variant`: the int8 codes dequantized by comfy_kitchen in float32, rounded once to `dtype`;
     the blocks streamed), the curve form's recipe set in by ComfyUI's code as for H3-Image (`h3-image.py`'s `CurveTime`,
@@ -531,6 +535,8 @@ def load_dit(dtype: torch.dtype):
     model.rope = MiniMaxH3RotaryPosEmbed(model.config.rope_freq_dim, model.config.rope_theta)
     f, source = dit_file()
     variant = quantized.Variant("h3", "compact")
+    if lora:
+        variant = h3_image.LoraMerged(variant, lora)
     curve_keys = ("time_proj.", "time_embedder.", "norm_out.linear.")
     wanted = {k for k in model.state_dict() if not k.startswith(curve_keys) and ".adaln_proj." not in k}
     if set(variant.keys) != wanted:
@@ -684,6 +690,57 @@ def stage_dit_w8a8(size: str, frames: int):
     write(f"witness-w8a8-h3-dit-compact-{common.parse_size(size)[2]}-{frames}",
           {k: v for k, v in payload.items() if k not in ("latent_in", "audio_in")},
           {**manifest, "size": size, "frames": frames, "dtype": "bfloat16", "products": "ComfyUI int8_linear (W8A8)"})
+
+
+def stage_dit_lora(size: str, frames: int, lora: Path):
+    """`dit` with a user's LoRA merged into the float32 dequantized weights, strength 1 (`h3-image.py`'s `read_lora` and
+    `LoraMerged`), on the `dit` golden's own inputs; what the LoRA moves against the DiT alone said -> goldens-h3-dit-lora-user-<case>."""
+    import hashlib
+    if not lora.is_file():
+        raise SystemExit(f"{lora}: no such file")
+    pairs = h3_image.read_lora(lora)
+    print(f"  {lora.name}: {len(pairs)} map modules, ranks {sorted({a.shape[0] for a, _ in pairs.values()})}")
+    model = load_dit(torch.float32, lora=pairs)
+    payload, manifest = evaluate_dit(model, dit_inputs(size, frames), torch.float32)
+    assert model.variant.merged == set(model.variant.factors), "LoRA modules never read"
+    case = f"{common.parse_size(size)[2]}-{frames}"
+    moved = {}
+    if (OUT / f"goldens-h3-dit-compact-{case}.safetensors").is_file():
+        base = common.read_golden(OUT, f"goldens-h3-dit-compact-{case}", f"h3-video.py dit --size {size} --frames {frames}")
+        for key in ("text_in", "block0_out", "block49_out", "model_out", "audio_out"):
+            x, y = payload[key].double(), base[key].double()
+            moved[key] = float((x - y).norm() / y.norm())
+            print(f"  the LoRA moves {key}: |d|/|alone| = {moved[key]:.3e}")
+    write(f"goldens-h3-dit-lora-user-{case}", payload,
+          {**manifest, "size": size, "frames": frames, "dtype": "float32", "user_lora": lora.name,
+           "user_lora_sha256": hashlib.sha256(lora.read_bytes()).hexdigest(), "user_lora_modules": len(pairs),
+           "user_lora_weight": 1.0, "user_vs_alone": moved,
+           "lora_converter": "diffusers 0.43 _convert_non_diffusers_minimax_h3_lora_to_diffusers"})
+
+
+def stage_dit_lora_w8a8(size: str, frames: int, lora: Path):
+    """The bar of `dit-lora`: `dit-w8a8` with the user's LoRA beside each product it adapts, in bfloat16 as PEFT adds
+    it, the int8 codes untouched (`h3-image.py`'s `LoraBeside`) -> witness-w8a8-h3-dit-lora-user-<case>."""
+    import hashlib
+    if not lora.is_file():
+        raise SystemExit(f"{lora}: no such file")
+    pairs = h3_image.read_lora(lora)
+    model = load_dit(torch.bfloat16)
+    products = quantized.Int8Products(model, model.variant)
+    adapted = 0
+    for name, m in model.named_modules():
+        if name in pairs:
+            assert isinstance(m, torch.nn.Linear), name
+            m.forward = h3_image.LoraBeside(m.forward, *pairs[name])
+            adapted += 1
+    assert adapted == len(pairs), f"{len(pairs) - adapted} LoRA modules without a linear"
+    payload, manifest = evaluate_dit(model, dit_inputs(size, frames), torch.bfloat16)
+    assert products.calls == len(products.layers), (products.calls, len(products.layers))
+    write(f"witness-w8a8-h3-dit-lora-user-{common.parse_size(size)[2]}-{frames}",
+          {k: v for k, v in payload.items() if k not in ("latent_in", "audio_in")},
+          {**manifest, "size": size, "frames": frames, "dtype": "bfloat16", "products": "ComfyUI int8_linear (W8A8)",
+           "user_lora": lora.name, "user_lora_sha256": hashlib.sha256(lora.read_bytes()).hexdigest(), "user_lora_modules": adapted,
+           "lora": "beside each product in bfloat16 (PEFT's), the codes untouched"})
 
 
 def keyframe_kind(anchors: tuple[str, ...]) -> str:
@@ -891,13 +948,14 @@ def main() -> None:
     global OUT, DEVICE
     common.unbuffered()
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("stage", choices=["vae", "vae-witness", "vae-bf16", "keyframe", "keyframe-witness", "keyframe-text", "keyframe-text-w8a8", "dit-keyframe", "dit-keyframe-w8a8", "audio", "audio-witness", "dit", "dit-w8a8",
+    p.add_argument("stage", choices=["vae", "vae-witness", "vae-bf16", "keyframe", "keyframe-witness", "keyframe-text", "keyframe-text-w8a8", "dit-keyframe", "dit-keyframe-w8a8", "audio", "audio-witness", "dit", "dit-w8a8", "dit-lora", "dit-lora-w8a8",
                                       "trajectory", "trajectory-w8a8", "render"])
     p.add_argument("--size", help="WIDTHxHEIGHT, or one side (default 768x512; render 896x512)")
     p.add_argument("--frames", type=int, help="17n + 5: vae, vae-witness, vae-bf16 (default 39); audio, audio-witness, render (124); dit, dit-w8a8, dit-keyframe, dit-keyframe-w8a8, trajectory, trajectory-w8a8 (22)")
     p.add_argument("--device", choices=["cpu", "mps"], default="cpu", help="vae, vae-bf16: where torch computes")
     p.add_argument("--anchors", default="first", choices=["first", "last", "first,last"],
                    help="dit-keyframe, dit-keyframe-w8a8: the keyframes, in packed order (default first)")
+    p.add_argument("--lora", type=Path, help="dit-lora, dit-lora-w8a8: the user's LoRA file")
     p.add_argument("--goldens", help="output folder (default: $SILICONED_GOLDENS, else ./goldens)")
     args = p.parse_args()
     DEVICE = torch.device(args.device)
@@ -921,6 +979,8 @@ def main() -> None:
      "audio-witness": lambda: stage_audio(frames, torch.float64),
      "dit": lambda: stage_dit(args.size, frames),
      "dit-w8a8": lambda: stage_dit_w8a8(args.size, frames),
+     "dit-lora": lambda: stage_dit_lora(args.size, frames, args.lora or p.error("dit-lora takes --lora FILE")),
+     "dit-lora-w8a8": lambda: stage_dit_lora_w8a8(args.size, frames, args.lora or p.error("dit-lora-w8a8 takes --lora FILE")),
      "trajectory": lambda: stage_trajectory(args.size, frames),
      "trajectory-w8a8": lambda: stage_trajectory_w8a8(args.size, frames),
      "render": lambda: stage_render(args.size, frames)}[args.stage]()

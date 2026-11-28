@@ -179,7 +179,7 @@ enum MirrorProjection {
                   loras: s.loras.map { RemoteLoRA(path: $0.path, strength: $0.strength) }, seeds: seeds,
                   detail: s.detail, solver: s.solver, previews: previews,
                   variations: s.variations, modelPrompt: s.modelPrompt, subjectImages: s.subjectImages > 0 ? s.subjectImages : nil,
-                  strength: s.strength)
+                  strength: s.strength, videoFormat: s.videoFormat == .hevc ? nil : s.videoFormat)
     }
 
     static func settings(_ r: RemoteJob) -> RenderSettings {
@@ -192,6 +192,7 @@ enum MirrorProjection {
         s.subjectImages = r.subjectImages ?? 0
         s.references = r.references.count
         s.strength = r.strength
+        s.videoFormat = r.videoFormat ?? .hevc
         return s
     }
 

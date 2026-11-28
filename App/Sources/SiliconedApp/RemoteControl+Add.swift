@@ -40,6 +40,8 @@ extension RemoteControl {
         case .badValue(.steps, let v):
             return Refusal("usage", String(localized: "--steps expects an integer from 1 to \(Request.maximumSteps), not \"\(v)\""))
         case .badValue(.detail, let v): return Refusal("usage", String(localized: "--detail expects normal, more or most, not \"\(v)\""))
+        case .badValue(.videoFormat, let v):
+            return Refusal("usage", String(localized: "--video-format expects hevc, h264 or prores, not \"\(v)\""))
         case .badValue(.solver, let v):
             return Refusal("usage", String(localized: "--solver expects euler, euler-ancestral, dpmpp-2m or unipc, not \"\(v)\""))
         case .badValue(.batch, let v): return Refusal("usage", String(localized: "--batch expects an integer from 1 to 8, not \"\(v)\""))
@@ -147,6 +149,7 @@ extension RemoteControl {
         let card = b.cards().first { $0.id == model.identifier }
         try checkSolver(d.solver, family: card?.family, name: card?.name ?? model.name)
         try checkDetail(d.detail, accepted: model.chain.denoising.acceptsDetail, name: card?.name ?? model.name)
+        try checkVideoFormat(d.videoFormat, video: model.family.traits.video, name: card?.name ?? model.name)
         guard let prompt = d.prompt, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw Refusal("usage", String(localized: "empty prompt"))
         }
@@ -262,6 +265,7 @@ extension RemoteControl {
                                           loras: stack, references: references.count, detail: d.detail,
                                           solver: d.solver)
             settings.strength = strength
+            settings.videoFormat = d.videoFormat
             let used = app.namedJob(v.prompt, settings: &settings, references: references, model: model,
                                     holding: model.chain.denoising.holdsStartImage ? [start, end].compactMap { $0 }.count : 0)
             var job = Job(ordinal: app.nextJobNumber(), settings: settings,

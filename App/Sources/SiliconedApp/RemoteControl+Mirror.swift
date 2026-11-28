@@ -80,6 +80,7 @@ extension RemoteControl {
         let traits = app.mirrorCatalog?.traits[d.model]
         try checkSolver(d.solver, family: card.family, name: card.name)
         if let traits { try checkDetail(d.detail, accepted: traits.acceptsDetail, name: card.name) }
+        if let traits { try checkVideoFormat(d.videoFormat, video: traits.video, name: card.name) }
         guard let prompt = d.prompt, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw Refusal("usage", String(localized: "empty prompt"))
         }
@@ -162,6 +163,7 @@ extension RemoteControl {
                                           steps: steps, loras: stack, references: references.count, detail: d.detail,
                                           solver: d.solver)
             settings.strength = strength
+            settings.videoFormat = d.videoFormat
             let used = app.namedJob(v.prompt, settings: &settings, references: references, capacity: capacity,
                                     holding: traits?.holdsStartImage == true ? [start, end].compactMap { $0 }.count : 0)
             var job = Job(ordinal: 0, settings: settings, seeds: (0..<d.batch).map { firstNumber &+ UInt64($0) },
@@ -252,6 +254,7 @@ extension RemoteControl {
         var settings = RenderSettings(identifier: card.id, modelName: card.name, prompt: prompt, format: format, steps: steps,
                                       loras: stack, references: references.count, detail: d.detail, solver: d.solver)
         settings.strength = strength
+        settings.videoFormat = d.videoFormat
         let on = mirror.macName
         do {
             try mirror.explore(g, settings: settings, references: references, start: start, end: end,

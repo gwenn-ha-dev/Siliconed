@@ -253,5 +253,8 @@ package enum EngineError: Error, Equatable, Sendable, Codable, LocalizedError, C
         /// A kind of adapter the graph does not apply: LoKr, LoHa, DoRA, rsLoRA, a text encoder's, PEFT's ranks or
         /// alphas a module (`LoRAFile`).
         case unsupportedKind = "unsupported_kind"
+        /// Its modules are those of DiTs that share them, and its file names none of theirs as its base
+        /// (`FamilyTraits.loraBases`): trained for another, or saying nothing where the tensors cannot tell.
+        case unknownBase = "unknown_base"
     }
 }

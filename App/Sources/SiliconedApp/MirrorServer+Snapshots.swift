@@ -79,7 +79,7 @@ extension MirrorServer {
                 let d = m.chain.denoising
                 traits[id] = RemoteTraits(maxReferences: d.maxReferences, readsImages: m.chain.text.output.readsImages,
                                           startsFromImage: m.chain.acceptsStartImage,
-                                          holdsStartImage: d.holdsStartImage,
+                                          holdsStartImage: d.holdsStartImage, video: m.family.traits.video,
                                           acceptsDetail: d.acceptsDetail,
                                           steps: d.scheduledSteps,
                                           text: m.chain.text.name, encoding: m.chain.encoding?.name,
@@ -97,7 +97,7 @@ extension MirrorServer {
     func send(_ e: Entry, to identity: Data) {
         let id = blob()
         host.send(.entry(remote(e, png: id)), to: identity)
-        host.send(blob: e.movie.map { e.png + $0.data } ?? e.png, id: id, to: identity)
+        host.send(blob: e.movie.map { e.png + $0.data + ($0.sound ?? Data()) } ?? e.png, id: id, to: identity)
     }
 
     /// A history image, as the other Mac reads it: its job, its edit's images and its starting image named by this image.
@@ -113,7 +113,7 @@ extension MirrorServer {
                             evaluations: e.evaluations, metadata: e.metadata, png: id,
                             enlarged: e.enlarged, cropped: e.cropped,
                             enlargedFrom: e.enlargedFrom.flatMap { from in app.history.first { $0.owner == e.owner && $0.png == from }?.ordinal },
-                            movie: e.movie.map { RemoteEntry.Movie(bytes: $0.data.count, frames: $0.frames, framesPerSecond: $0.framesPerSecond) })
+                            movie: e.movie.map(RemoteEntry.Movie.init))
         return r
     }
 

@@ -629,6 +629,8 @@ extension RemoteControlHelp {
                                                                            → leave it out
           detail               --detail more|most on a model without Detail
                                                                            → leave it out
+          video_format         --video-format h264|prores on a model that makes no video
+                                                                           → leave it out
           subject              a named subject: unknown, a name taken, too many images, a model
                                that reads none, a grid citing one          → help subjects
           grid                 an axis that does not read, two axes on one setting, a {…} group
@@ -711,6 +713,8 @@ extension RemoteControlHelp {
           solver               --solver hors du mode développeur, ou sur un modèle qui ne fait
                                qu'Euler                                    → le retirer
           detail               --detail more|most sur un modèle sans Détail
+                                                                           → le retirer
+          video_format         --video-format h264|prores sur un modèle qui ne fait pas de vidéo
                                                                            → le retirer
           subject              un sujet nommé : inconnu, nom déjà pris, trop d'images, modèle qui
                                n'en lit pas, une grille qui en cite un     → help subjects

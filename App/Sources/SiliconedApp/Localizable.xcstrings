@@ -539,6 +539,46 @@
         }
       }
     },
+    "%@ doesn’t make videos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ erzeugt keine Videos"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no hace vídeos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ne fait pas de vidéo"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ non fa video"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@は動画を作りません"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 不生成视频"
+          }
+        }
+      }
+    },
     "%@ doesn’t offer Detail" : {
       "localizations" : {
         "de" : {
@@ -1285,6 +1325,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 没有“%@”角色"
+          }
+        }
+      }
+    },
+    "%@ has no sound" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hat keinen Ton"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no tiene sonido"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’a pas de son"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ non ha audio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@には音声がありません"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 没有声音"
           }
         }
       }
@@ -5273,6 +5353,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "--strength 须与 --image 一起使用"
+          }
+        }
+      }
+    },
+    "--video-format expects hevc, h264 or prores, not \"%@\"" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--video-format erwartet hevc, h264 oder prores, nicht „%@“"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--video-format espera hevc, h264 o prores, no «%@»"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--video-format attend hevc, h264 ou prores, pas « %@ »"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--video-format si aspetta hevc, h264 o prores, non «%@»"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--video-format には hevc、h264、prores のいずれかを指定してください（「%@」ではありません）"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--video-format 应为 hevc、h264 或 prores，而不是“%@”"
           }
         }
       }
@@ -10405,6 +10525,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请选择一个 LoRA，与不使用 LoRA 的图像比较。"
+          }
+        }
+      }
+    },
+    "Choose a LoRA whose page names one of Siliconed’s models as its base." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wählen Sie eine LoRA, deren Seite eines der Modelle von Siliconed als Basis nennt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige un LoRA cuya página nombre como base uno de los modelos de Siliconed."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez une LoRA dont la page nomme comme base l’un des modèles de Siliconed."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli una LoRA la cui pagina indichi come base uno dei modelli di Siliconed."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ベースとしてSiliconedのいずれかのモデルを明記しているLoRAを選んでください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请选择其页面注明以 Siliconed 的某个模型为基础的 LoRA。"
           }
         }
       }
@@ -18218,6 +18378,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "备选组不能嵌套（第 %@ 个字符）。"
+          }
+        }
+      }
+    },
+    "HEVC is the smallest file; H.264 plays everywhere; ProRes 422 HQ, for editing, is 6 to 30 times larger" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HEVC ergibt die kleinste Datei; H.264 läuft überall; ProRes 422 HQ, für den Schnitt, ist 6- bis 30-mal größer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HEVC da el archivo más ligero; H.264 se reproduce en todas partes; ProRes 422 HQ, para montaje, pesa de 6 a 30 veces más"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HEVC donne le fichier le plus léger ; H.264 se lit partout ; ProRes 422 HQ, pour le montage, pèse 6 à 30 fois plus"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HEVC dà il file più leggero; H.264 si riproduce ovunque; ProRes 422 HQ, per il montaggio, pesa da 6 a 30 volte di più"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HEVC はファイルが最も小さく、H.264 はどこでも再生でき、編集向けの ProRes 422 HQ は 6〜30 倍の大きさです"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HEVC 文件最小；H.264 处处可播放；ProRes 422 HQ 用于剪辑，大 6 到 30 倍"
           }
         }
       }
@@ -30854,6 +31054,47 @@
         }
       }
     },
+    "Save Sound…" : {
+      "comment" : "A video's menu: its sound alone, as a WAV",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton sichern …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar sonido…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer le son…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salva audio…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サウンドを保存…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "存储声音…"
+          }
+        }
+      }
+    },
     "Save the image (⌘S)" : {
       "localizations" : {
         "de" : {
@@ -35150,6 +35391,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "LoRA %@ 调整的模块不属于 Siliconed 的任何模型。"
+          }
+        }
+      }
+    },
+    "The LoRA %@ has the modules of several models, and its file names none of them as the one it was trained for." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die LoRA %@ hat die Module mehrerer Modelle, und ihre Datei nennt keines davon als das, für das sie trainiert wurde."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El LoRA %@ tiene los módulos de varios modelos, y su archivo no nombra ninguno como aquel para el que fue entrenado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La LoRA %@ a les modules de plusieurs modèles, et son fichier ne nomme aucun d’eux comme celui pour lequel elle a été entraînée."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La LoRA %@ ha i moduli di più modelli, e il suo file non ne nomina nessuno come quello per cui è stata addestrata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LoRA %@は複数のモデルのモジュールを持ち、そのファイルは学習元としてどのモデルも名指ししていません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LoRA %@ 具有多个模型的模块，而其文件没有指明它是为其中哪一个训练的。"
           }
         }
       }
@@ -43788,6 +44069,47 @@
         }
       }
     },
+    "Video" : {
+      "comment" : "The rack's field: the codec a video is written in",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vídeo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vidéo"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频"
+          }
+        }
+      }
+    },
     "Wait for it to finish, then render again." : {
       "localizations" : {
         "de" : {
@@ -48132,6 +48454,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请去掉 --detail"
+          }
+        }
+      }
+    },
+    "leave out --video-format" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--video-format weglassen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "quita --video-format"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "retirez --video-format"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "togli --video-format"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--video-format を外してください"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请去掉 --video-format"
           }
         }
       }

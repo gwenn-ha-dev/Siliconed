@@ -4,14 +4,14 @@ import Siliconed
 
 // **MiniMax-H3-Image, stage by stage** — `siliconed check h3-image <stage>`.
 //
-//     tokenizer → text → text-long → refiner → refiner-long → tables → dit → trajectory → pace → vae → render
+//     tokenizer → text → text-long → refiner → refiner-long → tables → dit → dit-lora → trajectory → pace → vae → render
 //
 // The goldens are written by `tools/oracle/h3-image.py` under `h3-image/` in the goldens folder, in its own environment
 // (diffusers 0.43, `tools/oracle/requirements-h3.txt`). The tokenizer is the installed family's
 // (`store/composants/h3-image/tokenizer`), never a download folder.
 
 enum H3ImageStages {
-    static let all: [Stage] = [tokenizer, text, textLong, refiner, refinerLong, tables, dit, trajectory, pace, vae, render]
+    static let all: [Stage] = [tokenizer, text, textLong, refiner, refinerLong, tables, dit, ditLoRA, trajectory, pace, vae, render]
 
     static let model = "h3-image"
 
@@ -172,6 +172,62 @@ enum H3ImageStages {
         if let expected = goldens.float32("model_out") {
             report.add(goldens, "model_out", velocity, half: half.float32("model_out").map(Array.init), columns: h * w)
             if let m = Judge.orientation(velocity, expected, height: h, width: w) { report.add(m) }
+        }
+        return report
+    }
+
+    // MARK: - The DiT under a LoRA
+
+    static let ditLoRA = Stage(
+        model: model, name: "dit-lora",
+        proves: "one evaluation of the Compact's DiT at σ = 1 (step 0, its head) under a user's LoRA read in its published file (the golden's: ai-toolkit's names, the blocks' and the refiner's four products, strength 1), the low-rank path beside each product: the refined text and the velocity per latent plane",
+        sizes: ["512"],
+        options: ["--lora"],
+        oracle: "tools/oracle/h3-image.py dit --size {size} (the reference without the LoRA, said beside); under it, dit-lora --lora FILE --size {size} (h3-image/goldens-h3-image-dit-lora-user-{size}, whose manifest names the LoRA's file) and dit-lora-w8a8 --lora FILE --size {size} (its bar)",
+        weights: ["DiT", "the LoRA"],
+        rule: "the file recognized as this family's, every module applied; text_in and model_out against the float32 reference under the LoRA: no further than the W8A8 run under the same LoRA (int8 products on the published codes, the LoRA beside in bf16) is from it, + 25 % — the dit stage's rule. Decided 28/11: Qwen-Image 2.1's bar (the W8A8 without the LoRA) measured this LoRA's own spread, not the engine (model_out: the engine 8.27e-2, the W8A8 under the LoRA 1.28e-1, without it 3.45e-2)"
+    ) { invocation in
+        let stem = "h3-image/goldens-h3-image-dit-lora-user-\(invocation.size)"
+        let goldens = try invocation.goldens.open(stem + ".safetensors"), info = try invocation.goldens.manifest(stem)
+        guard let named = info["user_lora"] as? String else { throw Skip("\(stem): no user_lora in its manifest") }
+        guard let file = invocation.extras["--lora"] else { throw Skip("the golden's LoRA is not given: --lora <\(named)>") }
+        guard (file as NSString).lastPathComponent == named else { throw UsageError("--lora \(file): the golden's is \(named)") }
+        let report = Report(title: "\(model) dit-lora compact \(invocation.size)", half: "W8A8")
+        let lora = try LoRAFile(file)
+        let unapplied = lora.unapplied(by: LoRAStack.modules(of: .h3Image))
+        report.add(Judge.holds("modules applied", unapplied.isEmpty && lora.family() == .h3Image,
+                               note: "\(lora.modules.count - unapplied.count) of \(lora.modules.count)" + (unapplied.first.map { ", not \($0)" } ?? "")))
+        let stack = try LoRAStack([LoRAEntry(file)], on: .h3Image)
+
+        // The bar: the W8A8 run under the same LoRA. Without it, the float32 reference, to say what the LoRA moves.
+        let half = try invocation.goldens.int8("h3-image/witness-w8a8-h3-image-dit-lora-user-\(invocation.size).safetensors",
+                                               script: "tools/oracle/h3-image.py dit-lora-w8a8 --lora \(named) --size \(invocation.size)")
+        let base = try invocation.goldens.open("h3-image/goldens-h3-image-dit-compact-\(invocation.size).safetensors")
+        let text = try invocation.goldens.open("h3-image/goldens-h3-image-text-compact.safetensors")
+        guard let latentEntry = goldens.entries["latent_in"], let latent = goldens.float32("latent_in"), let l1 = base.float32("latent_in"),
+              Array(latent) == Array(l1), let hiddenEntry = text.entries["hidden"], let hidden = text.float32("hidden") else {
+            throw Skip("\(stem): its inputs missing, or not the dit golden's")
+        }
+        let (h, w) = (latentEntry.shape[1], latentEntry.shape[2])
+        let path = try MapCheck.use(Library.processWide.map(Family.h3Image.ditMap(.compact)), golden: .eightBit)
+        let (velocity, refined): ([Float], [Float]) = try {
+            let denoiser = try H3ImageDenoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), loras: stack,
+                                               latentHeight: h, latentWidth: w, boundaries: true)
+            defer { denoiser.close() }
+            print("h3-image dit-lora: " + denoiser.described)
+            return (try denoiser.velocity(Array(latent), step: 0), denoiser.text!)
+        }()
+        for (name, engine, columns) in [("text_in", refined, MiniMaxH3Refiner.width), ("model_out", velocity, h * w)] {
+            guard let underLoRA = goldens.float32(name), let alone = base.float32(name), let halfUnder = half.float32(name) else {
+                report.add(Judge.missing(name)); continue
+            }
+            let reference = channelError(Array(halfUnder), underLoRA, columns: columns)
+            let moved = channelError(Array(alone), underLoRA, columns: columns).worst
+            let ours = channelError(engine, underLoRA, columns: columns)
+            let threshold = max(Judge.floor, 1.25 * reference.worst)
+            report.add(Measure(boundary: name, worst: ours.worst, median: ours.median, channel: ours.channel, atWitness: nil,
+                               threshold: threshold, passed: ours.worst <= threshold,
+                               note: String(format: "W8A8 under the LoRA %.2e (median %.2e); the LoRA alone %.2e", reference.worst, reference.median, moved)))
         }
         return report
     }

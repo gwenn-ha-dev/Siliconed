@@ -5,7 +5,8 @@ import XCTest
 /// **The MP4 as a player reads it back**: synthetic frames and a stereo sound through `Movie`, then AVFoundation's
 /// reader, at the render's length (124 frames, 5 s: 29 frames never reached the writer's hold on the interleaving). The
 /// bars were set before the first run (27/11): every frame within 40 dB of what was given, each channel correlated above
-/// 0.99 at no lag (an encoder's priming left in would shift it by tens of milliseconds).
+/// 0.99 at no lag (an encoder's priming left in would shift it by tens of milliseconds). The same bars for H.264 and ProRes,
+/// set on the 28/11 before their first run.
 final class MovieTests: XCTestCase {
     static let width = 192, height = 128, frames = 124, rate = 32_000
 
@@ -37,17 +38,70 @@ final class MovieTests: XCTestCase {
         return Movie.Sound(samples: samples, channels: 2, rate: rate)
     }
 
-    func testTheMovieReadsBackAsWritten() async throws {
+    func testTheHEVCMovieReadsBackAsWritten() async throws { try await readsBack(.hevc, codec: kCMVideoCodecType_HEVC, sound: kAudioFormatMPEG4AAC) }
+    func testTheH264MovieReadsBackAsWritten() async throws { try await readsBack(.h264, codec: kCMVideoCodecType_H264, sound: kAudioFormatMPEG4AAC) }
+    func testTheProResMovieReadsBackAsWritten() async throws {
+        try await readsBack(.proRes, codec: kCMVideoCodecType_AppleProRes422HQ, sound: kAudioFormatLinearPCM)
+    }
+
+    /// The WAV beside the movie: its header as a reader parses it, its samples the sound's, interleaved, bit for bit.
+    func testTheSoundsWAVIsItsSamples() throws {
+        let sound = Self.sound(), wav = sound.wav, n = sound.samples.count / 2
+        func word(_ at: Int) -> UInt32 { wav[at..<at + 4].withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).littleEndian } }
+        func half(_ at: Int) -> UInt16 { wav[at..<at + 2].withUnsafeBytes { $0.loadUnaligned(as: UInt16.self).littleEndian } }
+        XCTAssertEqual(String(decoding: wav[0..<4], as: UTF8.self), "RIFF")
+        XCTAssertEqual(Int(word(4)), wav.count - 8)
+        XCTAssertEqual(String(decoding: wav[8..<16], as: UTF8.self), "WAVEfmt ")
+        XCTAssertEqual(half(20), 3, "IEEE float")
+        XCTAssertEqual(half(22), 2)
+        XCTAssertEqual(word(24), UInt32(Self.rate))
+        XCTAssertEqual(half(34), 32)
+        XCTAssertEqual(String(decoding: wav[38..<42], as: UTF8.self), "fact")
+        XCTAssertEqual(Int(word(46)), n)
+        XCTAssertEqual(String(decoding: wav[50..<54], as: UTF8.self), "data")
+        XCTAssertEqual(Int(word(54)), 8 * n)
+        let samples = wav[58...].withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+        XCTAssertEqual(samples.count, 2 * n)
+        for i in [0, 1, 777, n - 1] {
+            XCTAssertEqual(samples[2 * i], sound.samples[i])
+            XCTAssertEqual(samples[2 * i + 1], sound.samples[n + i])
+        }
+        let file = try AVAudioFile(forReading: Self.written(wav, "sound.wav"))
+        XCTAssertEqual(file.length, AVAudioFramePosition(n))
+        XCTAssertEqual(file.fileFormat.commonFormat, .pcmFormatFloat32)
+    }
+
+    /// The mirror's blob (`RemoteEntry.Movie`): the poster's PNG, the movie, its WAV, each back as it left; counts that do
+    /// not fit the blob read nothing.
+    func testTheMirrorsBlobGivesEachPartBack() {
+        let png = Data(repeating: 1, count: 40), film = Data((0..<300).map { UInt8($0 % 256) }), wav = Data(repeating: 9, count: 58)
+        let file = Movie.File(data: film, frames: 22, framesPerSecond: 24, format: .proRes, sound: wav)
+        let counts = RemoteEntry.Movie(file)
+        guard let back = counts.file(in: png + film + wav) else { return XCTFail("the blob read nothing") }
+        XCTAssertEqual(back.png, png)
+        XCTAssertEqual(back.movie, file)
+        let silent = Movie.File(data: film, frames: 22, framesPerSecond: 24, format: .hevc, sound: nil)
+        XCTAssertEqual(RemoteEntry.Movie(silent).file(in: png + film)?.movie, silent)
+        XCTAssertNil(counts.file(in: film))
+    }
+
+    static func written(_ data: Data, _ name: String) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("movie-\(UUID().uuidString)-" + name)
+        try data.write(to: url)
+        return url
+    }
+
+    func readsBack(_ format: Movie.Format, codec: CMVideoCodecType, sound soundFormat: AudioFormatID) async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("movie-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let path = folder.appendingPathComponent("clip.mp4").path
+        let name = "clip." + format.fileExtension, path = folder.appendingPathComponent(name).path
         try Data("an older file".utf8).write(to: URL(fileURLWithPath: path))
         let sound = Self.sound()
-        let movie = try Movie(path: path, width: Self.width, height: Self.height, framesPerSecond: 24, sound: sound)
+        let movie = try Movie(path: path, width: Self.width, height: Self.height, framesPerSecond: 24, format: format, sound: sound)
         for f in 0..<Self.frames { try await movie.append(Self.frame(f)) }
         try await movie.finish()
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["clip.mp4"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [name])
 
         let asset = AVURLAsset(url: URL(fileURLWithPath: path))
         let videoTrack = try await asset.loadTracks(withMediaType: .video).first!
@@ -56,14 +110,14 @@ final class MovieTests: XCTestCase {
         XCTAssertEqual(size, CGSize(width: Self.width, height: Self.height))
         XCTAssertEqual(fps, 24, accuracy: 0.01)
         let video = videoFormats.first!
-        XCTAssertEqual(CMFormatDescriptionGetMediaSubType(video), kCMVideoCodecType_HEVC)
+        XCTAssertEqual(CMFormatDescriptionGetMediaSubType(video), codec)
         XCTAssertEqual(CMFormatDescriptionGetExtension(video, extensionKey: kCMFormatDescriptionExtension_ColorPrimaries) as? String,
                        kCMFormatDescriptionColorPrimaries_ITU_R_709_2 as String)
         XCTAssertEqual(CMFormatDescriptionGetExtension(video, extensionKey: kCMFormatDescriptionExtension_YCbCrMatrix) as? String,
                        kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2 as String)
         let audio = try await audioTrack.load(.formatDescriptions).first!
         let stream = CMAudioFormatDescriptionGetStreamBasicDescription(audio)!.pointee
-        XCTAssertEqual(stream.mFormatID, kAudioFormatMPEG4AAC)
+        XCTAssertEqual(stream.mFormatID, soundFormat)
         XCTAssertEqual(stream.mSampleRate, Double(Self.rate))
         XCTAssertEqual(stream.mChannelsPerFrame, 2)
 
@@ -85,6 +139,7 @@ final class MovieTests: XCTestCase {
         }
         XCTAssertEqual(read, Self.frames)
         XCTAssertGreaterThan(worst, 40, "the worst frame's PSNR")
+        print("movie \(format.rawValue): worst PSNR \(String(format: "%.1f", worst)) dB, \(try FileManager.default.attributesOfItem(atPath: path)[.size] ?? 0) bytes")
 
         // The sound, channel by channel, at no lag.
         var decoded: [Float] = []

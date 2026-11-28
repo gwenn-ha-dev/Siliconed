@@ -4,7 +4,10 @@ import CoreVideo
 import Foundation
 import VideoToolbox
 
-// **A video comes out one way only: frames in [0, 1] → 8 bits → HEVC, its sound (if any) → AAC, in an MP4.**
+// **A video comes out in the format chosen before the render** (`Format`, `Request.videoFormat`): frames in [0, 1] → 8
+// bits → HEVC (the default) or H.264, their sound → AAC, in an MP4; or ProRes 422 HQ and its sound as it is (32-bit float
+// PCM), in a QuickTime movie — an editor's source. The frames go into it as the decoder makes them: first generation
+// whichever, never one codec made from another. The sound is also kept beside, a WAV of its float samples (`File.sound`).
 //
 // diffusers writes a video with sound by PyAV (`encode_video`): the frames `· 255` rounded, H.264 CRF 18 in yuv420p,
 // the sound clipped to [−1, 1] and AAC at its own rate, the file's index at the front (`+faststart`). Ours keeps the
@@ -17,8 +20,37 @@ import VideoToolbox
 // its own: AVAssetWriter interleaves its tracks, and holds a frame until the sound is about a second ahead of it (at
 // 768 × 512, the 33rd), so the two inputs are fed side by side, each `append` waiting for the writer to take it.
 
-/// An MP4 written frame by frame, its sound alongside.
+/// A movie written frame by frame, its sound alongside.
 package final class Movie {
+    /// **The codec a video is written in**, chosen before the render (`Request.videoFormat`).
+    package enum Format: String, Sendable, Codable, CaseIterable {
+        /// HEVC 4:2:0 at `quality`, AAC, in an MP4: about half H.264's size at the same quality, on every Apple silicon.
+        case hevc
+        /// H.264 High 4:2:0 at `quality`, AAC, in an MP4: what every player and every site reads.
+        case h264
+        /// ProRes 422 HQ, 4:2:2 10 bits, its sound in 32-bit float PCM, in a QuickTime movie: six times HEVC's size on the
+        /// probe's noisy frames (`held`), 29 times on `MovieTests`' smooth gradients.
+        case proRes = "prores"
+
+        package var fileExtension: String { self == .proRes ? "mov" : "mp4" }
+        var fileType: AVFileType { self == .proRes ? .mov : .mp4 }
+        var codec: AVVideoCodecType {
+            switch self {
+            case .hevc: .hevc
+            case .h264: .h264
+            case .proRes: .proRes422HQ
+            }
+        }
+        /// The encoder's settings past the codec: a quality and a profile for HEVC and H.264; ProRes has its own rate.
+        var compression: [String: Any]? {
+            switch self {
+            case .hevc: [kVTCompressionPropertyKey_Quality as String: Movie.quality, AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main_AutoLevel as String]
+            case .h264: [kVTCompressionPropertyKey_Quality as String: Movie.quality, AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel]
+            case .proRes: nil
+            }
+        }
+    }
+
     /// The sound: `channels` planes of `samples.count / channels` samples at `rate`, in [−1, 1].
     package struct Sound: Sendable {
         package let samples: [Float], channels: Int, rate: Int
@@ -27,6 +59,24 @@ package final class Movie {
             (self.samples, self.channels, self.rate) = (samples, channels, rate)
         }
         var count: Int { samples.count / channels }
+
+        /// **A WAV of the samples as they are**: 32-bit IEEE float, interleaved, little-endian (`WAVE_FORMAT_IEEE_FLOAT`,
+        /// its `fact` chunk), what every audio editor reads.
+        package var wav: Data {
+            let n = count, bytes = 4 * n * channels
+            var out = Data(capacity: 58 + bytes)
+            func word(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { out.append(contentsOf: $0) } }
+            func half(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { out.append(contentsOf: $0) } }
+            out.append(contentsOf: Array("RIFF".utf8)); word(UInt32(50 + bytes)); out.append(contentsOf: Array("WAVE".utf8))
+            out.append(contentsOf: Array("fmt ".utf8)); word(18); half(3); half(UInt16(channels)); word(UInt32(rate))
+            word(UInt32(4 * rate * channels)); half(UInt16(4 * channels)); half(32); half(0)
+            out.append(contentsOf: Array("fact".utf8)); word(4); word(UInt32(n))
+            out.append(contentsOf: Array("data".utf8)); word(UInt32(bytes))
+            var interleaved = [Float](repeating: 0, count: n * channels)
+            for c in 0..<channels { for i in 0..<n { interleaved[i * channels + c] = samples[c * n + i] } }
+            interleaved.withUnsafeBytes { out.append(contentsOf: $0) }
+            return out
+        }
     }
 
     /// **A finished movie as a render hands it over** (`Engine.Render.movie`): the MP4's bytes, kept in memory as an
@@ -34,12 +84,17 @@ package final class Movie {
     package struct File: Sendable, Equatable {
         package let data: Data
         package let frames: Int, framesPerSecond: Int
-        package init(data: Data, frames: Int, framesPerSecond: Int) { (self.data, self.frames, self.framesPerSecond) = (data, frames, framesPerSecond) }
+        package let format: Format
+        /// Its sound as a WAV of its float samples (`Sound.wav`): what the movie's AAC was made from. `nil`: a silent movie.
+        package let sound: Data?
+        package init(data: Data, frames: Int, framesPerSecond: Int, format: Format, sound: Data?) {
+            (self.data, self.frames, self.framesPerSecond, self.format, self.sound) = (data, frames, framesPerSecond, format, sound)
+        }
         package var seconds: Double { Double(frames) / Double(framesPerSecond) }
     }
 
-    /// The HEVC encoder's quality (`kVTCompressionPropertyKey_Quality`, 0 to 1): what `MovieTests` holds above 40 dB
-    /// (at 0.3 it falls under).
+    /// The HEVC and H.264 encoders' quality (`kVTCompressionPropertyKey_Quality`, 0 to 1): what `MovieTests` holds above
+    /// 40 dB (HEVC at 0.3 falls under).
     static let quality = 0.8
     /// AAC's bit rate: ffmpeg's default for the stereo of diffusers' `encode_video`, which sets none.
     static let soundBitRate = 128_000
@@ -51,20 +106,23 @@ package final class Movie {
     /// 28/11 (124 frames with the render's sound, fed faster than any decoder does, the footprint after each `append`):
     /// 24.9 MiB at 896 × 512, 37.7 at 1344 × 768, still from the 9th frame on; about 15 MiB plus 23.4 bytes a pixel,
     /// bounded above by 16 MiB and 24 bytes a pixel.
+    /// The three formats again on the 28/11, other frames, the same way: HEVC 16.2 and 16.0 MiB, H.264 8.4 and 15.6, ProRes
+    /// 8.8 and 14.2, all under it. The file is written on disk as it goes and read into memory once the video's decoder
+    /// has closed, in what it gave back: 0.14 bytes a pixel a frame in HEVC, 0.86 in ProRes (94 MiB at 1344 × 768).
     package static func held(width: Int, height: Int) -> Int { 16 << 20 + 24 * width * height }
 
-    let path: String, width: Int, height: Int, framesPerSecond: Int
+    let path: String, width: Int, height: Int, framesPerSecond: Int, format: Format
     private let folder: URL, partial: URL
     private let writer: AVAssetWriter
     private let pixels: AVAssetWriterInput.PixelBufferReceiver
     private let soundFeed: Task<Void, any Error>?
     private var frames = 0
 
-    /// A movie of `width × height` frames at `framesPerSecond`, to be written at `path` (replaced if it exists) once
-    /// `finish` has run, with `sound` if given (none: a silent movie, no audio track). A movie that fails before `finish`
-    /// is let go by `cancel`.
-    package init(path: String, width: Int, height: Int, framesPerSecond: Int, sound: Sound?) throws(EngineError) {
-        (self.path, self.width, self.height, self.framesPerSecond) = (path, width, height, framesPerSecond)
+    /// A movie of `width × height` frames at `framesPerSecond` in `format`, to be written at `path` (replaced if it
+    /// exists) once `finish` has run, with `sound` if given (none: a silent movie, no audio track). A movie that fails
+    /// before `finish` is let go by `cancel`.
+    package init(path: String, width: Int, height: Int, framesPerSecond: Int, format: Format = .hevc, sound: Sound?) throws(EngineError) {
+        (self.path, self.width, self.height, self.framesPerSecond, self.format) = (path, width, height, framesPerSecond, format)
         // Written in a folder of its own on the target's volume, moved over at the end, the folder then removed whole:
         // the index moved to the front (`shouldOptimizeForNetworkUse`) leaves the file as first written beside it.
         let target = URL(fileURLWithPath: path)
@@ -72,31 +130,35 @@ package final class Movie {
         else { throw .videoWriteFailed(file: path) }
         let refused = { () -> EngineError in try? FileManager.default.removeItem(at: place); return .videoWriteFailed(file: path) }
         (folder, partial) = (place, place.appendingPathComponent(target.lastPathComponent))
-        do { writer = try AVAssetWriter(outputURL: partial, fileType: .mp4) } catch { throw refused() }
+        do { writer = try AVAssetWriter(outputURL: partial, fileType: format.fileType) } catch { throw refused() }
         writer.shouldOptimizeForNetworkUse = true
 
         let bt709: [String: Any] = [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
                                     AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
                                     AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2]
-        let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: width, AVVideoHeightKey: height,
-            AVVideoColorPropertiesKey: bt709,
-            AVVideoCompressionPropertiesKey: [kVTCompressionPropertyKey_Quality as String: Self.quality,
-                                              AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main_AutoLevel as String,
-                                              AVVideoExpectedSourceFrameRateKey: framesPerSecond],
-        ])
+        var settings: [String: Any] = [AVVideoCodecKey: format.codec, AVVideoWidthKey: width, AVVideoHeightKey: height,
+                                       AVVideoColorPropertiesKey: bt709]
+        if var compression = format.compression {
+            compression[AVVideoExpectedSourceFrameRateKey] = framesPerSecond
+            settings[AVVideoCompressionPropertiesKey] = compression
+        }
+        let video = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         guard writer.canAdd(video) else { throw refused() }
         // BGRA: the pool's layout, the one every encoder reads without a conversion of ours.
         pixels = writer.inputPixelBufferReceiver(for: video, pixelBufferAttributes: CVPixelBufferCreationAttributes(
             pixelFormatType: CVPixelFormatType(rawValue: kCVPixelFormatType_32BGRA), size: CVImageSize(width: width, height: height)))
-        var receiver: AVAssetWriterInput.SampleBufferReceiver?, format: CMAudioFormatDescription?
+        var receiver: AVAssetWriterInput.SampleBufferReceiver?, pcm: CMAudioFormatDescription?
         if let sound {
-            let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            // ProRes's movie keeps the sound as it is; an MP4's is AAC.
+            let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: format == .proRes ? [
+                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sound.rate, AVNumberOfChannelsKey: sound.channels,
+                AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false, AVLinearPCMIsBigEndianKey: false,
+            ] : [
                 AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: sound.rate, AVNumberOfChannelsKey: sound.channels,
                 AVEncoderBitRateKey: Self.soundBitRate,
             ])
             do {
-                format = try CMAudioFormatDescription(audioStreamBasicDescription: AudioStreamBasicDescription(
+                pcm = try CMAudioFormatDescription(audioStreamBasicDescription: AudioStreamBasicDescription(
                     mSampleRate: Float64(sound.rate), mFormatID: kAudioFormatLinearPCM,
                     mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
                     mBytesPerPacket: UInt32(4 * sound.channels), mFramesPerPacket: 1, mBytesPerFrame: UInt32(4 * sound.channels),
@@ -107,7 +169,7 @@ package final class Movie {
         }
         do { try writer.start() } catch { let error = Self.failure(of: writer, path); _ = refused(); throw error }
         writer.startSession(atSourceTime: .zero)
-        if let sound, let receiver, let format { soundFeed = Task { try await Self.feed(sound, format, into: receiver) } }
+        if let sound, let receiver, let pcm { soundFeed = Task { try await Self.feed(sound, pcm, into: receiver) } }
         else { soundFeed = nil }
     }
 

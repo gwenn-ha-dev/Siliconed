@@ -58,14 +58,14 @@ final class H3ImageSession {
     /// **The DiT's declaration** (`MiniMaxH3Block.declaration`): the image's patches, the step's head and the text kept
     /// aside besides the shared tensors; the image's rows the ANE's share. `taps`: block 0's attention and feed-forward
     /// values too (a check's).
-    static func declaration(_ g: Geometry, _ a: Arithmetic, rank: Int, taps: Bool) -> Block.Declaration {
+    static func declaration(_ g: Geometry, _ a: Arithmetic, rank: Int, ranks: [String: Int] = [:], taps: Bool) -> Block.Declaration {
         let (n, p) = (g.image, g.palier)
         let t: [(String, Int)] = [("patches", n * patch * 4), ("head", Self.d * patch * 4), ("head_bias", patch * 4),
                                   ("saved", p * Self.d * 2), ("saved-factors", p * 2)]
         return MiniMaxH3Block.declaration("MiniMax-H3-Image's DiT (\(a), \(g.height)×\(g.width), \(g.keys) keys)", streams(rank), a,
                                           keys: g.keys, sequence: g.sequence, shareable: n,
                                           tensors: t.map { SiliCore.Stage.Tensor($0.0, bytes: $0.1) } + [SiliCore.Stage.Tensor("velocity", bytes: n * patch * 4, .apart)],
-                                          residents: [], edges: ["embed": n, "final": n], taps: taps)
+                                          residents: [], edges: ["embed": n, "final": n], ranks: ranks, taps: taps)
     }
 
     /// The image's DiT: its file's rank, no audio.
@@ -76,8 +76,8 @@ final class H3ImageSession {
     static let marker = MiniMaxH3Block.marker
 
     /// **The DiT of `file` at `geometry` under `budget`**, in the shared forms under the Neural Engine switch
-    /// (`Arithmetic.block`), its tables written.
-    static func open(file: SafeTensors, geometry: Geometry, taps: Bool = false, budget: Int) async throws -> H3ImageSession {
+    /// (`Arithmetic.block`), the LoRAs' factors and its tables written.
+    static func open(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false, budget: Int) async throws -> H3ImageSession {
         guard Arithmetic.codes(file, marker: marker) else { throw ProgramError("h3-image: \(marker) is not int8: the Compact alone") }
         let rank = try MiniMaxH3Curve.rank(file)
         // The heads' bank read before the block is planned, so that the floor it plans over holds it.
@@ -85,16 +85,20 @@ final class H3ImageSession {
         guard bank.0.count == heads * patch * d, bank.1.count == heads * patch else {
             throw ProgramError("h3-image: final_layer.video_out holds \(bank.1.count) outputs, not \(heads) heads of \(patch)")
         }
-        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: marker, budget: budget) { declaration(geometry, $0, rank: rank, taps: taps) }
+        let ranks = MiniMaxH3Block.ranks(loras, on: .h3Image)
+        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: marker, budget: budget) {
+            declaration(geometry, $0, rank: rank, ranks: ranks, taps: taps)
+        }
         let session = H3ImageSession(block, geometry: geometry, streams: streams(rank), arithmetic: arithmetic, bank: bank)
+        try MiniMaxH3Block.writeLowRank(loras, on: .h3Image, ranks: ranks, into: block.stage)
         await session.writeTables()
         return session
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.
-    static func prepare(file: SafeTensors, geometry: Geometry, budget: Int) throws -> [Preparation] {
-        let rank = try MiniMaxH3Curve.rank(file)
-        return try Arithmetic.prepare(file: file, codes: marker, budget: budget) { declaration(geometry, $0, rank: rank, taps: false) }
+    static func prepare(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, budget: Int) throws -> [Preparation] {
+        let rank = try MiniMaxH3Curve.rank(file), ranks = MiniMaxH3Block.ranks(loras, on: .h3Image)
+        return try Arithmetic.prepare(file: file, codes: marker, budget: budget) { declaration(geometry, $0, rank: rank, ranks: ranks, taps: false) }
     }
 
     private init(_ block: Block, geometry: Geometry, streams: MiniMaxH3Block.Streams, arithmetic: Arithmetic, bank: (weight: [Float], bias: [Float])) {

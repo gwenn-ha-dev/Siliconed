@@ -60,6 +60,12 @@ extension RemoteControl {
         throw Refusal("detail", String(localized: "\(name) doesn’t offer Detail"), help: String(localized: "leave out --detail"))
     }
 
+    /// A video's codec: only on a model that makes videos — the rack offers it there alone.
+    func checkVideoFormat(_ format: Movie.Format, video: Bool, name: String) throws {
+        guard format != .hevc, !video else { return }
+        throw Refusal("video_format", String(localized: "\(name) doesn’t make videos"), help: String(localized: "leave out --video-format"))
+    }
+
     /// The stack as the rack allows it: `AppState.maxLoRA` at most, a negative strength only with its Beta option.
     func checkLoRAs(_ d: AddOrder) throws {
         guard d.loras.count <= AppState.maxLoRA else {

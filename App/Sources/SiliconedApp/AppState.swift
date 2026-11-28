@@ -196,6 +196,11 @@ final class AppState {
     /// Whether the form's model offers Detail — the rack hides the choice otherwise.
     var offersDetail: Bool { mirror != nil ? traits?.acceptsDetail ?? true : model(identifier)?.chain.denoising.acceptsDetail ?? true }
     var effectiveDetail: Detail { offersDetail ? detail : .normal }
+    /// **A video's codec** (`Movie.Format`), chosen before the render: offered where the form's model makes videos
+    /// (`makesVideo`). What a render takes is `effectiveVideoFormat`: HEVC on any other.
+    var videoFormat = Movie.Format.hevc
+    var makesVideo: Bool { mirror != nil ? traits?.video ?? false : model(identifier)?.family.traits.video ?? false }
+    var effectiveVideoFormat: Movie.Format { makesVideo ? videoFormat : .hevc }
     /// **The solver** (`Solver`), offered with More Solvers on the models in front
     /// (`offeredSolvers`). What a render takes is `effectiveSolver`: a choice the form's model does
     /// not offer is Euler.

@@ -16,6 +16,8 @@ package struct AddOrder {
     package var steps: Int?
     /// `--detail more|most`: the rack's Detail choice (`Request.detail`).
     package var detail = Detail.normal
+    /// `--video-format hevc|h264|prores`: the rack's Video (`Request.videoFormat`), on a model that makes videos.
+    package var videoFormat = Movie.Format.hevc
     /// `--solver NAME`: the rack's Solver (`Request.solver`); whether it is offered is the app's to judge.
     package var solver = Solver.euler
     package var loras: [(name: String, strength: Double)] = []
@@ -59,11 +61,12 @@ package struct AddOrder {
     /// The flags whose value is read here, not only carried: those a value can be refused for.
     package enum Valued: String, Sendable {
         case steps = "--steps", detail = "--detail", solver = "--solver", batch = "--batch", lora = "--lora", strength = "--strength"
+        case videoFormat = "--video-format"
     }
 
     /// The flags of `add` and `grid`, by kind: those that take a value, and the switches.
     package static let valued: Set<String> = ["--model", "--steps", "--detail", "--solver", "--batch", "--x", "--y", "--lora", "--ref",
-                                              "--out", "--image", "--strength", "--last-image"]
+                                              "--out", "--image", "--strength", "--last-image", "--video-format"]
     package static let switches: Set<String> = ["--preview", "--no-preview", "--wait", "--no-sheet"]
 
     /// `--batch`'s range: the rack's « Seeds » stepper's.
@@ -90,6 +93,10 @@ package struct AddOrder {
         if let v = flags.value("--detail") {
             guard let level = Detail(rawValue: v.lowercased()) else { throw .badValue(.detail, v) }
             d.detail = level
+        }
+        if let v = flags.value("--video-format") {
+            guard let format = Movie.Format(rawValue: v.lowercased()) else { throw .badValue(.videoFormat, v) }
+            d.videoFormat = format
         }
         if let v = flags.value("--solver") {
             guard let rule = Solver(rawValue: v.lowercased()) else { throw .badValue(.solver, v) }

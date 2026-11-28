@@ -18,6 +18,18 @@ struct LoRASlot: Identifiable, Equatable {
     var on = true
 }
 
+extension Movie.Format {
+    /// The rack's and the legend's name: a codec's own, said the same in every language.
+    var label: String {
+        switch self {
+        case .hevc: "HEVC"
+        case .h264: "H.264"
+        case .proRes: "ProRes 422 HQ"
+        }
+    }
+    var type: UTType { self == .proRes ? .quickTimeMovie : .mpeg4Movie }
+}
+
 /// What redoes an image: taken at launch, kept with each history image.
 struct RenderSettings: Equatable {
     var identifier: String
@@ -45,6 +57,8 @@ struct RenderSettings: Equatable {
     /// **img2img's strength** (`Request.strength`, diffusers'): set when the render starts from an image (`Job.start`), `nil` for
     /// any other. What the PNG writes and « Redo » gives back with the image.
     var strength: Double? = nil
+    /// **A video's codec** (`Request.videoFormat`): HEVC on any other render.
+    var videoFormat: Movie.Format = .hevc
     var isVariation: Bool { !variations.isEmpty }
 }
 
@@ -94,7 +108,8 @@ struct Entry: Identifiable {
 
     /// **What the entry leaves as**: a video's MP4, an image's PNG; its extension.
     var file: Data { movie?.data ?? png }
-    var fileExtension: String { movie == nil ? "png" : "mp4" }
+    var fileExtension: String { movie?.format.fileExtension ?? "png" }
+    var fileType: UTType { movie?.format.type ?? .png }
 
     var seconds: Double { timings.total }
     var name: String { "i\(ordinal)" }
@@ -125,6 +140,7 @@ struct Entry: Identifiable {
         return base + (settings.strength.map { " · " + StartWords.legend($0) } ?? "")
             + (settings.detail == .normal ? "" : " · " + settings.detail.label)
             + (settings.solver == .euler ? "" : " · " + settings.solver.label)
+            + (settings.videoFormat == .hevc ? "" : " · " + settings.videoFormat.label)
             + (enlarged.map { " · " + String(localized: "enlarged ×\(String($0))") } ?? "")
     }
 }

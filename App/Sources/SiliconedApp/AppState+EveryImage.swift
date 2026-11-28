@@ -46,7 +46,7 @@ final class EveryImage {
     /// One writer for every image: two images of one name never race for it.
     private nonisolated static let writer = Writer()
 
-    /// `ext`: `png`, or a video's `mp4` (`Entry.fileExtension`).
+    /// `ext`: `png`, or a video's `mp4` or `mov` (`Entry.fileExtension`).
     nonisolated func write(_ png: Data, in folder: URL, base: String, ext: String = "png") async throws(EngineError) -> URL {
         try await Self.writer.write(png, in: folder, base: base, ext: ext)
     }

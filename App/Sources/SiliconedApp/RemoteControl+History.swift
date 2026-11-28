@@ -34,7 +34,7 @@ extension RemoteControl {
         }
         let arguments = flags.allWords
         guard arguments.count >= 2, let destination = arguments.last else {
-            throw Refusal("usage", "save <i7> [i8 …] <file.png|file.jpg|file.heic|file.mp4|folder> [--format png|jpeg|heic]")
+            throw Refusal("usage", "save <i7> [i8 …] <file.png|file.jpg|file.heic|file.mp4|file.mov|file.wav|folder> [--format png|jpeg|heic]")
         }
         let entries = try arguments.dropLast().map { a -> Entry in
             guard let e = image(a) else {
@@ -45,9 +45,12 @@ extension RemoteControl {
         let target = absolute(destination, cwd)
         let ext = (target as NSString).pathExtension.lowercased()
         var files: [[String: Any]] = []
-        if entries.count == 1, ExportFormat(extension: ext) != nil || (ext == "mp4" && entries[0].movie != nil) {
-            // A named file: written, or replaced — it is « Save as »; a video's as its movie (`AppState.write`), the path
-            // said the one written.
+        if entries.count == 1, ExportFormat(extension: ext) != nil || (["mp4", "mov", "wav"].contains(ext) && entries[0].movie != nil) {
+            // A named file: written, or replaced — it is « Save as »; a video's as its movie in its codec, or its sound alone
+            // to a `.wav` (`AppState.write`), the path said the one written.
+            if ext == "wav", entries[0].movie?.sound == nil {
+                throw Refusal("no_sound", String(localized: "\(entries[0].name) has no sound"))
+            }
             try createFolder((target as NSString).deletingLastPathComponent)
             files.append(["image": entries[0].name, "path": try writeFile(entries[0], target)])
         } else {
@@ -150,7 +153,7 @@ extension RemoteControl {
     /// In a folder, under the app's export name (`AppState.exportName`: the model, the LoRAs, the steps
     /// if they are not the model's, the format, the seed). Never over an existing file (`-2`, `-3`…).
     func write(_ e: Entry, in folder: String, as kind: ExportFormat = .png) throws -> String {
-        let path = AppState.freeURL(in: URL(fileURLWithPath: folder), base: app.exportName(e), ext: e.movie == nil ? kind.fileExtension : "mp4").path
+        let path = AppState.freeURL(in: URL(fileURLWithPath: folder), base: app.exportName(e), ext: e.movie == nil ? kind.fileExtension : e.fileExtension).path
         return try writeFile(e, path)
     }
 

@@ -21,7 +21,7 @@ import Foundation
 /// `version` goes up with any change to what crosses below; the hello's own shape never changes — every build reads it
 /// first.
 package struct WorkerHello: Codable, Sendable, Equatable {
-    package static let version = 13
+    package static let version = 14
     package var protocolVersion: Int
 
     package init(protocolVersion: Int = WorkerHello.version) { self.protocolVersion = protocolVersion }
@@ -132,6 +132,8 @@ package struct RenderOrder: Codable, Sendable, Equatable {
     package var solver: Solver
     package var variations: [Variation]
     package var rewrite: String?
+    /// A video's codec (`Request.videoFormat`).
+    package var videoFormat: Movie.Format
     /// The starting image and a video's last, already fitted to the format (`Request.image`, `Request.lastImage`); the
     /// references, as they are.
     package var image: WorkerImage?
@@ -161,7 +163,7 @@ package struct RenderOrder: Codable, Sendable, Equatable {
         let order = RenderOrder(prompt: request.prompt, width: request.width, height: request.height, seed: request.seed,
                                 steps: request.steps, loras: request.loras, strength: request.strength,
                                 previews: request.previews, detail: request.detail, solver: request.solver,
-                                variations: request.variations, rewrite: request.rewrite,
+                                variations: request.variations, rewrite: request.rewrite, videoFormat: request.videoFormat,
                                 image: request.image.map(carried), lastImage: request.lastImage.map(carried),
                                 references: request.references.map(carried),
                                 seeds: seeds, model: model, library: WorkerLibrary(library), neuralEngine: neuralEngine,
@@ -186,6 +188,7 @@ package struct RenderOrder: Codable, Sendable, Equatable {
         r.solver = solver
         r.variations = variations
         r.rewrite = rewrite
+        r.videoFormat = videoFormat
         return r
     }
 
@@ -256,7 +259,7 @@ package enum WorkerEvent: Codable, Sendable {
         case .decoding(let s): return (.decoding(seconds: s), nil)
         case let .image(index, r):
             var bytes = WorkerImage.bytes(r.image)
-            if let movie = r.movie { bytes.append(movie.data) }
+            if let movie = r.movie { bytes.append(movie.data); if let sound = movie.sound { bytes.append(sound) } }
             return (.image(index: index, WorkerRender(r, blob: id)), bytes)
         case let .unusable(image, stage): return (.unusable(image: image, stage: stage), nil)
         case .warning(let w): return (.warning(w), nil)
@@ -315,9 +318,10 @@ package struct WorkerRender: Codable, Sendable {
         package var name: String
         package var sha256: String?
     }
-    /// A movie's bytes counted at the blob's end, after the image's.
+    /// A movie's bytes counted at the blob's end, after the image's, then its sound's WAV (`sound` bytes, 0: none).
     package struct Movie: Codable, Sendable {
         package var bytes: Int, frames: Int, framesPerSecond: Int
+        package var format: SiliconedMovie.Format, sound: Int
     }
     package var model: String, prompt: String
     package var seed: UInt64
@@ -347,17 +351,19 @@ package struct WorkerRender: Codable, Sendable {
         timings = r.timings; footprints = r.footprints; tokens = r.tokens; typed = r.typed; detail = r.detail; solver = r.solver
         variations = r.variations; modelName = r.modelName; isImportedModel = r.isImportedModel
         loraOrigins = r.loraOrigins.map { Origin(name: $0.name, sha256: $0.sha256) }
-        movie = r.movie.map { Movie(bytes: $0.data.count, frames: $0.frames, framesPerSecond: $0.framesPerSecond) }
+        movie = r.movie.map { Movie(bytes: $0.data.count, frames: $0.frames, framesPerSecond: $0.framesPerSecond,
+                                    format: $0.format, sound: $0.sound?.count ?? 0) }
     }
 
     func render(_ blob: Data) throws -> Engine.Render {
-        let tail = movie?.bytes ?? 0
-        guard tail >= 0, tail <= blob.count else {
-            throw EngineError.internalFailure(component: "worker", detail: "a movie of \(tail) bytes in a blob of \(blob.count)")
+        let (film, sound) = (movie?.bytes ?? 0, movie?.sound ?? 0), tail = film + sound
+        guard film >= 0, sound >= 0, tail <= blob.count else {
+            throw EngineError.internalFailure(component: "worker", detail: "a movie of \(film) + \(sound) bytes in a blob of \(blob.count)")
         }
-        let pixels = blob.prefix(blob.count - tail)
+        let pixels = blob.prefix(blob.count - tail), rest = Data(blob.suffix(tail))
         return Engine.Render(model: model, prompt: prompt, seed: seed, steps: steps, loras: loras, image: try image.image(Data(pixels)),
-                      movie: movie.map { SiliconedMovie.File(data: Data(blob.suffix(tail)), frames: $0.frames, framesPerSecond: $0.framesPerSecond) },
+                      movie: movie.map { SiliconedMovie.File(data: Data(rest.prefix(film)), frames: $0.frames, framesPerSecond: $0.framesPerSecond,
+                                                             format: $0.format, sound: sound > 0 ? Data(rest.suffix(sound)) : nil) },
                       evaluations: evaluations, strength: strength, startStep: startStep, startSigma: startSigma,
                       timings: timings, footprints: footprints, tokens: tokens, typed: typed, detail: detail, solver: solver,
                       variations: variations, modelName: modelName, isImportedModel: isImportedModel,
@@ -441,4 +447,4 @@ package struct WorkerInbox {
 }
 
 /// The app's `Movie`, named apart from `WorkerRender.Movie`.
-typealias SiliconedMovie = Movie
+package typealias SiliconedMovie = Movie

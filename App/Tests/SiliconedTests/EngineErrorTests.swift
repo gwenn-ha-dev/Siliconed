@@ -24,7 +24,7 @@ final class EngineErrorTests: XCTestCase {
         }
         // The refinements of a reason are stable keys too.
         XCTAssertEqual(EngineError.FormatRefusal.allCases.map(\.rawValue), ["not_multiple", "side_too_long", "area_too_small", "area_too_large", "ratio_too_far"])
-        XCTAssertEqual(EngineError.LoRARefusal.allCases.map(\.rawValue), ["not_a_lora", "no_target", "inconsistent", "unsupported_kind"])
+        XCTAssertEqual(EngineError.LoRARefusal.allCases.map(\.rawValue), ["not_a_lora", "no_target", "inconsistent", "unsupported_kind", "unknown_base"])
         XCTAssertEqual(EngineError.LibraryRefusal.allCases.map(\.rawValue),
                        ["file_size_limit", "read_only", "not_a_library", "already_a_library", "same_library", "copy_damaged"])
         XCTAssertEqual(EngineError.GridRefusal.allCases.map(\.rawValue),

@@ -120,6 +120,38 @@ final class LoRATests: XCTestCase {
         }
     }
 
+    /// **MiniMax-H3's products under ai-toolkit's and musubi-tuner's names** (three LoRAs read 28/11): the blocks' fused
+    /// `qkv_proj` and `fc1` whole, the refiner's too; a block's `adaln_proj`, which no function adapts, refused.
+    /// **H3-Image's and H3's DiTs share every module**: the file's base tells them apart (`ss_base_model_version`, else
+    /// `modelspec.architecture`), and a Ref2VA file's — a DiT the app does not have — or a silent one is refused by name.
+    func testAnH3FileIsTheFamilyItsBaseNames() throws {
+        let (d, inner, hidden) = (MiniMaxH3Block.d, MiniMaxH3Block.inner, MiniMaxH3Block.hidden)
+        let tensors = peft("blocks.0.attn.qkv_proj", rank: 16, inn: d, out: 3 * inner) + peft("blocks.49.mlp.fc1", rank: 16, inn: d, out: 2 * hidden)
+            + peft("token_refiner.blocks.1.attn.out_proj", rank: 16, inn: inner, out: d)
+        XCTAssertEqual(MiniMaxH3Block.loraModules().count, 50 * 4)
+        XCTAssertEqual(MiniMaxH3Refiner.loraModules().count, 2 * 4)
+        let image = try LoRAFile(try file("image.safetensors", tensors, metadata: ["ss_base_model_version": "minimax_h3_image"]))
+        XCTAssertEqual(image.base, "minimaxh3image")
+        XCTAssertEqual(image.family(), .h3Image)
+        let spec = try LoRAFile(try file("spec.safetensors", tensors, metadata: ["modelspec.architecture": "MiniMax-H3/lora"]))
+        XCTAssertEqual(spec.base, "minimaxh3")
+        XCTAssertEqual(spec.family(), .h3)
+        let flat = kohya("lora_unet_blocks_7_attn_out_proj", rank: 16, inn: inner, out: d, alpha: 16)
+        XCTAssertEqual(try LoRAFile(try file("video.safetensors", flat, metadata: ["ss_base_model_version": "minimax_h3"])).family(), .h3)
+        for (name, said) in [("ref.safetensors", ["ss_base_model_version": "minimax_h3_ref2va"]), ("silent.safetensors", [:])] {
+            let path = try file(name, tensors, metadata: said)
+            XCTAssertNil(try LoRAFile(path).family(), name)
+            XCTAssertThrowsError(try LoRAStack([LoRAEntry(path)], on: .h3Image)) { error in
+                guard case EngineError.unsupportedLoRA(_, .unknownBase) = error else { return XCTFail("\(name): \(error)") }
+            }
+        }
+        XCTAssertThrowsError(try LoRAStack([LoRAEntry(image.path)], on: .h3)) { error in
+            guard case EngineError.loraForOtherModel(_, "h3-image", "h3") = error else { return XCTFail("\(error)") }
+        }
+        let ada = try file("ada.safetensors", peft("blocks.0.adaln_proj.linear", rank: 16, inn: 8, out: 18 * d))
+        XCTAssertNil(try LoRAFile(ada).family())
+    }
+
     /// The name the window shows is the card's, read from the path alone: a grid of one model's LoRA, shown while the rack
     /// holds another model whose list does not have it, names it as its own model's list does.
     func testALoRAsNameIsItsCardsWithoutTheCard() throws {

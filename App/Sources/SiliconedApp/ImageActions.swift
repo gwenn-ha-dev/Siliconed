@@ -76,6 +76,9 @@ struct MenuEntry: View {
             Button("Remove \(group.count) Images from History", role: .destructive) { app.delete(group) }
         } else {
             Button("Save…") { Task { await app.save(entry) } }
+            if entry.movie?.sound != nil {
+                Button("Save Sound…") { app.saveSound(entry) }
+            }
             Button("Copy Image") { app.copyImage(entry) }
             ShareLink("Share…", item: app.transferable(entry), preview: SharePreview(app.exportName(entry)))
             Divider()

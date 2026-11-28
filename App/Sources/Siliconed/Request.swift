@@ -42,6 +42,10 @@ package struct Request: Sendable, Equatable {
     /// centre-cropped to the format at once, as `image`. With `image`, the video goes from one to the other; alone, it ends
     /// there.
     package var lastImage: ImageRGB? { didSet { fit() } }
+    /// **The codec a video is written in** (`Movie.Format`): HEVC unless another is asked, chosen before the render since
+    /// the frames go into it as the decoder makes them. Read only by a family whose render is a video
+    /// (`FamilyTraits.video`).
+    package var videoFormat: Movie.Format = .hevc
     /// diffusers' `strength` (`Strength`), in `]0 ; 1]`. No effect without `image`.
     package var strength: Double
     /// **The editing reference images** ("change her jacket to red"): the denoiser re-reads them

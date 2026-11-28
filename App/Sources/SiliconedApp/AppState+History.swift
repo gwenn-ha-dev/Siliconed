@@ -226,14 +226,30 @@ extension AppState {
 
     /// Save: in the format last used (PNG the first time — it carries the prompt, the seed, the model),
     /// JPEG or HEIC from the panel's pop-up. JPEG and HEIC carry no metadata: they are plain pictures. `true` once written.
+    /// **A video's sound alone**, as the render made it: a WAV of its float samples (`Movie.Sound.wav`), what its
+    /// movie's AAC was made from. `true` once written.
+    @discardableResult
+    func saveSound(_ entry: Entry) -> Bool {
+        guard entry.movie?.sound != nil else { return false }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.wav]
+        panel.nameFieldStringValue = exportName(entry) + ".wav"
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return false }
+        do { try write(entry, to: url) } catch { problem = Problem(error); return false }
+        flash(String(localized: "Saved: \(url.lastPathComponent)"))
+        return true
+    }
+
     @discardableResult
     func save(_ entry: Entry) async -> Bool {
         let panel = NSSavePanel()
         let base = exportName(entry)
-        // A video: its MP4, no format to choose — the panel has asked before replacing a file of that name.
+        // A video: its movie in the codec it was rendered in, no format to choose — the panel has asked before replacing a
+        // file of that name.
         if entry.movie != nil {
-            panel.allowedContentTypes = [.mpeg4Movie]
-            panel.nameFieldStringValue = base + ".mp4"
+            panel.allowedContentTypes = [entry.fileType]
+            panel.nameFieldStringValue = base + "." + entry.fileExtension
             panel.canCreateDirectories = true
             guard panel.runModal() == .OK, let url = panel.url else { return false }
             do { try write(entry, to: url) } catch { problem = Problem(error); return false }
@@ -331,11 +347,18 @@ extension AppState {
     }
 
     /// Writes an image as its extension says (`ExportFormat.file`), and counts it as saved — one image, for the remote control
-    /// and the panel. The file written: a video leaves as its movie, `url` with the extension `mp4`, whatever it was given.
+    /// and the panel. The file written: a video leaves as its movie, `url` with its codec's extension (`Entry.fileExtension`)
+    /// whatever it was given, or as its sound alone to a `.wav` (`Movie.File.sound`).
     @discardableResult
     func write(_ entry: Entry, to url: URL) throws -> URL {
         if let movie = entry.movie {
-            let url = url.pathExtension == "mp4" ? url : url.deletingPathExtension().appendingPathExtension("mp4")
+            if url.pathExtension.lowercased() == "wav" {
+                guard let sound = movie.sound else { throw EngineError.videoWriteFailed(file: url.path) }
+                do { try sound.write(to: url, options: .atomic) } catch { throw EngineError.videoWriteFailed(file: url.path) }
+                return url
+            }
+            let ext = entry.fileExtension
+            let url = url.pathExtension == ext ? url : url.deletingPathExtension().appendingPathExtension(ext)
             do { try movie.data.write(to: url, options: .atomic) } catch { throw EngineError.videoWriteFailed(file: url.path) }
             saved.insert(entry.id)
             return url
@@ -349,17 +372,17 @@ extension AppState {
     }
 
     /// **Images written off the main thread**: JPEG and HEIC decode and encode each one again, seconds for a lot. Each file
-    /// takes its place as it is written (`place`, given the export name and a video's extension, `mp4`, sees those written
+    /// takes its place as it is written (`place`, given the export name and a video's extension, `mp4` or `mov`, sees those written
     /// before it); the images written count as saved. The file the writing failed on, if it did — those before it are written.
     private func written(_ entries: [Entry], as format: ExportFormat,
                          at place: @escaping @Sendable (String, String?) -> URL) async -> URL? {
-        let items = entries.map { (id: $0.id, png: $0.png, movie: $0.movie?.data, base: exportName($0)) }
+        let items = entries.map { (id: $0.id, png: $0.png, movie: $0.movie?.data, ext: $0.fileExtension, base: exportName($0)) }
         let (done, failed) = await Task.detached(priority: .userInitiated) { () -> ([Entry.ID], URL?) in
             var done: [Entry.ID] = []
             for item in items {
                 if let movie = item.movie {
                     // A video of the lot leaves as its movie, beside the images.
-                    let url = place(item.base, "mp4")
+                    let url = place(item.base, item.ext)
                     guard (try? movie.write(to: url, options: .withoutOverwriting)) != nil else { return (done, url) }
                     done.append(item.id)
                     continue
@@ -383,7 +406,7 @@ extension AppState {
         pasteboard.clearContents()
         pasteboard.writeObjects(entries.map { e in
             let item = NSPasteboardItem()
-            if let movie = e.movie { item.setData(movie.data, forType: NSPasteboard.PasteboardType(UTType.mpeg4Movie.identifier)) }
+            if let movie = e.movie { item.setData(movie.data, forType: NSPasteboard.PasteboardType(e.fileType.identifier)) }
             else { item.setData(e.png, forType: .png) }
             return item
         })
@@ -393,7 +416,7 @@ extension AppState {
     /// What a drag out of the strip or the canvas carries, and what Share sends: the PNG, under its
     /// export name. Nothing is written before the drop: the receiver writes it.
     func transferable(_ e: Entry) -> PNGImage {
-        PNGImage(data: e.file, name: exportName(e) + "." + e.fileExtension, type: e.movie == nil ? .png : .mpeg4Movie)
+        PNGImage(data: e.file, name: exportName(e) + "." + e.fileExtension, type: e.fileType)
     }
 
     /// The `silicontrol` command that redoes what « Generate » would — the equivalent of Draw Things Headless's "Copy as
@@ -421,6 +444,7 @@ extension AppState {
         for (l, name) in zip(stack, names) { pieces += ["--lora", quotes("\(name):\(String(format: "%.2f", l.strength))")] }
         if steps != card?.defaultSteps { pieces += ["--steps", "\(steps)"] }
         if effectiveDetail != .normal { pieces += ["--detail", effectiveDetail.rawValue] }
+        if effectiveVideoFormat != .hevc { pieces += ["--video-format", effectiveVideoFormat.rawValue] }
         if effectiveSolver != .euler { pieces += ["--solver", effectiveSolver.rawValue] }
         for (n, reference) in renderReferences.enumerated() {
             if let w = word(reference) { pieces += ["--ref", w] } else {

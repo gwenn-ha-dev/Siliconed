@@ -277,6 +277,16 @@ struct DiTBox: View {
             }
             .help("Adds fine texture and small details; Most can over-sharpen")
         }
+        // A video's codec, chosen before the render: its frames go into it as they are decoded.
+        if app.makesVideo {
+            Field(title: "Video") {
+                Picker("Video", selection: $app.videoFormat) {
+                    ForEach(Movie.Format.allCases, id: \.self) { Text(verbatim: $0.label).tag($0) }
+                }
+                .labelsHidden().fixedSize()
+            }
+            .help("HEVC is the smallest file; H.264 plays everywhere; ProRes 422 HQ, for editing, is 6 to 30 times larger")
+        }
         // More Solvers, the models in front: how a step moves to the next. Euler is the distillation's own.
         if app.offeredSolvers.count > 1 {
             Field(title: "Solver", app: app, bracket: .solver) {
