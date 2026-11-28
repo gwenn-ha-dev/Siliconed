@@ -10,7 +10,7 @@
 //                                                then Z-Image Turbo
 //         Compiled for This Mac                       1.2 GB  [Erase…]
 //     THE RENDER IN TIME                    Anima Turbo · 1024 × 1024
-//         12.3 s · Denoising · 4.5 GB, weights 3.9 GB · ANE 1.5 + GPU 2.1 TFLOP/s
+//         12.3 s · Denoising · 4.5 GB, weights 3.9 GB · Neural Engine 1.5 + GPU 2.1 TFLOP/s
 //         MEMORY  ▁▁▂▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▅▃       ┄┄ Siliconed’s limit
 //         COMPUTE, IN TFLOP/S ░░▅▆▆▆▇▇▇▇▇▇▇▇▇▇▇▇▇░░
 //         0       10 s      20 s      30 s
@@ -31,7 +31,7 @@
 // - **Debug Live** (`AppState.debugLive`, this Mac's, off at every launch): the next renders record their trace, which
 //   `silicontrol trace` reads; under the pointer, a DiT step's units busy over its seconds.
 // - **Its refresh is the data's**: the memory comes four times a second while a stage is open, a cycle at its end; the
-//   pointer redraws the readout and the line under it, not the graphs (`Equatable` lanes).
+//   pointer redraws the readout and the lines over the graphs, neither the timeline nor the graphs (`RenderTimeline`).
 
 import AppKit
 import Siliconed
@@ -52,8 +52,8 @@ struct MachineInspector: View {
                         Text(app.inProgress ? "The render begins." : "No renders yet.")
                             .font(.callout).foregroundStyle(Palette.secondary)
                     } else {
-                        RenderTimeline(series: m.memory, held: m.held,
-                                       cycles: m.held.first { $0.stage == .denoising }?.cycles ?? [])
+                        RenderTimeline(timeline: Timeline(series: m.memory, held: m.held,
+                                                          cycles: m.held.first { $0.stage == .denoising }?.cycles ?? []))
                     }
                     if app.mirror == nil { debugLive }
                 }
@@ -172,19 +172,18 @@ private struct CompiledLine: View {
 // MARK: - The render in time
 
 /// **The memory and the compute of one render, on one time axis**, the readout of the instant under the pointer above
-/// them.
+/// them. The timeline comes built from the render's data; the pointer's instant is read only by the readout and the
+/// lines (`$hover`, never `hover`, in this body), so a move redraws them and neither rebuilds the timeline nor
+/// redraws the graphs.
 private struct RenderTimeline: View {
-    let series: Engine.MemorySeries
-    let held: [Engine.Held]
-    let cycles: [Engine.Cycle]
+    let timeline: Timeline
     /// The instant under the pointer, in seconds on the render's clock.
     @State private var hover: Double?
 
     var body: some View {
-        let t = Timeline(series: series, held: held, cycles: cycles)
+        let t = timeline
         VStack(alignment: .leading, spacing: 5) {
-            Text(verbatim: readout(t, at: hover)).font(.caption).monospacedDigit().lineLimit(2)
-                .frame(maxWidth: .infinity, minHeight: 30, alignment: .topLeading)
+            Readout(timeline: t, hover: $hover)
             title("Memory", right: nil)
             lane(height: 130, t) { MemoryLane(timeline: t).equatable() }
             Legend(items: [(MemoryLane.base, String(localized: "base")),
@@ -199,7 +198,7 @@ private struct RenderTimeline: View {
             TimeAxis(timeline: t).equatable().frame(height: 28)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: readout(t, at: nil)))
+        .accessibilityLabel(Text(verbatim: t.readout(at: nil)))
     }
 
     private func title(_ title: LocalizedStringKey, right: String?) -> some View {
@@ -213,54 +212,79 @@ private struct RenderTimeline: View {
     /// A graph, the pointer's line over it: hovered, the instant is the readout's.
     private func lane(height: CGFloat, _ t: Timeline, @ViewBuilder _ content: () -> some View) -> some View {
         let graph = content()
+        let hover = $hover
         return GeometryReader { g in
             ZStack(alignment: .topLeading) {
                 graph
-                if let hover {
-                    Rectangle().fill(Color.primary.opacity(0.55)).frame(width: 1, height: g.size.height)
-                        .offset(x: g.size.width * CGFloat(hover / t.duration))
-                }
+                PointerLine(hover: hover, duration: t.duration, size: g.size)
             }
             .contentShape(Rectangle())
             .onContinuousHover { phase in
                 switch phase {
-                case .active(let p): hover = min(max(0, Double(p.x / max(g.size.width, 1)) * t.duration), t.duration)
-                case .ended: hover = nil
+                case .active(let p): hover.wrappedValue = min(max(0, Double(p.x / max(g.size.width, 1)) * t.duration), t.duration)
+                case .ended: hover.wrappedValue = nil
                 }
             }
         }
         .frame(height: height)
     }
+}
 
+/// The readout above the graphs: the instant under the pointer, else the whole render.
+private struct Readout: View {
+    let timeline: Timeline
+    @Binding var hover: Double?
+
+    var body: some View {
+        Text(verbatim: timeline.readout(at: hover)).font(.caption).monospacedDigit().lineLimit(2)
+            .frame(maxWidth: .infinity, minHeight: 30, alignment: .topLeading)
+    }
+}
+
+/// The pointer's line across a graph, at its instant.
+private struct PointerLine: View {
+    @Binding var hover: Double?
+    let duration: Double
+    let size: CGSize
+
+    var body: some View {
+        if let hover {
+            Rectangle().fill(Color.primary.opacity(0.55)).frame(width: 1, height: size.height)
+                .offset(x: size.width * CGFloat(hover / duration))
+        }
+    }
+}
+
+extension Timeline {
     /// At `at`: its time, its stage, the footprint and the weights in it, the weight groups kept, the compute; without
     /// it, the whole render.
-    private func readout(_ t: Timeline, at: Double?) -> String {
+    func readout(at: Double?) -> String {
         guard let at else {
-            var parts = [Figures.seconds(t.duration)]
-            if let peak = t.peak { parts.append(String(localized: "peak \(Figures.memory(peak))")) }
-            if let top = t.laid.map(\.total).max(), top > 0 { parts.append(String(localized: "max \(Figures.tflops(top)) TFLOP/s")) }
+            var parts = [Figures.seconds(duration)]
+            if let peak { parts.append(String(localized: "peak \(Figures.memory(peak))")) }
+            if let top = laid.map(\.total).max(), top > 0 { parts.append(String(localized: "max \(Figures.tflops(top)) TFLOP/s")) }
             return parts.joined(separator: " · ")
         }
         var parts = [Figures.seconds(at)]
-        let span = t.span(at: at), stage = span?.stage
+        let span = self.span(at: at), stage = span?.stage
         if let stage { parts.append(stage.label) }
-        if let f = t.footprint(at: at) {
-            let weights = t.level(at: at).flatMap { $0.floor == nil || $0.weights == 0 ? nil : $0.weights }
+        if let f = footprint(at: at) {
+            let weights = level(at: at).flatMap { $0.floor == nil || $0.weights == 0 ? nil : $0.weights }
             parts.append(weights.map { String(localized: "\(Figures.memory(f)), weights \(Figures.memory($0))") } ?? Figures.memory(f))
         }
         if let span, span.groups > 0 {
             parts.append(span.kept >= span.groups ? String(localized: "all \(span.groups) weight groups kept")
                                                    : String(localized: "\(span.kept) of \(span.groups) weight groups kept"))
         }
-        if let c = t.cycle(at: at) {
-            parts.append(c.ane > 0 || c.cycle ? String(localized: "ANE \(Figures.tflops(c.ane)) + GPU \(Figures.tflops(c.gpu)) TFLOP/s")
+        if let c = cycle(at: at) {
+            parts.append(c.ane > 0 || c.cycle ? String(localized: "Neural Engine \(Figures.tflops(c.ane)) + GPU \(Figures.tflops(c.gpu)) TFLOP/s")
                                               : String(localized: "GPU \(Figures.tflops(c.gpu)) TFLOP/s"))
-            if c.cycle { parts.append(c.rows > 0 ? String(localized: "\(c.rows) rows on the ANE") : String(localized: "GPU only")) }
+            if c.cycle { parts.append(c.rows > 0 ? String(localized: "\(c.rows) rows on the Neural Engine") : String(localized: "GPU only")) }
             if let busy = c.busy {
                 let ane = Figures.percent(Int((busy.ane * 100).rounded())), gpu = Figures.percent(Int((busy.gpu * 100).rounded()))
-                parts.append(String(localized: "busy: ANE \(ane), GPU \(gpu)"))
+                parts.append(String(localized: "busy: Neural Engine \(ane), GPU \(gpu)"))
             }
-        } else if let stage, stage != .denoising, !t.counted.contains(stage) {
+        } else if let stage, stage != .denoising, !counted.contains(stage) {
             parts.append(String(localized: "rates not counted"))
         }
         return parts.joined(separator: " · ")
