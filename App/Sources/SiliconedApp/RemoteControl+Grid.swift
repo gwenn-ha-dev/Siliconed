@@ -17,7 +17,9 @@ extension RemoteControl {
                          seed: UInt64,
                          defaultSteps: Int, folder: String?, cwd: String, _ c: Connection) throws {
         // A LoRA axis names its LoRAs as `--lora` does (a name, else a path from the client's folder).
-        let g = try readGrid(d, prompt: prompt, seed: seed, steps: steps, stack: stack, images: references.count, start: start != nil) { name in
+        // A frame the model holds has no strength to vary (`DenoisingModule.holdsStartImage`).
+        let g = try readGrid(d, prompt: prompt, seed: seed, steps: steps, stack: stack, images: references.count,
+                             start: start != nil && !model.chain.denoising.holdsStartImage) { name in
             (app.library.lora(name, for: model.identifier) ?? app.library.lora(absolute(name, cwd), for: model.identifier))?.path
         }
         try checkSolverAxis(g, family: card?.family, name: card?.name ?? model.name)

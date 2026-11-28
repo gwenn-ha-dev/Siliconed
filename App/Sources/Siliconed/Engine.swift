@@ -223,8 +223,11 @@ package final class Engine: Sendable {
         }
 
         /// **The strength a render of `request` is recorded with**: the starting image's, `nil` without one — an edit's
-        /// references are not a starting image.
-        package static func strength(of request: Request) -> Double? { request.image != nil ? request.strength : nil }
+        /// references are not a starting image, nor is a frame the model holds (`DenoisingModule.holdsStartImage`): no
+        /// step of it is skipped, whatever the request's strength field holds.
+        package static func strength(of request: Request, holdsStart: Bool) -> Double? {
+            request.image != nil && !holdsStart ? request.strength : nil
+        }
 
         /// What a LoRA is known by outside the app: its name and the sha256 of the
         /// `.safetensors` it was imported from, `nil` when it is not known.

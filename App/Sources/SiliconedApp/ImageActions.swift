@@ -82,10 +82,12 @@ struct MenuEntry: View {
             Button(app.busy ? "Render Again (Same Seed), Queued" : "Render Again (Same Seed)") { app.redo(entry) }
             Menu("Variations") { VariationButtons(app: app, entry: entry) }
                 .disabled(!app.canVary(entry))
-            Button("Enlarge ×4") { app.enlarge(entry) }
-                .disabled(app.enlargeRefusal(entry) != nil)
-            Button("Crop…") { app.beginCrop(entry) }
-                .disabled(app.cropRefusal(entry) != nil)
+            if entry.movie == nil {
+                Button("Enlarge ×4") { app.enlarge(entry) }
+                    .disabled(app.enlargeRefusal(entry) != nil)
+                Button("Crop…") { app.beginCrop(entry) }
+                    .disabled(app.cropRefusal(entry) != nil)
+            }
             Button("Reuse These Settings") { app.restoreSettings(entry) }
             EditButtons(app: app, entry: entry)
             Button("Send to the Prompt Lab") { LabModel.shared.send(entry) }

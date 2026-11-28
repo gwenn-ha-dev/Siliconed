@@ -193,8 +193,11 @@ extension AppState {
         // A role the new model does not offer becomes neutral, never another: the image stays, waiting (`LabInputs.conforming`).
         conformInputs()
         // A size typed by hand stays while the new model takes it (`Format.check(…, family:)`: each family has its multiple
-        // and its largest side) — and this Mac's memory, or the footer says so and offers the largest that fits.
-        if (try? checkFormat(width: format.width, height: format.height)) == nil {
+        // and its largest side) — and this Mac's memory, or the footer says so and offers the largest that fits. A size of
+        // the table the new model does not offer goes too (`SizeScales.offers`: H3-Image's 4K is no Z-Image size), even
+        // one typed by hand that falls on it.
+        let offered = card.map { c in sizeCell.map { SizeScales.offers($0, family: c.family) } ?? true } ?? true
+        if !offered || (try? checkFormat(width: format.width, height: format.height)) == nil {
             format = formats[0]; orientation = format.orientation
         }
     }
@@ -211,6 +214,8 @@ extension AppState {
     var formatMultiple: Int { card.map { Format.multiple(for: $0.family) } ?? Format.multiple }
     var formatMaximumSide: Int { card.map { Format.maximumSide(for: $0.family) } ?? Format.maximumSide }
     var formatMinimumArea: Int { card.map { Format.minimumArea(for: $0.family) } ?? 0 }
+    var formatMaximumArea: Int? { card.flatMap { Format.maximumArea(for: $0.family) } }
+    var formatMaximumRatio: Int? { card?.family.traits.maximumRatio }
 
     /// **A size typed by hand** (`832x1216`, `1024`): read by `Format.parse`, judged by `Format.check` —
     /// the engine's own rules (sides ≥ 512, multiples of 16, at most 8192 px a side; no area ceiling, B decides), and the

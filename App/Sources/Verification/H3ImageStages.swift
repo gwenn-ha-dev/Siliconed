@@ -17,7 +17,7 @@ enum H3ImageStages {
 
     static let tokenizer = Stage(
         model: model, name: "tokenizer",
-        proves: "the prompt alone, no template nor special token, through the Qwen2 tokenizer against MiniMaxH3ImageTextEncoderStep on seven prompts: accents, a newline and tab, JSON, digits and punctuation, a long text, and one cut at 4096",
+        proves: "the prompt alone, no template nor special token, through the Qwen2 tokenizer as a render reads it (MiniMaxH3Text.admitted: the whole prompt, never cut) against MiniMaxH3ImageTextEncoderStep on six prompts: accents, a newline and tab, JSON, digits and punctuation, a long text; the reference's prompt cut at 4096 is not read, a render refusing past 1024",
         oracle: "tools/oracle/h3-image.py tokenizer", weights: ["tokenizer"], rule: "every identifier bit for bit"
     ) { invocation in
         let report = Report(title: "\(model) tokenizer")
@@ -27,7 +27,9 @@ enum H3ImageStages {
         let tokenizer = try Tokenizer(directory: try tokenizerDirectory())
         for name in goldens.entries.keys.sorted() {
             guard let prompt = cases[name]?["prompt"] as? String else { continue }
-            let ids = MiniMaxH3Text.identifiers(prompt, tokenizer: tokenizer)
+            // A prompt the reference cut is one no render reads.
+            if let tokens = cases[name]?["tokens"] as? Int, let whole = cases[name]?["before_the_cut"] as? Int, tokens < whole { continue }
+            let ids = tokenizer.encode(prompt)
             report.add(Judge.integers("\(name) ids (\(ids.count))", ids, goldens.int32(name)))
         }
         return report

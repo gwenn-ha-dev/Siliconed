@@ -193,7 +193,8 @@ package struct RemoteQueue: Codable, Equatable, Sendable {
     package init() {}
 }
 
-/// One history image; its PNG is the blob `png` that follows the message.
+/// One history image; its PNG is the blob `png` that follows the message — a video's movie in the same blob, after it,
+/// as the worker sends it (`WorkerRender.Movie`).
 package struct RemoteEntry: Codable, Equatable, Sendable {
     package var ordinal: Int
     package var job: RemoteJob
@@ -210,11 +211,17 @@ package struct RemoteEntry: Codable, Equatable, Sendable {
     /// An enlargement's source, by its history ordinal (`nil`: it left the history): the borrowing Mac lays
     /// it under the enlarged image, as the curtain does here — it has no original of its own.
     package var enlargedFrom: Int?
+    /// A video's movie: its bytes at the blob's end, its frames and their rate.
+    package var movie: Movie?
+    package struct Movie: Codable, Equatable, Sendable {
+        package var bytes: Int, frames: Int, framesPerSecond: Int
+        package init(bytes: Int, frames: Int, framesPerSecond: Int) { (self.bytes, self.frames, self.framesPerSecond) = (bytes, frames, framesPerSecond) }
+    }
 
     package init(ordinal: Int, job: RemoteJob, width: Int, height: Int, seed: UInt64, timings: Engine.Timings,
                  footprints: Engine.Footprints, evaluations: Int, metadata: [String: String], png: UInt32,
-                 enlarged: Int? = nil, cropped: Crop.Box? = nil, enlargedFrom: Int? = nil) {
-        self.enlarged = enlarged; self.cropped = cropped; self.enlargedFrom = enlargedFrom
+                 enlarged: Int? = nil, cropped: Crop.Box? = nil, enlargedFrom: Int? = nil, movie: Movie? = nil) {
+        self.enlarged = enlarged; self.cropped = cropped; self.enlargedFrom = enlargedFrom; self.movie = movie
         self.ordinal = ordinal; self.job = job; self.width = width; self.height = height; self.seed = seed
         self.timings = timings; self.footprints = footprints; self.evaluations = evaluations
         self.metadata = metadata; self.png = png

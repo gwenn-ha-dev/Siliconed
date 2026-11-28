@@ -75,7 +75,8 @@ extension Block {
         return try Stage.specializations(functions)
     }
 
-    /// **Whether `open` would hold over `floor`**, nothing allocated or read: a height whose plan holds under B, or the
+    /// **Whether `open` would hold over `floor`**, nothing allocated nor any weight read — its functions' assets are written
+    /// to disk where absent (`Functions.named`), as `open` would: a height whose plan holds under B, or the
     /// last refusal (`OverBudget`) — what a client judges before the computation whose result the block reads.
     /// `floor`: the footprint it will open over, where the process comes back to once the stages before it gave back
     /// what they took (`Stage.restingFloor`), as `BandStage.admit`'s.

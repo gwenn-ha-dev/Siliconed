@@ -45,7 +45,9 @@ extension AppState {
     func cropRefusal(width: Int, height: Int) -> String? { cropRefusalCode(width: width, height: height)?.sentence }
 
     /// The same, as a code: what a lending Mac sends (`MirrorServer`), said in the borrower's language.
-    func cropRefusalCode(_ entry: Entry) -> AppRefusal? { cropRefusalCode(width: entry.width, height: entry.height) }
+    func cropRefusalCode(_ entry: Entry) -> AppRefusal? {
+        entry.movie != nil ? .cropVideo : cropRefusalCode(width: entry.width, height: entry.height)
+    }
 
     func cropRefusalCode(width: Int, height: Int) -> AppRefusal? {
         guard !Crop.Frame(width: width, height: height).canCrop else { return nil }

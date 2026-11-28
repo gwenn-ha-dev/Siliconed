@@ -10,15 +10,17 @@ final class Img2ImgTests: XCTestCase {
     /// strength field holds (an edit's references are not a starting image).
     func testARenderIsRecordedWithItsStartingImagesStrength() {
         let image = ImageRGB(pixels: [Float](repeating: 0, count: 3 * 512 * 512), height: 512, width: 512)
-        XCTAssertEqual(Engine.Render.strength(of: Request("p", resolution: 512, image: image, strength: 0.4)), 0.4)
-        XCTAssertNil(Engine.Render.strength(of: Request("p", resolution: 512, strength: 0.4)))
+        XCTAssertEqual(Engine.Render.strength(of: Request("p", resolution: 512, image: image, strength: 0.4), holdsStart: false), 0.4)
+        // A video's first frame is held, not a strength's starting point.
+        XCTAssertNil(Engine.Render.strength(of: Request("p", resolution: 512, image: image, strength: 0.4), holdsStart: true))
+        XCTAssertNil(Engine.Render.strength(of: Request("p", resolution: 512, strength: 0.4), holdsStart: false))
         var edit = Request("p", resolution: 512)
         edit.references = [image]
-        XCTAssertNil(Engine.Render.strength(of: edit))
+        XCTAssertNil(Engine.Render.strength(of: edit, holdsStart: false))
 
         var r = Engine.Render(model: "z-image", prompt: "p", seed: 1, steps: 8, loras: [], image: image, evaluations: 4,
                               startStep: 4, startSigma: 0.5, timings: Engine.Timings(), footprints: Engine.Footprints(), tokens: 3)
-        r.strength = Engine.Render.strength(of: Request("p", resolution: 512, image: image, strength: 0.5))
+        r.strength = Engine.Render.strength(of: Request("p", resolution: 512, image: image, strength: 0.5), holdsStart: false)
         XCTAssertEqual(r.metadata["strength"], "0.50")
         XCTAssertEqual(r.metadata["image"], "source not included")
         XCTAssertTrue(r.parameters(version: "0").contains("Denoising strength: 0.50"), r.parameters(version: "0"))

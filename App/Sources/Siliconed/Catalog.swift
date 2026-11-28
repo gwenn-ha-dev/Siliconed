@@ -93,7 +93,7 @@ extension Library {
         cards().filter { $0.missing(in: self) == nil }
     }
 
-    /// **All known models that make pictures**: the publishers', then the imported ones (`importedCards`).
+    /// **All known models, of pictures and of videos**: the publishers', then the imported ones (`importedCards`).
     package func cards() -> [ModelCard] { ModelCard.allCards + importedCards() }
 }
 

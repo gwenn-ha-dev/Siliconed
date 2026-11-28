@@ -41,7 +41,7 @@ package enum H3ImageRender {
             var key = RenderCache.Key("H3ImageRender.encode")
             try key.file(map)
             key.integers(ids)
-            let (hidden, cached) = try RenderCache.conditioning(key, of: inputs.model) { try H3ImageRender.encode(ids, map: map) }
+            let (hidden, cached) = try RenderCache.conditioning(key, of: inputs.model) { try MiniMaxH3Text.hidden(ids, map: map) }
             self.hidden = hidden
             return cached
         }
@@ -67,15 +67,6 @@ package enum H3ImageRender {
                 + MiniMaxH3Refiner.prepare(rows: ids.count, file: file)
                 + H3ImageSession.prepare(file: file, geometry: geometry, budget: MemoryBudget.machineCeiling())
         }
-    }
-
-    /// **The text**: Qwen3-VL-32B's hidden_states[50] (the output of layer 49, no final norm) over the prompt's tokens,
-    /// `[T, 5120]`.
-    package static func encode(_ ids: [Int], map path: String) throws -> HostTensor {
-        guard let hidden = try Qwen3Encoder(config: .miniMaxH3, path: path).states(ids)["hidden"] else {
-            throw ProgramError("h3-image: the encoder gave no hidden state")
-        }
-        return hidden
     }
 }
 
@@ -145,8 +136,9 @@ extension H3ImageDenoiser: RenderDenoiser {
         guard let step = H3ImageDenoisingModule.schedule.dropLast().firstIndex(of: sigma) else {
             throw ProgramError("h3-image: σ \(sigma) is not a step of the published schedule")
         }
-        var d = try velocity(latent, step: step)
-        for i in d.indices { d[i] = -d[i] }
-        return d
+        // Negated in the velocity's own storage: a `var` copy of it would be one more latent a step, outside the plan.
+        _ = try velocity(latent, step: step)
+        velocities.withUnsafeMutableBufferPointer { v in for i in v.indices { v[i] = -v[i] } }
+        return velocities
     }
 }

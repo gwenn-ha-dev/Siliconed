@@ -10,10 +10,11 @@ extension LatentSpace {
 }
 
 extension TextFormat {
-    package static let h3 = TextFormat("qwen3-vl-32b · prompt alone · hidden_states[50]")
+    package static let h3 = TextFormat("qwen3-vl-32b · prompt and keyframes · hidden_states[50]")
 }
 
-/// Qwen3-VL-32B to layer 50, the prompt alone: the Compact's int8 file, Comfy-Org's, the one H3-Image reads.
+/// Qwen3-VL-32B to layer 50, the prompt and its keyframes' vision blocks (`MiniMaxH3Text.presented`): the Compact's int8
+/// file, Comfy-Org's, the one H3-Image reads.
 package struct H3TextModule: TextModule {
     package var map: String
     package var tokenizer: String
@@ -33,8 +34,8 @@ package struct H3DecodingModule: DecodingModule {
     package init(path: String, audio: String) { (self.path, self.audio) = (path, audio) }
 }
 
-/// **A first frame's encoder** (fl2va): the video VAE's encoder on one frame (`H3VAEEncoder`), the same file as the
-/// decoder's. The frame is held, not started from (`H3DenoisingModule.holdsStartImage`).
+/// **The keyframes' encoder** (fl2va, a first and/or a last frame): the video VAE's encoder on each one (`H3VAEEncoder`),
+/// the same file as the decoder's. The frames are held, not started from (`H3DenoisingModule.holdsStartImage`).
 package struct H3KeyframeModule: ImageEncodingModule {
     package var path: String
     package var space: LatentSpace { .h3 }
@@ -151,6 +152,9 @@ extension FamilyTraits {
         writerStyle: .h3,
         // A token is 32 × 32 px: the VAE's 16 times the DiT's 2 × 2 patch (`canvas_short_edge`: multiples of 32).
         sideMultiple: 32,
+        // The recipe's canvas (`resolve_canvas_size`, diffusers 0.43): `canvas_max_pixels` 768 × 1344, from 1:4 to 4:1.
+        maximumArea: 768 * 1344,
+        maximumRatio: 4,
         isBeta: true,
         agreement: Agreement(notice: H3License.notice, text: H3License.text),
         video: true,

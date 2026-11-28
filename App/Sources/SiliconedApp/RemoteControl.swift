@@ -143,8 +143,9 @@ final class RemoteControl {
             .merging(r.isVariation ? ["variation": Self.json(r.variations)] : [:]) { a, _ in a }
             .merging(r.detail == .normal ? [:] : ["detail": r.detail.rawValue]) { a, _ in a }
             .merging(r.solver == .euler ? [:] : ["solver": r.solver.rawValue]) { a, _ in a }
-            // An img2img: the image it starts from, and the strength.
-            .merging(r.strength.map { ["strength": Response.number($0), "start_image": t.start?.name ?? ""] } ?? [:]) { a, _ in a }
+            // The image it starts from — an img2img's, with its strength, or a video's first frame, held, with none.
+            .merging(t.start.map { ["start_image": $0.name] } ?? [:]) { a, _ in a }
+            .merging(r.strength.map { ["strength": Response.number($0)] } ?? [:]) { a, _ in a }
             // A video's last frame.
             .merging(t.end.map { ["last_image": $0.name] } ?? [:]) { a, _ in a }
     }
@@ -171,7 +172,8 @@ final class RemoteControl {
             "loras": r.loras.map { ["lora": Self.shortName($0.path), "strength": Response.number($0.strength)] }]
         if r.isVariation { o["variation"] = Self.json(r.variations) }
         if let m = e.movie { o["video"] = ["frames": m.frames, "fps": m.framesPerSecond, "seconds": Response.number(m.seconds), "bytes": m.data.count] }
-        if let s = r.strength { o["strength"] = Response.number(s); o["start_image"] = e.start?.name ?? "" }
+        if let start = e.start { o["start_image"] = start.name }
+        if let s = r.strength { o["strength"] = Response.number(s) }
         if let end = e.end { o["last_image"] = end.name }
         if r.detail != .normal { o["detail"] = r.detail.rawValue }
         if r.solver != .euler { o["solver"] = r.solver.rawValue }

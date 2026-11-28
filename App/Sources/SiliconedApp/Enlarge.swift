@@ -153,6 +153,8 @@ enum EnlargeFailure: Error {
 extension AppState {
     /// Why « Enlarge » cannot take this image now, in a sentence — `nil` when it can.
     func enlargeRefusal(_ entry: Entry) -> String? {
+        // A video: macOS enlarges a picture, and its poster is no render of its own.
+        if entry.movie != nil { return String(localized: "A video can’t be enlarged") }
         if !(mirrorCatalog.map(\.enlarges) ?? SuperResolution.available) { return String(localized: "This Mac does not offer macOS’s super-resolution") }
         if entry.enlarged != nil { return String(localized: "This image is already enlarged") }
         // A render past 1920 px (the sizes B now allows) is no enlargement: it is beyond macOS's input.

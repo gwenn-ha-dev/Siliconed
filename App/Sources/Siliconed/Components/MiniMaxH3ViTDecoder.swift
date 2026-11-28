@@ -15,9 +15,10 @@ import SiliCore
 ///
 /// The tiling is the picture (the classes' docstrings: "the released images are the blended-tile ones"): every tile is
 /// F × 16 × 16 latents, its RoPE relative to the tile, so one shape serves every tile of every size. The tiles go through
-/// the engine's `Layers` by fixed batches of `batch` (a palier of `batch · span` rows, the last batch's empty slots
-/// computed and not read): one compilation for every format, the blocks' weights kept where B holds them, else through
-/// the ring.
+/// the engine's `Layers` by batches of at most `batch` (`batch(tiles:)`: the fewest calls, then the tiles shared evenly
+/// among them, so that a call computes as few empty slots as can be — 16 tiles at 5 a call go 4 × 4, not 4 × 5): one
+/// compilation for every format whose tiles share alike, the blocks' weights kept where B holds them, else through the
+/// ring.
 ///
 /// What a port by analogy would miss:
 ///   - **The publishers' files keep the original keys** (`MiniMaxH3ImageVAE`, Comfy-Org's video VAE): `to_qkv` laid
@@ -46,7 +47,7 @@ package struct MiniMaxH3ViT: Sendable {
     package let frames, patchT: Int
     /// The channels of each head the RoPE turns.
     let rotated: Int
-    /// The tiles a call: a fixed count, so that one shape serves every format.
+    /// The most tiles a call (`batch(tiles:)`).
     let batch: Int
 
     package init(name: String, width: Int, heads: Int, hidden: Int, depth: Int, frames: Int, patchT: Int, rotated: Int, batch: Int) {
@@ -211,9 +212,25 @@ package struct MiniMaxH3ViT: Sendable {
         ("norm_out_bias", "decoder.norm_out.bias", .float), ("proj_out", "decoder.proj_out.weight", .float),
         ("proj_out_bias", "decoder.proj_out.bias", .float)]
 
+    /// **The tiles a call for `tiles` a clip**: the fewest calls of at most `batch`, the tiles shared evenly among them.
+    /// The formats offered: the video's 15 tiles 3 × 5, its squares' 16 4 × 4; the image's 4 × 16 to 30 × 16, but 2:3's
+    /// 117 tiles 8 × 15 (8 × 16 computed 11 empty slots).
+    func batch(tiles: Int) -> Int {
+        let calls = (tiles + batch - 1) / batch
+        return (tiles + calls - 1) / calls
+    }
+
+    /// The tiles of a clip of latents `latentHeight × latentWidth`.
+    static func tiles(latentHeight: Int, latentWidth: Int) -> Int {
+        split(latentHeight * factor).starts.count * split(latentWidth * factor).starts.count
+    }
+
+    /// The tiles a call at latents `latentHeight × latentWidth`.
+    func batch(latentHeight: Int, latentWidth: Int) -> Int { batch(tiles: Self.tiles(latentHeight: latentHeight, latentWidth: latentWidth)) }
+
     /// **What the decoder needs**: a batch's latent tokens, the stream in f32, the pixels apart (what the stage's last
     /// call writes); the edges' weights resident; the blocks a group each, read again at every batch.
-    func declaration() -> Layers.Declaration {
+    func declaration(batch: Int) -> Layers.Declaration {
         let rows = batch * span
         var d = Layers.Declaration("\(name) on \(batch) tiles", rows: rows)
         d.perRow = [.init("tokens", width: Self.latentChannels, .float32), .init("x", width: width, .float32, next: "y"),
@@ -230,13 +247,14 @@ package struct MiniMaxH3ViT: Sendable {
     /// **Whether the decoder of latents `latentHeight × latentWidth` holds under `budget`**, over the floor `floor` the
     /// caller already counts (`Layers.admit`): what the CPU holds beside it (`held`) added.
     func admit(path: String, latentHeight: Int, latentWidth: Int, budget: Int, floor: Int) throws {
-        try Layers.admit(declaration(), files: [try SafeTensors(path)], budget: budget,
+        try Layers.admit(declaration(batch: batch(latentHeight: latentHeight, latentWidth: latentWidth)), files: [try SafeTensors(path)], budget: budget,
                          floor: floor + 4 * held(latentHeight: latentHeight, latentWidth: latentWidth))
     }
 
-    /// What `open` would specialize under `budget` (`Layers.prepare`): one batch of tiles, the same at every size.
-    func prepare(path: String, budget: Int) throws -> [Preparation] {
-        try Layers.prepare(declaration(), files: [try SafeTensors(path)], budget: budget)
+    /// What `open` would specialize at latents `latentHeight × latentWidth` under `budget` (`Layers.prepare`): one batch
+    /// of tiles, the same at every size whose tiles share alike.
+    func prepare(path: String, latentHeight: Int, latentWidth: Int, budget: Int) throws -> [Preparation] {
+        try Layers.prepare(declaration(batch: batch(latentHeight: latentHeight, latentWidth: latentWidth)), files: [try SafeTensors(path)], budget: budget)
     }
 
     /// The values of a clip `[3, frames · pt, 16h, 16w]` of latents `latentHeight × latentWidth`.
@@ -288,7 +306,8 @@ package final class MiniMaxH3ViTDecoder {
         let across = MiniMaxH3ViT.split(latentWidth * MiniMaxH3ViT.factor).starts.count
         let buffers = ([Float](repeating: 0, count: MiniMaxH3ViT.latentChannels * vit.frames * latentHeight * latentWidth),
                        [[Float]](repeating: [Float](repeating: 0, count: tileValues), count: 2 * across))
-        let layers = try await Layers.open(device, vit.declaration(), files: [file], budget: budget)
+        let layers = try await Layers.open(device, vit.declaration(batch: vit.batch(latentHeight: latentHeight, latentWidth: latentWidth)),
+                                           files: [file], budget: budget)
         return MiniMaxH3ViTDecoder(vit: vit, latentHeight: latentHeight, latentWidth: latentWidth, layers: layers,
                                    kernel: kernel, kernelBias: kernelBias, buffers: buffers)
     }
@@ -320,10 +339,10 @@ package final class MiniMaxH3ViTDecoder {
                 }
             }
         }
-        let tiles = columns.starts.count * rows.starts.count
+        let tiles = columns.starts.count * rows.starts.count, batch = vit.batch(tiles: tiles)
         var next = 0
         while next < tiles {
-            let last = min(next + vit.batch, tiles)
+            let last = min(next + batch, tiles)
             try await decode(tiles: next..<last, into: &clip)
             next = last
         }

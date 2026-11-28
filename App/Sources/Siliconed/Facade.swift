@@ -81,7 +81,7 @@ extension Engine {
             @Sendable func stamped(_ render: Render) -> Render {
                 var render = render
                 render.typed = typed
-                render.strength = Render.strength(of: request)
+                render.strength = Render.strength(of: request, holdsStart: model.chain.denoising.holdsStartImage)
                 render.loraOrigins = render.loras.map(Render.LoRAOrigin.init)
                 (render.footprints.stages, render.footprints.neuralEngine) = stages.held()
                 return render

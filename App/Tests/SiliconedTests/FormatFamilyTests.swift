@@ -94,6 +94,26 @@ final class FormatFamilyTests: XCTestCase {
         XCTAssertTrue(sentence.contains("2048²"), sentence)
     }
 
+    /// **MiniMax H3's free size is its recipe's canvas** (`resolve_canvas_size`): from 1:4 to 4:1, ≈ 1 Mpx — every size
+    /// the recipe gives passes, its 4:1 (2048 × 512) and the largest it rounds to (576 × 1856) included; past the
+    /// proportions or the area, refused with the bound.
+    func testH3SizeIsItsRecipesCanvas() {
+        for (w, h) in [(896, 512), (1024, 512), (512, 1024), (704, 704), (1344, 768), (768, 1344), (2048, 512), (576, 1856)] {
+            XCTAssertNoThrow(try Format.check(width: w, height: h, family: .h3), "\(w)×\(h)")
+        }
+        for (w, h) in [(4096, 512), (512, 2080)] {
+            XCTAssertThrowsError(try Format.check(width: w, height: h, family: .h3)) {
+                XCTAssertEqual($0 as? EngineError, .formatRefused(width: w, height: h, reason: .ratioTooFar, bound: 4))
+            }
+        }
+        for (w, h) in [(1376, 800), (2048, 544), (1088, 1088)] {
+            XCTAssertThrowsError(try Format.check(width: w, height: h, family: .h3)) {
+                XCTAssertEqual($0 as? EngineError, .formatRefused(width: w, height: h, reason: .areaTooLarge, bound: 768 * 1344))
+            }
+        }
+        for family in Family.allCases where family != .h3 { XCTAssertNil(Format.maximumArea(for: family), "\(family)") }
+    }
+
     /// Every recommended format and every edit output pass every family.
     func testOfferedFormatsPassEveryFamily() {
         for card in ModelCard.allCards {

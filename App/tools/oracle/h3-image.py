@@ -569,7 +569,7 @@ def evaluate_dit(model, size: str, dtype: torch.dtype) -> tuple[dict, dict]:
     for b in BLOCKS:
         model.transformer_blocks[b].register_forward_hook(keep(f"block{b}_out"))
     velocity = velocity_of(model, i, rows, timestep, 0, dtype)
-    # Block 49's modulation at this t, the image's and the text's rows in the engine's order (`H3ImageShared.gains`).
+    # Block 49's modulation at this t, the image's and the text's rows in the engine's order (`MiniMaxH3Block.Streams.gains`).
     t_emb = model.time_proj(timestep)
     parts = model.transformer_blocks[49].adaln_proj.projection(t_emb)     # six [3, d]: modality 0, 1, 2
     order = {"s1": (1, True), "t1": (0, False), "g1": (2, False), "s2": (4, True), "t2": (3, False), "g2": (5, False)}

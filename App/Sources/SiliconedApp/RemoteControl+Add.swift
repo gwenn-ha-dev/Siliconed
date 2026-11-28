@@ -111,8 +111,15 @@ extension RemoteControl {
     }
 
     /// The strength a start renders at — `--strength`, or its family's —; one that leaves no step is refused, as the rack waits.
+    /// A strength given for a frame the model holds, at every step: it would change nothing.
+    static var heldFrameRefusal: Refusal {
+        Refusal("strength", String(localized: "This model holds the image as the video’s frame, at every step: no strength applies"),
+                help: String(localized: "without --strength"))
+    }
+
     func startStrength(_ d: AddOrder, start: ReferenceImage?, family: Family?, steps: Int, holds: Bool) throws -> Double? {
-        // A frame the model holds has no strength (`DenoisingModule.holdsStartImage`): --strength is not read.
+        // A frame the model holds has no strength (`DenoisingModule.holdsStartImage`): --strength is refused, not ignored.
+        if holds, start != nil, d.strength != nil { throw Self.heldFrameRefusal }
         guard start != nil, !holds else { return nil }
         let strength = StartImage.snapped(d.strength ?? StartImage.defaultStrength(for: family))
         if Strength.startStep(steps: steps, strength: strength) >= steps {

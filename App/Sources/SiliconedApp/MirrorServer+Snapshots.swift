@@ -97,7 +97,7 @@ extension MirrorServer {
     func send(_ e: Entry, to identity: Data) {
         let id = blob()
         host.send(.entry(remote(e, png: id)), to: identity)
-        host.send(blob: e.png, id: id, to: identity)
+        host.send(blob: e.movie.map { e.png + $0.data } ?? e.png, id: id, to: identity)
     }
 
     /// A history image, as the other Mac reads it: its job, its edit's images and its starting image named by this image.
@@ -112,7 +112,8 @@ extension MirrorServer {
                             width: e.width, height: e.height, seed: e.seed, timings: e.timings, footprints: e.footprints,
                             evaluations: e.evaluations, metadata: e.metadata, png: id,
                             enlarged: e.enlarged, cropped: e.cropped,
-                            enlargedFrom: e.enlargedFrom.flatMap { from in app.history.first { $0.owner == e.owner && $0.png == from }?.ordinal })
+                            enlargedFrom: e.enlargedFrom.flatMap { from in app.history.first { $0.owner == e.owner && $0.png == from }?.ordinal },
+                            movie: e.movie.map { RemoteEntry.Movie(bytes: $0.data.count, frames: $0.frames, framesPerSecond: $0.framesPerSecond) })
         return r
     }
 

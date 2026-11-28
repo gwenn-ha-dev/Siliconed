@@ -28,12 +28,12 @@ package enum H3Anchor: String, Equatable, Sendable, CaseIterable { case first, l
 /// video's t, the audio's at its own (the audio scheduler's shift 3 against the video's 12, `H3DenoisingModule`).
 ///
 /// **A first and/or a last frame (fl2va)**: one latent frame of condition a keyframe before the video's, in packed order
-/// `[first?, last?]` (`MiniMaxH3FL2VAPrepareLatentsStep`, `Anchor`), held at t = 0.999 at every step
+/// `[first?, last?]` (`MiniMaxH3FL2VAPrepareLatentsStep`, `H3Anchor`), held at t = 0.999 at every step
 /// (`keyframe_noise_aug`: the table's visual rows at that point, `Streams.condition`), its velocity never read: the
 /// scheduler writes the generated rows alone. A first frame's rows at (T, h, w), the first generated frame's own
 /// positions; a last frame's at (T + Σ spans − 5/3, h, w), the spans summed as numpy sums them (`anchorSpan`) — not the
 /// last generated frame's time (T + Σ − 20/3 at 37 latents). In the text, each picture's vision block is tagged visual,
-/// not text (`MiniMaxH3KeyframeTextEncoderStep`: "what the transformer's AdaLN modulation keys off"), at the video's t as
+/// not text (`MiniMaxH3FL2VATextEncoderStep`: "what the transformer's AdaLN modulation keys off"), at the video's t as
 /// the text.
 ///
 /// **The packed forms**: the video latent `[24, F, h, w]` (the VAE's, planar) patched into rows (t, h/2, w/2) ×
@@ -43,7 +43,6 @@ package enum H3Anchor: String, Equatable, Sendable, CaseIterable { case first, l
 /// **One head a stream** (`final_layer.video_out` `[96, 5376]`, `audio_out` `[32, 5376]`): the turbo's file holds no
 /// bank of PDD heads, unlike H3-Image's.
 final class H3Session {
-    typealias Anchor = H3Anchor
 
     struct Geometry: Equatable, Sendable {
         /// The latent's frames, height and width; the video's rows (`F · h/2 · w/2`), the audio's latents a channel
@@ -51,7 +50,7 @@ final class H3Session {
         let frames, height, width, video, audio, text, palier: Int
         /// The keyframes' anchors in packed order, their rows the video's first (one latent frame each), and the text's
         /// rows tagged visual (the pictures' vision blocks, from the text's first row).
-        let anchors: [Anchor]
+        let anchors: [H3Anchor]
         let condition: Int
         let pictures: [Range<Int>]
         var audioRows: Int { 2 * audio }
@@ -60,7 +59,7 @@ final class H3Session {
         /// The text's first row.
         var textStart: Int { video + audioRows }
 
-        init(frames: Int, latentHeight: Int, latentWidth: Int, audio: Int, text: Int, anchors: [Anchor] = [], pictures: [Range<Int>] = []) {
+        init(frames: Int, latentHeight: Int, latentWidth: Int, audio: Int, text: Int, anchors: [H3Anchor] = [], pictures: [Range<Int>] = []) {
             precondition(anchors.count <= 2 && Set(anchors).count == anchors.count && anchors.first != .last || anchors == [.last],
                          "h3: keyframes \(anchors), the pipeline packs [first?, last?]")
             (self.frames, height, width, self.audio, self.text, self.anchors, self.pictures) = (frames, latentHeight, latentWidth, audio, text, anchors, pictures)
@@ -71,7 +70,7 @@ final class H3Session {
     }
 
     static let d = MiniMaxH3Block.d, patch = MiniMaxH3Block.patch, audioChannels = MiniMaxH3Block.audioChannels
-    static let channels = 24
+    static let channels = MiniMaxH3ViT.latentChannels
 
     let g: Geometry
     let streams: MiniMaxH3Block.Streams
@@ -177,7 +176,7 @@ final class H3Session {
     }
 
     /// The rotary time of a keyframe anchored `anchor`, the text `text` rows long, before `frames` generated latent frames.
-    static func anchorTime(_ anchor: Anchor, text: Int, frames: Int) -> Double {
+    static func anchorTime(_ anchor: H3Anchor, text: Int, frames: Int) -> Double {
         switch anchor {
         case .first: return Double(text)
         case .last: return Double(text) + anchorSpan(frames) - 5.0 / 3.0

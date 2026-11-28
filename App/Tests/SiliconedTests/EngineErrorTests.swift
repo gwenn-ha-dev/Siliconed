@@ -14,7 +14,7 @@ final class EngineErrorTests: XCTestCase {
     func testEveryCaseHasAUniqueCodeAndASentence() {
         let codes = EngineError.samples.map(\.code)
         XCTAssertEqual(Set(codes).count, codes.count, "two cases share a code: \(codes)")
-        XCTAssertEqual(codes.count, 52, "a case was added: give it a sample, a code, a sentence")
+        XCTAssertEqual(codes.count, 53, "a case was added: give it a sample, a code, a sentence")
         for e in EngineError.samples {
             XCTAssertTrue(e.code.allSatisfy { $0.isLowercase || $0 == "_" }, e.code)
             let sentence = e.errorDescription ?? ""
@@ -23,7 +23,7 @@ final class EngineErrorTests: XCTestCase {
             XCTAssertTrue("\(e)".hasPrefix(sentence), e.code)
         }
         // The refinements of a reason are stable keys too.
-        XCTAssertEqual(EngineError.FormatRefusal.allCases.map(\.rawValue), ["not_multiple", "side_too_long", "area_too_small"])
+        XCTAssertEqual(EngineError.FormatRefusal.allCases.map(\.rawValue), ["not_multiple", "side_too_long", "area_too_small", "area_too_large", "ratio_too_far"])
         XCTAssertEqual(EngineError.LoRARefusal.allCases.map(\.rawValue), ["not_a_lora", "no_target", "inconsistent", "unsupported_kind"])
         XCTAssertEqual(EngineError.LibraryRefusal.allCases.map(\.rawValue),
                        ["file_size_limit", "read_only", "not_a_library", "already_a_library", "same_library", "copy_damaged"])
@@ -161,7 +161,7 @@ extension EngineError {
         .lastImageUnsupported(model: "z-image"),
         .solverUnsupported(solver: "unipc", model: "qwen-image-2.1"),
         .detailUnsupported(model: "anima"),
-        .imageUnreadable(file: "/a.png"), .imageEncodingFailed, .imageWriteFailed(file: "/a.png"),
+        .imageUnreadable(file: "/a.png"), .imageEncodingFailed, .imageWriteFailed(file: "/a.png"), .videoWriteFailed(file: "/a.mp4"),
         .unsupportedLoRA(file: "x.safetensors", reason: .noTarget),
         .loraForOtherModel(lora: "PopArt", target: "z-image", model: "krea2"),
         .incompatibleChain(output: "flux", input: "qwen-image"), .notOnEngine(model: "anima"),

@@ -190,8 +190,10 @@ extension MirrorServer {
         // from one. Without a strength, only where the base's model holds it.
         let holds = (try? Model.named(g.job.model, in: app.library))?.chain.denoising.holdsStartImage ?? false
         let start = try g.job.strength == nil && !holds ? nil : g.job.start.map { try reference($0, images: images, from: identity) }
-        // A last frame, dropped by a cell whose model does not hold its frames (`enqueueGrid`).
-        let end = try holds ? g.job.end.map { try reference($0, images: images, from: identity) } : nil
+        // A last frame, refused where the base's model does not hold its frames, as a render alone refuses it; dropped by
+        // a cell of another model that does not (`enqueueGrid`).
+        if g.job.end != nil, !holds { throw EngineError.lastImageUnsupported(model: g.job.model) }
+        let end = try g.job.end.map { try reference($0, images: images, from: identity) }
         var settings = MirrorProjection.settings(g.job)
         if start == nil { settings.strength = nil }
         for id in Set(grid.cells.map { $0.model ?? g.job.model }) {

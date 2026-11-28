@@ -131,8 +131,15 @@ package enum Qwen3VLImages {
         package let description: String
     }
 
+    /// The published tower's patch and merge (`preprocessor_config.json`): what a picture's grid is counted in, by the
+    /// processor and by a text that reserves its slots ahead (`MiniMaxH3Text.presented`).
+    package static let patch = 16, merge = 2
+
+    /// The grid of patches of an image already at its size.
+    package static func grid(height: Int, width: Int) -> (height: Int, width: Int) { (height / patch, width / patch) }
+
     /// The processor proper, on an image already at its size: normalization and patches.
-    package static func pixels(_ image: RGB8, patch: Int = 16, merge: Int = 2, temporal: Int = 2) throws -> Pixels {
+    package static func pixels(_ image: RGB8, patch: Int = patch, merge: Int = merge, temporal: Int = 2) throws -> Pixels {
         let factor = patch * merge
         let target = smartResize(height: image.height, width: image.width, factor: factor)
         guard target == (image.height, image.width) else {

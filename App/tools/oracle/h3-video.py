@@ -9,7 +9,7 @@ guidance, 24 frames a second, 17n + 5 frames (5n + 2 latent frames).
                                                its original keys mapped by diffusers' own converter), tiled and cut in
                                                clips as published, in float32, on the latent the publisher's encoder
                                                makes of a pan over H3-Image's 2048² render: the frames in [0, 1]
-                                               before the 8-bit truncation  -> goldens-h3-vae-<size>-<frames>
+                                               before the 8-bit rounding  -> goldens-h3-vae-<size>-<frames>
     h3-video.py vae-witness [--size …] [--frames …]   the same in float64  -> witness-h3-vae-f64-<size>-<frames>
     h3-video.py vae-bf16 [--size …] [--frames …] [--device mps]   the same in bfloat16, the float32-pinned modules
                                                kept so; on the GPU with `--device mps` (torch's bf16 products on the
@@ -24,7 +24,7 @@ guidance, 24 frames a second, 17n + 5 frames (5n + 2 latent frames).
     h3-video.py keyframe-witness [--size …]   the same in float64 (the moments; the sample on the same float32 draws)
                                                                          -> witness-h3-keyframe-f64-<size>
     h3-video.py keyframe-text [--size 768x512]   the keyframe's presentation to Qwen3-VL-32B as
-                                               `MiniMaxH3KeyframeTextEncoderStep` builds it: the publisher's processor on
+                                               `MiniMaxH3FL2VATextEncoderStep` builds it: the publisher's processor on
                                                the canvas, `<Picture 1>: ` and the vision block then `KEYFRAME_PROMPT`;
                                                the vision tower (the file's bf16 weights in float32), then the language
                                                model on the dequantized int8 layers in float32 to layer
@@ -191,7 +191,7 @@ def vae_latent(size: str, frames: int) -> tuple[torch.Tensor, str]:
 def decoded(model, latent: torch.Tensor, dtype: torch.dtype) -> torch.Tensor:
     """**The pipeline's video decoder step** (`MiniMaxH3VideoDecodeStep`, `modular_pipelines/minimax_h3/decoders.py`):
     `latent · std + mean` in float32 (float64 for the witness), `vae.decode` (its clips and tiles), then
-    `· pixel_std + pixel_mean`, clamped to [0, 1]: the frames `[3, F, H, W]` before the 8-bit truncation."""
+    `· pixel_std + pixel_mean`, clamped to [0, 1]: the frames `[3, F, H, W]` before the 8-bit rounding."""
     wide = torch.float64 if dtype == torch.float64 else torch.float32
     mean = torch.tensor(model.config.latents_mean, dtype=wide).view(1, -1, 1, 1, 1)
     std = torch.tensor(model.config.latents_std, dtype=wide).view(1, -1, 1, 1, 1)
@@ -233,7 +233,7 @@ def keyframe_source():
 
 
 def keyframe_canvas(size: str):
-    """The source and the keyframe on the canvas `size`, as `MiniMaxH3KeyframesStep` puts the first one there: the
+    """The source and the keyframe on the canvas `size`, as `MiniMaxH3ResizeStep` puts the first one there: the
     pipeline's `VaeImageProcessor(vae_scale_factor=16).resize` (`resize_mode="default"`: PIL's `resize((w, h), LANCZOS)`),
     stretched."""
     from diffusers.image_processor import VaeImageProcessor
@@ -297,7 +297,7 @@ LAST_PROMPT = ("integrated_multimodal_description: [Shot 1] The woman turns away
 
 
 def keyframe_images(size: str, anchors: tuple[str, ...]) -> list:
-    """**The keyframes of a case on the canvas**, in packed order, as `MiniMaxH3KeyframesStep` prepares them: the first
+    """**The keyframes of a case on the canvas**, in packed order, as `MiniMaxH3ResizeStep` prepares them: the first
     frame's source is the keyframe golden's (`keyframe_source`), the last frame's the same picture mirrored left to right
     (another picture, its rows distinguishable). The first given is stretched (`keyframe_canvas`'s resize); a second is
     cover-cropped by MiniMax-H3's arithmetic (`round`, centred by `(src − w) // 2`, PIL's Lanczos) — the step's own."""
@@ -319,7 +319,7 @@ def keyframe_images(size: str, anchors: tuple[str, ...]) -> list:
 
 
 def keyframe_presentation(size: str, anchors: tuple[str, ...] = ("first",)) -> types.SimpleNamespace:
-    """**The keyframes' presentation** as `MiniMaxH3KeyframeTextEncoderStep` builds it: the canvases (`keyframe_images`)
+    """**The keyframes' presentation** as `MiniMaxH3FL2VATextEncoderStep` builds it: the canvases (`keyframe_images`)
     through the publisher's `Qwen3VLProcessor` (`processor/`), batched; for each in order the tokens `<Picture i>: `,
     `<|vision_start|>`, the `<|image_pad|>` of its merged grid, `<|vision_end|>`; then the prompt (`KEYFRAME_PROMPT` for a
     first frame alone, `LAST_PROMPT` otherwise; no special token); the vision blocks' rows tagged video (0), the rest text
@@ -848,7 +848,7 @@ def stage_render(size: str, frames: int):
     tokenizer step (`MiniMaxH3TextEncoderStep`: the prompt verbatim, no special token, no cut), Qwen3-VL-32B to
     hidden_states[50] (H3-Image's encoder: the same file), the eight steps at that size and length, the video decoder
     tiled and cut in clips as published, the audio decoder -> goldens-h3-render-<case>: `ids`, `latent_final` and
-    `audio_final`, `video` `[3, F, H, W]` in [0, 1] before the 8-bit truncation, `audio` `[2, samples]`."""
+    `audio_final`, `video` `[3, F, H, W]` in [0, 1] before the 8-bit rounding, `audio` `[2, samples]`."""
     import gc
     from transformers import Qwen2TokenizerFast
     root = common.snapshot(PUBLISHER, ["tokenizer"], files=["text_encoder/config.json"])
@@ -871,7 +871,7 @@ def stage_render(size: str, frames: int):
     video = decoded(vae, latent, torch.float32)
     del vae
     gc.collect()
-    # `MiniMaxH3UnpackLatentsStep` and `MiniMaxH3AudioDecodeStep`: the rows channel-major, the two channels two items.
+    # `MiniMaxH3AfterDenoiseStep` and `MiniMaxH3AudioDecodeStep`: the rows channel-major, the two channels two items.
     audio_vae, audio_recipe = load_audio_vae(torch.float32)
     z = audio_rows.reshape(2, i.audio_latents, 32).permute(0, 2, 1).contiguous()
     mean = torch.tensor(audio_vae.config.latents_mean).view(1, -1, 1)

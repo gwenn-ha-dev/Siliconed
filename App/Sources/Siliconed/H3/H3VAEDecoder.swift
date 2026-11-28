@@ -18,13 +18,14 @@ import SiliCore
 ///   - **5n + 2 latent frames need no padding**: the pipeline's tail repetition (`pad_tokens`) is never reached by the
 ///     lengths it accepts (17n + 5 frames), so it is not written.
 ///
-/// The frames go to `sink` one by one as they are final, `[3, H, W]` in [0, 1] before the 8-bit truncation: a clip and
+/// The frames go to `sink` one by one as they are final, `[3, H, W]` in [0, 1] before the 8-bit rounding: a clip and
 /// an overlap held, never the whole video (124 frames of 768 × 1344 would be 1.5 GB in f32).
 package final class H3VAEDecoder {
     /// The clip: 7 latent frames of 4 pixel frames (`vae/config.json`: 36 blocks of 2048, 32 heads, a SwiGLU of 8192,
-    /// the RoPE on (t, h, w) over 48 of 64 channels); 5 tiles a call, 8 985 rows. The formats H3 offers, 896 × 512 and
-    /// 1024 × 512, tile a clip in 15 (5 × 3): three full calls of 5, where 4 a call made four with a slot computed and
-    /// not read, 1/16 of the decoder (27/11, 1024 × 512 × 124: 28 calls of 1.94 s, 54.3 s).
+    /// the RoPE on (t, h, w) over 48 of 64 channels); at most 5 tiles a call, 8 985 rows. The landscapes and portraits H3
+    /// offers tile a clip in 15 (5 × 3): three full calls of 5, where 4 a call made four with a slot computed and not
+    /// read, 1/16 of the decoder (27/11, 1024 × 512 × 124: 28 calls of 1.94 s, 54.3 s); its squares in 16, four calls of 4
+    /// (`MiniMaxH3ViT.batch(tiles:)`).
     package static let vit = MiniMaxH3ViT(name: "MiniMax-H3's video VAE decoder", width: 2048, heads: 32, hidden: 8192,
                                           depth: 36, frames: 7, patchT: 4, rotated: 48, batch: 5)
     /// `tokens_chunk_size`: a clip starts every 5 latent frames; `frame_pre_padding`, `frame_overlap`.
@@ -71,15 +72,17 @@ package final class H3VAEDecoder {
                       floor: Stage.restingFloor() + 4 * extra)
     }
 
-    /// What `open` would specialize under `budget`: one batch of tiles, the same at every size (`MiniMaxH3ViT.prepare`).
-    package static func prepare(path: String, budget: Int) throws -> [Preparation] { try vit.prepare(path: path, budget: budget) }
+    /// What `open` would specialize at latents `latentHeight × latentWidth` under `budget` (`MiniMaxH3ViT.prepare`).
+    package static func prepare(path: String, latentHeight: Int, latentWidth: Int, budget: Int) throws -> [Preparation] {
+        try vit.prepare(path: path, latentHeight: latentHeight, latentWidth: latentWidth, budget: budget)
+    }
 
     /// What the decoder is: its plan under B.
     package var described: String { decoder.described }
     package var stage: SiliCore.Stage { decoder.stage }
 
     /// **The DiT's latent `[24, count, h, w]` to its frames**, each handed to `sink` in order as `[3, 16h, 16w]` in
-    /// [0, 1], before the pipeline's 8-bit truncation: what the check judges and the movie writes.
+    /// [0, 1], before the pipeline's 8-bit rounding: what the check judges and the movie writes.
     package func frames(_ latent: [Float], count: Int, sink: (Int, [Float]) async throws -> Void) async throws {
         let clips = (count - 2) / Self.step, pixels = frame.count
         precondition(Self.frames(latentFrames: count) == clips * Self.kept + Self.overlap)

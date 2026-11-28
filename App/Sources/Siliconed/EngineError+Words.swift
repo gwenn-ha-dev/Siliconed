@@ -117,6 +117,8 @@ extension EngineError {
             case .notMultiple: return "\(width)×\(height): each side must be a multiple of \(bound)."
             case .sideTooLong: return "\(width)×\(height): this model draws \(bound) px at most on a side."
             case .areaTooSmall: return "\(width)×\(height): this model draws no less than the area of \(Format.areaLabel(bound))."
+            case .areaTooLarge: return "\(width)×\(height): this model draws no more than the area of \(Format.areaLabel(bound))."
+            case .ratioTooFar: return "\(width)×\(height): this model draws from 1:\(bound) to \(bound):1."
             }
         case .formatUnreadable(let text): return "\(text) is not a format."
         case let .promptSyntax(position, reason):

@@ -10,13 +10,13 @@ final class AppTests: XCTestCase {
 
     // ── the catalog ────────────────────────────────────────────────────────────────────────
 
-    /// Every suggested format is renderable, and every orientation is represented where a model makes pictures (a
-    /// video's canvas is its publisher's, `FamilyTraits.video`).
+    /// Every suggested format is renderable, and every orientation is represented — H3's video too, its portraits and
+    /// squares.
     func testRecommendedFormatsPassFormat() throws {
         for card in ModelCard.allCards {
             for f in card.formats { XCTAssertNoThrow(try Format.check(width: f.width, height: f.height), "\(f)") }
         }
-        for card in ModelCard.allCards where !card.family.traits.video {
+        for card in ModelCard.allCards {
             XCTAssertEqual(Set(card.formats.map(\.orientation)), [.square, .portrait, .landscape])
         }
         XCTAssertEqual(RecommendedFormat(832, 1216).orientation, .portrait)

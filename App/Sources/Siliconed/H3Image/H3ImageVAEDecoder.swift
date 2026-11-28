@@ -45,8 +45,14 @@ package final class H3ImageVAEDecoder {
 
     /// **The picture as the app writes it**: `picture`'s values truncated to 8 bits as the pipeline truncates them, in
     /// [−1, 1], so that the PNG's rounding (`ImagePNG`) gives back the truncated bytes.
+    /// In place in the one picture the stage's plan counts (`MiniMaxH3ViT.held`): a mapped copy would be a second one,
+    /// 201 MB at 4096².
     package func pixels(_ latent: [Float]) async throws -> [Float] {
-        try await picture(latent).map { 2 * (Float(UInt8(min(max($0, 0), 1) * 255)) / 255) - 1 }
+        _ = try await picture(latent)
+        picture.withUnsafeMutableBufferPointer { p in
+            for i in p.indices { p[i] = 2 * (Float(UInt8(min(max(p[i], 0), 1) * 255)) / 255) - 1 }
+        }
+        return picture
     }
 
     /// Everything let go.
@@ -55,7 +61,7 @@ package final class H3ImageVAEDecoder {
 
 extension MiniMaxH3ViT {
     /// **The image's decoder** (`vae/config.json`'s `decoder`): 24 blocks of 1024 (16 heads, a SwiGLU of 4096), the
-    /// RoPE on (h, w) over 32 of each head's 64 channels, one frame a tile; 16 tiles a call, 4 176 rows.
+    /// RoPE on (h, w) over 32 of each head's 64 channels, one frame a tile; at most 16 tiles a call, 4 176 rows.
     package static let h3Image = MiniMaxH3ViT(name: "MiniMax-H3-Image's VAE decoder", width: 1024, heads: 16, hidden: 4096,
                                               depth: 24, frames: 1, patchT: 1, rotated: 32, batch: 16)
 }
@@ -81,8 +87,8 @@ extension H3ImageVAEDecoder: LatentDecoder {
         try await open(path: a.path, latentHeight: a.latentHeight, latentWidth: a.latentWidth, budget: a.budget)
     }
 
-    /// The same at every size (`Layers.prepare`): one batch of tiles.
+    /// The same at every size whose tiles share alike (`MiniMaxH3ViT.prepare`): one batch of tiles.
     package static func prepare(path: String, latentHeight: Int, latentWidth: Int, budget: Int) throws -> [Preparation] {
-        try MiniMaxH3ViT.h3Image.prepare(path: path, budget: budget)
+        try MiniMaxH3ViT.h3Image.prepare(path: path, latentHeight: latentHeight, latentWidth: latentWidth, budget: budget)
     }
 }

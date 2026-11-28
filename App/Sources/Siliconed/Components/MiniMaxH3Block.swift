@@ -66,8 +66,10 @@ package enum MiniMaxH3Block {
         /// The modalities a row may read: the table's, in its order, then the condition's.
         var modalities: [String] { Self.modalities(audio: audio) + (condition ? ["condition"] : []) }
         static func modalities(audio: Bool) -> [String] { audio ? ["visual", "text", "audio"] : ["visual", "text"] }
-        /// The per-row tags: the text's, then the audio's, then the condition's.
-        var tags: [String] { (audio ? ["tag", "tag_audio"] : ["tag"]) + (condition ? ["tag_condition"] : []) }
+        /// The per-row tags: the text's, then the audio's, then the condition's — every modality's but the visual one, whose
+        /// rows are the rest (`row`).
+        var tags: [String] { modalities.dropFirst().map(Self.tag) }
+        static func tag(_ modality: String) -> String { modality == "text" ? "tag" : "tag_" + modality }
         /// The rows the modulation writes: each half's 1 + scale, shift and gate, each modality's in turn.
         var gains: [String] { Self.parts.flatMap { g in modalities.map { g + "_" + $0 } } }
         static func gains(audio: Bool) -> [String] { Streams(rank: 0, audio: audio).gains }
@@ -80,7 +82,8 @@ package enum MiniMaxH3Block {
             case "visual": (0, "curve")
             case "text": (1, "curve")
             case "audio": (2, "curve_audio")
-            default: (0, "curve_condition")
+            case "condition": (0, "curve_condition")
+            default: preconditionFailure("MiniMax H3: no modality \"\(modality)\"")
             }
         }
     }
@@ -143,7 +146,7 @@ package enum MiniMaxH3Block {
         func rotation(_ t: Int) -> Int { b.rotation(t, of: weights) }
         /// A row's own value of gain `name`, by its tags (`[1, rows, d]`).
         func row(_ name: String) -> Int {
-            let tagged = s.modalities.dropFirst().map { ($0, a($0 == "text" ? "tag" : "tag_" + $0)) }
+            let tagged = s.modalities.dropFirst().map { ($0, a(Streams.tag($0))) }
             let others = tagged.dropFirst().reduce(tagged[0].1) { b.binary(.add, $0, $1.1) }
             let visual = b.scale("sub", others, 1, scalarFirst: true)
             return tagged.reduce(b.binary(.mul, a(name + "_visual"), visual)) { b.binary(.add, $0, b.binary(.mul, a(name + "_" + $1.0), $1.1)) }

@@ -238,11 +238,14 @@ struct SceneView: View {
                     .help("Variations: cousins of this image, same scene, slightly different — as many as the rack’s Seeds")
                     .accessibilityLabel(Text("Variations"))
                     .unavailable(app.varyRefusal(e))
-                EnlargeButton(app: app, entry: e)
-                Button { app.beginCrop(e) } label: { Image(systemName: "crop") }
-                    .help("Crop: a new image, the original stays (C)")
-                    .accessibilityLabel(Text("Crop…"))
-                    .unavailable(app.cropRefusal(e))
+                // A video is neither enlarged nor cropped: no button for it (`enlargeRefusal`, `cropRefusal`).
+                if e.movie == nil {
+                    EnlargeButton(app: app, entry: e)
+                    Button { app.beginCrop(e) } label: { Image(systemName: "crop") }
+                        .help("Crop: a new image, the original stays (C)")
+                        .accessibilityLabel(Text("Crop…"))
+                        .unavailable(app.cropRefusal(e))
+                }
                 if app.canCompareOriginal(e) {
                     Button { app.comparesOriginal.toggle() } label: {
                         Image(systemName: "square.lefthalf.filled")

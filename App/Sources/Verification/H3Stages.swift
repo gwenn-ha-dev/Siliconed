@@ -21,7 +21,7 @@ enum H3Stages {
     /// over 12 latent frames (two clips: the cross-fade between them) of 32 × 48 (4 × 3 tiles: both blends, and h ≠ w).
     static let vae = Stage(
         model: model, name: "vae",
-        proves: "the video VAE's ViT decoder cut in clips of 7 latent frames and tiled as published (tiles of 256 px, overlaps of at least 64 blended linearly, the RoPE on (t, h, w) relative to the tile; 3 leading frames of each half dropped, 5 frames cross-faded between clips) on the latent the publisher's encoder makes of a pan over H3-Image's 2048² render (4 px a frame): the 39 frames in [0, 1] before the 8-bit truncation, plane by plane; the orientation counter-test",
+        proves: "the video VAE's ViT decoder cut in clips of 7 latent frames and tiled as published (tiles of 256 px, overlaps of at least 64 blended linearly, the RoPE on (t, h, w) relative to the tile; 3 leading frames of each half dropped, 5 frames cross-faded between clips) on the latent the publisher's encoder makes of a pan over H3-Image's 2048² render (4 px a frame): the 39 frames in [0, 1] before the 8-bit rounding, plane by plane; the orientation counter-test",
         sizes: ["768x512"],
         oracle: "tools/oracle/h3-video.py vae --size {size}; vae-witness --size {size}; vae-bf16 --size {size}", weights: ["video VAE"],
         rule: "per plane, at the fp64 witness: no further from it than diffusers decoding in bf16, + 25 %; the transposed frames must deviate"
@@ -94,7 +94,7 @@ enum H3Stages {
 
     // MARK: - The keyframe's text
 
-    /// **A first frame shown to the encoder** (`MiniMaxH3KeyframeTextEncoderStep`): the keyframe golden's canvas through
+    /// **A first frame shown to the encoder** (`MiniMaxH3FL2VATextEncoderStep`): the keyframe golden's canvas through
     /// the processor, its label and vision block before the prompt, the 32B's tower, then the language model to layer 3 —
     /// the deepstack additions (after layers 0, 1, 2) and the three-axis RoPE are past by then; what follows is the
     /// prompt alone's encoder, judged by H3-Image's `text`.
@@ -409,7 +409,9 @@ enum H3Stages {
         options: ["--renders", "--evaluations", "--keyframe"], oracle: nil, weights: ["DiT"], rule: Pace.rule
     ) { invocation in
         let path = try MapCheck.use(Library.processWide.map(Family.h3.ditMap(.compact)), golden: .eightBit)
-        let (frames, h, w, audio) = (37, invocation.height / 16, invocation.width / 16, 207)
+        // The benches' 124 frames (5 s): 37 latent frames, 207 audio latents (`H3Render.Shape`).
+        let shape = try H3Render.Shape(width: invocation.width, height: invocation.height, frames: 124)
+        let (frames, h, w, audio) = (shape.latentFrames, shape.latentHeight, shape.latentWidth, shape.audio)
         let keyframed = try invocation.integer("--keyframe", 0), pads = (h / 2) * (w / 2)
         guard keyframed == 0 || keyframed >= pads + 8 else { throw Skip("--keyframe: at least \(pads + 8) rows, the picture's block has \(pads + 2)") }
         let rows = keyframed > 0 ? keyframed : 48
@@ -434,7 +436,7 @@ enum H3Stages {
     /// the 124 frames above 25 dB of PSNR against diffusers' fp32; the sound is for the ear (`--mp4`).
     static let render = Stage(
         model: model, name: "render",
-        proves: "the render (H3Render: tokenizer, encoder to layer 50, refiner, 8 steps of both streams, the video decoder by clips and tiles, the audio decoder) from the reference's prompt and seed: the 124 frames against the reference's, truncated to 8 bits as the pipeline truncates them",
+        proves: "the render (H3Render: tokenizer, encoder to layer 50, refiner, 8 steps of both streams, the video decoder by clips and tiles, the audio decoder) from the reference's prompt and seed: the 124 frames against the reference's, truncated to 8 bits (the pipeline rounds them: half a level of bias at most, the bar fixed with it)",
         sizes: ["896x512"], options: ["--mp4"],
         oracle: "tools/oracle/h3-video.py render --size {size}", weights: ["text encoder", "DiT", "video VAE", "audio VAE"],
         rule: "the frames finite and above 25 dB of PSNR over the whole video against diffusers in float32 on the dequantized int8 weights; the MP4 with its sound written for the eye and the ear (`--mp4 <path>`)"
@@ -452,7 +454,8 @@ enum H3Stages {
         let path = try MapCheck.use(library.map(Family.h3.ditMap(.compact)), golden: .eightBit)
         let model = try Model.h3(in: library, card: .h3, dit: path)
         let mp4 = invocation.extras["--mp4"]
-        // The error summed frame by frame against the pipeline's frames truncated to 8 bits, both in [0, 1].
+        // The error summed frame by frame against the pipeline's frames truncated to 8 bits, both in [0, 1] — the pipeline
+        // itself rounds them (`numpy_to_pil`), as the movie does (`Movie.append`): the judge as it was fixed, its bias ≤ ½ level.
         var (squared, notFinite, seen) = (0.0, 0, 0)
         var frameWorst = (psnr: Double.infinity, index: 0)
         guard frames == H3Render.frames else { throw Skip("\(goldens.path): \(frames) frames, the render makes \(H3Render.frames)") }

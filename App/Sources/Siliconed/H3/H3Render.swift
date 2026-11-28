@@ -26,8 +26,9 @@ import SiliCore
 ///   - **The keyframes are the request's starting and last images, fitted to the canvas** (`Request.image`,
 ///     `Request.lastImage`: filled and centred, then scaled). The pipeline stretches the first it is given
 ///     (`VaeImageProcessor.resize`) and cover-crops a second as the request does (rounded, centred by `(src − w) // 2`):
-///     the same where the image has the canvas's proportions.
-///   - **A last frame alone is `<Picture 1>`**, anchored last; with a first frame, `<Picture 2>` (`MiniMaxH3KeyframesStep`).
+///     the same where the image has the canvas's proportions. The filter differs too: vImage's high-quality resampling
+///     (`ImageRGB.fitted`), not PIL's Lanczos — a fraction of a level on a picture, not judged.
+///   - **A last frame alone is `<Picture 1>`**, anchored last; with a first frame, `<Picture 2>` (`MiniMaxH3ResizeStep`).
 ///   - **The render's grid is the DiT's, a cell of 32 px** (`LatentSpace.h3`); the latent is the VAE's `[24, F, H/16,
 ///     W/16]` then the audio's rows, in that order, as the DiT reads them.
 ///   - **The frames leave one at a time** (`H3VAEDecoder.frames`), never the whole video: 124 frames of 896 × 512 are
@@ -95,7 +96,8 @@ package enum H3Render {
                 ids = try MiniMaxH3Text.admitted(inputs.request.prompt, tokenizer: tokenizer)
                 return ids.count
             }
-            let grid = (inputs.request.height / 16, inputs.request.width / 16)
+            // Each keyframe is on the canvas already (`Request.image`): its grid is the canvas's, as `pixels` will count it.
+            let grid = Qwen3VLImages.grid(height: inputs.request.height, width: inputs.request.width)
             let p = try MiniMaxH3Text.presented(inputs.request.prompt, grids: keyframes.map { _ in grid }, tokenizer: tokenizer)
             (presentation, ids) = (p, p.ids)
             return ids.count
@@ -112,9 +114,10 @@ package enum H3Render {
                 key.floats(picture.values)
             }
             let (hidden, cached) = try RenderCache.conditioning(key, of: inputs.model) {
-                let states = try presentation.map { try MiniMaxH3Text.states($0, pictures: pictures, map: map) }
-                    ?? Qwen3Encoder(config: .miniMaxH3, path: map).states(ids)
-                guard let hidden = states["hidden"] else { throw ProgramError("h3: the encoder gave no hidden state") }
+                guard let presentation else { return try MiniMaxH3Text.hidden(ids, map: map) }
+                guard let hidden = try MiniMaxH3Text.states(presentation, pictures: pictures, map: map)["hidden"] else {
+                    throw ProgramError("h3: the encoder gave no hidden state")
+                }
                 return hidden
             }
             self.hidden = hidden
@@ -132,7 +135,9 @@ package enum H3Render {
 
         /// An image's keyframes noised by its seed's first draws, before the video's noise (`H3Render.noise`).
         func begin(_ dit: any RenderDenoiser, seed: UInt64) throws {
-            guard !conditions.isEmpty, let denoiser = dit as? H3Denoiser else { return }
+            guard !conditions.isEmpty else { return }
+            // The DiT `denoiser` opened: H3's own, never another's — its conditions would go unwritten without a word.
+            guard let denoiser = dit as? H3Denoiser else { preconditionFailure("h3: the keyframes for another DiT") }
             let noise = H3Render.noise(seed: seed, shape, keyframes: conditions.count).conditions
             try denoiser.hold(zip(conditions, noise).map { H3Denoiser.noised($0, noise: $1) })
         }
@@ -171,8 +176,11 @@ package enum H3Render {
                 + H3Session.prepare(file: file, geometry: geometry, budget: MemoryBudget.machineCeiling())
         }
 
+        /// Judged before the text, as the VAEs are: the keyframes' encoder too, which opens after the 32B encoder — a refusal
+        /// of it there would come minutes late on a small Mac.
         func admitDecoder(height: Int, width: Int, budget: Int) throws -> H3Decoder.Admitted {
-            try H3Decoder.admit(video: inputs.decoding.path, audio: inputs.decoding.audio, shape: shape, budget: budget)
+            if let path = keyframes.first?.encoding.path { try H3VAEEncoder.admit(path: path, budget: budget) }
+            return try H3Decoder.admit(video: inputs.decoding.path, audio: inputs.decoding.audio, shape: shape, budget: budget)
         }
 
         func prepareDecoder(height: Int, width: Int, budget: Int) throws -> [Preparation] {
@@ -226,7 +234,7 @@ package final class H3Decoder: RenderDecoder {
     }
 
     static func prepare(video: String, audio: String, shape: H3Render.Shape, budget: Int) throws -> [Preparation] {
-        try H3AudioDecoder.prepare(path: audio, latents: shape.audio, budget: budget) + H3VAEDecoder.prepare(path: video, budget: budget)
+        try H3AudioDecoder.prepare(path: audio, latents: shape.audio, budget: budget) + H3VAEDecoder.prepare(path: video, latentHeight: shape.latentHeight, latentWidth: shape.latentWidth, budget: budget)
     }
 
     package static func open(_ a: Admitted) async throws -> H3Decoder {
@@ -238,7 +246,7 @@ package final class H3Decoder: RenderDecoder {
     package func decoded(_ latent: [Float]) async throws -> Decoded {
         let (shape, a) = (admitted.shape, admitted)
         precondition(latent.count == shape.videoValues + shape.audioValues, "h3: \(latent.count) values for the video and its sound")
-        // `MiniMaxH3UnpackLatentsStep`: the audio's rows channel-major `[2, A, 32]`, each channel transposed to `[32, A]`.
+        // `MiniMaxH3AfterDenoiseStep`: the audio's rows channel-major `[2, A, 32]`, each channel transposed to `[32, A]`.
         let (n, c, at) = (shape.audio, H3Session.audioChannels, shape.videoValues)
         var rows = [Float](repeating: 0, count: shape.audioValues)
         for ch in 0..<2 { for i in 0..<n { for k in 0..<c { rows[(ch * c + k) * n + i] = latent[at + (ch * n + i) * c + k] } } }

@@ -6,18 +6,20 @@ import Foundation
 ///     prompt ─ tokenizer (no special token, no template) ─ Qwen3-VL-32B ─ hidden_states[50]
 ///
 /// No chat template, no system turn, no padding, a full mask: what the encoder reads is the prompt's own tokens. The
-/// image's pipeline cuts them at 4 096, the video's not at all: a render refuses a longer prompt (`admitted`), so neither
-/// cut is ever reached. The publisher expects a detailed English description; the prompt is still used as given.
+/// image's pipeline cuts them at 4 096, the video's not at all: a render refuses a prompt past 1 024 (`admitted`), so the
+/// cut is never reached. The publisher expects a detailed English description; the prompt is still used as given.
 package enum MiniMaxH3Text {
-    /// `max_sequence_length` of the image's modular pipeline: the prompt's tokens kept.
-    package static let length = 4096
-
-    /// The identifiers the encoder receives: the prompt's tokens, cut at `length` as the reference cuts them.
-    package static func identifiers(_ prompt: String, tokenizer: Tokenizer) -> [Int] {
-        Array(tokenizer.encode(prompt).prefix(length))
+    /// **The text alone**: Qwen3-VL-32B's hidden_states[50] (the output of layer 49, no final norm) over the prompt's
+    /// tokens, `[T, 5120]` — the image's and the video's without a keyframe.
+    package static func hidden(_ ids: [Int], map path: String) throws -> HostTensor {
+        guard let hidden = try Qwen3Encoder(config: .miniMaxH3, path: path).states(ids)["hidden"] else {
+            throw ProgramError("MiniMax H3: the encoder gave no hidden state")
+        }
+        return hidden
     }
 
-    /// `identifiers` for a render: the whole prompt, **refused past `Request.maximumPromptTokens`**, never truncated.
+    /// The identifiers a render's encoder receives: the whole prompt, **refused past `Request.maximumPromptTokens`**,
+    /// never truncated.
     package static func admitted(_ prompt: String, tokenizer: Tokenizer) throws -> [Int] {
         let ids = tokenizer.encode(prompt)
         try Request.admitPrompt(tokens: ids.count, max: Request.maximumPromptTokens)
@@ -34,7 +36,7 @@ extension Qwen3Encoder.Config {
 }
 
 extension MiniMaxH3Text {
-    /// **A presentation with pictures** (`MiniMaxH3KeyframeTextEncoderStep`, fl2va's): each picture's label
+    /// **A presentation with pictures** (`MiniMaxH3FL2VATextEncoderStep`, fl2va's): each picture's label
     /// `<Picture i>: ` and its vision block (`<|vision_start|>`, one `<|image_pad|>` a merged token, `<|vision_end|>`),
     /// then the prompt verbatim, no special token added. `slots`: the rows the tower's merged rows take; `blocks`: each
     /// vision block's rows, the ones the DiT tags visual and not text — "what the transformer's AdaLN modulation keys off".
@@ -47,7 +49,7 @@ extension MiniMaxH3Text {
     /// `grids`: each picture's grid in patches (`Qwen3VLImages.Pixels`), merged 2 × 2. The prompt's own tokens are
     /// refused past `Request.maximumPromptTokens`, never cut; the labels and the vision blocks are not the user's to
     /// shorten (two keyframes at 1024 × 512 take 1 028 rows before a word).
-    package static func presented(_ prompt: String, grids: [(height: Int, width: Int)], tokenizer: Tokenizer, merge: Int = 2) throws -> Presentation {
+    package static func presented(_ prompt: String, grids: [(height: Int, width: Int)], tokenizer: Tokenizer, merge: Int = Qwen3VLImages.merge) throws -> Presentation {
         func token(_ text: String) throws -> Int {
             let ids = tokenizer.encode(text)
             guard ids.count == 1 else { throw ProgramError("the tokenizer has no \(text) token") }

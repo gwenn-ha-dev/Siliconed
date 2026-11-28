@@ -233,8 +233,10 @@ extension RemoteControl {
                                  steps: Int, stack: [LoRASlot], references: [ReferenceImage], start: ReferenceImage?,
                                  end: ReferenceImage?, strength: Double?, seed: UInt64, folder: String?, _ c: Connection) throws {
         let available = app.mirrorCatalog?.loras[d.model] ?? []
+        // A frame the model holds has no strength to vary (`RemoteTraits.holdsStartImage`).
+        let holds = app.mirrorCatalog?.traits[d.model]?.holdsStartImage ?? false
         let g = try readGrid(d, prompt: prompt, seed: seed, steps: steps, stack: stack, images: references.count,
-                             start: start != nil) {
+                             start: start != nil && !holds) {
             availableLoRA($0, among: available)?.path
         }
         try checkSolverAxis(g, family: card.family, name: card.name)

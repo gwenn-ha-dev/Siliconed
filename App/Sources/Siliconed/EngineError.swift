@@ -177,6 +177,10 @@ package enum EngineError: Error, Equatable, Sendable, Codable, LocalizedError, C
         case sideTooLong = "side_too_long"
         /// An area smaller than the model draws (`Format.minimumArea(for:)`); the bound is that area, in pixels.
         case areaTooSmall = "area_too_small"
+        /// An area larger than the model's recipe draws (`Format.maximumArea(for:)`); the bound is that area, in pixels.
+        case areaTooLarge = "area_too_large"
+        /// Proportions farther than the recipe's (`FamilyTraits.maximumRatio`); the bound is `n`, for 1:n to n:1.
+        case ratioTooFar = "ratio_too_far"
     }
 
     /// Why a prompt's alternatives do not parse — `code` refines into `prompt_syntax.<rawValue>`.

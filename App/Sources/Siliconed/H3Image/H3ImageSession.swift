@@ -80,12 +80,12 @@ final class H3ImageSession {
     static func open(file: SafeTensors, geometry: Geometry, taps: Bool = false, budget: Int) async throws -> H3ImageSession {
         guard Arithmetic.codes(file, marker: marker) else { throw ProgramError("h3-image: \(marker) is not int8: the Compact alone") }
         let rank = try MiniMaxH3Curve.rank(file)
-        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: marker, budget: budget) { declaration(geometry, $0, rank: rank, taps: taps) }
+        // The heads' bank read before the block is planned, so that the floor it plans over holds it.
         let bank = (try file.floats("final_layer.video_out.weight"), try file.floats("final_layer.video_out.bias"))
         guard bank.0.count == heads * patch * d, bank.1.count == heads * patch else {
-            block.close()
             throw ProgramError("h3-image: final_layer.video_out holds \(bank.1.count) outputs, not \(heads) heads of \(patch)")
         }
+        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: marker, budget: budget) { declaration(geometry, $0, rank: rank, taps: taps) }
         let session = H3ImageSession(block, geometry: geometry, streams: streams(rank), arithmetic: arithmetic, bank: bank)
         await session.writeTables()
         return session
@@ -150,8 +150,8 @@ final class H3ImageSession {
 
     // MARK: - One evaluation
 
-    /// What a check reads of an evaluation (`H3ImageDiT.Tap`), in the reference's rows, text first.
-    typealias Taps = [H3ImageDiT.Tap: UnsafeMutableBufferPointer<Float>]
+    /// What a check reads of an evaluation (`H3ImageDenoiser.Taps`), in the reference's rows, text first.
+    typealias Taps = H3ImageDenoiser.Taps
 
     /// Each boundary's values at `g` that the DiT writes.
     static func tapCounts(_ g: Geometry) -> [H3ImageDiT.Tap: Int] {

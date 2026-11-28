@@ -155,7 +155,7 @@ private struct AppCommands: Commands {
                 .keyboardShortcut("f", modifiers: [.command, .option])
             // « C » itself is read by its character in `MainWindow.key`, when nothing is being typed.
             Button("Crop…") { app.beginCropOfShownImage() }
-                .disabled(app.selectedEntry == nil || app.cropping != nil)
+                .disabled(app.selectedEntry.flatMap(app.cropRefusal) != nil || app.selectedEntry == nil || app.cropping != nil)
             // ← → Home End Space ⌫ ⌘A work without ⌘ when the prompt is not being typed in
             // (`MainWindow.key`); the menu keeps forms that work from anywhere.
             Button("Previous Image") { app.chooseAdjacent(-1) }

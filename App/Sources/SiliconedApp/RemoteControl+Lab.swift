@@ -61,7 +61,7 @@ extension RemoteControl {
             return
         case .role(let n, let role):
             let p = try picture(n)
-            guard LabInputs.roles(capacity: rack.imageCapacity, startsFromImage: rack.startsFromImage).contains(role) else {
+            guard LabInputs.roles(capacity: rack.imageCapacity, startsFromImage: rack.startsFromImage, endsOnImage: rack.holdsStart).contains(role) else {
                 let name = rack.card?.name ?? rack.identifier
                 throw Refusal("role", String(localized: "\(name) has no role “\(role.label)”"), help: "silicontrol lab")
             }

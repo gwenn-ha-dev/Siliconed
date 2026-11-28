@@ -24,7 +24,9 @@ import Measurement
 /// that divides by 16 under a patch of 2), refused before any computation rather than floored without
 /// a word as a pipeline may; a shorter longest side (`FamilyTraits.maximumSide`: a RoPE table's
 /// positions, past which the reference fails and the engine would extrapolate); a smallest area
-/// (`FamilyTraits.minimumArea`: MiniMax-H3-Image's 2048², below which its reference enlarges the canvas).
+/// (`FamilyTraits.minimumArea`: MiniMax-H3-Image's 2048², below which its reference enlarges the canvas); a largest
+/// area and the farthest proportions (`FamilyTraits.maximumArea`, `maximumRatio`: MiniMax H3's recipe, ≈ 1 Mpx from 1:4
+/// to 4:1, the area B bounds besides).
 package enum Format {
     /// **The smallest side, in pixels: 512.** Below 512² the
     /// models are out of their domain, so nothing rendered there — neither image nor timing — means
@@ -53,6 +55,9 @@ package enum Format {
     /// **The smallest area `family` renders**, in pixels: 0 where only the sides' floor holds.
     package static func minimumArea(for family: Family) -> Int { family.traits.minimumArea ?? 0 }
 
+    /// **The largest area `family`'s recipe draws**, in pixels, `nil` where B alone bounds it.
+    package static func maximumArea(for family: Family) -> Int? { family.traits.maximumArea }
+
     /// Throws if the format is not renderable by any model. The order of the rules is that of the
     /// most useful error.
     package static func check(width: Int, height: Int) throws(EngineError) {
@@ -67,6 +72,18 @@ package enum Format {
         let area = minimumArea(for: family)
         guard width * height >= area else {
             throw .formatRefused(width: width, height: height, reason: .areaTooSmall, bound: area)
+        }
+        if let n = family.traits.maximumRatio, max(width, height) > n * min(width, height) {
+            throw .formatRefused(width: width, height: height, reason: .ratioTooFar, bound: n)
+        }
+        // The recipe rounds each side to the multiple after bounding the area (`resolve_canvas_size`): a side it gives
+        // is at most half a multiple over, so the area is judged on the sides less that half — exactly what it can draw
+        // (its 4:1, 2048 × 512, is 1 048 576 px over a budget of 768 × 1344).
+        if let most = maximumArea(for: family) {
+            let half = multiple(for: family) / 2
+            guard (width - half) * (height - half) <= most else {
+                throw .formatRefused(width: width, height: height, reason: .areaTooLarge, bound: most)
+            }
         }
     }
 
