@@ -27,13 +27,15 @@ extension Block {
     /// holds, the stage made; the ANE's share said (`Stages.computed`). In flight, its share of none (the GPU alone, the
     /// same functions) is a point of the same curve, legitimate wherever the ANE gains nothing: predicted from this Mac's
     /// κ, or its bound where it is not known yet, and visited where it is predicted the fastest (`zero`).
+    /// `pending`: the bytes the caller will hold beside the stage that the footprint does not show yet, what grows once
+    /// it runs (an encoder's buffers): counted on the floor the plan is judged on.
     public static func open(_ device: MTLDevice, _ d: Declaration, files: [SafeTensors], budget: Int, share: Share,
-                            measured: ThisMac = .current) async throws -> Block {
+                            pending: Int = 0, measured: ThisMac = .current) async throws -> Block {
         let began = DispatchTime.now().uptimeNanoseconds
         let o = try opening(d, files: files, budget: budget, share: share, measured: measured)
         let named = Functions.seconds(since: began)
         var p = try Stage.planned(measured: measured) { floor in
-            let j = try o.judged(on: floor, measured: measured)
+            let j = try o.judged(on: floor + pending, measured: measured)
             return (j, j.plans[j.height])
         }
         // The trace's plan from the functions built and named on.
@@ -75,7 +77,8 @@ extension Block {
         return try Stage.specializations(functions)
     }
 
-    /// **Whether `open` would hold over `floor`**, nothing allocated or read: a height whose plan holds under B, or the
+    /// **Whether `open` would hold over `floor`**, nothing allocated nor any weight read — its functions' assets are written
+    /// to disk where absent (`Functions.named`), as `open` would: a height whose plan holds under B, or the
     /// last refusal (`OverBudget`) — what a client judges before the computation whose result the block reads.
     /// `floor`: the footprint it will open over, where the process comes back to once the stages before it gave back
     /// what they took (`Stage.restingFloor`), as `BandStage.admit`'s.

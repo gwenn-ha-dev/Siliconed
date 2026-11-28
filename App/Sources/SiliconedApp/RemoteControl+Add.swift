@@ -94,9 +94,33 @@ extension RemoteControl {
         return start
     }
 
+    /// **The last image `add` and `grid` read** (`--last-image`): a model that holds its frames (`holds`), the video's last.
+    /// With no format typed and no start to give it, the model's recommended format nearest its proportions.
+    func endRequest(_ d: inout AddOrder, holds: Bool, name: String, formats: [RecommendedFormat], cwd: String) throws -> ReferenceImage? {
+        guard let word = d.lastImage else { return nil }
+        guard holds else {
+            throw Refusal("last_image", String(localized: "\(name) doesn’t end on an image (--last-image)"),
+                          help: String(localized: "models that do have \"last_image\": true in \"silicontrol models\""))
+        }
+        let end = try startImage(word, cwd: cwd)
+        if d.format == nil, d.image == nil,
+           let f = StartImage.recommendedFormat(width: end.width, height: end.height, among: formats, current: app.format) {
+            d.format = (f.width, f.height)
+        }
+        return end
+    }
+
     /// The strength a start renders at — `--strength`, or its family's —; one that leaves no step is refused, as the rack waits.
-    func startStrength(_ d: AddOrder, start: ReferenceImage?, family: Family?, steps: Int) throws -> Double? {
-        guard start != nil else { return nil }
+    /// A strength given for a frame the model holds, at every step: it would change nothing.
+    static var heldFrameRefusal: Refusal {
+        Refusal("strength", String(localized: "This model holds the image as the video’s frame, at every step: no strength applies"),
+                help: String(localized: "without --strength"))
+    }
+
+    func startStrength(_ d: AddOrder, start: ReferenceImage?, family: Family?, steps: Int, holds: Bool) throws -> Double? {
+        // A frame the model holds has no strength (`DenoisingModule.holdsStartImage`): --strength is refused, not ignored.
+        if holds, start != nil, d.strength != nil { throw Self.heldFrameRefusal }
+        guard start != nil, !holds else { return nil }
         let strength = StartImage.snapped(d.strength ?? StartImage.defaultStrength(for: family))
         if Strength.startStep(steps: steps, strength: strength) >= steps {
             throw Refusal("img2img", String(localized: "At this strength the image would come back unchanged: raise it."),
@@ -137,6 +161,8 @@ extension RemoteControl {
         let start = try startRequest(&d, startsFromImage: model.chain.acceptsStartImage,
                                      edits: model.chain.denoising.maxReferences > 0, name: card?.name ?? model.name,
                                      formats: card?.formats ?? ModelCard.recommendedFormats, cwd: cwd)
+        let end = try endRequest(&d, holds: model.chain.acceptsStartImage && model.chain.denoising.holdsStartImage, name: card?.name ?? model.name,
+                                 formats: card?.formats ?? ModelCard.recommendedFormats, cwd: cwd)
 
         // The references, in order: files, or images of the history (`i7`). The first is image 1,
         // the one edited: with no format typed, the output takes the denoiser's (`editFormat`) —
@@ -205,7 +231,7 @@ extension RemoteControl {
         // else an accepted request cannot fail on.
         try checkSteps(steps, scheduled: model.chain.denoising.scheduledSteps, defaultSteps: defaultSteps)
         let f = model.chain.denoising.space.factor
-        let strength = try startStrength(d, start: start, family: card?.family, steps: steps)
+        let strength = try startStrength(d, start: start, family: card?.family, steps: steps, holds: model.chain.denoising.holdsStartImage)
         let first = strength.map { min(steps, Strength.startStep(steps: steps, strength: $0)) } ?? 0
         let plan = model.chain.denoising.plan(height: height / f, width: width / f, steps: steps, start: first)
         // One seed for the whole series, drawn once: the alternatives are compared at the same seeds.
@@ -217,7 +243,7 @@ extension RemoteControl {
             }
             let format = RecommendedFormat(width, height)
             try addGrid(d, prompt: prompt, model: model, card: card, format: format, steps: steps, stack: stack,
-                        references: references, start: start, strength: strength,
+                        references: references, start: start, end: end, strength: strength,
                         seed: firstNumber, defaultSteps: defaultSteps, folder: folder, cwd: cwd, c)
             return
         }
@@ -236,18 +262,20 @@ extension RemoteControl {
                                           loras: stack, references: references.count, detail: d.detail,
                                           solver: d.solver)
             settings.strength = strength
-            let used = app.namedJob(v.prompt, settings: &settings, references: references, model: model)
+            let used = app.namedJob(v.prompt, settings: &settings, references: references, model: model,
+                                    holding: model.chain.denoising.holdsStartImage ? [start, end].compactMap { $0 }.count : 0)
             var job = Job(ordinal: app.nextJobNumber(), settings: settings,
                           seeds: (0..<d.batch).map { firstNumber &+ UInt64($0) },
                           references: used, previews: d.previews ?? app.previews,
                           defaultSteps: defaultSteps, plan: plan)
             job.start = start
+            job.end = end
             return job
         }
         // The canvas follows the render, as after « Generate » — a series shown before keeps it otherwise.
         app.followsRender = true
         app.enqueue(jobs)
-        app.takeRequest(jobs[0].settings, prompt: prompt, references: references, start: start, strength: strength,
+        app.takeRequest(jobs[0].settings, prompt: prompt, references: references, start: start, end: end, strength: strength,
                         seed: firstNumber, fixed: d.seed != nil, batch: d.batch)
 
         let added = zip(jobs, variants).map { job, v -> [String: Any] in

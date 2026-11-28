@@ -131,7 +131,8 @@ package enum SizeScales {
     /// four times their largest would be offered as if it were theirs. A size typed by hand, or `P:Q@4K` in silicontrol,
     /// is still the preflight's alone.
     package static func offers(_ cell: SizeCell, family: Family) -> Bool {
-        guard refusal(cell, family: family) == nil else { return false }
+        // A video's canvas is its publisher's (`FamilyTraits.video`): the table is the pictures'.
+        guard !family.traits.video, refusal(cell, family: family) == nil else { return false }
         let largest = family.traits.card.formats.map { $0.width * $0.height }.max() ?? cell.area
         return cell.area <= largest
     }

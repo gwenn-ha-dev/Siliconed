@@ -44,7 +44,7 @@ extension AppState {
     /// text cites — or why it can not be queued.
     var carried: Result<LabInputs.Carry<InputImage.ID>, LabInputs.Refusal> {
         LabInputs.carry(text: prompt, slots: inputSlots, subjects: subjects.all, capacity: imageCapacity,
-                        startsFromImage: startsFromImage)
+                        startsFromImage: startsFromImage, endsOnImage: holdsStart)
     }
 
     /// The edit's images in their numbers, without the subjects: what `namedJob` places the subjects after.
@@ -90,6 +90,12 @@ extension AppState {
         inputs.first { $0.role == .start }.map(Self.asStart)
     }
 
+    /// **The last frame a video ends on**, read as a start is — `nil` without one. `usedEnd` keeps it for a model that holds
+    /// its frames.
+    var endImage: ReferenceImage? {
+        inputs.first { $0.role == .end }.map(Self.asStart)
+    }
+
     /// The edit's images as the render reads them — as shown (the subjects come from `namedJob`).
     var renderReferences: [ReferenceImage] { editInputs.map(\.shown) }
 
@@ -113,24 +119,24 @@ extension AppState {
     func addInput(_ shown: ReferenceImage, bytes: Data? = nil, role: LabInputs.Role? = nil) -> InputImage.ID {
         let input = InputImage(shown: shown, bytes: bytes, role: role ?? LabInputs.defaultRole(adding: inputSlots, capacity: imageCapacity))
         inputs.append(input)
-        if role == .start || role == .edited { setRole(input.role, of: input.id) }
+        if role == .start || role == .end || role == .edited { setRole(input.role, of: input.id) }
         return input.id
     }
 
-    /// **A role chosen by a gesture** (`LabInputs.assigning`): the edited image and the start are unique. A start takes,
-    /// as `carryStart` does, the model's size nearest its proportions.
+    /// **A role chosen by a gesture** (`LabInputs.assigning`): the edited image, the start and the end are unique. A start
+    /// takes, as `carryStart` does, the model's size nearest its proportions — an end too, where no start gives it.
     func setRole(_ role: LabInputs.Role, of id: InputImage.ID) {
         for slot in LabInputs.assigning(role, to: id, in: inputSlots) {
             if let i = inputs.firstIndex(where: { $0.id == slot.id }), inputs[i].role != slot.role { inputs[i].role = slot.role }
         }
-        if role == .start, startsFromImage, let s = input(id)?.shown,
+        if role == .start || role == .end && startImage == nil, startsFromImage, let s = input(id)?.shown,
            let f = recommendedFormat(width: s.width, height: s.height), f != format { useFormat(f) }
     }
 
     /// **What the Prompt Lab holds that the next render does not read** — said beside « Generate », in the lab: its images without a role
     /// or with one the model lacks, and the subjects the text cites to a model that reads no image.
     var unusedInputs: Int {
-        let images = LabInputs.unused(inputSlots, capacity: imageCapacity, startsFromImage: startsFromImage)
+        let images = LabInputs.unused(inputSlots, capacity: imageCapacity, startsFromImage: startsFromImage, endsOnImage: holdsStart)
         guard imageCapacity == 0 else { return images }
         let cited = Set(NamedSubjects.mentions(in: prompt).map { NamedSubjects.key($0.name) })
         return images + subjects.all.filter { cited.contains($0.id) }.count
@@ -138,7 +144,7 @@ extension AppState {
 
     /// Whether an image's role does something under the rack's model.
     func isEffective(_ input: InputImage) -> Bool {
-        LabInputs.isEffective(input.role, capacity: imageCapacity, startsFromImage: startsFromImage)
+        LabInputs.isEffective(input.role, capacity: imageCapacity, startsFromImage: startsFromImage, endsOnImage: holdsStart)
     }
 
     func removeInput(_ id: InputImage.ID) { inputs.removeAll { $0.id == id } }
@@ -151,7 +157,7 @@ extension AppState {
 
     /// **After a change of model** (`LabInputs.conforming`): each image keeps its role, without effect where the model lacks it.
     func conformInputs() {
-        let kept = LabInputs.conforming(inputSlots, capacity: imageCapacity, startsFromImage: startsFromImage)
+        let kept = LabInputs.conforming(inputSlots, capacity: imageCapacity, startsFromImage: startsFromImage, endsOnImage: holdsStart)
         for (i, slot) in kept.enumerated() where inputs[i].role != slot.role { inputs[i].role = slot.role }
     }
 
@@ -168,6 +174,12 @@ extension AppState {
     func setStart(_ image: ReferenceImage?, bytes: Data? = nil) {
         inputs.removeAll { $0.role == .start || ($0.role == .neutral && image.map($0.shown.same) == true) }
         if let image { inputs.append(InputImage(shown: image, bytes: bytes, role: .start)) }
+    }
+
+    /// **The last image set** (`nil`: none), as `setStart`.
+    func setEnd(_ image: ReferenceImage?, bytes: Data? = nil) {
+        inputs.removeAll { $0.role == .end || ($0.role == .neutral && image.map($0.shown.same) == true) }
+        if let image { inputs.append(InputImage(shown: image, bytes: bytes, role: .end)) }
     }
 
 }

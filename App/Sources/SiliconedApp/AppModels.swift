@@ -74,6 +74,8 @@ struct Entry: Identifiable {
     var editImages: [ReferenceImage] { NamedSubjects.editImages(references, subjectImages: settings.subjectImages) }
     /// **The image it started from** (img2img, `RenderSettings.strength`): what « Variations » and « Redo » render again.
     var start: ReferenceImage? = nil
+    /// **The image a video ended on** (`Request.lastImage`), rendered again with the start.
+    var end: ReferenceImage? = nil
     /// **An enlargement** (`Enlarge.swift`): its factor. Its settings stay the render's — what « Reuse
     /// These Settings » and « Redo » bring back is the image it was made from.
     var enlarged: Int? = nil
@@ -86,6 +88,13 @@ struct Entry: Identifiable {
     /// **Who asked for it**: another Mac's identity (`MirrorServer`), `nil` for this Mac. A client sees
     /// only its own; what is made from an image (crop, enlargement) keeps its owner.
     var owner: Data? = nil
+    /// **A video's movie** (`Engine.Render.movie`): the MP4 with its sound, kept in memory as `png` is — `png` is then its
+    /// first frame, the poster the strip and the bar read. Saved, copied, dragged: the movie (`file`).
+    var movie: Movie.File? = nil
+
+    /// **What the entry leaves as**: a video's MP4, an image's PNG; its extension.
+    var file: Data { movie?.data ?? png }
+    var fileExtension: String { movie == nil ? "png" : "mp4" }
 
     var seconds: Double { timings.total }
     var name: String { "i\(ordinal)" }
@@ -192,6 +201,8 @@ struct Job: Identifiable {
     let references: [ReferenceImage]
     /// **The image it starts from** (img2img): re-noised to `settings.strength`, then denoised. `nil`: from noise.
     var start: ReferenceImage? = nil
+    /// **The image a video ends on** (`Request.lastImage`): held as its last frame. `nil`: none.
+    var end: ReferenceImage? = nil
     let previews: Bool
     /// The model's default number of steps: `nil` in the request if it was not changed.
     let defaultSteps: Int?

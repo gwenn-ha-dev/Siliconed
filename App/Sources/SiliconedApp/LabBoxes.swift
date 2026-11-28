@@ -42,11 +42,12 @@ struct TextBox: View {
         .onChange(of: model.rack.readySet) { model.refresh() }
     }
 
-    /// What the model reads of the text — the field greys the rest. Refused (too many images): no reference greyed.
+    /// What the model reads of the text — the field greys the rest. Refused (too many images): no reference greyed. A start
+    /// image counts only where the model holds it (a video's first frame, its `<Picture 1>`): img2img does not read it.
     private var reading: PromptReading {
         let rack = model.rack
         let carried = (try? rack.carried.get()).map { carry in
-            carry.images.filter { if case .plain(_, .start) = $0 { false } else { true } }.count
+            carry.images.filter { if case .plain(_, .start) = $0 { rack.holdsStart } else { true } }.count
         } ?? Int.max
         return PromptReading(capacity: rack.imageCapacity, carried: carried, model: rack.card?.name ?? rack.identifier)
     }

@@ -10,10 +10,13 @@ final class AppTests: XCTestCase {
 
     // ── the catalog ────────────────────────────────────────────────────────────────────────
 
-    /// Every suggested format is renderable, and every orientation is represented.
+    /// Every suggested format is renderable, and every orientation is represented — H3's video too, its portraits and
+    /// squares.
     func testRecommendedFormatsPassFormat() throws {
         for card in ModelCard.allCards {
             for f in card.formats { XCTAssertNoThrow(try Format.check(width: f.width, height: f.height), "\(f)") }
+        }
+        for card in ModelCard.allCards {
             XCTAssertEqual(Set(card.formats.map(\.orientation)), [.square, .portrait, .landscape])
         }
         XCTAssertEqual(RecommendedFormat(832, 1216).orientation, .portrait)
@@ -25,8 +28,8 @@ final class AppTests: XCTestCase {
         let denoisers: [String: any DenoisingModule] = [
             "z-image": ZImageDenoisingModule(map: ""), "anima": AnimaDenoisingModule(map: ""), "krea2": Krea2DenoisingModule(map: ""),
             "moss-image": MossImageDenoisingModule(map: "", turbo: ""), "qwen-image-2.1": QwenImage21DenoisingModule(map: ""),
-            "h3-image": H3ImageDenoisingModule(map: "")]
-        XCTAssertEqual(Model.identifiers, ["z-image", "anima", "krea2", "moss-image", "qwen-image-2.1", "h3-image"])
+            "h3-image": H3ImageDenoisingModule(map: ""), "h3": H3DenoisingModule(map: "")]
+        XCTAssertEqual(Model.identifiers, ["z-image", "anima", "krea2", "moss-image", "qwen-image-2.1", "h3-image", "h3"])
         for card in ModelCard.allCards {
             let d = denoisers[card.id]!
             XCTAssertEqual(card.defaultSteps, d.defaultSteps)

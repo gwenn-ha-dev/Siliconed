@@ -96,6 +96,22 @@ package struct ImageRGB: Sendable, Equatable {
     }
 }
 
+extension ImageRGB {
+    /// Interleaved 8-bit RGB: `round((x + 1)/2 · 255)`, the exact inverse of `x/255 · 2 − 1` on 8-bit sources — what a
+    /// reference pipeline's PIL picture is.
+    package var rgb8: Qwen3VLImages.RGB8 {
+        let plane = width * height
+        var bytes = [UInt8](repeating: 0, count: 3 * plane)
+        for c in 0..<3 {
+            for p in 0..<plane {
+                let v = (pixels[c * plane + p] + 1) / 2 * 255
+                bytes[p * 3 + c] = UInt8(max(0, min(255, v.rounded())))
+            }
+        }
+        return Qwen3VLImages.RGB8(bytes: bytes, width: width, height: height)
+    }
+}
+
 /// What a denoiser announces before starting: where it starts, how many evaluations.
 package struct DenoisingPlan: Sendable {
     /// The first step executed of the full schedule: 0 in txt2img, `t_start` in img2img.
@@ -157,6 +173,10 @@ package protocol DenoisingModule: Sendable {
     /// Whether the denoiser starts from an encoded image (img2img). By default yes; a pipeline
     /// without img2img (Qwen-Image-2.1) says no, and the chain then offers no image entry.
     var acceptsStartImage: Bool { get }
+    /// **Whether its starting image is a frame it holds** — a video's first frame, encoded once and held beside the
+    /// generated rows at every step — rather than a latent it starts from (img2img): no strength, every step run. By
+    /// default no.
+    var holdsStartImage: Bool { get }
     /// The update rules its sampler walks (`Solver`). By default Euler alone: the chain refuses
     /// another before any computation rather than render Euler under another name.
     var solvers: [Solver] { get }
@@ -197,6 +217,7 @@ package extension DenoisingModule {
     }
     func check(steps: Int, startImage: Bool) throws {}
     var acceptsStartImage: Bool { true }
+    var holdsStartImage: Bool { false }
     var solvers: [Solver] { [.euler] }
     var detailBell: Detail.Bell? { nil }
     /// Whether it honours `Request.detail`.

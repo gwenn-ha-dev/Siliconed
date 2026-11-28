@@ -73,6 +73,12 @@ extension RemoteControlHelp {
           --strength S        with --image: how far the render moves away from it — diffusers'
                               strength, 0.65 or 65%, above 0 and at most 1 (1 ignores the image).
                               Default: the model's. Jobs and images say "strength" and "start_image".
+          --last-image IMAGE|i7
+                              the video ends on this image, its last frame (a file, or an image of the
+                              history), with --image or alone. Only for a model with "last_image":
+                              true (MiniMax H3). Filled to the format, its centre kept; with no
+                              --image and no format, the format follows it. Jobs and images say
+                              "last_image".
           --preview, --no-preview
                               a preview at every step in the app (writes nothing). Default: the
                               DiT box's « Preview every step » switch.
@@ -189,6 +195,12 @@ extension RemoteControlHelp {
                               diffusers, 0.65 ou 65%, au-dessus de 0 et au plus 1 (1 ignore
                               l'image). Défaut : celle du modèle. Travaux et images disent "strength" et
                               "start_image".
+          --last-image IMAGE|i7
+                              la vidéo finit sur cette image, sa dernière (un fichier, ou une image de
+                              l'historique), avec --image ou seule. Seulement pour un modèle
+                              "last_image": true (MiniMax H3). Ajustée au format, son centre gardé ;
+                              sans --image ni format, le format la suit. Travaux et images disent
+                              "last_image".
           --preview, --no-preview
                               un aperçu à chaque pas dans l'app (n'écrit rien). Défaut : l'interrupteur
                               « Aperçu à chaque pas » de la boîte DiT.

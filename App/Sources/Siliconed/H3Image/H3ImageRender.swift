@@ -32,7 +32,7 @@ package enum H3ImageRender {
         var decoderPath: String { inputs.decoding.path }
 
         mutating func tokens() throws -> Int {
-            ids = try H3ImageText.admitted(inputs.request.prompt, tokenizer: try Tokenizer(directory: inputs.text.tokenizer))
+            ids = try MiniMaxH3Text.admitted(inputs.request.prompt, tokenizer: try Tokenizer(directory: inputs.text.tokenizer))
             return ids.count
         }
 
@@ -41,7 +41,7 @@ package enum H3ImageRender {
             var key = RenderCache.Key("H3ImageRender.encode")
             try key.file(map)
             key.integers(ids)
-            let (hidden, cached) = try RenderCache.conditioning(key, of: inputs.model) { try H3ImageRender.encode(ids, map: map) }
+            let (hidden, cached) = try RenderCache.conditioning(key, of: inputs.model) { try MiniMaxH3Text.hidden(ids, map: map) }
             self.hidden = hidden
             return cached
         }
@@ -63,28 +63,19 @@ package enum H3ImageRender {
         func prepare(height: Int, width: Int) throws -> [Preparation] {
             let file = try MapWeights.dit(inputs.denoising.map, marker: H3ImageSession.marker)
             let geometry = H3ImageSession.Geometry(latentHeight: 2 * height, latentWidth: 2 * width, text: ids.count)
-            return try Qwen3Encoder(config: .h3Image, path: inputs.text.map).prepare(tokens: ids.count)
-                + H3ImageRefiner.prepare(rows: ids.count, file: file)
+            return try Qwen3Encoder(config: .miniMaxH3, path: inputs.text.map).prepare(tokens: ids.count)
+                + MiniMaxH3Refiner.prepare(rows: ids.count, file: file)
                 + H3ImageSession.prepare(file: file, geometry: geometry, budget: MemoryBudget.machineCeiling())
         }
     }
-
-    /// **The text**: Qwen3-VL-32B's hidden_states[50] (the output of layer 49, no final norm) over the prompt's tokens,
-    /// `[T, 5120]`.
-    package static func encode(_ ids: [Int], map path: String) throws -> HostTensor {
-        guard let hidden = try Qwen3Encoder(config: .h3Image, path: path).states(ids)["hidden"] else {
-            throw ProgramError("h3-image: the encoder gave no hidden state")
-        }
-        return hidden
-    }
 }
 
-/// **MiniMax-H3-Image's denoiser**: the refined text once a prompt (`H3ImageRefiner`, its stage let go before the DiT
+/// **MiniMax-H3-Image's denoiser**: the refined text once a prompt (`MiniMaxH3Refiner`, its stage let go before the DiT
 /// opens), then the DiT's session (`H3ImageSession`), one evaluation a step at that step's point of the curve and head.
 package final class H3ImageDenoiser {
     let session: H3ImageSession
     let file: SafeTensors
-    /// The six steps' points on the curve (`H3ImageTables.curve`), read once.
+    /// The six steps' points on the curve (`MiniMaxH3Curve.curve`), read once.
     let curve: [[Float]]
     /// The refined text's rows (`refined`): a check's (`boundaries`), nil otherwise.
     package let text: [Float]?
@@ -97,9 +88,9 @@ package final class H3ImageDenoiser {
     package init(map path: String, hidden: HostTensor, latentHeight: Int, latentWidth: Int, boundaries: Bool = false) throws {
         let file = try MapWeights.dit(path, marker: H3ImageSession.marker)
         self.file = file
-        curve = try H3ImageTables.curve(file, sigmas: H3ImageDenoisingModule(map: path).sigmas(steps: 6))
+        curve = try MiniMaxH3Curve.curve(file, times: MiniMaxH3Curve.times(H3ImageDenoisingModule(map: path).sigmas(steps: 6)))
         let budget = MemoryBudget.machineCeiling()
-        let rows = try blocking { try await H3ImageRefiner.refine(hidden, file: file) }.rows
+        let rows = try blocking { try await MiniMaxH3Refiner.refine(hidden, file: file) }.rows
         text = boundaries ? rows : nil
         velocities = [Float](repeating: 0, count: LatentSpace.h3Image.channels / 4 * latentHeight * latentWidth)
         let geometry = H3ImageSession.Geometry(latentHeight: latentHeight, latentWidth: latentWidth, text: hidden.shape[0])
@@ -145,8 +136,9 @@ extension H3ImageDenoiser: RenderDenoiser {
         guard let step = H3ImageDenoisingModule.schedule.dropLast().firstIndex(of: sigma) else {
             throw ProgramError("h3-image: σ \(sigma) is not a step of the published schedule")
         }
-        var d = try velocity(latent, step: step)
-        for i in d.indices { d[i] = -d[i] }
-        return d
+        // Negated in the velocity's own storage: a `var` copy of it would be one more latent a step, outside the plan.
+        _ = try velocity(latent, step: step)
+        velocities.withUnsafeMutableBufferPointer { v in for i in v.indices { v[i] = -v[i] } }
+        return velocities
     }
 }

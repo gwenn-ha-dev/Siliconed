@@ -48,7 +48,7 @@ extension LabModel {
     /// The model's start is an img2img's.
     var startIsImg2Img: Bool { capacity == 0 && startsFromImage }
 
-    var offeredRoles: [LabInputs.Role] { LabInputs.roles(capacity: capacity, startsFromImage: startsFromImage) }
+    var offeredRoles: [LabInputs.Role] { LabInputs.roles(capacity: capacity, startsFromImage: startsFromImage, endsOnImage: rack.holdsStart) }
 
     // MARK: What waits, gesture by gesture
 

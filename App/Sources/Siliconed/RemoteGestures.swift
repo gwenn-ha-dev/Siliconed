@@ -147,12 +147,13 @@ package enum GestureOrder: Equatable, Sendable {
         /// Image N's « Describe », written in the text at the caret.
         case describe(image: Int, wait: Bool)
 
-        /// A role as the command names it: `edited`, `reference`, `start`, `none`.
+        /// A role as the command names it: `edited`, `reference`, `start`, `end`, `none`.
         package static func role(named word: String) -> LabInputs.Role? {
             switch word.lowercased() {
             case "edited": .edited
             case "reference": .reference
             case "start": .start
+            case "end": .end
             case "none": .neutral
             default: nil
             }

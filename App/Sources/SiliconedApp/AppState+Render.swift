@@ -36,16 +36,19 @@ extension AppState {
                                           solver: effectiveSolver)
             // **The subjects the text cites, translated here** (`namedJob`): their pictures after the edit's, the model
             // reading the rewrite, the text kept as typed.
+            let (start, end) = (usedStart, usedEnd)
             let used = namedJob(expanded, settings: &settings, references: edit, model: model(identifier),
-                                capacity: mirror != nil ? imageCapacity : nil)
-            let start = usedStart
-            if start != nil { settings.strength = startStrength }
+                                capacity: mirror != nil ? imageCapacity : nil,
+                                holding: holdsStart ? [start, end].compactMap { $0 }.count : 0)
+            // A frame the model holds has no strength (`holdsStart`): the image goes all the same (`Job.start`).
+            if start != nil && !holdsStart { settings.strength = startStrength }
             let plan = expectedPlan(steps: steps, format: format, strength: settings.strength)
             var job = Job(ordinal: nextJobNumber(), settings: settings,
                           seeds: [firstNumber],
                           references: used, previews: previews,
                           defaultSteps: card?.defaultSteps, plan: plan)
             job.start = start
+            job.end = end
             return job
         })
     }
@@ -57,13 +60,13 @@ extension AppState {
         var settings = RenderSettings(identifier: identifier, modelName: card?.name ?? identifier, prompt: prompt,
                                       format: format, steps: steps, loras: activeLoRAs, references: renderReferences.count,
                                       variations: variations, detail: effectiveDetail, solver: effectiveSolver)
-        if usedStart != nil { settings.strength = startStrength }
+        if usedStart != nil && !holdsStart { settings.strength = startStrength }
         followsRender = false
         if let mirror {
-            do { try mirror.explore(g, settings: settings, references: renderReferences, start: usedStart) }
+            do { try mirror.explore(g, settings: settings, references: renderReferences, start: usedStart, end: usedEnd) }
             catch { problem = Problem(error); flash(Problem(error).text) }
         } else {
-            enqueueGrid(g, settings: settings, references: renderReferences, previews: previews, named: true, start: usedStart)
+            enqueueGrid(g, settings: settings, references: renderReferences, previews: previews, named: true, start: usedStart, end: usedEnd)
         }
     }
 
@@ -71,12 +74,13 @@ extension AppState {
     /// will lay their images out — the path of a series and of `silicontrol grid`. `settings`:
     /// what the cells share, the prompt as typed. `named`: each cell's `@name`s translated as a render's
     /// are (`namedJob`). `owner`: another Mac's (`MirrorServer`), whose series this window does not open (`shows`).
-    /// `start`: the starting image every cell renders from (img2img, at `settings.strength`) — dropped by a cell whose model
-    /// does not start from one (a models axis).
+    /// `start`: the starting image every cell renders from (img2img, at `settings.strength`; a video's first frame,
+    /// without) — dropped by a cell whose model does not start from one (a models axis). `end`: a video's last frame,
+    /// dropped by a cell whose model does not hold its frames.
     @discardableResult
     func enqueueGrid(_ grid: RenderGrid, settings: RenderSettings, references: [ReferenceImage], previews: Bool,
                      named: Bool = false, owner: Data? = nil,
-                     shows: Bool = true, start: ReferenceImage? = nil) -> (run: GridRun, jobs: [Job]) {
+                     shows: Bool = true, start: ReferenceImage? = nil, end: ReferenceImage? = nil) -> (run: GridRun, jobs: [Job]) {
         lastGrid += 1
         let jobs = grid.cells.map { cell in
             var s = settings
@@ -92,21 +96,27 @@ extension AppState {
             var used = cell.image.map { references.indices.contains($0) ? [references[$0]] : [] } ?? references
             s.references = used.count
             let model = try? Model.named(s.identifier, in: library)
+            // A cell whose model does not start from an image renders from noise; one that holds it reads it as image 1.
+            let cellStart = start != nil && model?.chain.acceptsStartImage == true ? start : nil
+            let holds = model?.chain.denoising.holdsStartImage == true
+            let cellEnd = holds && model?.chain.acceptsStartImage == true ? end : nil
             if named {
-                used = namedJob(cell.prompt, settings: &s, references: used, model: model,
-                                capacity: mirror != nil ? imageCapacity : nil)
+                used = namedJob(cell.prompt, settings: &s, references: used, model: model, capacity: mirror != nil ? imageCapacity : nil,
+                                holding: holds ? [cellStart, cellEnd].compactMap { $0 }.count : 0)
             }
             // A models axis: a cell whose sampler walks Euler only renders Euler (its caption says none).
             if let model, !model.chain.denoising.solvers.contains(s.solver) { s.solver = .euler }
             // …and a cell whose model offers no Detail renders Normal.
             if let model, !model.chain.denoising.acceptsDetail { s.detail = .normal }
-            // …and a cell whose model does not start from an image renders from noise.
-            let cellStart = start != nil && model?.chain.acceptsStartImage == true ? start : nil
-            if cellStart == nil { s.strength = nil }
+            // A frame the cell's model holds has no strength; an img2img cell of a series whose base holds its frame takes
+            // its family's.
+            if cellStart == nil || holds { s.strength = nil }
+            else if s.strength == nil { s.strength = StartImage.defaultStrength(for: card?.family) }
             let plan = model.map { Self.plan($0.chain.denoising, steps: s.steps, format: s.format, strength: s.strength) }
             var job = Job(ordinal: nextJobNumber(), settings: s, seeds: [cell.seed], references: used,
                           previews: previews, defaultSteps: card?.defaultSteps, plan: plan)
             job.start = cellStart
+            job.end = cellEnd
             job.owner = owner
             return job
         }

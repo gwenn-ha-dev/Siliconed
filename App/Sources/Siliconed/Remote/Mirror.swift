@@ -61,6 +61,8 @@ package struct RemoteReference: Codable, Equatable, Sendable {
         /// The starting image a history image was rendered from (« Variations » and « Redo » of an img2img): it stays on
         /// the lender too.
         case startOf(Int)
+        /// The last image a history video ended on: it stays on the lender too.
+        case endOf(Int)
     }
     package var origin: Origin
     package var name: String
@@ -71,7 +73,7 @@ package struct RemoteReference: Codable, Equatable, Sendable {
 
     package var blob: UInt32? {
         switch origin {
-        case .history, .ofImage, .startOf: nil
+        case .history, .ofImage, .startOf, .endOf: nil
         case .file(let b), .image(let b): b
         }
     }
@@ -144,13 +146,15 @@ package struct RemoteJob: Codable, Equatable, Sendable {
     /// a history image published back says of itself.
     package var start: RemoteReference?
     package var strength: Double?
+    /// **A video's last frame** (`Request.lastImage`): read only where the lender's model holds its frames.
+    package var end: RemoteReference?
 
     package init(ordinal: Int, model: String, modelName: String, prompt: String, width: Int, height: Int, steps: Int,
                  defaultSteps: Int?, loras: [RemoteLoRA], seeds: [UInt64], detail: Detail, solver: Solver,
                  previews: Bool, references: [RemoteReference] = [],
                  variations: [Variation] = [], modelPrompt: String? = nil, subjectImages: Int? = nil,
-                 start: RemoteReference? = nil, strength: Double? = nil) {
-        self.start = start; self.strength = strength
+                 start: RemoteReference? = nil, strength: Double? = nil, end: RemoteReference? = nil) {
+        self.start = start; self.strength = strength; self.end = end
         self.references = references; self.variations = variations
         self.modelPrompt = modelPrompt; self.subjectImages = subjectImages
         self.ordinal = ordinal; self.model = model; self.modelName = modelName; self.prompt = prompt
@@ -159,8 +163,8 @@ package struct RemoteJob: Codable, Equatable, Sendable {
         self.previews = previews
     }
 
-    /// Every image the request carries, the start last: what the lender waits for before judging it.
-    package var images: [RemoteReference] { references + (start.map { [$0] } ?? []) }
+    /// Every image the request carries, the start and the end last: what the lender waits for before judging it.
+    package var images: [RemoteReference] { references + [start, end].compactMap { $0 } }
 }
 
 /// The queue and the render under way.
@@ -189,7 +193,8 @@ package struct RemoteQueue: Codable, Equatable, Sendable {
     package init() {}
 }
 
-/// One history image; its PNG is the blob `png` that follows the message.
+/// One history image; its PNG is the blob `png` that follows the message — a video's movie in the same blob, after it,
+/// as the worker sends it (`WorkerRender.Movie`).
 package struct RemoteEntry: Codable, Equatable, Sendable {
     package var ordinal: Int
     package var job: RemoteJob
@@ -206,11 +211,17 @@ package struct RemoteEntry: Codable, Equatable, Sendable {
     /// An enlargement's source, by its history ordinal (`nil`: it left the history): the borrowing Mac lays
     /// it under the enlarged image, as the curtain does here — it has no original of its own.
     package var enlargedFrom: Int?
+    /// A video's movie: its bytes at the blob's end, its frames and their rate.
+    package var movie: Movie?
+    package struct Movie: Codable, Equatable, Sendable {
+        package var bytes: Int, frames: Int, framesPerSecond: Int
+        package init(bytes: Int, frames: Int, framesPerSecond: Int) { (self.bytes, self.frames, self.framesPerSecond) = (bytes, frames, framesPerSecond) }
+    }
 
     package init(ordinal: Int, job: RemoteJob, width: Int, height: Int, seed: UInt64, timings: Engine.Timings,
                  footprints: Engine.Footprints, evaluations: Int, metadata: [String: String], png: UInt32,
-                 enlarged: Int? = nil, cropped: Crop.Box? = nil, enlargedFrom: Int? = nil) {
-        self.enlarged = enlarged; self.cropped = cropped; self.enlargedFrom = enlargedFrom
+                 enlarged: Int? = nil, cropped: Crop.Box? = nil, enlargedFrom: Int? = nil, movie: Movie? = nil) {
+        self.enlarged = enlarged; self.cropped = cropped; self.enlargedFrom = enlargedFrom; self.movie = movie
         self.ordinal = ordinal; self.job = job; self.width = width; self.height = height; self.seed = seed
         self.timings = timings; self.footprints = footprints; self.evaluations = evaluations
         self.metadata = metadata; self.png = png
@@ -224,6 +235,8 @@ package struct RemoteTraits: Codable, Equatable, Sendable {
     package var readsImages: Bool
     /// Whether its chain starts from an image (`Chain.acceptsStartImage`): the rack's starting image, img2img.
     package var startsFromImage: Bool
+    /// Whether that image is a frame it holds (`DenoisingModule.holdsStartImage`): no strength.
+    package var holdsStartImage: Bool
     package var acceptsDetail: Bool
     /// The step counts the denoiser has a schedule for, among 1…50.
     package var steps: [Int]
@@ -231,10 +244,11 @@ package struct RemoteTraits: Codable, Equatable, Sendable {
     package var text: String?, encoding: String?, decoding: String?
     /// How this model's weights are stored on the lending Mac (`WeightFormats`): the rack's labels.
     package var weights: WeightFormats
-    package init(maxReferences: Int, readsImages: Bool, startsFromImage: Bool, acceptsDetail: Bool, steps: [Int],
-                 text: String?, encoding: String?, decoding: String?, weights: WeightFormats) {
+    package init(maxReferences: Int, readsImages: Bool, startsFromImage: Bool, holdsStartImage: Bool = false, acceptsDetail: Bool,
+                 steps: [Int], text: String?, encoding: String?, decoding: String?, weights: WeightFormats) {
         self.weights = weights
         self.maxReferences = maxReferences; self.readsImages = readsImages; self.startsFromImage = startsFromImage
+        self.holdsStartImage = holdsStartImage
         self.acceptsDetail = acceptsDetail
         self.steps = steps; self.text = text; self.encoding = encoding; self.decoding = decoding
     }

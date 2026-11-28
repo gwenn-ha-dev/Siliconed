@@ -180,7 +180,7 @@ extension RemoteControlHelp {
         silicontrol lab text "<text>"
         silicontrol lab generate
         silicontrol lab add <image|i7> …
-        silicontrol lab role <n> edited|reference|start|none
+        silicontrol lab role <n> edited|reference|start|end|none
         silicontrol lab remove <n>
         silicontrol lab rewrite [--wait]
         silicontrol lab describe <n> [--wait]
@@ -200,9 +200,10 @@ extension RemoteControlHelp {
                                        three at most with the subjects the text cites), none elsewhere
           lab role N ROLE              edited · reference (Qwen-Image-2.1) · start (Z-Image, Anima, Krea 2,
                                        MOSS-Image: the render starts from it, the size takes the model's
-                                       format nearest its proportions) · none. One image to edit and one
-                                       start: choosing another sends the previous image to edit to the
-                                       references, the previous start to none.
+                                       format nearest its proportions; MiniMax H3: the video's first frame)
+                                       · end (MiniMax H3: the video's last frame) · none. One image to edit,
+                                       one start and one end: choosing another sends the previous image to
+                                       edit to the references, the previous start or end to none.
           lab remove N                 takes image N out
           lab rewrite                  the Text box's « Rewrite »: its text rewritten for the model it writes for (the
                                        rack's), IN THE TEXT, token by token with its marks (additions, removals struck) —
@@ -239,7 +240,7 @@ extension RemoteControlHelp {
         silicontrol lab text "<text>"
         silicontrol lab generate
         silicontrol lab add <image|i7> …
-        silicontrol lab role <n> edited|reference|start|none
+        silicontrol lab role <n> edited|reference|start|end|none
         silicontrol lab remove <n>
         silicontrol lab rewrite [--wait]
         silicontrol lab describe <n> [--wait]
@@ -260,9 +261,11 @@ extension RemoteControlHelp {
                                        ailleurs
           lab role N RÔLE              edited (à éditer) · reference (Qwen-Image-2.1) · start (Z-Image,
                                        Anima, Krea 2, MOSS-Image : le rendu part d'elle, la taille prend le
-                                       format du modèle le plus proche de ses proportions) · none (aucun).
-                                       Une image à éditer et un départ : en choisir une autre envoie la
-                                       précédente image à éditer aux références, le départ précédent à aucun.
+                                       format du modèle le plus proche de ses proportions ; MiniMax H3 : la
+                                       première image de la vidéo) · end (MiniMax H3 : la dernière image de la
+                                       vidéo) · none (aucun). Une image à éditer, un départ et une fin : en
+                                       choisir une autre envoie la précédente image à éditer aux références,
+                                       le départ ou la fin précédents à aucun.
           lab remove N                 retire l'image N
           lab rewrite                  « Réécrire » de la boîte Texte : son texte réécrit pour le modèle pour lequel elle
                                        écrit (celui du rack), DANS LE TEXTE, jeton par jeton avec ses marques (ajouts,

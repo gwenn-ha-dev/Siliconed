@@ -97,7 +97,9 @@ struct CustomSize: View {
             } else {
                 // The chosen model's rules (`Format.check`): never a multiple, a side nor an area it would refuse.
                 Group {
-                    if app.formatMinimumArea > 0 {
+                    if let most = app.formatMaximumArea, let n = app.formatMaximumRatio {
+                        Text("Width × height: each side a multiple of \(String(app.formatMultiple)), from 1:\(String(n)) to \(String(n)):1, the area \(Format.areaLabel(most)) at most.")
+                    } else if app.formatMinimumArea > 0 {
                         Text("Width × height: each side from 512 to \(String(app.formatMaximumSide)) and a multiple of \(String(app.formatMultiple)), the area \(Format.areaLabel(app.formatMinimumArea)) at least.")
                     } else {
                         Text("Width × height: each side from 512 to \(String(app.formatMaximumSide)) and a multiple of \(String(app.formatMultiple)).")

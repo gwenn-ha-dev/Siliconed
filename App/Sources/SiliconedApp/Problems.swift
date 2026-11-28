@@ -132,6 +132,10 @@ struct Problem: Equatable, Sendable {
                 return String(localized: "\(Figures.size(w, h)): this model draws \(String(bound)) px at most on a side.")
             case .areaTooSmall:
                 return String(localized: "\(Figures.size(w, h)): this model draws no less than the area of \(Format.areaLabel(bound)).")
+            case .areaTooLarge:
+                return String(localized: "\(Figures.size(w, h)): this model draws no more than the area of \(Format.areaLabel(bound)).")
+            case .ratioTooFar:
+                return String(localized: "\(Figures.size(w, h)): this model draws from 1:\(String(bound)) to \(String(bound)):1.")
             }
         case .formatUnreadable(let t):                               // format_unreadable
             return String(localized: "“\(t)” isn’t a size: write it as width × height, like 832x1216.")
@@ -172,6 +176,8 @@ struct Problem: Equatable, Sendable {
             return String(localized: "A strength of \(Figures.strength(s)) leaves no step out of \(steps).")
         case .imageToImageUnsupported(let m):                        // image_to_image_unsupported
             return String(localized: "\(name(m)) doesn’t start from an image.")
+        case .lastImageUnsupported(let m):                           // last_image_unsupported
+            return String(localized: "\(name(m)) doesn’t end on an image.")
         case let .solverUnsupported(s, m):                           // solver_unsupported
             // The solver's name as the rack shows it (« DPM++ 2M »), not its raw value (« dpmpp-2m »).
             return String(localized: "\(name(m)) doesn’t offer the \(Solver(rawValue: s)?.choice ?? s) solver.")
@@ -183,6 +189,8 @@ struct Problem: Equatable, Sendable {
             return String(localized: "The image couldn’t be encoded as PNG.")
         case .imageWriteFailed(let f):                               // image_write_failed
             return String(localized: "The image couldn’t be saved to \(f).")
+        case .videoWriteFailed(let f):                               // video_write_failed
+            return String(localized: "The video couldn’t be saved to \(f).")
         case let .unsupportedLoRA(f, reason):                        // unsupported_lora
             switch reason {
             case .notALoRA: return String(localized: "\(file(f)) is a model, not a LoRA.")
@@ -320,13 +328,15 @@ struct Problem: Equatable, Sendable {
             return String(localized: "Increase the strength, or the number of steps.")
         case .imageToImageUnsupported:
             return String(localized: "Give the image as image 1 of an edit, and say what changes.")
+        case .lastImageUnsupported:
+            return String(localized: "Remove the last image.")
         case .solverUnsupported:
             return String(localized: "Choose Euler.")
         case .detailUnsupported:
             return String(localized: "Choose Normal.")
         case .imageUnreadable:
             return String(localized: "Choose a PNG, JPEG or HEIC image.")
-        case .imageWriteFailed:
+        case .imageWriteFailed, .videoWriteFailed:
             return String(localized: "Check that the folder exists and that you can write to it.")
         case .unsupportedLoRA(_, .notALoRA):
             return String(localized: "Import it as a model instead.")

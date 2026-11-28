@@ -77,7 +77,7 @@ package enum QwenImage21Render {
         mutating func encode(ahead: Stage.Ahead?) throws -> Bool {
             let (ids, rows, dropped, map) = (ids, self.rows, self.dropped, text.map)
             let slots = Array(rows.dropFirst(dropped))
-            let pictures = try references.map { try Qwen3VLImages.pixels(QwenImage21References.rgb8($0)) }
+            let pictures = try references.map { try Qwen3VLImages.pixels($0.rgb8) }
             var key = RenderCache.Key("QwenImage21Render.encode")
             try key.file(map)
             key.integers(ids)

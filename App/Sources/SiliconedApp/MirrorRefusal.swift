@@ -30,6 +30,8 @@ extension AppRefusal {
             String(localized: "This image is already at the smallest size, \(String(side)) px")
         case .cropOutside(let w, let h):
             String(localized: "the frame leaves the image (\(Figures.size(w, h)))")
+        case .cropVideo:
+            String(localized: "A video can’t be cropped")
         case .cropWhole:
             String(localized: "the whole image is not a crop")
         case .imagesNotRestorable:

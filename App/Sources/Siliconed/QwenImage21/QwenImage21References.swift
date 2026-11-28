@@ -47,25 +47,11 @@ package enum QwenImage21References {
     package static func prepared(_ image: ImageRGB, resolution: Int = outputResolution) -> ImageRGB {
         let size = Qwen3VLImages.conditionSize(width: image.width, height: image.height, resolution: resolution)
         guard let rgba = image.rgba else {
-            return self.image(PillowResample.lanczos(rgb8(image), width: size.width, height: size.height))
+            return self.image(PillowResample.lanczos(image.rgb8, width: size.width, height: size.height))
         }
         let resized = PillowAlpha.lanczos(rgba, width: image.width, height: image.height, toWidth: size.width, toHeight: size.height)
         let white = PillowAlpha.overWhite(resized, width: size.width, height: size.height)
         return ImageRGB(pixels: self.image(white).pixels, height: size.height, width: size.width, rgba: resized)
-    }
-
-    /// `[3, h, w]` in `[-1, 1]` → interleaved 8-bit RGB: `round((x + 1)/2 · 255)`, the exact inverse of `image` on
-    /// 8-bit sources.
-    package static func rgb8(_ image: ImageRGB) -> Qwen3VLImages.RGB8 {
-        let plane = image.width * image.height
-        var bytes = [UInt8](repeating: 0, count: 3 * plane)
-        for c in 0..<3 {
-            for p in 0..<plane {
-                let v = (image.pixels[c * plane + p] + 1) / 2 * 255
-                bytes[p * 3 + c] = UInt8(max(0, min(255, v.rounded())))
-            }
-        }
-        return Qwen3VLImages.RGB8(bytes: bytes, width: image.width, height: image.height)
     }
 
     /// 8-bit RGB → `[3, h, w]` in `[-1, 1]`, as `VaeImageProcessor` makes it (`x/255`, then `2x − 1`).

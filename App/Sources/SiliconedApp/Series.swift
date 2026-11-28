@@ -80,7 +80,7 @@ extension AppState {
         case .group, .seeds: true
         case .loraStrength(let path): activeLoRAs.contains { $0.path == path }
         case .comparedLoRAs: !compatibleLoras.isEmpty
-        case .startStrength: usedStart != nil
+        case .startStrength: usedStart != nil && !holdsStart
         case .solver: offeredSolvers.count > 1
         case .detail: offersDetail
         }
@@ -136,7 +136,7 @@ extension AppState {
                 y = a
             }
             let g = try RenderGrid(.init(prompt: prompt, seed: seed, steps: steps, loraStrengths: activeLoRAs.map(\.strength),
-                                         images: references.count, start: usedStart != nil), x: x, y: y)
+                                         images: references.count, start: usedStart != nil && !holdsStart), x: x, y: y)
             guard !refusesNegativeStrength(g) else { throw .gridRefused(reason: .invalidValue) }
             return g
         }

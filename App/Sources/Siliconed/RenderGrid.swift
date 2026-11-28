@@ -107,7 +107,8 @@ package struct RenderGrid: Equatable, Sendable {
         package var loraStrengths: [Double]
         /// How many images the edit has — what an image axis splits (0: no edit).
         package var images: Int
-        /// Whether the cells start from an image (img2img) — what a start strength axis needs.
+        /// Whether the cells start from an image with a strength (img2img, not a frame the model holds) — what a start
+        /// strength axis needs.
         package var start: Bool
 
         package init(prompt: String, seed: UInt64, steps: Int, loraStrengths: [Double] = [], images: Int = 0,

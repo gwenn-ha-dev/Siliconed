@@ -230,6 +230,16 @@ extension AppState {
     func save(_ entry: Entry) async -> Bool {
         let panel = NSSavePanel()
         let base = exportName(entry)
+        // A video: its MP4, no format to choose — the panel has asked before replacing a file of that name.
+        if entry.movie != nil {
+            panel.allowedContentTypes = [.mpeg4Movie]
+            panel.nameFieldStringValue = base + ".mp4"
+            panel.canCreateDirectories = true
+            guard panel.runModal() == .OK, let url = panel.url else { return false }
+            do { try write(entry, to: url) } catch { problem = Problem(error); return false }
+            flash(String(localized: "Saved: \(url.lastPathComponent)"))
+            return true
+        }
         panel.allowedContentTypes = [exportFormat.type]
         panel.nameFieldStringValue = base + "." + exportFormat.fileExtension
         panel.canCreateDirectories = true
@@ -239,7 +249,7 @@ extension AppState {
         panel.accessoryView = accessory
         guard panel.runModal() == .OK, let url = panel.url else { return false }
         exportFormat = ExportFormat(extension: url.pathExtension) ?? exportFormat
-        if let failed = await written([entry], as: ExportFormat(extension: url.pathExtension) ?? .png, at: { _ in url }) {
+        if let failed = await written([entry], as: ExportFormat(extension: url.pathExtension) ?? .png, at: { _, _ in url }) {
             problem = Problem(EngineError.imageWriteFailed(file: failed.path))
             return false
         }
@@ -285,8 +295,9 @@ extension AppState {
         guard panel.runModal() == .OK, let folder = panel.url else { return false }
         exportFormat = ExportFormat.allCases[max(kind.indexOfSelectedItem, 0)]
         let ext = exportFormat.fileExtension
-        if let failed = await written(entries, as: exportFormat, at: { Self.freeURL(in: folder, base: $0, ext: ext) }) {
-            problem = Problem(EngineError.imageWriteFailed(file: failed.path))
+        if let failed = await written(entries, as: exportFormat, at: { Self.freeURL(in: folder, base: $0, ext: $1 ?? ext) }) {
+            problem = Problem(failed.pathExtension == "mp4" ? EngineError.videoWriteFailed(file: failed.path)
+                                                            : EngineError.imageWriteFailed(file: failed.path))
             return false
         }
         flash(String(localized: "\(entries.count) images exported to \(folder.lastPathComponent)"))
@@ -319,25 +330,41 @@ extension AppState {
         return url
     }
 
-    /// Writes an image as its extension says (`ExportFormat.file`), and counts it as saved — one image, for the remote control.
-    func write(_ entry: Entry, to url: URL) throws {
+    /// Writes an image as its extension says (`ExportFormat.file`), and counts it as saved — one image, for the remote control
+    /// and the panel. The file written: a video leaves as its movie, `url` with the extension `mp4`, whatever it was given.
+    @discardableResult
+    func write(_ entry: Entry, to url: URL) throws -> URL {
+        if let movie = entry.movie {
+            let url = url.pathExtension == "mp4" ? url : url.deletingPathExtension().appendingPathExtension("mp4")
+            do { try movie.data.write(to: url, options: .atomic) } catch { throw EngineError.videoWriteFailed(file: url.path) }
+            saved.insert(entry.id)
+            return url
+        }
         guard let data = (ExportFormat(extension: url.pathExtension) ?? .png).file(entry.png) else {
             throw EngineError.imageWriteFailed(file: url.path)
         }
         try PNG.write(data, to: url.path)
         saved.insert(entry.id)
+        return url
     }
 
     /// **Images written off the main thread**: JPEG and HEIC decode and encode each one again, seconds for a lot. Each file
-    /// takes its place as it is written (`place`, given the export name, sees those written before it); the images written
-    /// count as saved. The file the writing failed on, if it did — those before it are written.
+    /// takes its place as it is written (`place`, given the export name and a video's extension, `mp4`, sees those written
+    /// before it); the images written count as saved. The file the writing failed on, if it did — those before it are written.
     private func written(_ entries: [Entry], as format: ExportFormat,
-                         at place: @escaping @Sendable (String) -> URL) async -> URL? {
-        let items = entries.map { (id: $0.id, png: $0.png, base: exportName($0)) }
+                         at place: @escaping @Sendable (String, String?) -> URL) async -> URL? {
+        let items = entries.map { (id: $0.id, png: $0.png, movie: $0.movie?.data, base: exportName($0)) }
         let (done, failed) = await Task.detached(priority: .userInitiated) { () -> ([Entry.ID], URL?) in
             var done: [Entry.ID] = []
             for item in items {
-                let url = place(item.base)
+                if let movie = item.movie {
+                    // A video of the lot leaves as its movie, beside the images.
+                    let url = place(item.base, "mp4")
+                    guard (try? movie.write(to: url, options: .withoutOverwriting)) != nil else { return (done, url) }
+                    done.append(item.id)
+                    continue
+                }
+                let url = place(item.base, nil)
                 guard let data = format.file(item.png), (try? PNG.write(data, to: url.path)) != nil else { return (done, url) }
                 done.append(item.id)
             }
@@ -356,7 +383,8 @@ extension AppState {
         pasteboard.clearContents()
         pasteboard.writeObjects(entries.map { e in
             let item = NSPasteboardItem()
-            item.setData(e.png, forType: .png)
+            if let movie = e.movie { item.setData(movie.data, forType: NSPasteboard.PasteboardType(UTType.mpeg4Movie.identifier)) }
+            else { item.setData(e.png, forType: .png) }
             return item
         })
         flash(entries.count == 1 ? String(localized: "Image copied") : String(localized: "\(entries.count) images copied"))
@@ -364,7 +392,9 @@ extension AppState {
 
     /// What a drag out of the strip or the canvas carries, and what Share sends: the PNG, under its
     /// export name. Nothing is written before the drop: the receiver writes it.
-    func transferable(_ e: Entry) -> PNGImage { PNGImage(data: e.png, name: exportName(e) + ".png") }
+    func transferable(_ e: Entry) -> PNGImage {
+        PNGImage(data: e.file, name: exportName(e) + "." + e.fileExtension, type: e.movie == nil ? .png : .mpeg4Movie)
+    }
 
     /// The `silicontrol` command that redoes what « Generate » would — the equivalent of Draw Things Headless's "Copy as
     /// curl", for the `silicontrol` command shipped in the bundle: `add`, or `grid` when something varies (the series' two
@@ -401,7 +431,12 @@ extension AppState {
             if let w = word(start) { pieces += ["--image", w] } else {
                 notes.append(String(localized: "the starting image has no file: save it, then --image FILE"))
             }
-            pieces += ["--strength", String(format: "%.2f", startStrength)]
+            if !holdsStart { pieces += ["--strength", String(format: "%.2f", startStrength)] }
+        }
+        if usedEnd != nil, let end = inputs.first(where: { $0.role == .end })?.shown {
+            if let w = word(end) { pieces += ["--last-image", w] } else {
+                notes.append(String(localized: "the last image has no file: save it, then --last-image FILE"))
+            }
         }
         if !variations.isEmpty {
             notes.append(String(localized: "the variations have no option: save the image, then silicontrol again FILE.png"))

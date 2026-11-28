@@ -157,8 +157,10 @@ package final class Engine: Sendable {
         package let seed: UInt64
         package let steps: Int
         package let loras: [LoRAEntry]
-        /// The image, planar `[3, height, width]`, fp32 around `[-1, 1]` (not clamped).
+        /// The image, planar `[3, height, width]`, fp32 around `[-1, 1]` (not clamped); a video's first frame, its poster.
         package let image: ImageRGB
+        /// **A video's movie** (a family of `FamilyTraits.video`): the MP4 with its sound; `nil` for an image.
+        package var movie: Movie.File? = nil
         /// The evaluations done.
         package let evaluations: Int
         /// The img2img strength; `nil` in txt2img. Stamped as the render hands the image over (`renderBatchOnQueue`).
@@ -221,8 +223,11 @@ package final class Engine: Sendable {
         }
 
         /// **The strength a render of `request` is recorded with**: the starting image's, `nil` without one — an edit's
-        /// references are not a starting image.
-        package static func strength(of request: Request) -> Double? { request.image != nil ? request.strength : nil }
+        /// references are not a starting image, nor is a frame the model holds (`DenoisingModule.holdsStartImage`): no
+        /// step of it is skipped, whatever the request's strength field holds.
+        package static func strength(of request: Request, holdsStart: Bool) -> Double? {
+            request.image != nil && !holdsStart ? request.strength : nil
+        }
 
         /// What a LoRA is known by outside the app: its name and the sha256 of the
         /// `.safetensors` it was imported from, `nil` when it is not known.

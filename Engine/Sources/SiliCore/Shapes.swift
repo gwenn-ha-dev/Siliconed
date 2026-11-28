@@ -33,6 +33,17 @@ extension Aicode.Block {
         return add(Aicode.Op("primitive.pad_v1", operands: [x, pads, zero], results: [Aicode.tensor(shape, e)], properties: [.attribute(Aicode.constantPadding)]))[0]
     }
 
+    /// **`x` grown along `axis` by its mirror**, torch's `F.pad(mode="reflect")`: `before` values ahead (`x[before]` …
+    /// `x[1]`), `after` behind (`x[n − 2]` … `x[n − 1 − after]`), the edge itself not repeated. Slices and one concat:
+    /// what the mirror is, whatever mode `pad_v1` would number it.
+    public func reflected(_ x: Int, axis: Int, before: Int, after: Int) -> Int {
+        let n = Aicode.shape(types[x]).shape[axis]
+        precondition(before < n && after < n, "a mirror of \(before) and \(after) on \(n)")
+        let ahead = (0..<before).map { slice(x, axis: axis, start: before - $0, size: 1) }
+        let behind = (0..<after).map { slice(x, axis: axis, start: n - 2 - $0, size: 1) }
+        return before + after == 0 ? x : concat(ahead + [x] + behind, axis: axis)
+    }
+
     public func concat(_ xs: [Int], axis: Int) -> Int {
         var (s, e) = Aicode.shape(types[xs[0]])
         s[axis] = xs.reduce(0) { $0 + Aicode.shape(types[$1]).shape[axis] }

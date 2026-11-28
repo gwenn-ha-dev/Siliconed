@@ -27,6 +27,8 @@ package enum AppRefusal: Codable, Equatable, Sendable {
     case queueFull
     case enlargeModelDownload, enlargeFailed
     case cropNeeds(side: Int), cropSmallest(side: Int)
+    /// A video: its poster is no picture to cut.
+    case cropVideo
     /// A crop's frame that leaves the image (its size), or that is the whole image (`CropSpec.resolve`).
     case cropOutside(width: Int, height: Int), cropWhole
     /// A restore asked for images the session's trash no longer holds (it holds 64 per Mac, and empties when this Mac quits).

@@ -68,9 +68,10 @@ public final class Layers: @unchecked Sendable {
         return b
     }
 
-    /// **The layers of `d` under `budget`**, opened (`Block.open`, the GPU alone).
-    public static func open(_ device: MTLDevice, _ d: Declaration, files: [SafeTensors], budget: Int) async throws -> Layers {
-        Layers(d, try await Block.open(device, block(d), files: files, budget: budget, share: .gpu))
+    /// **The layers of `d` under `budget`**, opened (`Block.open`, the GPU alone), over `pending` bytes the caller will
+    /// hold beside them that are not allocated yet.
+    public static func open(_ device: MTLDevice, _ d: Declaration, files: [SafeTensors], budget: Int, pending: Int = 0) async throws -> Layers {
+        Layers(d, try await Block.open(device, block(d), files: files, budget: budget, share: .gpu, pending: pending))
     }
 
     /// **What `open` would specialize**, its assets written (`Block.prepare`).

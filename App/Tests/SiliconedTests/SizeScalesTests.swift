@@ -122,9 +122,10 @@ final class SizeScalesTests: XCTestCase {
 
     /// **4K is offered to the model made for it alone.** The engine renders 4096² for most families (Z-Image's positions
     /// reach 8192 px a side), but their recipes stop at 2048²: the table does not offer them four times their largest
-    /// size. Their 1K and 2K are offered exactly as the preflight takes them (Anima's 2K, the square alone).
+    /// size. Their 1K and 2K are offered exactly as the preflight takes them (Anima's 2K, the square alone). The table is
+    /// the pictures': a video's canvas is its publisher's (`FamilyTraits.video`).
     func testFourKIsOfferedToH3ImageAlone() {
-        for family in Family.allCases {
+        for family in Family.allCases where !family.traits.video {
             for ratio in SizeScales.ratios {
                 let c = cell(ratio, .fourK)
                 XCTAssertEqual(SizeScales.offers(c, family: family), family == .h3Image, "\(family) \(ratio)")

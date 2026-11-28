@@ -10,7 +10,7 @@ import Foundation
 //                    the images: blobs, before their call
 //     worker → app   event(id, …) · written(id, …) · erased(id, bytes) · finished(id) · failed(id, error)
 //                    preparing(what it compiles, or nil), outside any call
-//                    an image or a preview: a blob, before its event
+//                    an image or a preview: a blob, before its event (a video's movie in its image's blob, after it)
 //
 // **One piece of work at a time**: the worker runs its calls in their order, a call waiting for the one before it. A
 // cancelled call still ends with `finished` or `failed`: until then the worker computes, and the app's fuse watches.
@@ -21,7 +21,7 @@ import Foundation
 /// `version` goes up with any change to what crosses below; the hello's own shape never changes — every build reads it
 /// first.
 package struct WorkerHello: Codable, Sendable, Equatable {
-    package static let version = 11
+    package static let version = 13
     package var protocolVersion: Int
 
     package init(protocolVersion: Int = WorkerHello.version) { self.protocolVersion = protocolVersion }
@@ -132,8 +132,10 @@ package struct RenderOrder: Codable, Sendable, Equatable {
     package var solver: Solver
     package var variations: [Variation]
     package var rewrite: String?
-    /// The starting image, already fitted to the format (`Request.image`); the references, as they are.
+    /// The starting image and a video's last, already fitted to the format (`Request.image`, `Request.lastImage`); the
+    /// references, as they are.
     package var image: WorkerImage?
+    package var lastImage: WorkerImage?
     package var references: [WorkerImage]
     package var seeds: [UInt64]
     package var model: String
@@ -160,7 +162,8 @@ package struct RenderOrder: Codable, Sendable, Equatable {
                                 steps: request.steps, loras: request.loras, strength: request.strength,
                                 previews: request.previews, detail: request.detail, solver: request.solver,
                                 variations: request.variations, rewrite: request.rewrite,
-                                image: request.image.map(carried), references: request.references.map(carried),
+                                image: request.image.map(carried), lastImage: request.lastImage.map(carried),
+                                references: request.references.map(carried),
                                 seeds: seeds, model: model, library: WorkerLibrary(library), neuralEngine: neuralEngine,
                                 keeping: keeping?.path, trace: trace)
         return (order, blobs)
@@ -177,6 +180,7 @@ package struct RenderOrder: Codable, Sendable, Equatable {
         // The format first: the starting image is already at it, and comes back bit for bit (`Request.fit`).
         var r = Request(prompt, width: width, height: height, seed: seed, steps: steps, loras: loras,
                         image: try image.map(read), strength: strength, previews: previews)
+        r.lastImage = try lastImage.map(read)
         r.references = try references.map(read)
         r.detail = detail
         r.solver = solver
@@ -186,7 +190,7 @@ package struct RenderOrder: Codable, Sendable, Equatable {
     }
 
     /// The blobs it names.
-    package var blobs: [UInt32] { (image.map { [$0.blob] } ?? []) + references.map(\.blob) }
+    package var blobs: [UInt32] { [image, lastImage].compactMap { $0?.blob } + references.map(\.blob) }
 }
 
 /// **A gesture of the Prompt Lab's writer**, asked of the worker. Describe's image goes as the file's bytes, read
@@ -251,7 +255,9 @@ package enum WorkerEvent: Codable, Sendable {
                     Data(p.rgba))
         case .decoding(let s): return (.decoding(seconds: s), nil)
         case let .image(index, r):
-            return (.image(index: index, WorkerRender(r, blob: id)), WorkerImage.bytes(r.image))
+            var bytes = WorkerImage.bytes(r.image)
+            if let movie = r.movie { bytes.append(movie.data) }
+            return (.image(index: index, WorkerRender(r, blob: id)), bytes)
         case let .unusable(image, stage): return (.unusable(image: image, stage: stage), nil)
         case .warning(let w): return (.warning(w), nil)
         case .held(let h): return (.held(h), nil)
@@ -303,11 +309,15 @@ package enum WorkerEvent: Codable, Sendable {
     }
 }
 
-/// **`Engine.Render` on the wire**, every field of it; the image by its blob.
+/// **`Engine.Render` on the wire**, every field of it; the image by its blob, a video's movie in the same blob after it.
 package struct WorkerRender: Codable, Sendable {
     package struct Origin: Codable, Sendable {
         package var name: String
         package var sha256: String?
+    }
+    /// A movie's bytes counted at the blob's end, after the image's.
+    package struct Movie: Codable, Sendable {
+        package var bytes: Int, frames: Int, framesPerSecond: Int
     }
     package var model: String, prompt: String
     package var seed: UInt64
@@ -328,6 +338,7 @@ package struct WorkerRender: Codable, Sendable {
     package var modelName: String?
     package var isImportedModel: Bool
     package var loraOrigins: [Origin]
+    package var movie: Movie?
 
     init(_ r: Engine.Render, blob: UInt32) {
         model = r.model; prompt = r.prompt; seed = r.seed; steps = r.steps; loras = r.loras
@@ -336,10 +347,17 @@ package struct WorkerRender: Codable, Sendable {
         timings = r.timings; footprints = r.footprints; tokens = r.tokens; typed = r.typed; detail = r.detail; solver = r.solver
         variations = r.variations; modelName = r.modelName; isImportedModel = r.isImportedModel
         loraOrigins = r.loraOrigins.map { Origin(name: $0.name, sha256: $0.sha256) }
+        movie = r.movie.map { Movie(bytes: $0.data.count, frames: $0.frames, framesPerSecond: $0.framesPerSecond) }
     }
 
-    func render(_ pixels: Data) throws -> Engine.Render {
-        Engine.Render(model: model, prompt: prompt, seed: seed, steps: steps, loras: loras, image: try image.image(pixels),
+    func render(_ blob: Data) throws -> Engine.Render {
+        let tail = movie?.bytes ?? 0
+        guard tail >= 0, tail <= blob.count else {
+            throw EngineError.internalFailure(component: "worker", detail: "a movie of \(tail) bytes in a blob of \(blob.count)")
+        }
+        let pixels = blob.prefix(blob.count - tail)
+        return Engine.Render(model: model, prompt: prompt, seed: seed, steps: steps, loras: loras, image: try image.image(Data(pixels)),
+                      movie: movie.map { SiliconedMovie.File(data: Data(blob.suffix(tail)), frames: $0.frames, framesPerSecond: $0.framesPerSecond) },
                       evaluations: evaluations, strength: strength, startStep: startStep, startSigma: startSigma,
                       timings: timings, footprints: footprints, tokens: tokens, typed: typed, detail: detail, solver: solver,
                       variations: variations, modelName: modelName, isImportedModel: isImportedModel,
@@ -421,3 +439,6 @@ package struct WorkerInbox {
         return taken
     }
 }
+
+/// The app's `Movie`, named apart from `WorkerRender.Movie`.
+typealias SiliconedMovie = Movie

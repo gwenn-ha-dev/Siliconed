@@ -114,6 +114,8 @@ package enum EngineError: Error, Equatable, Sendable, Codable, LocalizedError, C
     case strengthTooLow(strength: Double, steps: Int, floor: Double)
     /// A starting image given to a model without img2img (`DenoisingModule.acceptsStartImage`).
     case imageToImageUnsupported(model: String)
+    /// A last image given to a model that ends on none (`DenoisingModule.holdsStartImage`: a video's last frame).
+    case lastImageUnsupported(model: String)
     /// A `Solver` the model's sampler does not walk (`DenoisingModule.solvers`).
     case solverUnsupported(solver: String, model: String)
     /// More or Most detail asked of a model that does not offer it (`DenoisingModule.acceptsDetail`).
@@ -124,6 +126,8 @@ package enum EngineError: Error, Equatable, Sendable, Codable, LocalizedError, C
     case imageEncodingFailed
     /// The PNG could not be written there.
     case imageWriteFailed(file: String)
+    /// The MP4 could not be encoded or written there (`Movie`).
+    case videoWriteFailed(file: String)
     /// A LoRA map the engine cannot apply (see `LoRARefusal`).
     case unsupportedLoRA(file: String, reason: LoRARefusal)
     /// A LoRA made for another model: `target` is the one it was made for.
@@ -173,6 +177,10 @@ package enum EngineError: Error, Equatable, Sendable, Codable, LocalizedError, C
         case sideTooLong = "side_too_long"
         /// An area smaller than the model draws (`Format.minimumArea(for:)`); the bound is that area, in pixels.
         case areaTooSmall = "area_too_small"
+        /// An area larger than the model's recipe draws (`Format.maximumArea(for:)`); the bound is that area, in pixels.
+        case areaTooLarge = "area_too_large"
+        /// Proportions farther than the recipe's (`FamilyTraits.maximumRatio`); the bound is `n`, for 1:n to n:1.
+        case ratioTooFar = "ratio_too_far"
     }
 
     /// Why a prompt's alternatives do not parse — `code` refines into `prompt_syntax.<rawValue>`.
@@ -230,7 +238,7 @@ package enum EngineError: Error, Equatable, Sendable, Codable, LocalizedError, C
     package enum DiskWrite: String, Sendable, Equatable, Codable, CaseIterable {
         /// Files into the library: an installation, a download, an import, a move.
         case library
-        /// An image out of the app: a PNG saved, exported, or written by Save Every Image To….
+        /// An image out of the app: a PNG saved, exported, or written by Save Every Image To…; a video's MP4.
         case image
     }
 

@@ -121,6 +121,7 @@ extension AppState {
                 var known = Job(ordinal: o, settings: settings, seeds: j.seeds, references: j.references, previews: j.previews,
                                 defaultSteps: j.defaultSteps, plan: nil)
                 known.start = j.start
+                known.end = j.end
                 link.jobs[o] = known
             }
             // A grid's cells are known by their answer, as a render is: they may end before a snapshot shows them.
@@ -188,6 +189,11 @@ extension AppState {
             return
         }
         guard let e = link.pending.removeValue(forKey: id), link.entries[e.ordinal] == nil else { return }
+        // A video's movie follows its first frame's PNG in the blob (`RemoteEntry.movie`).
+        let tail = e.movie?.bytes ?? 0
+        guard tail >= 0, tail <= data.count else { return }
+        let png = Data(data.prefix(data.count - tail))
+        let movie = e.movie.map { Movie.File(data: Data(data.suffix(tail)), frames: $0.frames, framesPerSecond: $0.framesPerSecond) }
         // An enlargement's waiter is taken now, in the order the answers come: a refusal of the next enlargement that
         // arrives while this image is decoded must not take it. A new enlargement only: one sent again at a join
         // answers no request.
@@ -197,7 +203,7 @@ extension AppState {
             await before?.value
             // The PNG decoded and its vignette reduced off the main thread, as a render's are (`FinishedImage`).
             let made = await Task.detached(priority: .userInitiated) { () -> (Decoded, Decoded)? in
-                guard let image = Self.decode(data) else { return nil }
+                guard let image = Self.decode(png) else { return nil }
                 return (Decoded(image), Decoded(FinishedImage.reduce(image, side: 240) ?? image))
             }.value
             guard let self, self.mirror === link, link.entries[e.ordinal] == nil else { return }
@@ -205,18 +211,20 @@ extension AppState {
                 waiter?(.refused(String(localized: "This image could not be read.")))
                 return
             }
-            self.received(e, png: data, image: image, vignette: vignette, link: link, waiter: waiter)
+            self.received(e, png: png, movie: movie, image: image, vignette: vignette, link: link, waiter: waiter)
         }
     }
 
     /// An image of the other Mac, decoded: into the history in its place, the newest shown while the canvas follows.
-    private func received(_ e: RemoteEntry, png data: Data, image: CGImage, vignette: CGImage, link: MirrorLink,
+    private func received(_ e: RemoteEntry, png data: Data, movie: Movie.File?, image: CGImage, vignette: CGImage, link: MirrorLink,
                           waiter: ((MirrorLink.Enlarged) -> Void)?) {
         var entry = Self.entry(e, png: data, vignette: vignette)
+        entry.movie = movie
         // Its edit images and its starting image stay on the other Mac: named, for « Variations » and « Redo »
-        // (`RemoteReference.ofImage`, `.startOf`).
+        // (`RemoteReference.ofImage`, `.startOf`, `.endOf`).
         entry.references = e.job.references.map(ReferenceImage.remote)
         entry.start = e.job.start.map(ReferenceImage.remote)
+        entry.end = e.job.end.map(ReferenceImage.remote)
         // An enlargement's source, when it is still in the history: the curtain lays it under the enlarged
         // image. None otherwise — no curtain, as for an edit whose images stayed on the other Mac.
         entry.enlargedFrom = e.enlargedFrom.flatMap { link.entries[$0]?.png }

@@ -4,7 +4,8 @@ import Foundation
 /// Pure: a request and a chain go in; the grid in latent cells, the steps and the starting step and the denoiser's plan
 /// come out, each **resolved here once**.
 ///
-///     refusals, in this order    empty prompt · steps outside 1…maximumSteps · img2img (encoder, strength) · references ·
+///     refusals, in this order    empty prompt · steps outside 1…maximumSteps · img2img (encoder, strength) · last image ·
+///                                references ·
 ///                                the denoiser's own `check` · solver · detail · a strength that leaves no evaluation
 ///     then                       the plan (`DenoisingModule.plan`)
 ///
@@ -34,8 +35,15 @@ package struct Admission: Sendable {
         let scheduled = denoising.sigmas(steps: steps).count - 1
         if request.image != nil {
             guard chain.encoding != nil else { throw Strength.Failure.withoutEncoder(model: denoising.model) }
-            guard request.strength > 0, request.strength <= 1 else { throw Strength.Failure.outOfBounds(request.strength) }
-            start = Strength.startStep(steps: scheduled, strength: request.strength)
+            // A frame the denoiser holds has no strength: every step runs (`DenoisingModule.holdsStartImage`).
+            if !denoising.holdsStartImage {
+                guard request.strength > 0, request.strength <= 1 else { throw Strength.Failure.outOfBounds(request.strength) }
+                start = Strength.startStep(steps: scheduled, strength: request.strength)
+            }
+        }
+        // A last frame, only where the denoiser holds its frames, from the same encoder.
+        if request.lastImage != nil {
+            guard chain.encoding != nil, denoising.holdsStartImage else { throw Request.Failure.lastImage(model: denoising.model) }
         }
         if !request.references.isEmpty {
             guard chain.encoding != nil, request.references.count <= denoising.maxReferences else {

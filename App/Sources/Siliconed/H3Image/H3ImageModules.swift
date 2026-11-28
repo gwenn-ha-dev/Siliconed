@@ -13,7 +13,7 @@ extension TextFormat {
     package static let h3Image = TextFormat("qwen3-vl-32b · prompt alone · hidden_states[50]")
 }
 
-/// Qwen3-VL-32B to layer 50, the prompt alone (`H3ImageText`): the Compact's int8 file, Comfy-Org's.
+/// Qwen3-VL-32B to layer 50, the prompt alone (`MiniMaxH3Text`): the Compact's int8 file, Comfy-Org's.
 package struct H3ImageTextModule: TextModule {
     package var map: String
     package var tokenizer: String

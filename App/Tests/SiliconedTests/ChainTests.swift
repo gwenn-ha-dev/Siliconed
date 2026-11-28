@@ -39,7 +39,8 @@ final class ChainTests: XCTestCase {
         XCTAssertEqual([ZImageDenoisingModule(map: "").model, AnimaDenoisingModule(map: "").model,
                         Krea2DenoisingModule(map: "").model,
                         MossImageDenoisingModule(map: "", turbo: "").model,
-                        QwenImage21DenoisingModule(map: "").model, H3ImageDenoisingModule(map: "").model], Model.identifiers)
+                        QwenImage21DenoisingModule(map: "").model, H3ImageDenoisingModule(map: "").model,
+                        H3DenoisingModule(map: "").model], Model.identifiers)
     }
 
     // ── the library ──────────────────────────────────────────────────────────────────

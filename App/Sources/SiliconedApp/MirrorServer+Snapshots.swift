@@ -79,6 +79,7 @@ extension MirrorServer {
                 let d = m.chain.denoising
                 traits[id] = RemoteTraits(maxReferences: d.maxReferences, readsImages: m.chain.text.output.readsImages,
                                           startsFromImage: m.chain.acceptsStartImage,
+                                          holdsStartImage: d.holdsStartImage,
                                           acceptsDetail: d.acceptsDetail,
                                           steps: d.scheduledSteps,
                                           text: m.chain.text.name, encoding: m.chain.encoding?.name,
@@ -96,7 +97,7 @@ extension MirrorServer {
     func send(_ e: Entry, to identity: Data) {
         let id = blob()
         host.send(.entry(remote(e, png: id)), to: identity)
-        host.send(blob: e.png, id: id, to: identity)
+        host.send(blob: e.movie.map { e.png + $0.data } ?? e.png, id: id, to: identity)
     }
 
     /// A history image, as the other Mac reads it: its job, its edit's images and its starting image named by this image.
@@ -106,11 +107,13 @@ extension MirrorServer {
             RemoteReference(origin: .ofImage(e.ordinal, index: i), name: ref.name, width: ref.width, height: ref.height)
         }
         job.start = e.start.map { RemoteReference(origin: .startOf(e.ordinal), name: $0.name, width: $0.width, height: $0.height) }
+        job.end = e.end.map { RemoteReference(origin: .endOf(e.ordinal), name: $0.name, width: $0.width, height: $0.height) }
         let r = RemoteEntry(ordinal: e.ordinal, job: job,
                             width: e.width, height: e.height, seed: e.seed, timings: e.timings, footprints: e.footprints,
                             evaluations: e.evaluations, metadata: e.metadata, png: id,
                             enlarged: e.enlarged, cropped: e.cropped,
-                            enlargedFrom: e.enlargedFrom.flatMap { from in app.history.first { $0.owner == e.owner && $0.png == from }?.ordinal })
+                            enlargedFrom: e.enlargedFrom.flatMap { from in app.history.first { $0.owner == e.owner && $0.png == from }?.ordinal },
+                            movie: e.movie.map { RemoteEntry.Movie(bytes: $0.data.count, frames: $0.frames, framesPerSecond: $0.framesPerSecond) })
         return r
     }
 

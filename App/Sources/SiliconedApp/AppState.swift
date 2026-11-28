@@ -51,7 +51,7 @@ final class AppState {
 
     // ── What the app shows ──
     /// **The families in front**, **in the order every list shows them** (the rack's picker, the Models sheet, the
-    /// welcome, `silicontrol models`): the library's, as it declares them.
+    /// welcome, `silicontrol models`): the library's, as it declares them, a video's among them.
     static let frontFamilies = Family.allCases
     private static let developerModeKey = "developerMode"
     /// **More Solvers** (Settings ▸ Advanced ▸ Beta): the solvers (`offeredSolvers`). The property and its

@@ -18,15 +18,18 @@ extension AppState {
             let references = try await Task.detached(priority: .userInitiated) {
                 try sources.map { try $0.imageRGB() }
             }.value
-            // The starting image (img2img), decoded off the main thread too, as `siliconed-dev render --image` reads it; the
-            // request fills and crops it to the format at once (`Request.image`).
-            let startSource = settings.strength == nil ? nil : job.start
-            let start = try await Task.detached(priority: .userInitiated) { try startSource?.imageRGB() }.value
+            // The starting image (img2img, or a video's first frame), decoded off the main thread too, as `siliconed-dev
+            // render --image` reads it; the request fills and crops it to the format at once (`Request.image`).
+            let (startSource, endSource) = (job.start, job.end)
+            let (start, end) = try await Task.detached(priority: .userInitiated) {
+                (try startSource?.imageRGB(), try endSource?.imageRGB())
+            }.value
             var request = Request(settings.modelPrompt ?? settings.prompt, width: settings.format.width,
                                   height: settings.format.height, seed: job.seeds[0],
                                   steps: settings.steps == job.defaultSteps ? nil : settings.steps,
                                   loras: loraEntries, image: start, strength: settings.strength ?? Strength.defaultValue,
                                   previews: job.previews)
+            request.lastImage = end
             request.references = references
             request.detail = settings.detail
             request.solver = settings.solver
@@ -101,7 +104,7 @@ extension AppState {
                                         evaluations: renderResult.evaluations,
                                         settings: settings,
                                         metadata: named ?? renderResult.metadata, references: job.references,
-                                        start: start == nil ? nil : job.start, owner: job.owner)
+                                        start: start == nil ? nil : job.start, end: job.end, owner: job.owner, movie: renderResult.movie)
                     admit(entry, image: finished.image, shows: followsRender)
                     prerenders[job.ordinal] = nil
                     sessionImages += 1

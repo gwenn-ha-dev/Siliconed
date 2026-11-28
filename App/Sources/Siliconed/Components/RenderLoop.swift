@@ -9,7 +9,7 @@ import SiliCore
 /// where the family opens its DiT ahead (`opensAhead`), after it otherwise. What one stage makes for a later one (ids, a
 /// conditioning, an edit's references) the family keeps.
 package protocol RenderParts: SendableMetatype {
-    associatedtype Decoder: LatentDecoder
+    associatedtype Decoder: RenderDecoder
     /// The family's part of `request` on `model`, as admitted: what it refuses before any computation (a module of
     /// another family, a LoRA it does not recognize) thrown here.
     init(_ request: Request, _ admitted: Admission, model: Model) throws
@@ -35,18 +35,58 @@ package protocol RenderParts: SendableMetatype {
     /// **What its stages would specialize**, after `tokens`: the text, the image stage (`encodes`) and the DiT, each at
     /// the shapes the render opens it (`SiliCore`'s `prepare`), nothing allocated, nothing computed.
     func prepare(height: Int, width: Int) throws -> [Preparation]
-    /// The VAE the decoder reads.
+    /// **The DiT's latent, stream by stream**, in the order its derivative gives them back: each its values and the σ
+    /// the solver walks it on, from `schedule` (the denoiser's, `DenoisingModule.sigmas`). One stream by default: the
+    /// latent `[C, height, width]` of `space` on that schedule.
+    func streams(_ space: LatentSpace, height: Int, width: Int, schedule: [Float]) -> [LatentStream]
+    /// **A seed's noise over every stream**, in their order — the one a variation draws too. `Latent.noise` by default.
+    func noise(_ space: LatentSpace, height: Int, width: Int, seed: UInt64) -> [Float]
+    /// **What the DiT reads once an image, from its seed**, before that image's first step: a held starting image's
+    /// rows, noised by the seed's own draw (`DenoisingModule.holdsStartImage`). Nothing by default.
+    func begin(_ dit: any RenderDenoiser, seed: UInt64) throws
+    /// The VAE the decoder reads (a movie's: its pictures').
     var decoderPath: String { get }
+    /// **The decoder of the render's latents judged under `budget`**, nothing allocated (`LatentDecoder.admit` of
+    /// `decoderPath` at the render's grid, for a picture): `OverBudget` otherwise; what the render opens after its DiT.
+    func admitDecoder(height: Int, width: Int, budget: Int) throws -> Decoder.Admitted
+    /// **What the decoder would specialize** under `budget`, nothing allocated (`LatentDecoder.prepare`, for a picture).
+    func prepareDecoder(height: Int, width: Int, budget: Int) throws -> [Preparation]
     /// What the decoder reads of a final latent (the family's normalization).
     func decoderInput(_ latent: [Float]) -> [Float]
     /// The picture's planes `[3, H, W]` of what the decoder gave.
     func picture(_ decoded: [Float]) -> [Float]
 }
 
+extension RenderParts where Decoder: LatentDecoder {
+    package func admitDecoder(height: Int, width: Int, budget: Int) throws -> Decoder.Admitted {
+        try Decoder.admit(path: decoderPath, latentHeight: height, latentWidth: width, budget: budget)
+    }
+    package func prepareDecoder(height: Int, width: Int, budget: Int) throws -> [Preparation] {
+        try Decoder.prepare(path: decoderPath, latentHeight: height, latentWidth: width, budget: budget)
+    }
+}
+
 extension RenderParts {
     package var opensAhead: Bool { true }
+    package func streams(_ space: LatentSpace, height: Int, width: Int, schedule: [Float]) -> [LatentStream] {
+        [LatentStream(count: space.channels * height * width, schedule: schedule)]
+    }
+    package func begin(_ dit: any RenderDenoiser, seed: UInt64) throws {}
+    package func noise(_ space: LatentSpace, height: Int, width: Int, seed: UInt64) -> [Float] {
+        Latent.noise(space, height: height, width: width, seed: seed).values
+    }
     package func decoderInput(_ latent: [Float]) -> [Float] { latent }
     package func picture(_ decoded: [Float]) -> [Float] { decoded }
+}
+
+/// **A stream of the DiT's latent** (`RenderParts.streams`): its values, and the σ its solver walks — a stream of
+/// its own where a model steps two latents on two schedules in one evaluation (a video and its sound).
+package struct LatentStream: Sendable, Equatable {
+    package let count: Int
+    /// The full schedule, `steps + 1` values ending in 0.
+    package let schedule: [Float]
+
+    package init(count: Int, schedule: [Float]) { (self.count, self.schedule) = (count, schedule) }
 }
 
 /// **What a family's part reads of the render alike**: the request, its model and its admission; the chain's modules in
@@ -56,18 +96,20 @@ package struct RenderInputs<Text: TextModule, Denoising: DenoisingModule, Encodi
     package let request: Request, model: Model, admitted: Admission
     package let text: Text, denoising: Denoising, decoding: Decoding
     package let start: (image: ImageRGB, encoding: Encoding)?
+    /// A video's last frame (`Request.lastImage`), through the same encoder: a model that holds its frames.
+    package let last: (image: ImageRGB, encoding: Encoding)?
     package let loras: LoRAStack
 
     package init(_ request: Request, _ admitted: Admission, model: Model) throws {
         let chain = model.chain
         guard let text = chain.text as? Text, let denoising = chain.denoising as? Denoising,
               let decoding = chain.decoding as? Decoding else { throw EngineError.notOnEngine(model: model.identifier) }
-        if let image = request.image {
+        func encoded(_ image: ImageRGB?) throws -> (image: ImageRGB, encoding: Encoding)? {
+            guard let image else { return nil }
             guard let encoding = chain.encoding as? Encoding else { throw EngineError.notOnEngine(model: model.identifier) }
-            start = (image, encoding)
-        } else {
-            start = nil
+            return (image, encoding)
         }
+        (start, last) = (try encoded(request.image), try encoded(request.lastImage))
         loras = try LoRAStack(request.loras, on: model.card.family)
         (self.request, self.model, self.admitted, self.text, self.denoising, self.decoding) = (request, model, admitted, text, denoising, decoding)
     }
@@ -128,8 +170,7 @@ package enum RenderLoop {
             var parts = try Parts(request, admitted, model: model)
             _ = try parts.tokens()
             return try parts.prepare(height: admitted.height, width: admitted.width)
-                + Parts.Decoder.prepare(path: parts.decoderPath, latentHeight: admitted.height, latentWidth: admitted.width,
-                                        budget: MemoryBudget.machineCeiling())
+                + parts.prepareDecoder(height: admitted.height, width: admitted.width, budget: MemoryBudget.machineCeiling())
         }
     }
 
@@ -143,7 +184,7 @@ package enum RenderLoop {
         let totalStart = Date()
         // A decoding taken again (`keeping`): the latents its DiT left, decoded alone.
         if let kept = keeping.flatMap(KeptLatents.read) {
-            let decoder = try Parts.Decoder.admit(path: parts.decoderPath, latentHeight: height, latentWidth: width, budget: MemoryBudget.machineCeiling())
+            let decoder = try parts.admitDecoder(height: height, width: width, budget: MemoryBudget.machineCeiling())
             return try decode(parts, kept, request, admitted, seeds: seeds, model: model, cancellation: cancellation, emit: emit) {
                 try DecoderSession<Parts.Decoder>(decoder)
             }
@@ -173,7 +214,7 @@ package enum RenderLoop {
         }
         // The decoder judged before the DiT, over the floor the DiT will give back — the DiT holds nothing yet, it builds
         // its functions: refused now, not after its minutes; what it judged opened beside the DiT's last step.
-        let decoder = try Parts.Decoder.admit(path: parts.decoderPath, latentHeight: height, latentWidth: width, budget: MemoryBudget.machineCeiling())
+        let decoder = try parts.admitDecoder(height: height, width: width, budget: MemoryBudget.machineCeiling())
         let encoderStart = Date()
         let cached = try parts.encode(ahead: opening != nil && !parts.encodes ? ahead : nil)
         timings.encoder = Date().timeIntervalSince(encoderStart)
@@ -202,18 +243,28 @@ package enum RenderLoop {
         let schedule = denoising.sigmas(steps: steps)
         let told = request.detail.modelSigmas(schedule, start: start, bell: denoising.detailBell,
                                               scale: Detail.scale(width: request.width, height: request.height))
-        let count = space.channels * height * width
+        // A walk a stream, each over its own values of the latent and on its own σ.
+        let streams = parts.streams(space, height: height, width: width, schedule: schedule)
+        let count = streams.reduce(0) { $0 + $1.count }
         var pending: [KeptLatents.Image] = []
         var imageStart = totalStart
         for (n, seed) in seeds.enumerated() {
             try cancellation.check()
             if n > 0 { timings = Engine.Timings(); imageStart = Date() }
-            let noise = Latent.noise(space, height: height, width: width, seed: seed, variations: request.variations)
+            try parts.begin(dit!, seed: seed)
+            let noise = Variation.noise(seed: seed, request.variations) { parts.noise(space, height: height, width: width, seed: $0) }
+            precondition(noise.count == count, "the noise: \(noise.count) values for streams of \(count)")
             // img2img: σ_s · ε + (1 − σ_s) · z₀ at the first step run, then the txt2img schedule from there, unchanged.
-            var latent = (origin.map { Latent.start(image: $0, noise: noise, sigma: schedule[start]) } ?? noise).values
+            var latent = origin.map {
+                Latent.start(image: $0, noise: Latent(space: space, height: height, width: width, values: noise), sigma: schedule[start]).values
+            } ?? noise
             if n > 0 { emit(.stage(.denoising, image: n)) }
             let denoisingStart = n == 0 ? ditStart : Date()
-            let walk = SolverWalk(solver: request.solver, schedule: schedule, start: start, count: count, seed: seed)
+            var offset = 0
+            let walks = streams.map { stream in
+                defer { offset += stream.count }
+                return (offset, SolverWalk(solver: request.solver, schedule: stream.schedule, start: start, count: stream.count, seed: seed))
+            }
             var done = 0
             for step in start..<(schedule.count - 1) {
                 try cancellation.check()
@@ -227,8 +278,11 @@ package enum RenderLoop {
                 let stepStart = Date()
                 dit!.expect(evaluations: plan.evaluations - done + (seeds.count - n - 1) * plan.evaluations)
                 let derivative = try dit!.derivative(latent, sigma: told[step], solver: request.solver, first: step == start)
+                precondition(derivative.count == count, "the derivative: \(derivative.count) values for streams of \(count)")
                 latent.withUnsafeMutableBufferPointer { x in
-                    derivative.withUnsafeBufferPointer { walk.step(latent: x.baseAddress!, derivative: $0.baseAddress!) }
+                    derivative.withUnsafeBufferPointer { m in
+                        for (at, walk) in walks { walk.step(latent: x.baseAddress! + at, derivative: m.baseAddress! + at) }
+                    }
                 }
                 done += 1
                 emit(.step(image: n, index: done, total: plan.evaluations, sigma: schedule[step],
@@ -237,7 +291,7 @@ package enum RenderLoop {
                     let projection = space.preview
                     let (ph, pw) = (height * projection.cell, width * projection.cell)
                     let rgba = derivative.withUnsafeBufferPointer { v in
-                        if let estimate = walk.estimate {
+                        if let estimate = walks[0].1.estimate {
                             return projection.apply(x: estimate, v: v.baseAddress!, sigma: 0, height: ph, width: pw)
                         }
                         return latent.withUnsafeBufferPointer {
@@ -276,7 +330,7 @@ package enum RenderLoop {
     nonisolated(unsafe) package static var keeping: URL?
 
     /// **The decoding, image by image, one decoder session**: the latents of `kept`, those its file still holds when
-    /// taken again (`keeping`), by the decoder `judged` (`LatentDecoder.admit`).
+    /// taken again (`keeping`), by the decoder `judged` (`RenderParts.admitDecoder`).
     private static func decode<Parts: RenderParts>(_ parts: Parts, _ kept: KeptLatents,
                                                    _ request: Request, _ admitted: Admission,
                                                    seeds: [UInt64], model: Model, cancellation: Cancellation?,
@@ -305,20 +359,22 @@ package enum RenderLoop {
                 emit(.stage(.decoding, image: n))
                 decodingStart = Date()
             }
-            let pixels = parts.picture(try decoder.pixels(parts.decoderInput(image.latent)))
+            let decoded = try decoder.decoded(parts.decoderInput(image.latent))
+            let pixels = parts.picture(decoded.pixels)
             var t = image.timings
             t.decoding = Date().timeIntervalSince(decodingStart)
             t.total = image.elapsed + t.decoding
             emit(.decoding(seconds: t.decoding))
             defer { left.hand(n, to: keeping) }
             guard FiniteImage.isFinite(pixels) else { emit(.unusable(image: n, stage: .decoding)); continue }
-            let render = Engine.Render(
+            var render = Engine.Render(
                 model: denoising.model, prompt: request.prompt, seed: seeds[n], steps: steps, loras: request.loras,
                 image: ImageRGB(pixels: pixels, height: space.factor * height, width: space.factor * width),
                 evaluations: plan.evaluations, startStep: plan.startStep, startSigma: plan.startSigma,
                 timings: t, footprints: Engine.Footprints(), tokens: tokens, detail: request.detail, solver: request.solver,
                 variations: request.variations.filter { $0.effectiveStrength > 0 }, modelName: model.card.name,
                 isImportedModel: model.card.isImported)
+            render.movie = decoded.movie
             emit(.image(index: n, render))
             renders.append(render)
         }

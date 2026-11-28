@@ -47,6 +47,7 @@ extension AppState {
             var job = Job(ordinal: nextJobNumber(), settings: settings, seeds: [entry.seed], references: entry.references,
                           previews: previews, defaultSteps: card?.defaultSteps, plan: plan)
             job.start = entry.start
+            job.end = entry.end
             return job
         }
         enqueue(jobs)
@@ -74,12 +75,14 @@ extension AppState {
         // comes back without what it edits, and an image made from noise comes back editing what was left there.
         setEditImages(entry.editImages)
         // The image it started from, with its strength — or none: « Redo » renders the same image, not an img2img of another.
-        if let s = entry.settings.strength, let start = entry.start, startsFromImage {
+        if let start = entry.start, startsFromImage, entry.settings.strength != nil || holdsStart {
             setStart(start)
-            startStrength = s
+            if let s = entry.settings.strength { startStrength = s }
         } else {
             setStart(nil)
         }
+        // The image a video ended on, or none.
+        setEnd(holdsStart ? entry.end : nil)
     }
 
     /// **« Reuse This Grid »**, on a series' tile: the form takes what the cells share and the grid's axes, as the window
@@ -99,7 +102,7 @@ extension AppState {
     /// Fixed one. Nothing bracketed is left of the series before, and `batch` seeds are the lot (`add --batch`); a grid's axes
     /// are set after, by `setSeries`.
     func takeRequest(_ settings: RenderSettings, prompt: String, references: [ReferenceImage], start: ReferenceImage?,
-                     strength: Double?, seed: UInt64, fixed: Bool, batch: Int = 1) {
+                     end: ReferenceImage? = nil, strength: Double?, seed: UInt64, fixed: Bool, batch: Int = 1) {
         restoreSettings(settings)
         self.prompt = prompt
         brackets = []
@@ -107,6 +110,7 @@ extension AppState {
         self.batch = batch
         setEditImages(references)
         setStart(start)
+        setEnd(end)
         if let strength { startStrength = strength }
         fixedSeed = fixed
         self.seed = seed

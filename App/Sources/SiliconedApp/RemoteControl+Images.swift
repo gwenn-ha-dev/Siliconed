@@ -32,12 +32,14 @@ extension RemoteControl {
             break
         case .carry(let word, let strength):
             try refuseWithoutImg2Img()
+            if strength != nil, app.holdsStart { throw Self.heldFrameRefusal }
             app.carryStart(try startImage(word, cwd: cwd), strength: strength)
         case .strength(let s):
             guard app.startImage != nil else {
                 throw Refusal("no_start_image", String(localized: "the rack holds no starting image"),
                               help: "silicontrol start-image <image|i7>")
             }
+            if app.holdsStart { throw Self.heldFrameRefusal }
             app.setStartStrength(s)
         case .remove:
             app.removeStart()
@@ -48,11 +50,18 @@ extension RemoteControl {
     /// The starting image the rack holds, as the answers say it — `nil` when none.
     func startJSON() -> [String: Any]? {
         guard let s = app.startImage else { return nil }
-        var o: [String: Any] = ["name": s.name, "width": s.width, "height": s.height,
-                                "strength": Response.number(app.startStrength), "used": app.usedStart != nil]
+        var o: [String: Any] = ["name": s.name, "width": s.width, "height": s.height, "used": app.usedStart != nil]
+        // A frame the model holds has none.
+        if !app.holdsStart { o["strength"] = Response.number(app.startStrength) }
         if let r = app.startRedraws { o["redrawn_steps"] = r.redrawn; o["of_steps"] = r.of }
         if app.usedStart != nil { o["image_ignored"] = app.startIgnored }
         return o
+    }
+
+    /// The rack's last image (a video's last frame): its name and size, and whether the rack's model holds it.
+    func endJSON() -> [String: Any]? {
+        guard let e = app.endImage else { return nil }
+        return ["name": e.name, "width": e.width, "height": e.height, "used": app.usedEnd != nil]
     }
 
     /// An edit's image as the command line names it: `i7` of the history, or a file.

@@ -459,6 +459,86 @@
         }
       }
     },
+    "%@ doesn’t end on an image (--last-image)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ endet auf keinem Bild (--last-image)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no termina en una imagen (--last-image)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ne finit pas sur une image (--last-image)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ non termina su un’immagine (--last-image)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@は画像で終われません（--last-image）"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 不能以图像结尾（--last-image）"
+          }
+        }
+      }
+    },
+    "%@ doesn’t end on an image." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ endet auf keinem Bild."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no termina en una imagen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ne finit pas sur une image."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ non termina su un’immagine."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@は画像で終われません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 不能以图像结尾。"
+          }
+        }
+      }
+    },
     "%@ doesn’t offer Detail" : {
       "localizations" : {
         "de" : {
@@ -3109,6 +3189,46 @@
         }
       }
     },
+    "%@: this model draws from 1:%@ to %@:1." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Dieses Modell zeichnet von 1:%@ bis %@:1."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: este modelo dibuja de 1:%@ a %@:1."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ : ce modèle dessine de 1:%@ à %@:1."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: questo modello disegna da 1:%@ a %@:1."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@：このモデルが描けるのは 1:%2$@ から %3$@:1 までです。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@：此模型的比例为 1:%2$@ 至 %3$@:1。"
+          }
+        }
+      }
+    },
     "%@: this model draws no less than the area of %@." : {
       "localizations" : {
         "de" : {
@@ -3145,6 +3265,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@：此模型生成的面积不少于 %@。"
+          }
+        }
+      }
+    },
+    "%@: this model draws no more than the area of %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Dieses Modell zeichnet nicht mehr als die Fläche von %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: este modelo no dibuja más que el área de %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ : ce modèle ne dessine pas plus que la surface de %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: questo modello non disegna più dell’area di %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@：このモデルは %2$@ の面積より大きくは描けません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@：此模型生成的面积不超过 %2$@。"
           }
         }
       }
@@ -5557,6 +5717,46 @@
         }
       }
     },
+    "8-bit weights: Wuli’s 8-step turbo converted by sandpies, the text encoder by Comfy-Org (int8 convrot). Tokenizer from the publisher, VAEs from Comfy-Org." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "8-Bit-Gewichte: Wulis 8-Schritt-Turbo, konvertiert von sandpies, der Text-Encoder von Comfy-Org (int8 convrot). Tokenizer vom Herausgeber, VAEs von Comfy-Org."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pesos de 8 bits: el turbo de 8 pasos de Wuli convertido por sandpies, el codificador de texto por Comfy-Org (int8 convrot). Tokenizador del editor, VAE de Comfy-Org."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poids 8 bits : la turbo 8 pas de Wuli convertie par sandpies, l’encodeur de texte par Comfy-Org (int8 convrot). Tokenizer de l’éditeur, VAE de Comfy-Org."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pesi a 8 bit: il turbo a 8 passi di Wuli convertito da sandpies, l’encoder del testo da Comfy-Org (int8 convrot). Tokenizer dell’editore, VAE di Comfy-Org."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "8ビットの重み：sandpiesが変換したWuliの8ステップターボ、Comfy-Orgのテキストエンコーダ（int8 convrot）。トークナイザは公開元、VAEはComfy-Orgのものです。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "8 位权重：Wuli 的 8 步 turbo 由 sandpies 转换，文本编码器由 Comfy-Org 转换（int8 convrot）。分词器来自发布方，VAE 来自 Comfy-Org。"
+          }
+        }
+      }
+    },
     "@%@ can’t be cited inside a {…|…} group: move it out of the braces." : {
       "localizations" : {
         "de" : {
@@ -6719,6 +6919,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "有两张图片的主体算两张。"
+          }
+        }
+      }
+    },
+    "A video can’t be cropped" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Video kann nicht zugeschnitten werden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un vídeo no se puede recortar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une vidéo ne se recadre pas"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un video non si può ritagliare"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画は切り抜けません"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频无法裁剪"
+          }
+        }
+      }
+    },
+    "A video can’t be enlarged" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Video kann nicht vergrößert werden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un vídeo no se puede ampliar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une vidéo ne s’agrandit pas"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un video non si può ingrandire"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画は拡大できません"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频无法放大"
           }
         }
       }
@@ -14895,6 +15175,46 @@
         }
       }
     },
+    "Drop an image here to describe it, or to start or end the video on it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lege hier ein Bild ab, um es zu beschreiben oder das Video damit beginnen oder enden zu lassen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suelta aquí una imagen para describirla, o para que el vídeo empiece o termine en ella."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déposez une image ici pour la décrire, ou pour en faire partir ou finir la vidéo."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trascina qui un’immagine per descriverla, o per far iniziare o finire il video su di essa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ここに画像をドロップして説明させるか、動画の開始または終了の画像にします。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将图像拖放到此处以描述它，或让视频从它开始或在它结束。"
+          }
+        }
+      }
+    },
     "Drop an image here to describe it, or to start the render from it." : {
       "localizations" : {
         "de" : {
@@ -15691,6 +16011,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在编码提示词"
+          }
+        }
+      }
+    },
+    "End On This Image" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit diesem Bild enden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminar en esta imagen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finir sur cette image"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finire su questa immagine"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この画像で終える"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以此图像结尾"
           }
         }
       }
@@ -20889,6 +21249,47 @@
         }
       }
     },
+    "Last image" : {
+      "comment" : "The role of the image a video ends on, its last frame",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letztes Bild"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Última imagen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dernière image"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ultima immagine"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後の画像"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最后一张图像"
+          }
+        }
+      }
+    },
     "Learned on this Mac: the first render at this size, with this model, sets the estimate" : {
       "localizations" : {
         "de" : {
@@ -22005,6 +22406,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "占用内存"
+          }
+        }
+      }
+    },
+    "MiniMax H3 Community (commercial under $20M, territorial exclusions)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax H3 Community (kommerziell unter 20 Mio. $, Gebietsausschlüsse)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax H3 Community (comercial por debajo de 20 M$, exclusiones territoriales)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax H3 Community (commercial sous 20 M$, exclusions territoriales)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax H3 Community (commerciale sotto 20 M$, esclusioni territoriali)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax H3 Community（年間売上2,000万ドル未満は商用可、地域による除外あり）"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax H3 Community（年收入低于 2000 万美元可商用，部分地区除外）"
           }
         }
       }
@@ -28715,6 +29156,46 @@
         }
       }
     },
+    "Remove the last image." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entferne das letzte Bild."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quita la última imagen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirez la dernière image."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovi l’ultima immagine."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後の画像を外してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除最后一张图像。"
+          }
+        }
+      }
+    },
     "Remove the selected images from the history (⌫, undo with ⌘Z)" : {
       "localizations" : {
         "de" : {
@@ -31135,6 +31616,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已拷贝总图"
+          }
+        }
+      }
+    },
+    "Short videos with their sound from a detailed description. Made for the Macs with the most memory." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kurze Videos mit Ton aus einer detaillierten Beschreibung. Für die Macs mit dem meisten Arbeitsspeicher."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vídeos cortos con su sonido a partir de una descripción detallada. Para los Mac con más memoria."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De courtes vidéos avec leur son à partir d’une description détaillée. Pour les Mac qui ont le plus de mémoire."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brevi video con il loro sonoro da una descrizione dettagliata. Per i Mac con più memoria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "詳しい説明文から、音声付きの短い動画を生成します。メモリの多いMac向けです。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "根据详细描述生成带声音的短视频。适合内存最大的 Mac。"
           }
         }
       }
@@ -36683,6 +37204,46 @@
         }
       }
     },
+    "The image the video ends on: its last frame, held at every step." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Bild, mit dem das Video endet: sein letztes Bild, bei jedem Schritt gehalten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La imagen en la que termina el vídeo: su último fotograma, mantenido en cada paso."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’image sur laquelle finit la vidéo : sa dernière image, tenue à chaque pas."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’immagine su cui finisce il video: il suo ultimo fotogramma, mantenuto a ogni passo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画が終わる画像です。最後のフレームとして、各ステップで保持されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频结束时的图像：作为最后一帧，在每一步中保持不变。"
+          }
+        }
+      }
+    },
     "The image, as the history shows it (double-click a cell)" : {
       "localizations" : {
         "de" : {
@@ -36965,6 +37526,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "该许可证在欧盟、英国、大韩民国和美国以外授予（第 I.3 条），并要求向他人提供该模型的人针对其禁止用途采取防护措施（第 IV.5 条）。Siliconed 不做任何过滤：安装该模型并接受其许可证，即表示你承担这一责任。"
+          }
+        }
+      }
+    },
+    "The license is granted outside the European Union, the United Kingdom, the Republic of Korea and the United States (I.3), and asks whoever makes the model available to others for safeguards against its prohibited uses (V.5). Siliconed applies no filter: by installing the model and accepting its license, you take on that responsibility." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Lizenz gilt außerhalb der Europäischen Union, des Vereinigten Königreichs, der Republik Korea und der Vereinigten Staaten (I.3) und verlangt von allen, die das Modell anderen zur Verfügung stellen, Schutzmaßnahmen gegen seine verbotenen Verwendungen (V.5). Siliconed wendet keinen Filter an: Wer das Modell installiert und seine Lizenz akzeptiert, übernimmt diese Verantwortung."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La licencia se concede fuera de la Unión Europea, el Reino Unido, la República de Corea y los Estados Unidos (I.3), y pide a quien pone el modelo a disposición de otros salvaguardas contra sus usos prohibidos (V.5). Siliconed no aplica ningún filtro: al instalar el modelo y aceptar su licencia, asumes esa responsabilidad."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La licence est accordée hors de l’Union européenne, du Royaume-Uni, de la République de Corée et des États-Unis (I.3), et demande à qui met le modèle à disposition d’autrui des garde-fous contre ses usages interdits (V.5). Siliconed n’applique aucun filtre : en installant le modèle et en acceptant sa licence, vous en prenez la responsabilité."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La licenza è concessa al di fuori dell’Unione europea, del Regno Unito, della Repubblica di Corea e degli Stati Uniti (I.3) e chiede a chi mette il modello a disposizione di altri misure di salvaguardia contro i suoi usi vietati (V.5). Siliconed non applica alcun filtro: installando il modello e accettandone la licenza, te ne assumi la responsabilità."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このライセンスは欧州連合、英国、大韓民国、米国以外で付与され（第I.3条）、モデルを他者に提供する者には、禁止された用途に対する安全措置が求められています（第V.5条）。Siliconedはフィルタを適用しません：モデルをインストールしてライセンスに同意することで、その責任はあなたが負います。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该许可证在欧盟、英国、大韩民国和美国以外授予（第 I.3 条），并要求向他人提供该模型的人针对其禁止用途采取防护措施（第 V.5 条）。Siliconed 不做任何过滤：安装该模型并接受其许可证，即表示你承担这一责任。"
           }
         }
       }
@@ -38845,6 +39446,246 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "围绕当前值重新生成这些值"
+          }
+        }
+      }
+    },
+    "The video can start from one image and end on another: its first and last frames." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Video kann mit einem Bild beginnen und mit einem anderen enden: seinem ersten und letzten Bild."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El vídeo puede partir de una imagen y terminar en otra: su primer y último fotograma."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La vidéo peut partir d’une image et finir sur une autre : sa première et sa dernière image."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il video può partire da un’immagine e finire su un’altra: il suo primo e ultimo fotogramma."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画は1枚の画像から始まり、別の画像で終われます。それが最初と最後のフレームになります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频可以从一张图像开始，在另一张结束：作为它的第一帧和最后一帧。"
+          }
+        }
+      }
+    },
+    "The video can start from one image and end on another: its first and last frames. The others stay here, to be described." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Video kann mit einem Bild beginnen und mit einem anderen enden: seinem ersten und letzten Bild. Die anderen bleiben hier, um beschrieben zu werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El vídeo puede partir de una imagen y terminar en otra: su primer y último fotograma. Las demás se quedan aquí, para describirlas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La vidéo peut partir d’une image et finir sur une autre : sa première et sa dernière image. Les autres restent ici, pour être décrites."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il video può partire da un’immagine e finire su un’altra: il suo primo e ultimo fotogramma. Le altre restano qui, da descrivere."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画は1枚の画像から始まり、別の画像で終われます。それが最初と最後のフレームになります。ほかの画像は説明用にここに残ります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频可以从一张图像开始，在另一张结束：作为它的第一帧和最后一帧。其余图像留在这里，用于描述。"
+          }
+        }
+      }
+    },
+    "The video couldn’t be saved to %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Video konnte nicht in %@ gesichert werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido guardar el vídeo en %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La vidéo n’a pas pu être enregistrée dans %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile salvare il video in %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビデオを%@に保存できませんでした。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法将视频存储到 %@。"
+          }
+        }
+      }
+    },
+    "The video ends on this image: its last frame" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Video endet mit diesem Bild: seinem letzten Bild"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El vídeo termina en esta imagen: su último fotograma"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La vidéo finit sur cette image : sa dernière image"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il video finisce su questa immagine: il suo ultimo fotogramma"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画はこの画像で終わります。最後のフレームです"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频在这张图像结束：作为最后一帧"
+          }
+        }
+      }
+    },
+    "The video starts from this image: its first frame" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Video beginnt mit diesem Bild: seinem ersten Bild"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El vídeo parte de esta imagen: su primer fotograma"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La vidéo part de cette image : sa première image"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il video parte da questa immagine: il suo primo fotogramma"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画はこの画像から始まります。最初のフレームです"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频从这张图像开始：作为第一帧"
+          }
+        }
+      }
+    },
+    "The video starts from this image: its first frame, held at every step. The size can differ: the centre is kept." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Video geht von diesem Bild aus: sein erstes Bild, bei jedem Schritt gehalten. Das Format kann abweichen: Die Mitte bleibt erhalten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El vídeo parte de esta imagen: su primer fotograma, mantenido en cada paso. El formato puede ser otro: se conserva el centro."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La vidéo part de cette image : sa première image, tenue à chaque pas. Le format peut différer : le centre est gardé."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il video parte da questa immagine: il suo primo fotogramma, mantenuto a ogni passo. Il formato può differire: il centro viene mantenuto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画はこの画像から始まります。最初のフレームとして、各ステップで保持されます。サイズは異なってもかまいません。中央が保たれます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频从这张图像开始：作为第一帧，在每一步中保持不变。尺寸可以不同：保留中心部分。"
           }
         }
       }
@@ -40753,6 +41594,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此模型没有适用于 %@ 步的调度：%@。"
+          }
+        }
+      }
+    },
+    "This model holds the image as the video’s frame, at every step: no strength applies" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Modell hält das Bild bei jedem Schritt als Bild des Videos: keine Stärke greift"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este modelo mantiene la imagen como fotograma del vídeo en cada paso: no se aplica ninguna fuerza"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce modèle tient l’image comme image de la vidéo, à chaque pas : aucune force ne s’applique"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo modello tiene l’immagine come fotogramma del video a ogni passo: nessuna forza si applica"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このモデルは画像を各ステップで動画のフレームとして保持します：強度は適用されません"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此模型在每一步都将图像保持为视频的帧：不适用强度"
           }
         }
       }
@@ -43509,6 +44390,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "整张图像"
+          }
+        }
+      }
+    },
+    "Width × height: each side a multiple of %@, from 1:%@ to %@:1, the area %@ at most." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Breite × Höhe: jede Seite ein Vielfaches von %@, von 1:%@ bis %@:1, die Fläche höchstens %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ancho × alto: cada lado múltiplo de %@, de 1:%@ a %@:1, el área de %@ como máximo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Largeur × hauteur : chaque côté multiple de %@, de 1:%@ à %@:1, la surface de %@ au plus."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Larghezza × altezza: ogni lato multiplo di %@, da 1:%@ a %@:1, l’area di %@ al massimo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "幅 × 高さ：各辺は%1$@の倍数、比率は 1:%2$@ から %3$@:1、面積は最大 %4$@ です。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "宽 × 高：每边为 %1$@ 的倍数，比例从 1:%2$@ 到 %3$@:1，面积最多 %4$@。"
           }
         }
       }
@@ -47661,6 +48582,46 @@
         }
       }
     },
+    "models that do have \"last_image\": true in \"silicontrol models\"" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelle, die in „silicontrol models“ tatsächlich \"last_image\": true haben"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "los modelos que sí tienen \"last_image\": true en «silicontrol models»"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "modèles qui ont bien \"last_image\": true dans « silicontrol models »"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "i modelli che hanno \"last_image\": true in «silicontrol models»"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「silicontrol models」で \"last_image\": true のモデル"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“silicontrol models”中为 \"last_image\": true 的模型"
+          }
+        }
+      }
+    },
     "models that do have \"start_image\": true in \"silicontrol models\"" : {
       "localizations" : {
         "de" : {
@@ -50640,6 +51601,46 @@
         }
       }
     },
+    "the last image has no file: save it, then --last-image FILE" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "das letzte Bild hat keine Datei: zuerst sichern, dann --last-image FILE"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "la última imagen no tiene archivo: guárdala y luego --last-image FILE"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "la dernière image n’a pas de fichier : l’enregistrer, puis --last-image FICHIER"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "l’ultima immagine non ha un file: salvala, poi --last-image FILE"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最後の画像にファイルがありません。保存してから --last-image FILE"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最后一张图像没有文件：先保存，再用 --last-image FILE"
+          }
+        }
+      }
+    },
     "the library is already on this Mac" : {
       "localizations" : {
         "de" : {
@@ -51996,6 +52997,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "宽 x 高，例如 832x1216"
+          }
+        }
+      }
+    },
+    "without --strength" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ohne --strength"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sin --strength"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sans --strength"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "senza --strength"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--strength なしで"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不带 --strength"
           }
         }
       }

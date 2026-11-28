@@ -12,11 +12,14 @@ extension RemoteControl {
     /// (`RenderGrid`), every step count of it checked by the denoiser, the queue's room — then one job
     /// per cell; with `--wait --out D`, the sheet written into D when the last one ends.
     func addGrid(_ d: AddOrder, prompt: String, model: Model, card: ModelCard?, format: RecommendedFormat,
-                         steps: Int, stack: [LoRASlot], references: [ReferenceImage], start: ReferenceImage?, strength: Double?,
+                         steps: Int, stack: [LoRASlot], references: [ReferenceImage], start: ReferenceImage?, end: ReferenceImage? = nil,
+                         strength: Double?,
                          seed: UInt64,
                          defaultSteps: Int, folder: String?, cwd: String, _ c: Connection) throws {
         // A LoRA axis names its LoRAs as `--lora` does (a name, else a path from the client's folder).
-        let g = try readGrid(d, prompt: prompt, seed: seed, steps: steps, stack: stack, images: references.count, start: start != nil) { name in
+        // A frame the model holds has no strength to vary (`DenoisingModule.holdsStartImage`).
+        let g = try readGrid(d, prompt: prompt, seed: seed, steps: steps, stack: stack, images: references.count,
+                             start: start != nil && !model.chain.denoising.holdsStartImage) { name in
             (app.library.lora(name, for: model.identifier) ?? app.library.lora(absolute(name, cwd), for: model.identifier))?.path
         }
         try checkSolverAxis(g, family: card?.family, name: card?.name ?? model.name)
@@ -36,10 +39,10 @@ extension RemoteControl {
                                       solver: d.solver)
         settings.strength = strength
         let (run, jobs) = app.enqueueGrid(g, settings: settings, references: references, previews: d.previews ?? app.previews,
-                                          start: start)
+                                          start: start, end: end)
         // The form takes the grid, as after a click, and the axes the window brackets (a models, steps, listed seeds or images
         // axis stays silicontrol's).
-        app.takeRequest(settings, prompt: prompt, references: references, start: start, strength: strength, seed: seed,
+        app.takeRequest(settings, prompt: prompt, references: references, start: start, end: end, strength: strength, seed: seed,
                         fixed: d.seed != nil)
         _ = app.setSeries(from: g)
         // …and the canvas shows the grid filling in, as « Generate » shows a series (`renderSeries`).

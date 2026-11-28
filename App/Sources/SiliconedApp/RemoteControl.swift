@@ -143,8 +143,11 @@ final class RemoteControl {
             .merging(r.isVariation ? ["variation": Self.json(r.variations)] : [:]) { a, _ in a }
             .merging(r.detail == .normal ? [:] : ["detail": r.detail.rawValue]) { a, _ in a }
             .merging(r.solver == .euler ? [:] : ["solver": r.solver.rawValue]) { a, _ in a }
-            // An img2img: the image it starts from, and the strength.
-            .merging(r.strength.map { ["strength": Response.number($0), "start_image": t.start?.name ?? ""] } ?? [:]) { a, _ in a }
+            // The image it starts from — an img2img's, with its strength, or a video's first frame, held, with none.
+            .merging(t.start.map { ["start_image": $0.name] } ?? [:]) { a, _ in a }
+            .merging(r.strength.map { ["strength": Response.number($0)] } ?? [:]) { a, _ in a }
+            // A video's last frame.
+            .merging(t.end.map { ["last_image": $0.name] } ?? [:]) { a, _ in a }
     }
 
     /// The variation seeds in order, each with its strength — the seed stays the origin's.
@@ -168,7 +171,10 @@ final class RemoteControl {
             "references": r.references,
             "loras": r.loras.map { ["lora": Self.shortName($0.path), "strength": Response.number($0.strength)] }]
         if r.isVariation { o["variation"] = Self.json(r.variations) }
-        if let s = r.strength { o["strength"] = Response.number(s); o["start_image"] = e.start?.name ?? "" }
+        if let m = e.movie { o["video"] = ["frames": m.frames, "fps": m.framesPerSecond, "seconds": Response.number(m.seconds), "bytes": m.data.count] }
+        if let start = e.start { o["start_image"] = start.name }
+        if let s = r.strength { o["strength"] = Response.number(s) }
+        if let end = e.end { o["last_image"] = end.name }
         if r.detail != .normal { o["detail"] = r.detail.rawValue }
         if r.solver != .euler { o["solver"] = r.solver.rawValue }
         if let at = app.cell(of: e) {
@@ -216,7 +222,7 @@ final class RemoteControl {
                                     ["model": p.model, "width": p.width, "height": p.height, "at": p.at, "of": p.of, "next": p.next]
                                 } ?? NSNull(),
                                 "writer": writerState(),
-                                "start_image": startJSON() ?? NSNull()]
+                                "start_image": startJSON() ?? NSNull(), "last_image": endJSON() ?? NSNull()]
         if let t = app.currentJob {
             var e = json(t)
             e["stage"] = app.stage.map(Self.stageName) ?? NSNull()
@@ -321,6 +327,8 @@ final class RemoteControl {
                 o["max_references"] = max
                 // img2img: the rack's starting image (`start-image`, `add --image`).
                 o["start_image"] = chain?.acceptsStartImage ?? false
+                // A video's last frame (`add --last-image`, `lab role N end`): a model that holds its frames.
+                o["last_image"] = chain.map { $0.acceptsStartImage && $0.denoising.holdsStartImage } ?? false
                 o["loras"] = b.loras(for: f.id).map { card -> [String: Any] in
                     var l: [String: Any] = ["lora": Self.shortName(card.path), "name": card.name]
                     if !card.triggers.isEmpty { l["triggers"] = card.triggers }

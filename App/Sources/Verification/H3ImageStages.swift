@@ -17,7 +17,7 @@ enum H3ImageStages {
 
     static let tokenizer = Stage(
         model: model, name: "tokenizer",
-        proves: "the prompt alone, no template nor special token, through the Qwen2 tokenizer against MiniMaxH3ImageTextEncoderStep on seven prompts: accents, a newline and tab, JSON, digits and punctuation, a long text, and one cut at 4096",
+        proves: "the prompt alone, no template nor special token, through the Qwen2 tokenizer as a render reads it (MiniMaxH3Text.admitted: the whole prompt, never cut) against MiniMaxH3ImageTextEncoderStep on six prompts: accents, a newline and tab, JSON, digits and punctuation, a long text; the reference's prompt cut at 4096 is not read, a render refusing past 1024",
         oracle: "tools/oracle/h3-image.py tokenizer", weights: ["tokenizer"], rule: "every identifier bit for bit"
     ) { invocation in
         let report = Report(title: "\(model) tokenizer")
@@ -27,7 +27,9 @@ enum H3ImageStages {
         let tokenizer = try Tokenizer(directory: try tokenizerDirectory())
         for name in goldens.entries.keys.sorted() {
             guard let prompt = cases[name]?["prompt"] as? String else { continue }
-            let ids = H3ImageText.identifiers(prompt, tokenizer: tokenizer)
+            // A prompt the reference cut is one no render reads.
+            if let tokens = cases[name]?["tokens"] as? Int, let whole = cases[name]?["before_the_cut"] as? Int, tokens < whole { continue }
+            let ids = tokenizer.encode(prompt)
             report.add(Judge.integers("\(name) ids (\(ids.count))", ids, goldens.int32(name)))
         }
         return report
@@ -63,7 +65,7 @@ enum H3ImageStages {
         let half = try invocation.goldens.int8("h3-image/witness-w8a8-h3-image-\(stem).safetensors",
                                                script: "tools/oracle/h3-image.py text-w8a8 --variant compact\(long ? " --long" : "")")
         guard let ids = goldens.int32("ids") else { throw Skip("\(goldens.path): no ids") }
-        let config = Qwen3Encoder.Config.h3Image
+        let config = Qwen3Encoder.Config.miniMaxH3
         let out = try Qwen3Encoder(config: config, path: path).states(ids.map(Int.init), taps: Set(taps))
         for (name, key) in taps.map({ ("layer\($0)_out", "layer\($0)") }) + [("hidden", "hidden")] {
             guard let expected = goldens.float32(name), let got = out[key]?.floats else { report.add(Judge.missing(name)); continue }
@@ -99,11 +101,11 @@ enum H3ImageStages {
         let half = try invocation.goldens.half("h3-image/witness-bf16-h3-image-refiner\(suffix).safetensors",
                                                script: "tools/oracle/h3-image.py refiner-bf16\(long ? " --long" : "")")
         guard let entry = text.entries["hidden"], let hidden = text.float32("hidden") else { throw Skip("\(text.path): no hidden") }
-        let out = try blocking { try await H3ImageRefiner.refine(HostTensor(entry.shape, floats: Array(hidden)), file: file, taps: true) }
+        let out = try blocking { try await MiniMaxH3Refiner.refine(HostTensor(entry.shape, floats: Array(hidden)), file: file, taps: true) }
         for (name, got) in [("projected", out.projected), ("block0", out.block0), ("refined", out.rows)] {
             guard let expected = goldens.float32(name) else { report.add(Judge.missing(name)); continue }
             report.add(Judge.boundary(name, engine: got, oracle: expected, half: half.float32(name).map(Array.init),
-                                      columns: H3ImageRefiner.width))
+                                      columns: MiniMaxH3Refiner.width))
         }
         return report
     }
@@ -121,9 +123,10 @@ enum H3ImageStages {
         let goldens = try invocation.goldens.open("h3-image/goldens-h3-image-tables.safetensors")
         guard let t = goldens.float32("t"), let curve = goldens.float32("t_emb") else { throw Skip("\(goldens.path): t or t_emb missing") }
         let sigmas = H3ImageDenoisingModule(map: "").sigmas(steps: 6)
-        report.add(Judge.identical("t", H3ImageTables.times(sigmas), t))
-        let points = try H3ImageTables.curve(file, sigmas: sigmas)
-        report.add(Judge.boundary("curve", engine: points.flatMap { $0 }, oracle: curve, columns: H3ImageTables.rank))
+        let times = MiniMaxH3Curve.times(sigmas)
+        report.add(Judge.identical("t", times, t))
+        let points = try MiniMaxH3Curve.curve(file, times: times)
+        report.add(Judge.boundary("curve", engine: points.flatMap { $0 }, oracle: curve, columns: try MiniMaxH3Curve.rank(file)))
         return report
     }
 
@@ -164,7 +167,7 @@ enum H3ImageStages {
         var out = Dictionary(uniqueKeysWithValues: buffers.map { ($0.key.rawValue, Array($0.value)) })
         out["text_in"] = refined
         for name in ["text_in"] + H3ImageDiT.Tap.allCases.map(\.rawValue) {
-            report.add(goldens, name, out[name], half: half.float32(name).map(Array.init), columns: H3ImageRefiner.width)
+            report.add(goldens, name, out[name], half: half.float32(name).map(Array.init), columns: MiniMaxH3Refiner.width)
         }
         if let expected = goldens.float32("model_out") {
             report.add(goldens, "model_out", velocity, half: half.float32("model_out").map(Array.init), columns: h * w)

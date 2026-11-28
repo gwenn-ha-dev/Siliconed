@@ -10,6 +10,7 @@ package enum Family: String, CaseIterable, Sendable, Codable {
     case mossImage = "moss-image"
     case qwenImage21 = "qwen-image-2.1"
     case h3Image = "h3-image"
+    case h3
 
     package var traits: FamilyTraits {
         switch self {
@@ -19,6 +20,7 @@ package enum Family: String, CaseIterable, Sendable, Codable {
         case .mossImage: return .mossImage
         case .qwenImage21: return .qwenImage21
         case .h3Image: return .h3Image
+        case .h3: return .h3
         }
     }
 
@@ -60,6 +62,11 @@ package struct FamilyTraits: Sendable {
     /// The smallest area the model renders, in pixels, when its reference has one: below it the reference renders on a
     /// larger canvas and reduces the picture, which the app does not do — the size is refused, never offered.
     package var minimumArea: Int? = nil
+    /// The largest area the model's recipe draws, in pixels, before its sides are rounded to `sideMultiple`
+    /// (`Format.check`): past it, the model is out of what it was trained on.
+    package var maximumArea: Int? = nil
+    /// The farthest proportions the recipe draws, `n` for 1:n to n:1.
+    package var maximumRatio: Int? = nil
     /// The strength of a subtle variation (`Variation.Amount`), when the family's schedule asks for less than 0.1.
     package var subtleVariation: Double = 0.1
     /// The fast recipe is a community's distillation, not the publisher's: said beside the model's name until the
@@ -102,6 +109,9 @@ package struct FamilyTraits: Sendable {
             (self.below, self.floor, self.tokens) = (below, floor, tokens)
         }
     }
+    /// **Its render is a video with its sound, not a picture** (`Engine.Render.movie`): its canvas is its publisher's, no
+    /// size of the pictures' table offered (`SizeScales.offers`), and the help's pages on pictures do not name it.
+    package var video = false
     /// The model over a DiT map: the published one, or an imported one's.
     package let model: @Sendable (_ library: Library, _ card: ModelCard, _ dit: String) throws -> Model
     package let render: @Sendable (_ request: Request, _ admitted: Admission, _ seeds: [UInt64], _ model: Model,
