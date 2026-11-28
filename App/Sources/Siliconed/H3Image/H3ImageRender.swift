@@ -42,7 +42,8 @@ package enum H3ImageRender {
     /// the references held, the decoder.
     struct Parts: RenderParts {
         typealias Decoder = H3ImageVAEDecoder
-        private let inputs: RenderInputs<H3ImageTextModule, H3ImageDenoisingModule, NoImageEncoding, H3ImageDecodingModule>
+        typealias Inputs = RenderInputs<H3ImageTextModule, H3ImageDenoisingModule, NoImageEncoding, H3ImageDecodingModule>
+        private let inputs: Inputs
         /// An edit's references: each one's two copies (`H3ImageReferences.copies`), the VAE's cut to whole cells, and the
         /// sides of its condition latent (whole patches); the encoder that reads them.
         private let vae: [(rgb: [UInt8], height: Int, width: Int)], vision: [Qwen3VLImages.RGB8]
@@ -58,10 +59,7 @@ package enum H3ImageRender {
             guard request.references.isEmpty || encoding != nil else { throw EngineError.notOnEngine(model: model.identifier) }
             var vae: [(rgb: [UInt8], height: Int, width: Int)] = [], vision: [Qwen3VLImages.RGB8] = []
             for reference in request.references {
-                // `MiniMaxH3ImageEditResizeStep`'s floor: the pipeline refuses a smaller side.
-                guard min(reference.width, reference.height) >= H3ImageReferences.multiple else {
-                    throw EngineError.imageTooSmall(side: min(reference.width, reference.height), minimum: H3ImageReferences.multiple)
-                }
+                try H3ImageReferences.check(width: reference.width, height: reference.height)
                 let copies = H3ImageReferences.copies(reference.rgb8)
                 vae.append(H3ImageReferences.cells(copies.vae))
                 // The processor's resize here, not in `encode`: the text counts its slots on this grid (`tokens`).
@@ -74,17 +72,27 @@ package enum H3ImageRender {
         var encodes: Bool { !vae.isEmpty }
         var decoderPath: String { inputs.decoding.path }
 
-        /// The prompt's tokens, after each reference's label and vision block (its vision copy's grid, in patches of 16).
+        /// The prompt's tokens, after each reference's label and vision block (`text`).
         mutating func tokens() throws -> Int {
-            let tokenizer = try Tokenizer(directory: inputs.text.tokenizer)
-            guard !vision.isEmpty else {
-                ids = try MiniMaxH3Text.admitted(inputs.request.prompt, tokenizer: tokenizer)
-                return ids.count
-            }
-            let p = try MiniMaxH3Text.presented(inputs.request.prompt, grids: vision.map { Qwen3VLImages.grid(height: $0.height, width: $0.width) },
-                                                label: .bare, tokenizer: tokenizer)
-            (presentation, ids) = (p, p.ids)
+            (ids, presentation) = try Self.text(inputs.request.prompt, references: inputs.request.references.map { (width: $0.width, height: $0.height) },
+                                                tokenizer: try Tokenizer(directory: inputs.text.tokenizer))
             return ids.count
+        }
+
+        static func admit(_ outline: RequestOutline, model: Model) throws {
+            for r in outline.references { try H3ImageReferences.check(width: r.width, height: r.height) }
+            _ = try text(outline.prompt, references: outline.references.map { (width: $0.width, height: $0.height) },
+                         tokenizer: try Tokenizer(directory: Inputs.text(of: model).tokenizer))
+        }
+
+        /// The identifiers, and the references' presentation when there are some: each one's label and vision block, its
+        /// vision copy's grid in patches of 16 (`H3ImageReferences.visionGrid`) — counted on the references' sides alone.
+        static func text(_ prompt: String, references: [(width: Int, height: Int)],
+                         tokenizer: Tokenizer) throws -> (ids: [Int], presentation: MiniMaxH3Text.Presentation?) {
+            guard !references.isEmpty else { return (try MiniMaxH3Text.admitted(prompt, tokenizer: tokenizer), nil) }
+            let p = try MiniMaxH3Text.presented(prompt, grids: references.map { H3ImageReferences.visionGrid(width: $0.width, height: $0.height) },
+                                                label: .bare, tokenizer: tokenizer)
+            return (p.ids, p)
         }
 
         mutating func encode(ahead: Stage.Ahead?) throws -> Bool {

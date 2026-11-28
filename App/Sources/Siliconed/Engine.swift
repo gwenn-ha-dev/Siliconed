@@ -25,7 +25,20 @@ package final class Engine: Sendable {
     package struct Timings: Sendable, Codable, Equatable {
         package var tokenizer = 0.0, encoder = 0.0, text = 0.0
         package var encoding = 0.0, denoising = 0.0, decoding = 0.0, total = 0.0
+        /// **A short prompt written out** (`Request.rewrite`), before the family's render: the batch's first image's, in its
+        /// `total` — the seconds the image took at the wall. 0 when nothing was written.
+        package var writing = 0.0
         package init() {}
+
+        private enum CodingKeys: String, CodingKey { case tokenizer, encoder, text, encoding, denoising, decoding, total, writing }
+        /// A file of kept latents written before `writing` existed reads as one with none.
+        package init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            func read(_ k: CodingKeys) throws -> Double { try c.decodeIfPresent(Double.self, forKey: k) ?? 0 }
+            (tokenizer, encoder, text) = (try read(.tokenizer), try read(.encoder), try read(.text))
+            (encoding, denoising, decoding, total, writing) = (try read(.encoding), try read(.denoising), try read(.decoding),
+                                                               try read(.total), try read(.writing))
+        }
     }
 
     /// **What a stage of a render held**, as the engine's stages told it (`SiliCore.Stages`): the engine's stages opened
@@ -168,7 +181,7 @@ package final class Engine: Sendable {
         /// The first step executed and its σ (0 and 1 in txt2img).
         package let startStep: Int
         package let startSigma: Float
-        package let timings: Timings
+        package var timings: Timings
         package var footprints: Footprints
         /// The prompt's own tokens, its template's left out.
         package let tokens: Int

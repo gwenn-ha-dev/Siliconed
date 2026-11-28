@@ -97,7 +97,7 @@ package enum Format {
 
     private static func check(width: Int, height: Int, multiple: Int, maximumSide side: Int) throws(EngineError) {
         guard width >= minimumSide, height >= minimumSide else {
-            throw .imageTooSmall(side: min(width, height), minimum: minimumSide)
+            throw .formatRefused(width: width, height: height, reason: .sideTooShort, bound: minimumSide)
         }
         guard width % multiple == 0, height % multiple == 0 else {
             throw .formatRefused(width: width, height: height, reason: .notMultiple, bound: multiple)

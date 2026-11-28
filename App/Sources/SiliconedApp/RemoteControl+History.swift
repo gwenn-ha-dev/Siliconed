@@ -45,7 +45,24 @@ extension RemoteControl {
         let target = absolute(destination, cwd)
         let ext = (target as NSString).pathExtension.lowercased()
         var files: [[String: Any]] = []
-        if entries.count == 1, ExportFormat(extension: ext) != nil || (["mp4", "mov", "wav"].contains(ext) && entries[0].movie != nil) {
+        var isFolder: ObjCBool = false
+        let existingFolder = FileManager.default.fileExists(atPath: target, isDirectory: &isFolder) && isFolder.boolValue
+        // **A name with an extension is a file**, unless it is a folder already there: a kind Siliconed does not write is
+        // refused, never made into a folder of that name (`x.gif/` holding a PNG, 28/11).
+        if !ext.isEmpty, !existingFolder {
+            let movies = ["mp4", "mov", "wav"]
+            guard ExportFormat(extension: ext) != nil || movies.contains(ext) else {
+                throw Refusal("usage", String(localized: "Siliconed doesn’t write .\(ext) files"),
+                              help: String(localized: "an image as .png, .jpg or .heic, a video as .mp4, .mov or its sound as .wav, or a folder"))
+            }
+            guard entries.count == 1 else {
+                throw Refusal("usage", String(localized: "several images go to a folder, not to one file"), help: "save i7 i8 <folder>")
+            }
+            if movies.contains(ext), entries[0].movie == nil {
+                throw Refusal("usage", String(localized: "\(entries[0].name) is an image, not a video: save it as .png, .jpg or .heic"))
+            }
+        }
+        if entries.count == 1, !ext.isEmpty, !existingFolder {
             // A named file: written, or replaced — it is « Save as »; a video's as its movie in its codec, or its sound alone
             // to a `.wav` (`AppState.write`), the path said the one written.
             if ext == "wav", entries[0].movie?.sound == nil {
@@ -77,7 +94,7 @@ extension RemoteControl {
             throw Refusal("queue_full", String(localized: "the queue is full (\(AppState.maxQueueLength) jobs)"),
                           help: "silicontrol wait, then retry")
         }
-        return ["ok": true, "jobs": app.vary(e, amount, count: count).map { json($0) }]
+        return ["ok": true, "jobs": try app.vary(e, amount, count: count).map { json($0) }]
     }
 
     /// What `vary` is asked: the image, the amount, how many — read the same on this Mac and on a mirror.
@@ -160,7 +177,7 @@ extension RemoteControl {
     /// The path written.
     private func writeFile(_ e: Entry, _ path: String) throws -> String {
         do { return try app.write(e, to: URL(fileURLWithPath: path)).path } catch {
-            throw Refusal("write", "\(path): \(error.localizedDescription)")
+            throw Refusal("write", Self.said(error))
         }
     }
 }

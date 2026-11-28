@@ -61,10 +61,11 @@ extension AppRefusal {
 }
 
 extension AppState {
-    /// An edit beyond the denoiser's `editingSurface`, refused by that area in megapixels.
+    /// An edit beyond the denoiser's `editingSurface`, refused by that area in megapixels — `MP`, the unit `21:9@1.5`
+    /// counts in: a symbol takes no plural (« 1 mégapixels »).
     nonisolated static func editSurfaceRefusal(width: Int, height: Int, surface: Int) -> String {
         let most = Figures.megapixels(surface)
-        return String(localized: "this model edits up to \(most) megapixels, not \(Figures.size(width, height))")
+        return String(localized: "this model edits up to \(most) MP, not \(Figures.size(width, height))")
     }
 }
 

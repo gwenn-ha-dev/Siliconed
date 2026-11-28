@@ -14,7 +14,7 @@ final class EngineErrorTests: XCTestCase {
     func testEveryCaseHasAUniqueCodeAndASentence() {
         let codes = EngineError.samples.map(\.code)
         XCTAssertEqual(Set(codes).count, codes.count, "two cases share a code: \(codes)")
-        XCTAssertEqual(codes.count, 53, "a case was added: give it a sample, a code, a sentence")
+        XCTAssertEqual(codes.count, 54, "a case was added: give it a sample, a code, a sentence")
         for e in EngineError.samples {
             XCTAssertTrue(e.code.allSatisfy { $0.isLowercase || $0 == "_" }, e.code)
             let sentence = e.errorDescription ?? ""
@@ -23,7 +23,7 @@ final class EngineErrorTests: XCTestCase {
             XCTAssertTrue("\(e)".hasPrefix(sentence), e.code)
         }
         // The refinements of a reason are stable keys too.
-        XCTAssertEqual(EngineError.FormatRefusal.allCases.map(\.rawValue), ["not_multiple", "side_too_long", "area_too_small", "area_too_large", "ratio_too_far"])
+        XCTAssertEqual(EngineError.FormatRefusal.allCases.map(\.rawValue), ["not_multiple", "side_too_short", "side_too_long", "area_too_small", "area_too_large", "ratio_too_far"])
         XCTAssertEqual(EngineError.LoRARefusal.allCases.map(\.rawValue), ["not_a_lora", "no_target", "inconsistent", "unsupported_kind", "unknown_base"])
         XCTAssertEqual(EngineError.LibraryRefusal.allCases.map(\.rawValue),
                        ["file_size_limit", "read_only", "not_a_library", "already_a_library", "same_library", "copy_damaged"])
@@ -73,7 +73,7 @@ final class EngineErrorTests: XCTestCase {
             XCTAssertEqual($0 as? EngineError, .licenseNotAccepted(model: "krea2"))
         }
         XCTAssertThrowsError(try preflight(.zImage, 256, 512)) {
-            XCTAssertEqual($0 as? EngineError, .imageTooSmall(side: 256, minimum: Format.minimumSide))
+            XCTAssertEqual($0 as? EngineError, .formatRefused(width: 256, height: 512, reason: .sideTooShort, bound: Format.minimumSide))
         }
         XCTAssertThrowsError(try preflight(.zImage, 1000, 1000)) {
             XCTAssertEqual($0 as? EngineError, .formatRefused(width: 1000, height: 1000, reason: .notMultiple, bound: 16))
@@ -155,7 +155,7 @@ extension EngineError {
         .imageTooSmall(side: 256, minimum: 512), .formatRefused(width: 1000, height: 1000, reason: .notMultiple, bound: 16),
         .formatUnreadable(text: "big"), .promptSyntax(position: 12, reason: .unclosedGroup),
         .tooManyPromptVariants(count: 128, max: 64), .promptReservedText(text: "<|image_pad|>"),
-        .promptTooLong(tokens: 600, max: 512), .promptTooShort(tokens: 11, min: 150), .gridRefused(reason: .groupNotOnAxis),
+        .promptTooLong(tokens: 600, max: 512), .promptTooShort(tokens: 11, min: 150), .textTooLong(rows: 4394, max: 4096), .gridRefused(reason: .groupNotOnAxis),
         .tooManyGridCells(count: 81, max: 64), .strengthOutOfRange(strength: 1.5),
         .strengthTooLow(strength: 0.1, steps: 8, floor: 0.125), .imageToImageUnsupported(model: "qwen-image-2.1"),
         .lastImageUnsupported(model: "z-image"),

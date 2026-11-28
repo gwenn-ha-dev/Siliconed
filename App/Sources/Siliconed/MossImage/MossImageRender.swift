@@ -23,10 +23,15 @@ package enum MossImageRender {
     /// an image to start from, the DiT with the recipe's LoRA told `σ·1000`, Flux 2's decoder in f32.
     struct Parts: RenderParts {
         typealias Decoder = Flux2VAEDecoder
-        private let inputs: RenderInputs<MossImageTextModule, MossImageDenoisingModule, Flux2EncodingModule, Flux2DecodingModule>
+        typealias Inputs = RenderInputs<MossImageTextModule, MossImageDenoisingModule, Flux2EncodingModule, Flux2DecodingModule>
+        private let inputs: Inputs
         private var ids: [Int] = [], caps: HostTensor?
 
         init(_ request: Request, _ admitted: Admission, model: Model) throws { inputs = try RenderInputs(request, admitted, model: model) }
+
+        static func admit(_ outline: RequestOutline, model: Model) throws {
+            _ = try Qwen35Prompt.admitted(outline.prompt, tokenizer: try Tokenizer(directory: Inputs.text(of: model).tokenizer))
+        }
 
         var encodes: Bool { inputs.start != nil }
         var decoderPath: String { inputs.decoding.path }

@@ -279,7 +279,9 @@ extension RemoteControlHelp {
            "width": 832, "height": 1216, "seed": 42, "steps": 8, "evaluations": 8,
            "seconds": 45.86, "loras": [], "edit": false, "references": 0, "path": "/abs/D/….png"}
           "path" only exists with --out; "write_error" if it could not be written. A cell of a grid or of a
-          series also has "grid" (g2) and "cell" (g2c3).
+          series also has "grid" (g2) and "cell" (g2c3). "model_prompt": the prompt the model read when it is
+          not the one typed (a short prompt written out, a named subject), "writing_seconds" the writer's time,
+          counted in "seconds"; "save_error": why Save Every Image To… could not write it.
           Without --out, the image is ONLY in the app's memory (history, lost when it quits):
           « save i7 DEST » writes it later.
 
@@ -292,7 +294,8 @@ extension RemoteControlHelp {
           outcome: done · stopped (stopped mid-computation; the images already made stay)
                  · removed (removed from the queue before running) · error (with "message",
                  the engine's sentence in the app's language, and "code", its stable key:
-                 "license_not_accepted", "insufficient_memory", "disk_full"…). An image whose
+                 "license_not_accepted", "insufficient_memory", "disk_full"…, and "error_detail", the
+                 engine's technical detail the window shows under the sentence). An image whose
                  pixels came out unusable (black or blank) is never kept: a job that loses them all
                  is "error", code "non_finite_image", its message naming where (the DiT or the VAE);
                  a job of several seeds that loses some is "done" with the others, and each one lost
@@ -320,7 +323,9 @@ extension RemoteControlHelp {
            "width": 832, "height": 1216, "seed": 42, "steps": 8, "evaluations": 8,
            "seconds": 45.86, "loras": [], "edit": false, "references": 0, "path": "/abs/D/….png"}
           "path" n'existe qu'avec --out ; "write_error" s'il n'a pas pu être écrit. Une case d'une grille ou
-          d'une série a aussi "grid" (g2) et "cell" (g2c3).
+          d'une série a aussi "grid" (g2) et "cell" (g2c3). "model_prompt" : le prompt que le modèle a lu s'il
+          n'est pas celui tapé (un prompt court récrit, un sujet nommé), "writing_seconds" le temps du
+          rédacteur, compté dans "seconds" ; "save_error" : pourquoi « Enregistrer chaque image » n'a pas pu l'écrire.
           Sans --out, l'image n'est QUE dans la mémoire de l'app (historique, perdu quand elle
           quitte) : « save i7 DEST » l'écrit plus tard.
 
@@ -334,7 +339,8 @@ extension RemoteControlHelp {
           outcome : done · stopped (arrêté en plein calcul ; les images déjà faites restent)
                   · removed (retiré de la file avant de tourner) · error (avec "message", la
                   phrase du moteur dans la langue de l'app, et "code", sa clé stable :
-                  "license_not_accepted", "insufficient_memory", "disk_full"…). Une image dont
+                  "license_not_accepted", "insufficient_memory", "disk_full"…, et "error_detail", le
+                  détail technique du moteur que la fenêtre montre sous la phrase). Une image dont
                   les pixels sont sortis inutilisables (noire ou vide) n'est jamais gardée : un
                   travail qui les perd toutes est "error", code "non_finite_image", son message
                   disant où (le DiT ou le VAE) ; un travail de plusieurs graines qui en perd
@@ -614,7 +620,7 @@ extension RemoteControlHelp {
                                                                            → connect it, then retry
           lora                 LoRA not found for this model, or > 3        → "hint" lists the compatible ones
           format               unreadable or out-of-bounds format; an edit beyond 1024² of area
-                                                                           → WxH, P:Q@1K|2K|4K or P:Q@MP, sides ≥ 512, multiples of 16 (32: qwen-image-2.1)
+                                                                           → WxH, P:Q@1K|2K|4K or P:Q@MP, sides ≥ 512, multiples of 16 (32: qwen-image-2.1, h3-image)
           steps                a step count the model has no schedule for   → its "default_steps"
           edit                 --ref on a model without editing, or more --ref than it reads
                                                                            → a model with "edit": true; its "max_references"
@@ -653,7 +659,7 @@ extension RemoteControlHelp {
                                                                            → help bracket
           image, role          (lab) no Prompt Lab image of that number, or no such role for it
                                                                            → lab
-          window, snapshot     (snapshot) no window of that title or number is shown, or it could not be drawn
+          window, snapshot     (snapshot) no window of that title or number is shown, or it could not be drawn, or drew empty
                                                                            → "hint" lists the windows
           download_required    (enlarge) macOS does not have Apple's enlargement model yet
                                                                            → enlarge <i7> --download
@@ -699,7 +705,7 @@ extension RemoteControlHelp {
                                                                            → le brancher, puis réessayer
           lora                 LoRA introuvable pour ce modèle, ou > 3      → "hint" liste les compatibles
           format               format illisible ou hors bornes ; une édition au-delà de 1024² de surface
-                                                                           → WxH, P:Q@1K|2K|4K ou P:Q@MP, côtés ≥ 512, multiples de 16 (32 : qwen-image-2.1)
+                                                                           → WxH, P:Q@1K|2K|4K ou P:Q@MP, côtés ≥ 512, multiples de 16 (32 : qwen-image-2.1, h3-image)
           steps                un nombre de pas sans calendrier pour ce modèle → son "default_steps"
           edit                 --ref sur un modèle sans édition, ou plus de --ref qu'il n'en lit
                                                                            → un modèle "edit": true ; son "max_references"
@@ -738,7 +744,7 @@ extension RemoteControlHelp {
                                                                            → help bracket
           image, role          (lab) aucune image de l'Atelier de ce numéro, ou pas ce rôle pour elle
                                                                            → lab
-          window, snapshot     (snapshot) aucune fenêtre de ce titre ou de ce numéro n'est affichée, ou elle n'a pas pu être dessinée
+          window, snapshot     (snapshot) aucune fenêtre de ce titre ou de ce numéro n'est affichée, ou elle n'a pas pu être dessinée, ou vide
                                                                            → "hint" liste les fenêtres
           download_required    (enlarge) macOS n'a pas encore le modèle d'agrandissement d'Apple
                                                                            → enlarge <i7> --download

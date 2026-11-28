@@ -3,7 +3,7 @@
 extension RemoteControlHelp {
     static let renderPages: [String: Page] = [
         "add": Page(en: """
-        silicontrol add [options] "<prompt>" [512|1024|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed]
+        silicontrol add [options] "<prompt>" [N|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed]
 
         Puts a request in the app's queue and returns at once (unless --wait). This page is
         complete. Options and arguments go in any order; the first argument that is not an option
@@ -13,11 +13,14 @@ extension RemoteControlHelp {
         ARGUMENTS
           "<prompt>"          ONE argument: always in quotes. An extra word is refused.
                               {a|b|c} in it: one job per alternative (ALTERNATIVES below).
-          512 | 1024 | WxH    format. 512 = 512x512, 1024 = 1024x1024; WxH = width x height
-                              (832x1216 = portrait, the "formats" of « models »). Each side
-                              ≥ 512 and a multiple of 16 (32 for qwen-image-2.1) (32 for h3-image), ≤ 8192
-                              (≤ 2048 for anima); no area limit, the memory decides
-                              ("insufficient_memory"). Default: 1024x1024.
+          N | WxH             format. N = NxN, any number a side can be (512, 1024, 2048…: a multiple
+                              of 16 from 512 to 8192); WxH = width x height (832x1216 = portrait, the
+                              "formats" of « models »). Each side ≥ 512 and a multiple of 16
+                              (32 for qwen-image-2.1 and h3-image), ≤ 8192 (≤ 2048 for anima); no area
+                              limit, the memory decides ("insufficient_memory"). Default: the window's size
+                              for the window's model, another model's first "formats".
+                              A number no side can be (42, 1000) is the seed; after a size, any
+                              number is (2048 11: 2048x2048, seed 11; 1024 2048: seed 2048).
           P:Q@1K|2K|4K        the same, as a proportion and a resolution: the app's Size in Two Scales,
                               accepted whether or not that Beta option is on (no quotes needed). 1K is
                               about 1 megapixel, 2K about 4, 4K about 16. Proportions: 1:1, 4:5, 3:4, 2:3, 9:16,
@@ -37,10 +40,11 @@ extension RemoteControlHelp {
                               the multiple of the model's nearest the exact one: 21:9@1.5 is 1920x816 in
                               multiples of 16, 1920x832 in multiples of 32. Judged as WxH: a side under
                               512 is refused (16:9@0.25), and the refusal says why.
-          seed                integer. Absent: drawn at random, returned in "seeds".
+          seed                a whole number from 0. Absent: drawn at random, returned in "seeds".
 
         OPTIONS
-          --model ID          an "id" of « models ». Default: the one it marks "default".
+          --model ID          an "id" of « models ». Default: the window's model, the one « models »
+                              marks "default".
           --lora NAME[:STRENGTH]
                               repeatable, 3 at most. NAME = a "loras.lora" of « models » (or its
                               displayed name, or a path). STRENGTH: 1 by default, 0.8 attenuates,
@@ -135,7 +139,7 @@ extension RemoteControlHelp {
         installation is running: no render until it is done), library_absent (the library's disk is not connected), write;
         on a Mac followed also link and refused (help errors).
         """, fr: """
-        silicontrol add [options] "<prompt>" [512|1024|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed]
+        silicontrol add [options] "<prompt>" [N|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed]
 
         Met une demande dans la file de l'app et rend la main tout de suite (sauf --wait).
         Cette page est complète. Options et arguments vont dans n'importe quel ordre ; le premier
@@ -146,11 +150,15 @@ extension RemoteControlHelp {
         ARGUMENTS
           "<prompt>"          UN argument : toujours entre guillemets. Un mot en trop est refusé.
                               {a|b|c} dedans : un travail par alternative (ALTERNATIVES plus bas).
-          512 | 1024 | WxH    format. 512 = 512x512, 1024 = 1024x1024 ; WxH = largeur x hauteur
-                              (832x1216 = portrait, les "formats" de « models »). Chaque côté
-                              ≥ 512 et multiple de 16 (32 pour qwen-image-2.1) (32 pour h3-image), ≤ 8192
-                              (≤ 2048 pour anima) ; pas de limite de surface, la mémoire décide
-                              ("insufficient_memory"). Défaut : 1024x1024.
+          N | WxH             format. N = NxN, tout nombre qu'un côté peut être (512, 1024, 2048… : un
+                              multiple de 16 de 512 à 8192) ; WxH = largeur x hauteur (832x1216 =
+                              portrait, les "formats" de « models »). Chaque côté ≥ 512 et multiple de
+                              16 (32 pour qwen-image-2.1 et h3-image), ≤ 8192 (≤ 2048 pour anima) ; pas
+                              de limite de surface, la mémoire décide ("insufficient_memory"). Défaut :
+                              la taille de la fenêtre pour le modèle de la fenêtre, le premier des
+                              "formats" d'un autre modèle. Un nombre qu'aucun côté ne peut être (42,
+                              1000) est la graine ; après une taille, tout nombre l'est (2048 11 :
+                              2048x2048, graine 11 ; 1024 2048 : graine 2048).
           P:Q@1K|2K|4K        la même chose, en proportion et résolution : la Taille en deux échelles de
                               l'app, acceptée que cette option Bêta soit allumée ou non (sans guillemets).
                               1K vaut environ 1 mégapixel, 2K environ 4, 4K environ 16. Proportions : 1:1, 4:5, 3:4,
@@ -171,10 +179,11 @@ extension RemoteControlHelp {
                               côté au multiple du modèle le plus proche du côté exact : 21:9@1.5 donne
                               1920x816 en multiples de 16, 1920x832 en multiples de 32. Jugée comme WxH :
                               un côté sous 512 est refusé (16:9@0.25), et le refus dit pourquoi.
-          seed                entier. Absente : tirée au hasard, rendue dans "seeds".
+          seed                un nombre entier à partir de 0. Absente : tirée au hasard, rendue dans "seeds".
 
         OPTIONS
-          --model ID          un "id" de « models ». Défaut : celui qu'il marque "default".
+          --model ID          un "id" de « models ». Défaut : le modèle de la fenêtre, celui que
+                              « models » marque "default".
           --lora NOM[:FORCE]  répétable, 3 au plus. NOM = un "loras.lora" de « models » (ou son
                               nom affiché, ou un chemin). FORCE : 1 par défaut, 0.8 atténue,
                               > 1 appuie.
@@ -273,7 +282,7 @@ extension RemoteControlHelp {
         """),
 
         "grid": Page(en: """
-        silicontrol grid --x AXIS [--y AXIS] [--no-sheet] [options] "<prompt>" [512|1024|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed]
+        silicontrol grid --x AXIS [--y AXIS] [--no-sheet] [options] "<prompt>" [N|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed]
 
         An XY grid: one or two settings swept, ONE JOB PER CELL in the queue — each an ordinary
         job, its image in the history like any other, carrying "grid" and "cell". Every series of the
@@ -342,7 +351,7 @@ extension RemoteControlHelp {
         format, steps, edit, ref, subject (a grid does not cite named subjects), queue_full, busy (an installation
         is running), write.
         """, fr: """
-        silicontrol grid --x AXE [--y AXE] [--no-sheet] [options] "<prompt>" [512|1024|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed]
+        silicontrol grid --x AXE [--y AXE] [--no-sheet] [options] "<prompt>" [N|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed]
 
         Une grille XY : un ou deux réglages balayés, UN TRAVAIL PAR CASE dans la file — chacun un
         travail ordinaire, son image dans l'historique comme les autres, avec "grid" et "cell". Toutes

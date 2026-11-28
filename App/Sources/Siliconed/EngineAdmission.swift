@@ -71,3 +71,41 @@ package struct Admission: Sendable {
         return Admission(space: space, height: height, width: width, steps: steps, start: start, plan: plan)
     }
 }
+
+/// **A request before its pictures are decoded**: its prompt, its canvas, and the sides of each picture it brings — what
+/// the queue judges (`Admission.outline`), by the rules its render applies (`FamilyTraits.admit`).
+package struct RequestOutline: Sendable, Equatable, Hashable {
+    package struct Side: Sendable, Equatable, Hashable {
+        package let width: Int, height: Int
+        package init(width: Int, height: Int) { (self.width, self.height) = (width, height) }
+    }
+    package var prompt: String
+    package var width: Int, height: Int
+    /// An edit's references, in their order.
+    package var references: [Side]
+    /// The image to start from, a video's last frame.
+    package var start: Side?, last: Side?
+
+    package init(_ prompt: String, width: Int, height: Int, references: [Side] = [], start: Side? = nil, last: Side? = nil) {
+        (self.prompt, self.width, self.height, self.references, self.start, self.last) = (prompt, width, height, references, start, last)
+    }
+}
+
+extension Admission {
+    /// **The queue's door**: `outline` judged on `model` before any picture is decoded, so that a request accepted does not
+    /// fail on what it brings — its family's text and pictures (`FamilyTraits.admit`: the prompt past its bound, an edit's
+    /// text past its encoder's, a reference under the model's floor), then a short prompt the render will not write out
+    /// (`asksWriter`: the request's `rewrite` is set; the writer installed is looked up here) under the family's floor, the
+    /// render's own rule (`Engine.written`).
+    package static func outline(_ outline: RequestOutline, model: Model, asksWriter: Bool) throws(EngineError) {
+        try EngineError.boundary {
+            let traits = model.card.family.traits
+            try traits.admit(outline, model)
+            guard let short = traits.shortPrompt, outline.references.isEmpty else { return }
+            let writes = asksWriter && model.library.flatMap { PromptWriter(library: $0, limits: .render) } != nil
+            guard !writes else { return }
+            let typed = try short.tokens(outline.prompt, model)
+            if typed < short.floor { throw Request.Failure.promptTooShort(tokens: typed, min: short.floor) }
+        }
+    }
+}

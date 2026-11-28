@@ -41,6 +41,13 @@ package struct Library: Sendable {
         root.appendingPathComponent("store").appendingPathComponent(name).path
     }
 
+    /// **Whether `path` is a file of a library's `store/`** — a model's, which an installation brings back — rather than a
+    /// file the user brought (an image, a LoRA chosen, a file to import): what a missing file's advice tells apart.
+    package static func isStoreFile(_ path: String) -> Bool {
+        let parts = URL(fileURLWithPath: path).pathComponents
+        return parts.dropLast().contains("store")
+    }
+
     /// `<root>/store/composants/<family>`: the folder of a family's files of a generic name.
     package func components(_ family: Family) -> String { map("composants/\(family.rawValue)") }
 

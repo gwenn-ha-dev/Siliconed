@@ -11,8 +11,8 @@ struct VariationButtons: View {
     let entry: Entry
 
     var body: some View {
-        Button("Subtle Variations") { app.vary(entry, .subtle) }
-        Button("Strong Variations") { app.vary(entry, .strong) }
+        Button("Subtle Variations") { do { try app.vary(entry, .subtle) } catch { app.say(error) } }
+        Button("Strong Variations") { do { try app.vary(entry, .strong) } catch { app.say(error) } }
     }
 }
 

@@ -3,6 +3,21 @@
 import Measurement
 
 extension GestureOrder {
+    /// **The words a value of the parser's `badValue` may be**, by what it names (`"pane"`, `"knob"`…): what its refusal
+    /// lists instead of naming the value's kind in English. Empty for a value that is not a word of a list (a number, a box).
+    package static func accepted(_ what: String) -> [String] {
+        switch what {
+        case "pane": SettingsPane.allCases.map(\.rawValue)
+        case "gesture": PromptWriterInstructions.Gesture.allCases.map(\.rawValue)
+        case "knob": ["seeds", "detail", "solver", "start", "loras", "lora NAME"]
+        case "place": RackPlace.allCases.map(\.rawValue)
+        case "step": ZoomStep.allCases.map(\.rawValue)
+        case "role": ["edited", "reference", "start", "end", "none"]
+        case "--appearance": SnapshotAppearance.allCases.map(\.rawValue)
+        default: []
+        }
+    }
+
     package static let verbs: Set<String> = ["remove", "undo", "again", "reuse", "crop", "sheet", "uninstall",
                                              "macs", "compute", "library", "start-image", "lab", "settings", "bracket", "rack", "zoom", "snapshot"]
 

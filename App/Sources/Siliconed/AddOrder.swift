@@ -7,7 +7,12 @@ import Measurement
 /// **`add [flags] "<prompt>" [size] [seed]`**, and `grid`'s, read: the flags first or anywhere, then the prompt, then a size
 /// and a seed in any order, each once. A prompt that begins with `--` is written after a lone `--` (`Flags`), the size and
 /// the seed after it too.
+///
+/// **A bare number is a square's side before it is a seed** (`squareSide`): `2048` is 2048 × 2048, as `512` and `1024`
+/// always were, and the number after it the seed (`… 2048 11`); a number no side can be (`42`) is the seed. A side seen as a
+/// seed queued another render than the one asked, in silence — a video at the default size, for H3.
 package struct AddOrder {
+    /// `--model`, or the caller's default (`parse`): the app's is the window's model, the one a click would render.
     package var model = ModelCard.of(.default).id
     package var prompt: String?
     package var format: (width: Int, height: Int)?
@@ -58,6 +63,8 @@ package struct AddOrder {
         case unreadableFormat(String)
         /// A word after the prompt that is neither a size nor a seed, or a second one of either.
         case extraArgument(String)
+        /// A number that is not a seed: negative, or not whole, or past the largest.
+        case badSeed(String)
     }
 
     /// The flags whose value is read here, not only carried: those a value can be refused for.
@@ -74,12 +81,15 @@ package struct AddOrder {
     /// `--batch`'s range: the rack's « Seeds » stepper's.
     package static let batches = 1...8
 
-    package static func parse(_ arguments: [String]) -> Result<AddOrder, Failure> {
-        do { return .success(try read(arguments)) } catch { return .failure(error) }
+    /// `model`: the model without `--model` — the app passes the window's, so that a command and a click render with the
+    /// same; a product's first family otherwise, which may not be installed.
+    package static func parse(_ arguments: [String], model: String = ModelCard.of(.default).id) -> Result<AddOrder, Failure> {
+        do { return .success(try read(arguments, model: model)) } catch { return .failure(error) }
     }
 
-    private static func read(_ arguments: [String]) throws(Failure) -> AddOrder {
+    private static func read(_ arguments: [String], model: String) throws(Failure) -> AddOrder {
         var d = AddOrder()
+        d.model = model
         let flags: Flags
         switch Flags.scan(arguments, valued: valued, switches: switches) {
         case .success(let f): flags = f
@@ -156,15 +166,23 @@ package struct AddOrder {
             } else if !sized, p.lowercased().contains("x") || p.contains("×") {
                 guard let f = Format.parse(p) else { throw .unreadableFormat(p) }
                 d.format = (f.width, f.height)
-            } else if !sized, p == "512" || p == "1024" {
-                d.format = (Int(p)!, Int(p)!)
+            } else if !sized, let side = Int(p), squareSide(side) {
+                d.format = (side, side)
             } else if d.seed == nil, let g = UInt64(p) {
                 d.seed = g
+            } else if d.seed == nil, Double(p.replacingOccurrences(of: ",", with: ".")) != nil {
+                throw .badSeed(p)
             } else {
                 throw .extraArgument(p)
             }
         }
         return d
+    }
+
+    /// **A number a square can have as its side**: a multiple of 16 the engine draws (`Format`), whatever the model —
+    /// whether it draws it is the app's to judge, with every size.
+    package static func squareSide(_ n: Int) -> Bool {
+        n % 16 == 0 && (Format.minimumSide...Format.maximumSide).contains(n)
     }
 
     /// **The sides of a `21:9@1.5`, once the model is known**: its family's multiple (`SizeArea.sides`), before anything

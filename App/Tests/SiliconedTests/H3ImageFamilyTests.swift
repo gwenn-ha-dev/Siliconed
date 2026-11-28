@@ -68,4 +68,24 @@ final class H3ImageFamilyTests: XCTestCase {
         XCTAssertEqual(NamedSubjects.Phrasing.references([1, 2], .picture), "<Picture 1> and <Picture 2>")
         XCTAssertEqual(TextFormat.qwenImage21.citation, .tag)
     }
+
+    /// **A reference's text counted on its sides alone**, as the render's copies give it: the vision copy's short edge at
+    /// 1024, then `smart_resize` — the grid `copies` then `pixels` make, without a pixel decoded. A 3000 × 700 panorama
+    /// takes 4 384 rows of vision alone, past the encoder's 4 096 once labelled: refused before the queue (28/11, the chaos
+    /// monkey's), never at the render.
+    func testAReferencesTextIsCountedOnItsSides() {
+        for (w, h) in [(3000, 700), (1024, 1024), (4000, 3000), (733, 1999)] {
+            let copy = H3ImageReferences.bounded(width: w, height: h, H3ImageReferences.visionBounds)
+            let fitted = Qwen3VLImages.smartResize(height: copy.height, width: copy.width, factor: 32)
+            XCTAssertEqual(H3ImageReferences.visionGrid(width: w, height: h).height, fitted.height / 16)
+            XCTAssertEqual(H3ImageReferences.visionGrid(width: w, height: h).width, fitted.width / 16)
+        }
+        let panorama = H3ImageReferences.visionGrid(width: 3000, height: 700)
+        XCTAssertEqual(panorama.height * panorama.width / 4, 4384)
+        XCTAssertGreaterThan(panorama.height * panorama.width / 4, Qwen3Encoder.longest)
+        XCTAssertThrowsError(try H3ImageReferences.check(width: 20, height: 400)) {
+            XCTAssertEqual($0 as? EngineError, .imageTooSmall(side: 20, minimum: 32))
+        }
+        XCTAssertNoThrow(try H3ImageReferences.check(width: 32, height: 32))
+    }
 }

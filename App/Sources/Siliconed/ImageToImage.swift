@@ -45,6 +45,8 @@ extension ImageRGB {
     ///   transparency, its straight RGBA (`rgba`), read from the full image: ImageIO's thumbnail comes
     ///   premultiplied, which would lose the colour of the transparent pixels.
     package init(contentsOf url: URL, maxSide: Int = ImageRGB.maximumDecodedSide) throws(EngineError) {
+        // A file moved or removed since it was chosen is missing, not unreadable: the advice differs.
+        guard FileManager.default.fileExists(atPath: url.path) else { throw .fileMissing(path: url.path) }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { throw .imageUnreadable(file: url.path) }
         try self.init(source: source, name: url.path, maxSide: maxSide)
     }

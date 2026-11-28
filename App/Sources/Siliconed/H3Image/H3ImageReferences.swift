@@ -31,6 +31,20 @@ package enum H3ImageReferences {
         return (side(width), side(height))
     }
 
+    /// **`MiniMaxH3ImageEditResizeStep`'s floor**: the pipeline refuses a reference whose smaller side is under a cell of the
+    /// canvas.
+    package static func check(width: Int, height: Int) throws(EngineError) {
+        guard min(width, height) >= multiple else { throw .imageTooSmall(side: min(width, height), minimum: multiple) }
+    }
+
+    /// **The vision copy's grid in patches**, from the picture's sides alone: its bounded size (`bounded`), then the
+    /// processor's `smart_resize` (`Qwen3VLImages.fitted`) — the grid `copies` then `Qwen3VLImages.pixels` give it.
+    package static func visionGrid(width: Int, height: Int) -> (height: Int, width: Int) {
+        let copy = bounded(width: width, height: height, visionBounds)
+        let fitted = Qwen3VLImages.smartResize(height: copy.height, width: copy.width, factor: Qwen3VLImages.patch * Qwen3VLImages.merge)
+        return Qwen3VLImages.grid(height: fitted.height, width: fitted.width)
+    }
+
     /// **`MiniMaxH3ImageEditResizeStep`'s two copies** of an upright picture.
     package static func copies(_ picture: Qwen3VLImages.RGB8) -> (vae: Qwen3VLImages.RGB8, vision: Qwen3VLImages.RGB8) {
         func resized(_ bounds: ClosedRange<Int>) -> Qwen3VLImages.RGB8 {

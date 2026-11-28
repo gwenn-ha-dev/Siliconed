@@ -29,7 +29,7 @@ extension AppState {
         // The edit's images as the render reads them, decoded once for the whole series.
         let edit = renderReferences
         // One job, one image: a prompt with groups, or a lot, is a series.
-        enqueue(prompts.map { expanded in
+        let jobs = prompts.map { expanded in
             var settings = RenderSettings(identifier: identifier, modelName: card?.name ?? identifier, prompt: expanded,
                                           format: format, steps: steps, loras: activeLoRAs,
                                           references: edit.count, variations: variations, detail: effectiveDetail,
@@ -51,7 +51,8 @@ extension AppState {
             job.start = start
             job.end = end
             return job
-        })
+        }
+        do { try enqueue(jobs) } catch { say(error) }
     }
 
     /// **The series « Generate » renders**: its grid, each cell a finished image into the history under the series'
@@ -66,9 +67,10 @@ extension AppState {
         followsRender = false
         if let mirror {
             do { try mirror.explore(g, settings: settings, references: renderReferences, start: usedStart, end: usedEnd) }
-            catch { problem = Problem(error); flash(Problem(error).text) }
+            catch { say(error) }
         } else {
-            enqueueGrid(g, settings: settings, references: renderReferences, previews: previews, named: true, start: usedStart, end: usedEnd)
+            do { try enqueueGrid(g, settings: settings, references: renderReferences, previews: previews, named: true, start: usedStart, end: usedEnd) }
+            catch { say(error) }
         }
     }
 
@@ -81,9 +83,8 @@ extension AppState {
     /// dropped by a cell whose model does not hold its frames.
     @discardableResult
     func enqueueGrid(_ grid: RenderGrid, settings: RenderSettings, references: [ReferenceImage], previews: Bool,
-                     named: Bool = false, owner: Data? = nil,
-                     shows: Bool = true, start: ReferenceImage? = nil, end: ReferenceImage? = nil) -> (run: GridRun, jobs: [Job]) {
-        lastGrid += 1
+                     named: Bool = false, owner: Data? = nil, shows: Bool = true, start: ReferenceImage? = nil,
+                     end: ReferenceImage? = nil) throws(EngineError) -> (run: GridRun, jobs: [Job]) {
         let jobs = grid.cells.map { cell in
             var s = settings
             s.prompt = cell.prompt
@@ -122,6 +123,9 @@ extension AppState {
             job.owner = owner
             return job
         }
+        // Judged before the series exists: a refused cell leaves no grid behind (`enqueue` judges again, the same).
+        if mirror == nil { try admit(jobs) }
+        lastGrid += 1
         var run = GridRun(ordinal: lastGrid, grid: grid, settings: settings, jobs: jobs.map(\.ordinal),
                           references: references.count)
         run.cellJobs = jobs
@@ -129,22 +133,24 @@ extension AppState {
         series[run.ordinal] = run
         for (i, job) in jobs.enumerated() { gridCells[job.ordinal] = (run.ordinal, i) }
         if shows { shownSeries = run.ordinal }
-        enqueue(jobs)
+        try enqueue(jobs)
         return (run, jobs)
     }
 
     /// The grid and the cell a job renders, if it is one.
     func gridPlace(of job: Int) -> (grid: Int, cell: Int)? { gridCells[job] }
 
-    /// Ready-made jobs enter the queue, in order — the path of the button and of the remote control.
-    func enqueue(_ jobs: [Job]) {
+    /// **Ready-made jobs enter the queue, in order** — the path of the button, of the remote control and of a borrower:
+    /// judged first (`admit`), all or none. In a mirror, the lender judges them as they reach its queue.
+    func enqueue(_ jobs: [Job]) throws(EngineError) {
         guard !jobs.isEmpty else { return }
         if let mirror {
             // The form is blocked while the link is down; what reaches here by another door is said, not dropped.
             if let down = linkBlocker { problem = Problem(down); flash(down); return }
-            do { for j in jobs { try mirror.render(j) } } catch { problem = Problem(error); flash(Problem(error).text) }
+            do { for j in jobs { try mirror.render(j) } } catch { say(error) }
             return
         }
+        try admit(jobs)
         file.append(contentsOf: jobs)
         if inProgress { flash(String(localized: "Added to the queue (\(file.count) waiting)")) }
         next()

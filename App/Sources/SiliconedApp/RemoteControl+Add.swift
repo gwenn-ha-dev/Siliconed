@@ -25,9 +25,10 @@ extension RemoteControl {
                 help: text ? String(localized: "a text that begins with -- goes after a lone --") : nil)
     }
 
-    /// `add` and `grid` read (`AddOrder`, the library's), their mistakes said in the app's words.
+    /// `add` and `grid` read (`AddOrder`, the library's), their mistakes said in the app's words. Without `--model`, the
+    /// window's model: a command renders what a click would.
     func parse(_ arguments: [String]) throws -> AddOrder {
-        switch AddOrder.parse(arguments) {
+        switch AddOrder.parse(arguments, model: app.identifier) {
         case .success(let order): return order
         case .failure(let failure): throw Self.refusal(failure)
         }
@@ -50,7 +51,7 @@ extension RemoteControl {
             return Refusal("usage", String(localized: "--strength expects a number above 0 and at most 1 (0.65 or 65%), not \"\(v)\""))
         case .promptMissing:
             return Refusal("usage", String(localized: "the prompt is missing"),
-                           help: "silicontrol add [--model id] \"<prompt>\" [512|1024|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed] — silicontrol help add")
+                           help: "silicontrol add [--model id] \"<prompt>\" [N|WxH|P:Q@1K|2K|4K|P:Q@MP] [seed] — silicontrol help add")
         case .unknownRatio(let r):
             return Refusal("format", String(localized: "no such proportion: \"\(r)\""),
                            help: String(localized: "proportions: \(SizeScales.ratioList) — silicontrol help add"))
@@ -60,10 +61,30 @@ extension RemoteControl {
             return Refusal("format", String(localized: "unreadable size: \"\(p)\""), help: String(localized: "proportion@resolution or proportion@megapixels, e.g. 3:4@2K or 21:9@1.5"))
         case .unreadableFormat(let p):
             return Refusal("format", String(localized: "unreadable format: \"\(p)\""), help: String(localized: "width x height, e.g. 832x1216"))
+        case .badSeed(let p):
+            return Refusal("usage", String(localized: "a seed is a whole number from 0 to \(String(UInt64.max)), not \"\(p)\""),
+                           help: String(localized: "leave the seed out to draw one"))
         case .extraArgument(let p):
             return Refusal("usage", String(localized: "extra argument: \"\(p)\""),
                            help: String(localized: "the prompt is ONE argument: put it in quotes — silicontrol help add"))
         }
+    }
+
+    /// **The size `add` takes when none is typed**: the window's, for the window's model — a command renders what a click
+    /// would —, and another model's first offered size (its card's: H3-Image's 2048², H3's video canvas), never a square
+    /// every model does not draw.
+    func defaultFormat(_ model: String, card: ModelCard?) -> (Int, Int) {
+        if model == app.identifier { return (app.format.width, app.format.height) }
+        let f = card?.formats.first ?? ModelCard.recommendedFormats[0]
+        return (f.width, f.height)
+    }
+
+    /// **The models a request can name**, as a refusal's hint: those ready, or how to install one when none is.
+    var readyHelp: String {
+        let ready = app.visibleReady.map(\.id)
+        guard !ready.isEmpty else { return String(localized: "no model is installed: silicontrol install <model> — silicontrol models") }
+        let list = ready.joined(separator: ", ")
+        return String(localized: "ready: \(list) — silicontrol models")
     }
 
     func absolute(_ path: String, _ cwd: String) -> String {
@@ -142,9 +163,8 @@ extension RemoteControl {
         let b = app.library
         let model: Model
         do { model = try Model.named(d.model, in: b) } catch {
-            let detail = Problem(error).title, readySet = app.visibleReady.map(\.id).joined(separator: ", ")
-            throw Refusal("model", String(localized: "model \"\(d.model)\" unavailable: \(detail)"),
-                        help: String(localized: "ready: \(readySet) — silicontrol models"))
+            let detail = Problem(error).title
+            throw Refusal("model", String(localized: "model \"\(d.model)\" unavailable: \(detail)"), help: readyHelp)
         }
         let card = b.cards().first { $0.id == model.identifier }
         d.sized(for: model.card.family)
@@ -198,7 +218,7 @@ extension RemoteControl {
             }
         }
 
-        let (width, height) = d.format ?? (1024, 1024)
+        let (width, height) = d.format ?? defaultFormat(model.identifier, card: card)
         do { try Format.check(width: width, height: height, family: model.card.family) } catch {
             let p = Problem(error)
             throw Refusal("format", p.title, help: p.suggestion)
@@ -280,7 +300,7 @@ extension RemoteControl {
         }
         // The canvas follows the render, as after « Generate » — a series shown before keeps it otherwise.
         app.followsRender = true
-        app.enqueue(jobs)
+        try app.enqueue(jobs)
         app.takeRequest(jobs[0].settings, prompt: prompt, references: references, start: start, end: end, strength: strength,
                         seed: firstNumber, fixed: d.seed != nil, batch: d.batch)
 

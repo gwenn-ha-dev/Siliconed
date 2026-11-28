@@ -118,6 +118,9 @@ package struct FamilyTraits: Sendable {
     package var video = false
     /// The model over a DiT map: the published one, or an imported one's.
     package let model: @Sendable (_ library: Library, _ card: ModelCard, _ dit: String) throws -> Model
+    /// **What it refuses of a request before the queue** (`RenderLoop.admission`, `Admission.outline`): its render's own
+    /// rules on the text and the pictures, on their sides alone.
+    package let admit: @Sendable (_ outline: RequestOutline, _ model: Model) throws -> Void
     package let render: @Sendable (_ request: Request, _ admitted: Admission, _ seeds: [UInt64], _ model: Model,
                                    _ cancellation: Cancellation?, _ emit: (Engine.Event) -> Void) throws -> [Engine.Render]
     /// **What its render of a request would specialize** (`RenderLoop.preparation`), compiled before the render comes.

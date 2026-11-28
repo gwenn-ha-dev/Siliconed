@@ -61,6 +61,17 @@ package enum QwenImage21Render {
             decoderPath = decoding.path
         }
 
+        static func admit(_ outline: RequestOutline, model: Model) throws {
+            guard let text = model.chain.text as? QwenImage21TextModule, let denoising = model.chain.denoising as? QwenImage21DenoisingModule
+            else { throw EngineError.notOnEngine(model: model.identifier) }
+            let grids = outline.references.map { r in
+                let s = Qwen3VLImages.conditionSize(width: r.width, height: r.height, resolution: denoising.resolution)
+                return (height: s.height / denoising.space.factor, width: s.width / denoising.space.factor)
+            }
+            _ = try QwenImage21Text.identifiers(outline.prompt, pictures: grids.map { $0.height * $0.width / 4 },
+                                                tokenizer: try Tokenizer(directory: text.tokenizer))
+        }
+
         var encodes: Bool { !references.isEmpty }
 
         mutating func tokens() throws -> Int {

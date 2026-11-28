@@ -126,9 +126,13 @@ package struct Qwen3Encoder {
     /// own and the template's) holds in 1088; an edit's pictures take up to a few thousand rows.
     static let paliers = [64, 128, 256, 512, 1088, 2048, 4096]
 
-    /// The smallest palier that holds `n` rows.
-    static func palier(_ n: Int) throws -> Int {
-        guard let p = paliers.first(where: { $0 >= n }) else { throw ProgramError("\(n) tokens, past the longest sequence \(paliers.last!)") }
+    /// The longest sequence the encoder reads.
+    package static var longest: Int { paliers.last! }
+
+    /// **The smallest palier that holds `n` rows**; past the longest, the text is refused (`EngineError.textTooLong`):
+    /// the render's own rule, and the queue's before it (`FamilyTraits.admit`).
+    package static func palier(_ n: Int) throws(EngineError) -> Int {
+        guard let p = paliers.first(where: { $0 >= n }) else { throw .textTooLong(rows: n, max: longest) }
         return p
     }
 

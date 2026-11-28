@@ -63,7 +63,9 @@ struct GenerateControls: View {
     static func title(_ app: AppState, renders n: Int) -> String {
         if app.busy { return n > 1 ? String(localized: "Add \(n) Renders to Queue") : String(localized: "Add to Queue") }
         if app.edits { return n > 1 ? String(localized: "Edit Image \(n) Ways") : String(localized: "Edit Image") }
-        return n > 1 ? String(localized: "Generate \(n) Images") : String(localized: "Generate")
+        guard n > 1 else { return String(localized: "Generate") }
+        // A model whose render is a video makes videos (`FamilyTraits.video`).
+        return app.makesVideo ? String(localized: "Generate \(n) Videos") : String(localized: "Generate \(n) Images")
     }
 
     @ViewBuilder private var unusedLine: some View {

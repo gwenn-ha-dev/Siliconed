@@ -123,11 +123,13 @@ struct Problem: Equatable, Sendable {
             return max == 0 ? String(localized: "This model doesn’t edit images.")
                 : String(localized: "\(count) images: this model reads \(max) at most.")
         case let .imageTooSmall(side, minimum):                      // image_too_small
-            return String(localized: "Too small: \(String(side)) px on a side, \(String(minimum)) px at least.")
+            return String(localized: "This image is too small for the model: \(String(side)) px on its shorter side, \(String(minimum)) px at least.")
         case let .formatRefused(w, h, reason, bound):                // format_refused
             switch reason {
             case .notMultiple:
                 return String(localized: "\(Figures.size(w, h)): each side must be a multiple of \(String(bound)).")
+            case .sideTooShort:
+                return String(localized: "\(Figures.size(w, h)): this model draws \(String(bound)) px at least on a side.")
             case .sideTooLong:
                 return String(localized: "\(Figures.size(w, h)): this model draws \(String(bound)) px at most on a side.")
             case .areaTooSmall:
@@ -147,6 +149,8 @@ struct Problem: Equatable, Sendable {
                 return String(localized: "The prompt closes a group of alternatives that was never opened (character \(String(position))).")
             case .nestedGroup:
                 return String(localized: "Groups of alternatives can’t be nested (character \(String(position))).")
+            case .repeatedAlternative:
+                return String(localized: "A group of alternatives says the same alternative twice: the same image twice (character \(String(position))).")
             }
         case let .tooManyPromptVariants(count, max):                 // too_many_prompt_variants
             return String(localized: "These alternatives make \(String(count)) prompts: \(String(max)) at most.")
@@ -156,6 +160,8 @@ struct Problem: Equatable, Sendable {
             return String(localized: "The prompt is too long: \(String(tokens)) tokens, this model reads \(String(max)) at most.")
         case let .promptTooShort(tokens, min):                       // prompt_too_short
             return String(localized: "The prompt is too short: \(String(tokens)) tokens, this model reads a detailed description of \(String(min)) at least.")
+        case let .textTooLong(rows, max):                            // text_too_long
+            return String(localized: "The images and the prompt make \(String(rows)) tokens of text: this model reads \(String(max)) at most.")
         case .gridRefused(let reason):                               // grid_refused
             switch reason {
             case .emptyAxis: return String(localized: "An axis of the grid has no value.")
@@ -245,8 +251,10 @@ struct Problem: Equatable, Sendable {
             return String(localized: "Choose a model from the list.")
         case .licenseNotAccepted:
             return String(localized: "Read its license and accept it, then render again.")
+        case .fileMissing(let p) where Library.isStoreFile(p):
+            return String(localized: "Install the model again from the Models sheet (⇧⌘M): its missing file is downloaded alone.")
         case .fileMissing:
-            return String(localized: "Choose the file again, or reinstall the model it belongs to.")
+            return String(localized: "Put the file back where it was, or choose it again.")
         case .fileUnreadable:
             return String(localized: "Check the file’s permissions, and that its disk is connected.")
         case .corruptMap:
@@ -287,7 +295,7 @@ struct Problem: Equatable, Sendable {
             return String(localized: "Choose a folder outside the library.")
         case .libraryRefused(_, .copyDamaged):
             return String(localized: "Check the disk and its cable, then start again: nothing was switched, and the files already checked are kept.")
-        case .notAnImportedModel, .importDeeperModel, .imageEncodingFailed, .cancelled:
+        case .notAnImportedModel, .importDeeperModel, .imageEncodingFailed, .cancelled, .formatUnreadable:
             return nil
         case .emptyPrompt:
             return String(localized: "Write a prompt.")
@@ -309,6 +317,8 @@ struct Problem: Equatable, Sendable {
             return String(localized: "Shorten the prompt.")
         case .promptTooShort:
             return String(localized: "Write the prompt out, or switch on Write Out Short Prompts in Settings › Prompt Lab.")
+        case .textTooLong:
+            return String(localized: "Give fewer images, less elongated ones, or a shorter prompt.")
         case .gridRefused(let reason):
             switch reason {
             case .groupNotOnAxis:
@@ -322,8 +332,10 @@ struct Problem: Equatable, Sendable {
             }
         case .tooManyGridCells:
             return String(localized: "Remove values from an axis.")
-        case .imageTooSmall, .formatRefused, .formatUnreadable:
-            return String(localized: "Choose one of the model’s sizes, like 1024 × 1024 or 832 × 1216.")
+        case .imageTooSmall:
+            return String(localized: "Choose a larger image.")
+        case .formatRefused:
+            return String(localized: "Choose one of the sizes the model offers.")
         case .strengthOutOfRange:
             return String(localized: "Choose a strength between 0 and 1.")
         case .strengthTooLow:

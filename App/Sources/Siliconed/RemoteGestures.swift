@@ -43,8 +43,9 @@ package enum CropSpec: Equatable, Sendable {
         let box: Crop.Box
         switch self {
         case .box(let b):
-            guard b.x >= 0, b.y >= 0, b.width > 0, b.height > 0, b.maxX <= width, b.maxY <= height else { return .failure(.outside) }
+            // Its size first: an empty or negative side is a frame too small, not one that leaves the image.
             guard b.width >= frame.minimum, b.height >= frame.minimum else { return .failure(.belowFloor(minimum: frame.minimum)) }
+            guard b.x >= 0, b.y >= 0, b.maxX <= width, b.maxY <= height else { return .failure(.outside) }
             box = b
         case .ratio(let r):
             guard frame.supports(.fixed(r)), let fitted = frame.fit(frame.whole, to: r) else { return .failure(.unsupportedRatio) }
@@ -188,9 +189,9 @@ package enum GestureOrder: Equatable, Sendable {
         }
     }
     package enum BracketAction: Equatable, Sendable { case open(BracketKnob), close }
-    package enum RackPlace: String, Equatable, Sendable { case top, dit, fold, unfold, detach, dock }
-    package enum ZoomStep: String, Equatable, Sendable { case zoomIn = "in", zoomOut = "out", fit }
-    package enum SnapshotAppearance: String, Equatable, Sendable { case light, dark }
+    package enum RackPlace: String, Equatable, Sendable, CaseIterable { case top, dit, fold, unfold, detach, dock }
+    package enum ZoomStep: String, Equatable, Sendable, CaseIterable { case zoomIn = "in", zoomOut = "out", fit }
+    package enum SnapshotAppearance: String, Equatable, Sendable, CaseIterable { case light, dark }
 
     /// What `settings` opens: a pane, or Settings › Prompt Lab on one instruction — the model and the gesture its two menus show,
     /// each left as it is when not named.

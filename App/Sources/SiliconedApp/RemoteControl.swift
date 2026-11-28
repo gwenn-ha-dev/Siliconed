@@ -122,9 +122,20 @@ final class RemoteControl {
             // A usage mistake with no advice of its own points to its command's help.
             let help = r.help ?? (r.code == "usage" ? "silicontrol help \(command)" : nil)
             finish(c, Response.failure(r.code, r.message, help: help))
+        } catch let e as EngineError {
+            // What the engine's door refuses (`AppState.admit`), said as the window says it, under its code.
+            let p = Problem(e)
+            finish(c, Response.failure(e.code, p.title, help: p.suggestion, detail: p.detail))
         } catch {
             finish(c, Response.failure("internal", "\(error)"))
         }
+    }
+
+    /// **An error as the app says it**: the engine's in the app's language (`Problem`), never its English source; another as
+    /// the system words it.
+    nonisolated static func said(_ error: any Error) -> String {
+        if let e = error as? EngineError { return Problem(e).text }
+        return error.localizedDescription
     }
 
     // ── The objects returned ──
@@ -187,12 +198,16 @@ final class RemoteControl {
         }
         if let n = e.enlarged { o["enlarged"] = n }
         if let rate = e.footprints.neuralEngine { o["neural_engine"] = Response.number(rate, 3) }
+        // The prompt the model read, when it is not the one typed: a short prompt written out, a named subject translated.
+        if let m = r.modelPrompt { o["model_prompt"] = m }
+        if e.timings.writing > 0 { o["writing_seconds"] = Response.number(e.timings.writing) }
+        if let failed = app.saveFailures[e.id] { o["save_error"] = failed }
         if let path { o["path"] = path }
         return o
     }
 
     /// A job's end, as the remote control writes it: `outcome`, and for an error its translated
-    /// `message` and the engine's stable `code` (`EngineError.code`, `"license_not_accepted"`…);
+    /// `message`, the engine's stable `code` (`EngineError.code`, `"license_not_accepted"`…) and its technical `error_detail`;
     /// `warnings`, the engine's own lines during its render (English), when it wrote any.
     static func json(_ issue: Issue, job n: Int, images: [Int], warnings: [String] = []) -> [String: Any] {
         var o: [String: Any] = ["job": "t\(n)", "images": images.map { "i\($0)" }]
@@ -205,6 +220,8 @@ final class RemoteControl {
             o["outcome"] = "error"
             o["message"] = p.text
             if let code = p.code { o["code"] = code }
+            // The engine's technical detail, as the window shows it under the sentence.
+            if let detail = p.detail { o["error_detail"] = detail }
         }
         return o
     }
@@ -304,7 +321,7 @@ final class RemoteControl {
                                     "license_urls": Installer.licensePages(f.family, b.variant(of: f.family))
                                         .map(\.absoluteString),
                                     "license_accepted": b.isLicenseAccepted(f)]
-            o["default"] = f.id == ModelCard.of(.default).id   // the default of `add` without --model
+            o["default"] = f.id == app.identifier   // the default of `add` without --model: the window's model
             // The versions a publisher's model installs in, each with its place on disk and whether it is whole there;
             // `variant` below is the one rendered (an imported model has its own DiT: no version).
             if !f.isImported {

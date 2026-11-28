@@ -1,6 +1,52 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "\"%@\" isn’t one of: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$@“ ist keines von: %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "\"%1$@\" isn’t one of: %2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%1$@» no es ninguno de: %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %1$@ » ne fait pas partie de : %2$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%1$@» non è tra: %2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%1$@」は次のいずれでもありません：%2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@”不是以下任何一个：%2$@"
+          }
+        }
+      }
+    },
     "\"max_references\" in \"silicontrol models\"" : {
       "localizations" : {
         "de" : {
@@ -409,52 +455,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 不读取主体"
-          }
-        }
-      }
-    },
-    "%@ does not read: \"%@\"" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ lässt sich nicht lesen: „%@“"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ does not read: \"%2$@\""
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ no se lee: «%@»"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ ne se lit pas : « %@ »"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ non si legge: «%@»"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ を読み取れません：「%@」"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 无法读取：“%@”"
           }
         }
       }
@@ -1525,6 +1525,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此 Mac 上的另一个安装已在下载 %@。"
+          }
+        }
+      }
+    },
+    "%@ is an image, not a video: save it as .png, .jpg or .heic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist ein Bild, kein Video: als .png, .jpg oder .heic sichern"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ es una imagen, no un vídeo: guárdala como .png, .jpg o .heic"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ est une image, pas une vidéo : enregistrez-la en .png, .jpg ou .heic"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ è un’immagine, non un video: salvala come .png, .jpg o .heic"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ は画像で、ビデオではありません：.png、.jpg、.heic で保存してください"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 是图像，不是视频：请存储为 .png、.jpg 或 .heic"
           }
         }
       }
@@ -3229,6 +3269,52 @@
         }
       }
     },
+    "%@: this model draws %@ px at least on a side." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: Dieses Modell zeichnet mindestens %2$@ px pro Seite."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: this model draws %2$@ px at least on a side."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: este modelo dibuja al menos %2$@ px por lado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ : ce modèle dessine au moins %2$@ px de côté."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: questo modello disegna almeno %2$@ px per lato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@：このモデルは各辺 %2$@ px 以上で描きます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@：此模型每边至少绘制 %2$@ px。"
+          }
+        }
+      }
+    },
     "%@: this model draws %@ px at most on a side." : {
       "localizations" : {
         "de" : {
@@ -4865,6 +4951,46 @@
         }
       }
     },
+    "--box expects x,y,width,height in pixels, not \"%@\"" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--box erwartet x,y,Breite,Höhe in Pixeln, nicht „%@“"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--box espera x,y,anchura,altura en píxeles, no «%@»"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--box attend x,y,largeur,hauteur en pixels, pas « %@ »"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--box richiede x,y,larghezza,altezza in pixel, non «%@»"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--box には x,y,width,height をピクセルで指定します（「%@」ではなく）"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--box 需要以像素表示的 x,y,width,height，而不是“%@”"
+          }
+        }
+      }
+    },
     "--detail expects normal, more or most, not \"%@\"" : {
       "localizations" : {
         "de" : {
@@ -5111,6 +5237,46 @@
         }
       }
     },
+    "--ratio expects width:height, like 3:4, not \"%@\"" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--ratio erwartet Breite:Höhe, etwa 3:4, nicht „%@“"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--ratio espera anchura:altura, como 3:4, no «%@»"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--ratio attend largeur:hauteur, comme 3:4, pas « %@ »"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--ratio richiede larghezza:altezza, come 3:4, non «%@»"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--ratio には width:height（3:4 など）を指定します（「%@」ではなく）"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--ratio 需要 width:height，例如 3:4，而不是“%@”"
+          }
+        }
+      }
+    },
     "--ref <image> to edit it (help edit)" : {
       "localizations" : {
         "de" : {
@@ -5147,6 +5313,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "--ref <图像> 来编辑它（help edit）"
+          }
+        }
+      }
+    },
+    "--restore to send ours" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--restore, um unsere zu senden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--restore para enviar la nuestra"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--restore pour envoyer la nôtre"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--restore per inviare la nostra"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--restore で標準のものを送信"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 --restore 发送我们的版本"
           }
         }
       }
@@ -5227,6 +5433,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "--solver 需要 euler、euler-ancestral、dpmpp-2m 或 unipc，而不是“%@”"
+          }
+        }
+      }
+    },
+    "--steps %@ (the model’s \"default_steps\")" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--steps %@ (\"default_steps\" des Modells)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--steps %@ (\"default_steps\" del modelo)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--steps %@ (le \"default_steps\" du modèle)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--steps %@ (\"default_steps\" del modello)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--steps %@（モデルの \"default_steps\"）"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--steps %@（模型的 \"default_steps\"）"
           }
         }
       }
@@ -6353,6 +6599,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "改变起始图像强度的网格需要一张起始图像。"
+          }
+        }
+      }
+    },
+    "A group of alternatives says the same alternative twice: the same image twice (character %@)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Gruppe von Alternativen nennt dieselbe Alternative zweimal: zweimal dasselbe Bild (Zeichen %@)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un grupo de alternativas repite la misma alternativa: la misma imagen dos veces (carácter %@)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un groupe d’alternatives dit deux fois la même : la même image deux fois (caractère %@)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un gruppo di alternative ripete la stessa alternativa: la stessa immagine due volte (carattere %@)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "候補のグループに同じ候補が2回あります：同じ画像が2回になります（%@ 文字目）。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一组备选项中同一项出现了两次：同一张图像会生成两次（第 %@ 个字符）。"
           }
         }
       }
@@ -8129,42 +8415,42 @@
         }
       }
     },
-    "An edit keeps the framing of image 1: at its proportions, at the model’s smallest area, %@ megapixels at most" : {
+    "An edit keeps the framing of image 1: at its proportions, at the model’s smallest area, %@ MP at most" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eine Bearbeitung behält den Bildausschnitt von Bild 1: in seinen Proportionen, bei der kleinsten Fläche des Modells, höchstens %@ Megapixel"
+            "value" : "Eine Bearbeitung behält den Bildausschnitt von Bild 1: in seinen Proportionen, bei der kleinsten Fläche des Modells, höchstens %@ MP"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Una edición conserva el encuadre de la imagen 1: en sus proporciones, con la superficie mínima del modelo, %@ megapíxeles como máximo"
+            "value" : "Una edición conserva el encuadre de la imagen 1: en sus proporciones, con la superficie mínima del modelo, %@ MP como máximo"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Une édition garde le cadrage de l’image 1 : à ses proportions, à la plus petite surface du modèle, %@ mégapixels au plus"
+            "value" : "Une édition garde le cadrage de l’image 1 : à ses proportions, à la plus petite surface du modèle, %@ MP au plus"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Una modifica mantiene l’inquadratura dell’immagine 1: nelle sue proporzioni, alla superficie minima del modello, al massimo %@ megapixel"
+            "value" : "Una modifica mantiene l’inquadratura dell’immagine 1: nelle sue proporzioni, alla superficie minima del modello, al massimo %@ MP"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "編集では画像1のフレーミングが保たれます：その縦横比で、モデルの最小面積、最大%@メガピクセルです"
+            "value" : "編集では画像1のフレーミングが保たれます：その縦横比で、モデルの最小面積、最大 %@ MP です"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "编辑会保留图像 1 的构图：保持其比例，取模型的最小面积，最大 %@ 百万像素"
+            "value" : "编辑会保留图像 1 的构图：保持其比例，取模型的最小面积，最大 %@ MP"
           }
         }
       }
@@ -9689,6 +9975,46 @@
         }
       }
     },
+    "Change Prompt" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prompt ändern"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar el prompt"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier le prompt"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifica il prompt"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロンプトを変更"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改提示词"
+          }
+        }
+      }
+    },
     "Change These Words…" : {
       "localizations" : {
         "de" : {
@@ -10769,6 +11095,46 @@
         }
       }
     },
+    "Choose a larger image." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wählen Sie ein größeres Bild."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige una imagen más grande."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez une image plus grande."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli un’immagine più grande."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もっと大きな画像を選んでください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请选择更大的图像。"
+          }
+        }
+      }
+    },
     "Choose a model from the list." : {
       "localizations" : {
         "de" : {
@@ -11129,42 +11495,42 @@
         }
       }
     },
-    "Choose one of the model’s sizes, like 1024 × 1024 or 832 × 1216." : {
+    "Choose one of the sizes the model offers." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wählen Sie eines der Formate des Modells, etwa 1024 × 1024 oder 832 × 1216."
+            "value" : "Wählen Sie eine der Größen, die das Modell anbietet."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Elige uno de los tamaños del modelo, como 1024 × 1024 o 832 × 1216."
+            "value" : "Elige uno de los tamaños que ofrece el modelo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choisissez une des tailles du modèle, comme 1024 × 1024 ou 832 × 1216."
+            "value" : "Choisissez l’une des tailles que propose le modèle."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scegli una delle dimensioni del modello, come 1024 × 1024 o 832 × 1216."
+            "value" : "Scegli una delle dimensioni offerte dal modello."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1024 × 1024 や 832 × 1216 など、モデルのサイズのいずれかを選んでください。"
+            "value" : "モデルが提供するサイズから選んでください。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请选择模型支持的尺寸，如 1024 × 1024 或 832 × 1216。"
+            "value" : "请从模型提供的尺寸中选择一个。"
           }
         }
       }
@@ -11205,46 +11571,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "选择用于计算的 Mac"
-          }
-        }
-      }
-    },
-    "Choose the file again, or reinstall the model it belongs to." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wählen Sie die Datei erneut oder installieren Sie das zugehörige Modell neu."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vuelve a elegir el archivo, o reinstala el modelo al que pertenece."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisissez de nouveau le fichier, ou réinstallez le modèle auquel il appartient."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scegli di nuovo il file, o reinstalla il modello a cui appartiene."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ファイルをもう一度選ぶか、そのファイルが属するモデルを再インストールしてください。"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请重新选择该文件，或重新安装其所属的模型。"
           }
         }
       }
@@ -18062,6 +18388,46 @@
         }
       }
     },
+    "Generate %lld Videos" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Videos generieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generar %lld vídeos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Générer %lld vidéos"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Genera %lld video"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld本のビデオを生成"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生成 %lld 个视频"
+          }
+        }
+      }
+    },
     "Generates, and edits a photo by instruction: “change her jacket to red”." : {
       "localizations" : {
         "de" : {
@@ -18218,6 +18584,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "为每个轴指定取值：提示词的一个组、种子、步数、堆叠中的一个 LoRA、模型或编辑所用的图像。"
+          }
+        }
+      }
+    },
+    "Give fewer images, less elongated ones, or a shorter prompt." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geben Sie weniger Bilder, weniger langgestreckte oder einen kürzeren Prompt an."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Da menos imágenes, menos alargadas, o un prompt más corto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Donnez moins d’images, ou de moins allongées, ou un prompt plus court."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fornisci meno immagini, meno allungate, o un prompt più breve."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像を減らすか、細長くない画像にするか、プロンプトを短くしてください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请减少图像数量、使用不那么狭长的图像，或缩短提示词。"
           }
         }
       }
@@ -20699,6 +21105,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请安装 %@ 的紧凑版，以便在这台 Mac 上写作。"
+          }
+        }
+      }
+    },
+    "Install the model again from the Models sheet (⇧⌘M): its missing file is downloaded alone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installieren Sie das Modell erneut über das Fenster „Modelle“ (⇧⌘M): Nur die fehlende Datei wird geladen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vuelve a instalar el modelo desde la hoja Modelos (⇧⌘M): solo se descarga el archivo que falta."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installez de nouveau le modèle depuis la feuille Modèles (⇧⌘M) : seul son fichier manquant est téléchargé."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installa di nuovo il modello dal pannello Modelli (⇧⌘M): viene scaricato solo il file mancante."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モデルシート（⇧⌘M）からモデルをもう一度インストールしてください：足りないファイルだけがダウンロードされます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请从“模型”面板（⇧⌘M）重新安装该模型：只会下载缺失的文件。"
           }
         }
       }
@@ -25134,6 +25580,46 @@
         }
       }
     },
+    "Not a folder: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Ordner: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No es una carpeta: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce n’est pas un dossier : %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non è una cartella: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォルダではありません：%@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不是文件夹：%@"
+          }
+        }
+      }
+    },
     "Not enough disk space: %@ needed, %@ available." : {
       "localizations" : {
         "de" : {
@@ -28069,6 +28555,46 @@
         }
       }
     },
+    "Put the file back where it was, or choose it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legen Sie die Datei zurück an ihren Ort oder wählen Sie sie erneut."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vuelve a poner el archivo donde estaba, o elígelo de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remettez le fichier où il était, ou choisissez-le de nouveau."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimetti il file dov’era, o sceglilo di nuovo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルを元の場所に戻すか、もう一度選んでください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请把文件放回原处，或重新选择它。"
+          }
+        }
+      }
+    },
     "Queue" : {
       "localizations" : {
         "de" : {
@@ -28145,6 +28671,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "退出"
+          }
+        }
+      }
+    },
+    "Quit Siliconed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siliconed beenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salir de Siliconed"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitter Siliconed"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esci da Siliconed"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siliconedを終了"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出 Siliconed"
           }
         }
       }
@@ -32661,6 +33227,46 @@
         }
       }
     },
+    "Siliconed doesn’t write .%@ files" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siliconed schreibt keine .%@-Dateien"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siliconed no escribe archivos .%@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siliconed n’écrit pas de fichiers .%@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siliconed non scrive file .%@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siliconed は .%@ ファイルを書き出しません"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siliconed 不写入 .%@ 文件"
+          }
+        }
+      }
+    },
     "Siliconed enlarges ×4 with a model made by Apple: it sees only the image — no prompt — and sharpens edges and textures without adding anything. macOS downloads it once from Apple and keeps it; it is not in your models folder." : {
       "localizations" : {
         "de" : {
@@ -32829,6 +33435,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Siliconed 已是最新版本。"
+          }
+        }
+      }
+    },
+    "Siliconed keeps nothing on disk." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siliconed speichert nichts auf dem Volume."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siliconed no guarda nada en el disco."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siliconed ne garde rien sur le disque."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siliconed non conserva nulla sul disco."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siliconedはディスクに何も残しません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siliconed 不在磁盘上保留任何内容。"
           }
         }
       }
@@ -35681,6 +36327,86 @@
         }
       }
     },
+    "The Prompt Lab’s %lld named subjects disappear when the app quits." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die %lld benannten Motive des Prompt-Labors verschwinden beim Beenden der App."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los %lld sujetos con nombre del Laboratorio de prompts desaparecen al salir de la app."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les %lld sujets nommés de l’Atelier de prompts disparaissent quand l’app quitte."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I %lld soggetti con nome del Laboratorio dei prompt scompaiono quando l’app si chiude."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロンプトラボの名前付き被写体 %lld 件は、Appを終了すると消えます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提示词实验室中的 %lld 个命名主体会在 App 退出时消失。"
+          }
+        }
+      }
+    },
+    "The Prompt Lab’s named subject disappears when the app quits." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das benannte Motiv des Prompt-Labors verschwindet beim Beenden der App."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El sujeto con nombre del Laboratorio de prompts desaparece al salir de la app."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le sujet nommé de l’Atelier de prompts disparaît quand l’app quitte."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il soggetto con nome del Laboratorio dei prompt scompare quando l’app si chiude."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロンプトラボの名前付き被写体は、Appを終了すると消えます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提示词实验室中的命名主体会在 App 退出时消失。"
+          }
+        }
+      }
+    },
     "The Prompt Lab’s text is empty: there is nothing to rewrite." : {
       "localizations" : {
         "de" : {
@@ -37685,6 +38411,52 @@
         }
       }
     },
+    "The images and the prompt make %@ tokens of text: this model reads %@ at most." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Bilder und der Prompt ergeben %1$@ Text-Token: Dieses Modell liest höchstens %2$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The images and the prompt make %1$@ tokens of text: this model reads %2$@ at most."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las imágenes y el prompt suman %1$@ tokens de texto: este modelo lee %2$@ como máximo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les images et le prompt font %1$@ jetons de texte : ce modèle en lit %2$@ au plus."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le immagini e il prompt fanno %1$@ token di testo: questo modello ne legge al massimo %2$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像とプロンプトでテキストが %1$@ トークンになります：このモデルが読めるのは最大 %2$@ です。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "图像和提示词共 %1$@ 个文本词元：此模型最多读取 %2$@ 个。"
+          }
+        }
+      }
+    },
     "The images side by side, labelled, as a PNG file" : {
       "localizations" : {
         "de" : {
@@ -37721,6 +38493,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "图像并排、带标注的 PNG 文件"
+          }
+        }
+      }
+    },
+    "The images the rack was editing are set aside: a PNG doesn’t carry an edit’s images." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Bilder, die das Rack bearbeitet hat, werden beiseitegelegt: Ein PNG enthält die Bilder einer Bearbeitung nicht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las imágenes que editaba el rack se apartan: un PNG no lleva las imágenes de una edición."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les images que le rack éditait sont mises de côté : un PNG ne porte pas les images d’une édition."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le immagini che il rack stava modificando vengono messe da parte: un PNG non contiene le immagini di una modifica."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ラックで編集中だった画像は外されます：PNG には編集の画像が含まれません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "机架正在编辑的图像已移开：PNG 不包含编辑所用的图像。"
           }
         }
       }
@@ -41635,6 +42447,52 @@
         }
       }
     },
+    "This image is too small for the model: %@ px on its shorter side, %@ px at least." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Bild ist zu klein für das Modell: %1$@ px an der kürzeren Seite, mindestens %2$@ px."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This image is too small for the model: %1$@ px on its shorter side, %2$@ px at least."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta imagen es demasiado pequeña para el modelo: %1$@ px en su lado corto, %2$@ px como mínimo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette image est trop petite pour le modèle : %1$@ px sur son petit côté, %2$@ px au moins."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa immagine è troppo piccola per il modello: %1$@ px sul lato corto, almeno %2$@ px."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この画像はモデルには小さすぎます：短い辺が %1$@ px、最低 %2$@ px が必要です。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此图像对该模型来说太小：短边为 %1$@ px，至少需要 %2$@ px。"
+          }
+        }
+      }
+    },
     "This is Siliconed’s instruction already." : {
       "localizations" : {
         "de" : {
@@ -42699,52 +43557,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "如需自行安装，请将以下内容粘贴到终端："
-          }
-        }
-      }
-    },
-    "Too small: %@ px on a side, %@ px at least." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zu klein: %@ px auf einer Seite, mindestens %@ px."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Too small: %1$@ px on a side, %2$@ px at least."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Demasiado pequeño: %@ px en un lado, %@ px como mínimo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trop petit : %@ px sur un côté, %@ px au moins."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Troppo piccola: %@ px su un lato, almeno %@ px."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "小さすぎます：1辺%@ px、%@ px以上が必要です。"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "太小：每边 %@ 像素，至少需要 %@ 像素。"
           }
         }
       }
@@ -45648,6 +46460,46 @@
         }
       }
     },
+    "You can’t write to this folder: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In diesen Ordner können Sie nicht schreiben: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No puedes escribir en esta carpeta: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous ne pouvez pas écrire dans ce dossier : %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non puoi scrivere in questa cartella: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このフォルダには書き込めません：%@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你无法写入此文件夹：%@"
+          }
+        }
+      }
+    },
     "Your Instruction" : {
       "localizations" : {
         "de" : {
@@ -46048,6 +46900,52 @@
         }
       }
     },
+    "a seed is a whole number from 0 to %@, not \"%@\"" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ein Seed ist eine ganze Zahl von 0 bis %1$@, nicht „%2$@“"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "a seed is a whole number from 0 to %1$@, not \"%2$@\""
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "una semilla es un número entero de 0 a %1$@, no «%2$@»"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "une graine est un nombre entier de 0 à %1$@, pas « %2$@ »"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "un seed è un numero intero da 0 a %1$@, non «%2$@»"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シードは 0 から %1$@ までの整数です（「%2$@」ではなく）"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "种子是 0 到 %1$@ 之间的整数，而不是“%2$@”"
+          }
+        }
+      }
+    },
     "a side of the frame is under %@ px" : {
       "localizations" : {
         "de" : {
@@ -46444,6 +47342,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "编译内容的清除已在进行中"
+          }
+        }
+      }
+    },
+    "an image as .png, .jpg or .heic, a video as .mp4, .mov or its sound as .wav, or a folder" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ein Bild als .png, .jpg oder .heic, ein Video als .mp4, .mov oder seinen Ton als .wav, oder einen Ordner"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "una imagen como .png, .jpg o .heic, un vídeo como .mp4, .mov o su sonido como .wav, o una carpeta"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "une image en .png, .jpg ou .heic, une vidéo en .mp4, .mov ou son son en .wav, ou un dossier"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "un’immagine come .png, .jpg o .heic, un video come .mp4, .mov o il suo audio come .wav, oppure una cartella"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像は .png、.jpg、.heic、ビデオは .mp4、.mov、その音声は .wav、またはフォルダ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "图像存为 .png、.jpg 或 .heic，视频存为 .mp4、.mov，其声音存为 .wav，或存入文件夹"
+          }
+        }
+      }
+    },
+    "an image of the Prompt Lab is its number (1, 2…), not \"%@\"" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ein Bild des Prompt-Labors ist seine Nummer (1, 2 …), nicht „%@“"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "una imagen del Laboratorio de prompts es su número (1, 2…), no «%@»"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "une image de l’Atelier de prompts est son numéro (1, 2…), pas « %@ »"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "un’immagine del Laboratorio dei prompt è il suo numero (1, 2…), non «%@»"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロンプトラボの画像は番号（1、2…）で指定します（「%@」ではなく）"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提示词实验室中的图像以编号（1、2…）指定，而不是“%@”"
           }
         }
       }
@@ -47818,42 +48796,82 @@
         }
       }
     },
-    "give an existing folder" : {
+    "give Siliconed Screen Recording (System Settings › Privacy & Security), or: screencapture -l %@ FILE.png" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "einen vorhandenen Ordner angeben"
+            "value" : "erlauben Sie Siliconed die Bildschirmaufnahme (Systemeinstellungen › Datenschutz & Sicherheit) oder: screencapture -l %@ DATEI.png"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "indica una carpeta existente"
+            "value" : "permite a Siliconed grabar la pantalla (Ajustes del Sistema › Privacidad y seguridad), o: screencapture -l %@ ARCHIVO.png"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "donner un dossier existant"
+            "value" : "autorisez Siliconed à enregistrer l’écran (Réglages Système › Confidentialité et sécurité), ou : screencapture -l %@ FICHIER.png"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "indica una cartella esistente"
+            "value" : "consenti a Siliconed di registrare lo schermo (Impostazioni di Sistema › Privacy e sicurezza), oppure: screencapture -l %@ FILE.png"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "既存のフォルダを指定してください"
+            "value" : "Siliconed に画面収録を許可する（システム設定 › プライバシーとセキュリティ）か：screencapture -l %@ ファイル.png"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请指定一个已存在的文件夹"
+            "value" : "允许 Siliconed 录制屏幕（系统设置 › 隐私与安全性），或：screencapture -l %@ 文件.png"
+          }
+        }
+      }
+    },
+    "give an existing folder you can write to" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "geben Sie einen vorhandenen Ordner an, in den Sie schreiben können"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "indica una carpeta existente en la que puedas escribir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "donnez un dossier existant où vous pouvez écrire"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "indica una cartella esistente in cui puoi scrivere"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "書き込める既存のフォルダを指定してください"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请指定一个你可以写入的现有文件夹"
           }
         }
       }
@@ -48654,6 +49672,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请去掉格式（输出沿用图像 1）"
+          }
+        }
+      }
+    },
+    "leave the seed out to draw one" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lassen Sie den Seed weg, um einen auszulosen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "omite la semilla para sortear una"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "omettez la graine pour en tirer une"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ometti il seed per estrarne uno"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シードを省くとランダムに選ばれます"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "省略种子即可随机抽取一个"
           }
         }
       }
@@ -49705,6 +50763,46 @@
         }
       }
     },
+    "no model is installed: silicontrol install <model> — silicontrol models" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kein Modell installiert: silicontrol install <Modell> — silicontrol models"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no hay ningún modelo instalado: silicontrol install <modelo> — silicontrol models"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aucun modèle n’est installé : silicontrol install <modèle> — silicontrol models"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nessun modello installato: silicontrol install <modello> — silicontrol models"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モデルがインストールされていません：silicontrol install <モデル> — silicontrol models"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未安装任何模型：silicontrol install <模型> — silicontrol models"
+          }
+        }
+      }
+    },
     "no paired Mac called \"%@\"" : {
       "localizations" : {
         "de" : {
@@ -49981,46 +51079,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不是 Siliconed 写出的 PNG，或无法读取：%@"
-          }
-        }
-      }
-    },
-    "not a folder: %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kein Ordner: %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "no es una carpeta: %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "pas un dossier : %@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "non è una cartella: %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "フォルダではありません：%@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不是文件夹：%@"
           }
         }
       }
@@ -51408,7 +52466,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "set memory [Go|default] : de %lld à %lld sur ce Mac"
+            "value" : "set memory [GB|default] : de %lld à %lld sur ce Mac"
           }
         },
         "it" : {
@@ -51427,6 +52485,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "set memory [GB|default]：这台 Mac 上为 %lld 到 %lld"
+          }
+        }
+      }
+    },
+    "several images go to a folder, not to one file" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mehrere Bilder gehören in einen Ordner, nicht in eine Datei"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "varias imágenes van a una carpeta, no a un archivo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "plusieurs images vont dans un dossier, pas dans un fichier"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "più immagini vanno in una cartella, non in un file"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "複数の画像はフォルダに保存します。1つのファイルにはできません"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "多张图像应存入文件夹，而不是一个文件"
           }
         }
       }
@@ -52843,42 +53941,88 @@
         }
       }
     },
-    "this model edits up to %@ megapixels, not %@" : {
+    "this model edits up to %@ MP, not %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "dieses Modell bearbeitet bis zu %1$@ Megapixel, nicht %2$@"
+            "value" : "dieses Modell bearbeitet bis zu %1$@ MP, nicht %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "this model edits up to %1$@ MP, not %2$@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "este modelo edita hasta %1$@ megapíxeles, no %2$@"
+            "value" : "este modelo edita hasta %1$@ MP, no %2$@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ce modèle édite jusqu’à %1$@ mégapixels, pas %2$@"
+            "value" : "ce modèle édite jusqu’à %1$@ MP, pas %2$@"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "questo modello modifica fino a %1$@ megapixel, non %2$@"
+            "value" : "questo modello modifica fino a %1$@ MP, non %2$@"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このモデルが編集できるのは%1$@メガピクセルまでで、%2$@は扱えません"
+            "value" : "このモデルが編集できるのは %1$@ MP までで、%2$@ は扱えません"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此模型的编辑面积最大为 %1$@ 百万像素，而不是 %2$@"
+            "value" : "此模型的编辑面积最大为 %1$@ MP，而不是 %2$@"
+          }
+        }
+      }
+    },
+    "this window draws in layers the app can’t read back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dieses Fenster zeichnet sich in Ebenen, die die App nicht zurücklesen kann"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "esta ventana se dibuja en capas que la app no puede releer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cette fenêtre se dessine en calques que l’app ne relit pas"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "questa finestra si disegna in livelli che l’app non può rileggere"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このウインドウはアプリが読み戻せないレイヤーで描画されます"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此窗口以应用无法读回的图层绘制"
           }
         }
       }

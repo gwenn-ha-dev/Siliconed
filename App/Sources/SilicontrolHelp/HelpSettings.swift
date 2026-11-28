@@ -436,46 +436,51 @@ extension RemoteControlHelp {
         "snapshot": Page(en: """
         silicontrol snapshot <file.png> [--window WORD|N] [--appearance light|dark]
 
-        One of the app's windows, drawn by the app itself into a PNG: its frame, title bar and toolbar included, at the screen's
-        scale (a Retina screen gives twice the points). It is not a screen capture — only the app's own drawing is read —, so
-        it asks for no Screen Recording permission and works from a session without a display (ssh), where screencapture
-        cannot. The file is written where the command says, replacing one of the same name; .png is added when missing.
+        One of the app's windows into a PNG: its frame, title bar and toolbar included, at the screen's scale (a Retina screen
+        gives twice the points). When Siliconed may record the screen (System Settings › Privacy & Security), the window as
+        the screen shows it, glass included, even behind another window ("source": "window_server"). Otherwise drawn by the
+        app itself ("source": "app"): no permission, and it works from a session without a display (ssh); glass and
+        materials come as their plain fill. The main window draws in layers the app cannot read back: without the permission
+        it is refused (snapshot, with "window" and "windows" as an answer carries them), never written empty. The file is written where the command says, replacing one of the
+        same name; .png is added when missing.
 
           silicontrol snapshot window.png                       # the main window
           silicontrol snapshot light.png --appearance light     # the same, in the light appearance, whatever the system's
           silicontrol snapshot chain.png --window Chain         # another window, by a word of its title (the Chain inspector, ⌥⌘I)
           silicontrol snapshot bubble.png --window 3            # or by its number in "windows" (a sheet, a popover: untitled)
 
-        --appearance draws the window in that appearance and puts its own back: nothing stays changed.
-        What the window server composes is not in the picture: glass and materials come as their plain fill, shadows not at all.
+        --appearance draws the window in that appearance and puts its own back: nothing stays changed. Shadows are never in it.
         Each window listed carries its "id", the window server's number: screencapture -l <id> captures it as the screen shows it.
 
         Answer: {"ok": true, "path": "/…/window.png", "window": "Siliconed", "pixels": [2960, 1880], "appearance": null,
-                 "windows": [{"n": 1, "title": "Siliconed", "width": 1480, "height": 940, "main": true, "id": 412}, …]}
+                 "source": "app", "windows": [{"n": 1, "title": "Siliconed", "width": 1480, "height": 940, "main": true, "id": 412}, …]}
         FAILURES: usage, window (no window of that word or number is shown: the hint lists those that are), snapshot (the
-        window could not be drawn), write (the file could not be written).
+        window could not be drawn, or the app's drawing of it is empty: the hint says how to capture it), write (the file
+        could not be written).
         """, fr: """
         silicontrol snapshot <fichier.png> [--window MOT|N] [--appearance light|dark]
 
-        Une des fenêtres de l'app, dessinée par l'app elle-même dans un PNG : son cadre, sa barre de titre et sa barre d'outils
-        compris, à l'échelle de l'écran (un écran Retina donne le double des points). Ce n'est pas une capture d'écran — seul
-        le dessin de l'app est lu —, donc aucune autorisation d'Enregistrement de l'écran n'est demandée et la commande marche
-        depuis une session sans écran (ssh), là où screencapture ne peut pas. Le fichier est écrit où la commande le dit, en
-        remplaçant celui du même nom ; .png est ajouté s'il manque.
+        Une des fenêtres de l'app dans un PNG : son cadre, sa barre de titre et sa barre d'outils compris, à l'échelle de
+        l'écran (un écran Retina donne le double des points). Quand Siliconed peut enregistrer l'écran (Réglages Système ›
+        Confidentialité et sécurité), la fenêtre telle que l'écran la montre, verre compris, même derrière une autre
+        ("source": "window_server"). Sinon dessinée par l'app elle-même ("source": "app") : aucune autorisation, et la
+        commande marche depuis une session sans écran (ssh) ; verre et matériaux viennent en aplat. La fenêtre principale se
+        dessine en calques que l'app ne relit pas : sans l'autorisation elle est refusée (snapshot, avec "window" et "windows" comme une réponse les porte), jamais écrite vide. Le
+        fichier est écrit où la commande le dit, en remplaçant celui du même nom ; .png est ajouté s'il manque.
 
           silicontrol snapshot fenetre.png                      # la fenêtre principale
           silicontrol snapshot clair.png --appearance light     # la même, en apparence claire, quelle que soit celle du système
           silicontrol snapshot chaine.png --window Chaîne       # une autre fenêtre, par un mot de son titre (l'inspecteur de la chaîne, ⌥⌘I)
           silicontrol snapshot bulle.png --window 3             # ou par son numéro dans "windows" (une feuille, une bulle : sans titre)
 
-        --appearance dessine la fenêtre dans cette apparence et lui rend la sienne : rien ne reste changé.
-        Ce que le serveur de fenêtres compose n'est pas dans l'image : verre et matériaux viennent en aplat, les ombres pas du tout.
+        --appearance dessine la fenêtre dans cette apparence et lui rend la sienne : rien ne reste changé. Jamais d'ombre.
         Chaque fenêtre listée porte son "id", le numéro du serveur de fenêtres : screencapture -l <id> la capture telle que l'écran la montre.
 
         Réponse : {"ok": true, "path": "/…/fenetre.png", "window": "Siliconed", "pixels": [2960, 1880], "appearance": null,
-                   "windows": [{"n": 1, "title": "Siliconed", "width": 1480, "height": 940, "main": true, "id": 412}, …]}
+                   "source": "app", "windows": [{"n": 1, "title": "Siliconed", "width": 1480, "height": 940, "main": true, "id": 412}, …]}
         ÉCHECS : usage, window (aucune fenêtre de ce mot ou de ce numéro n'est affichée : l'indice liste celles qui le sont),
-        snapshot (la fenêtre n'a pas pu être dessinée), write (le fichier n'a pas pu être écrit).
+        snapshot (la fenêtre n'a pas pu être dessinée, ou le dessin de l'app est vide : l'indice dit comment la capturer),
+        write (le fichier n'a pas pu être écrit).
         """),
 
         "measure": Page(en: """

@@ -40,7 +40,7 @@ extension MirrorServer {
                 switch asked {
                 case .render(let r):
                     let job = try admit(r, images: sent, from: identity)
-                    app.enqueue([job])
+                    try app.enqueue([job])
                     host.send(.answer(request: r.ordinal, .queued(ordinal: job.ordinal, estimate: app.estimation(job),
                                                                   width: job.settings.format.width,
                                                                   height: job.settings.format.height)), to: identity)
@@ -226,7 +226,7 @@ extension MirrorServer {
             throw Refused(.loraNotInstalled(name: RemoteControl.shortName(stray.path)))
         }
         // Not opened in this Mac's window: it is that Mac's.
-        return app.enqueueGrid(grid, settings: settings, references: references, previews: g.job.previews,
+        return try app.enqueueGrid(grid, settings: settings, references: references, previews: g.job.previews,
                                named: false, owner: identity, shows: false, start: start, end: end)
     }
 

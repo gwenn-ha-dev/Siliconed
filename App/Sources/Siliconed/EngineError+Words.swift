@@ -37,6 +37,7 @@ extension EngineError {
         case .promptReservedText: return "prompt_reserved_text"
         case .promptTooLong: return "prompt_too_long"
         case .promptTooShort: return "prompt_too_short"
+        case .textTooLong: return "text_too_long"
         case .gridRefused: return "grid_refused"
         case .tooManyGridCells: return "too_many_grid_cells"
         case .strengthOutOfRange: return "strength_out_of_range"
@@ -111,10 +112,11 @@ extension EngineError {
             return max == 0 ? "This model does not edit from reference images."
                 : "\(count) reference images: this model reads at most \(max)."
         case let .imageTooSmall(side, minimum):
-            return "The image is too small: \(side) px on a side, \(minimum) px at least."
+            return "The image is too small for this model: \(side) px on its shorter side, \(minimum) px at least."
         case let .formatRefused(width, height, reason, bound):
             switch reason {
             case .notMultiple: return "\(width)×\(height): each side must be a multiple of \(bound)."
+            case .sideTooShort: return "\(width)×\(height): this model draws \(bound) px at least on a side."
             case .sideTooLong: return "\(width)×\(height): this model draws \(bound) px at most on a side."
             case .areaTooSmall: return "\(width)×\(height): this model draws no less than the area of \(Format.areaLabel(bound))."
             case .areaTooLarge: return "\(width)×\(height): this model draws no more than the area of \(Format.areaLabel(bound))."
@@ -126,6 +128,7 @@ extension EngineError {
             case .unclosedGroup: return "The prompt opens a group of alternatives that is never closed (character \(position))."
             case .unmatchedClose: return "The prompt closes a group of alternatives that was never opened (character \(position))."
             case .nestedGroup: return "Groups of alternatives cannot be nested (character \(position))."
+            case .repeatedAlternative: return "A group of alternatives says the same alternative twice (character \(position))."
             }
         case let .tooManyPromptVariants(count, max):
             return "The prompt's alternatives make \(count) prompts: \(max) at most."
@@ -135,6 +138,8 @@ extension EngineError {
             return "The prompt is \(tokens) tokens long: this model reads at most \(max)."
         case let .promptTooShort(tokens, min):
             return "The prompt is \(tokens) tokens long: this model reads a detailed description of at least \(min)."
+        case let .textTooLong(rows, max):
+            return "The images and the prompt make \(rows) tokens of text: this model's encoder reads at most \(max)."
         case .gridRefused(let reason):
             switch reason {
             case .emptyAxis: return "An axis of the grid has no value."
@@ -200,7 +205,8 @@ extension EngineError {
         case .modelNotInstalled: return "Install the model, or choose the library it is installed in."
         case .unknownModel: return "Choose a model from the list of installed models, or install it first."
         case .licenseNotAccepted: return "Read and accept the model's license before rendering."
-        case .fileMissing: return "Choose the file again, or reinstall the model it belongs to."
+        case .fileMissing(let path) where Library.isStoreFile(path): return "Install the model again: its missing file is downloaded alone."
+        case .fileMissing: return "Put the file back where it was, or choose it again."
         case .fileUnreadable: return "Check the file's permissions and that its volume is connected."
         case .corruptMap: return "Reinstall the model, or import it again."
         case .diskFull(_, _, .image): return "Make room on the disk (uninstall a model, or delete images from the folder they are saved to), then render again."
@@ -235,6 +241,7 @@ extension EngineError {
         case .promptReservedText(let text): return "Remove \(text) from the prompt."
         case .promptTooLong: return "Shorten the prompt."
         case .promptTooShort: return "Write the prompt out, or switch on Write Out Short Prompts (Settings › Prompt Lab)."
+        case .textTooLong: return "Give fewer images, less elongated ones, or a shorter prompt."
         case .gridRefused(let reason):
             switch reason {
             case .groupNotOnAxis: return "Make every group an axis, or write its braces as \\{ and \\}."
@@ -246,8 +253,9 @@ extension EngineError {
             case .noStartImage: return "Start from an image (--image), or vary something else."
             }
         case .tooManyGridCells: return "Remove values from an axis."
-        case .imageTooSmall, .formatRefused, .formatUnreadable:
-            return "Choose one of the formats the model offers, for example 1024×1024 or 832×1216."
+        case .imageTooSmall: return "Choose a larger image."
+        case .formatRefused: return "Choose one of the sizes the model offers."
+        case .formatUnreadable: return nil
         case .strengthOutOfRange: return "A strength between 0.2 and 0.8 keeps the image while transforming it; 0.6 by default."
         case .strengthTooLow: return "Increase the strength, or the number of steps."
         case .imageToImageUnsupported: return "Pass the image as reference 1 and describe the change."

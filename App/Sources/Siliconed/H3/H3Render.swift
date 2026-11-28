@@ -70,7 +70,8 @@ package enum H3Render {
     /// `RenderCache`), the DiT on its two streams, the movie's decoder.
     struct Parts: RenderParts {
         typealias Decoder = H3Decoder
-        private let inputs: RenderInputs<H3TextModule, H3DenoisingModule, H3KeyframeModule, H3DecodingModule>
+        typealias Inputs = RenderInputs<H3TextModule, H3DenoisingModule, H3KeyframeModule, H3DecodingModule>
+        private let inputs: Inputs
         private let shape: Shape
         /// The keyframes in packed order, `[first?, last?]`, and their anchors.
         private let keyframes: [(image: ImageRGB, encoding: H3KeyframeModule)]
@@ -89,18 +90,27 @@ package enum H3Render {
         var encodes: Bool { !keyframes.isEmpty }
         var decoderPath: String { inputs.decoding.path }
 
-        /// The prompt's tokens, after each keyframe's label and vision block (its grid the canvas's, in patches of 16).
+        /// The prompt's tokens, after each keyframe's label and vision block (`text`).
         mutating func tokens() throws -> Int {
-            let tokenizer = try Tokenizer(directory: inputs.text.tokenizer)
-            guard !keyframes.isEmpty else {
-                ids = try MiniMaxH3Text.admitted(inputs.request.prompt, tokenizer: tokenizer)
-                return ids.count
-            }
-            // Each keyframe is on the canvas already (`Request.image`): its grid is the canvas's, as `pixels` will count it.
-            let grid = Qwen3VLImages.grid(height: inputs.request.height, width: inputs.request.width)
-            let p = try MiniMaxH3Text.presented(inputs.request.prompt, grids: keyframes.map { _ in grid }, label: .bracketed, tokenizer: tokenizer)
-            (presentation, ids) = (p, p.ids)
+            (ids, presentation) = try Self.text(inputs.request.prompt, keyframes: keyframes.count, width: inputs.request.width,
+                                                height: inputs.request.height, tokenizer: try Tokenizer(directory: inputs.text.tokenizer))
             return ids.count
+        }
+
+        static func admit(_ outline: RequestOutline, model: Model) throws {
+            _ = try text(outline.prompt, keyframes: [outline.start, outline.last].compactMap { $0 }.count, width: outline.width,
+                         height: outline.height, tokenizer: try Tokenizer(directory: Inputs.text(of: model).tokenizer))
+        }
+
+        /// The identifiers, and the keyframes' presentation when there are some: each keyframe is on the canvas already
+        /// (`Request.image`), its grid the canvas's in patches of 16, as `pixels` will count it.
+        static func text(_ prompt: String, keyframes: Int, width: Int, height: Int,
+                         tokenizer: Tokenizer) throws -> (ids: [Int], presentation: MiniMaxH3Text.Presentation?) {
+            guard keyframes > 0 else { return (try MiniMaxH3Text.admitted(prompt, tokenizer: tokenizer), nil) }
+            let grid = Qwen3VLImages.grid(height: height, width: width)
+            let p = try MiniMaxH3Text.presented(prompt, grids: [(height: Int, width: Int)](repeating: grid, count: keyframes),
+                                                label: .bracketed, tokenizer: tokenizer)
+            return (p.ids, p)
         }
 
         mutating func encode(ahead: Stage.Ahead?) throws -> Bool {

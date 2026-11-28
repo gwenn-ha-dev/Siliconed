@@ -54,6 +54,11 @@ private struct AppCommands: Commands {
                     .disabled(true)
             }
         }
+        // Quit decided by the app before AppKit's `terminate` (`MainWindow.quit`): a sheet open no longer swallows ⌘Q.
+        CommandGroup(replacing: .appTermination) {
+            Button("Quit Siliconed") { window.quit() }
+                .keyboardShortcut("q")
+        }
         // The app's settings, in a window of ours (`SettingsWindow.swift`): SwiftUI's would keep its frame.
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { SettingsWindow.shared.show() }
@@ -218,6 +223,10 @@ final class Delegate: NSObject, NSApplicationDelegate {
         // conditionings) lives in the engine's process (`EngineWorker`), in memory only, and ends with it: the worker
         // exits when the app closes its standard input, at exit or at a crash alike.
         MainWindow.shared.show()
+        // An AppleScript `quit` and the session's end come as an Apple event: decided as ⌘Q is (`MainWindow.quit`), not by
+        // AppKit's handler, which refuses silently while a sheet is open. Set after launch: AppKit installs its own then.
+        NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(quitEvent(_:reply:)),
+                                                     forEventClass: AEEventClass(kCoreEventClass), andEventID: AEEventID(kAEQuitApplication))
         // The remote control (`silicontrol …`): the same queue, the same history.
         MainWindow.shared.remote.boot()
         MainWindow.shared.otherMacs.boot()
@@ -228,6 +237,10 @@ final class Delegate: NSObject, NSApplicationDelegate {
     /// saved, or with a render under way, asks first — and offers to export them.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainWindow.shared.mayQuit()
+    }
+
+    @objc func quitEvent(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        MainWindow.shared.quit()
     }
 
     func applicationWillTerminate(_ notification: Notification) {

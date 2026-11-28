@@ -76,6 +76,8 @@ extension MiniMaxH3Text {
         ids += spoken
         slots += [Bool](repeating: false, count: spoken.count)
         try Request.admitPrompt(tokens: spoken.count, max: Request.maximumPromptTokens)
+        // The whole sequence, past the encoder's longest: refused, never cut (the pipeline's 4 096).
+        _ = try Qwen3Encoder.palier(ids.count)
         return Presentation(ids: ids, slots: slots, blocks: blocks)
     }
 

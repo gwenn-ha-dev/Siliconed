@@ -164,6 +164,7 @@ extension FamilyTraits {
         loraBases: ["minimaxh3"],
         video: true,
         model: { try Model.h3(in: $0, card: $1, dit: $2) },
+        admit: RenderLoop.admission(H3Render.Parts.self),
         render: RenderLoop.render(H3Render.Parts.self),
         prepare: RenderLoop.preparation(H3Render.Parts.self))
 }

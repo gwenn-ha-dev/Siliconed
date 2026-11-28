@@ -25,10 +25,15 @@ package enum AnimaRender {
     /// an image to start from, the DiT told `modelTime`, the decoder reading the latent normalized in bf16.
     struct Parts: RenderParts {
         typealias Decoder = QwenImageVAEDecoder
-        private let inputs: RenderInputs<AnimaTextModule, AnimaDenoisingModule, QwenImageEncodingModule, QwenImageDecodingModule>
+        typealias Inputs = RenderInputs<AnimaTextModule, AnimaDenoisingModule, QwenImageEncodingModule, QwenImageDecodingModule>
+        private let inputs: Inputs
         private var qwenIds: [Int] = [], t5Ids: [Int] = [], context: HostTensor?
 
         init(_ request: Request, _ admitted: Admission, model: Model) throws { inputs = try RenderInputs(request, admitted, model: model) }
+
+        static func admit(_ outline: RequestOutline, model: Model) throws {
+            _ = try AnimaRender.tokens(outline.prompt, Inputs.text(of: model))
+        }
 
         var encodes: Bool { inputs.start != nil }
         var decoderPath: String { inputs.decoding.path }

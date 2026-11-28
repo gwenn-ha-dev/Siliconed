@@ -73,14 +73,21 @@ extension Engine {
         }
         stages.changed = { tell() }
         return try CoreAI.under {
+            let writingStart = Date()
             let (request, typed) = try written(request, model: model, cancellation: cancellation) { event in
                 if case .stage(let stage, _) = event { stages.begin(stage) }
                 onProgress?(event)
                 tell()
             }
+            let writing = typed == nil ? 0 : Date().timeIntervalSince(writingStart)
             @Sendable func stamped(_ render: Render) -> Render {
                 var render = render
                 render.typed = typed
+                // The writer ran once, before the batch's first image: its seconds are that image's, as the text's are.
+                if writing > 0, render.seed == seeds.first {
+                    render.timings.writing = writing
+                    render.timings.total += writing
+                }
                 render.strength = Render.strength(of: request, holdsStart: model.chain.denoising.holdsStartImage)
                 render.loraOrigins = render.loras.map(Render.LoRAOrigin.init)
                 (render.footprints.stages, render.footprints.neuralEngine) = stages.held()

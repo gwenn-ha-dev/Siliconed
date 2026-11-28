@@ -13,6 +13,10 @@ package protocol RenderParts: SendableMetatype {
     /// The family's part of `request` on `model`, as admitted: what it refuses before any computation (a module of
     /// another family, a LoRA it does not recognize) thrown here.
     init(_ request: Request, _ admitted: Admission, model: Model) throws
+    /// **What the family refuses of a request on its pictures' sides alone** (`RequestOutline`): the prompt past its bound,
+    /// an edit's text past its encoder's, a picture under the model's floor — what `init` and `tokens` refuse at the render,
+    /// by the same functions, judged before the queue (`FamilyTraits.admit`) so that an accepted request does not fail on them.
+    static func admit(_ outline: RequestOutline, model: Model) throws
     /// Whether the render has an image stage: an image to start from, or an edit's references.
     var encodes: Bool { get }
     /// The prompt tokenized: the tokens the render reports.
@@ -114,6 +118,12 @@ package struct RenderInputs<Text: TextModule, Denoising: DenoisingModule, Encodi
         (self.request, self.model, self.admitted, self.text, self.denoising, self.decoding) = (request, model, admitted, text, denoising, decoding)
     }
 
+    /// The chain's text module in the family's type: what the queue's judge reads before any render (`RenderParts.admit`).
+    package static func text(of model: Model) throws -> Text {
+        guard let text = model.chain.text as? Text else { throw EngineError.notOnEngine(model: model.identifier) }
+        return text
+    }
+
     /// The image stage: the latent of the image to start from as `encode` gives it (the image, its encoder's module),
     /// nil without one. Its encoder is the one stage before the DiT: `ahead` comes right before it.
     package func image(ahead: Stage.Ahead?, _ encode: (ImageRGB, Encoding) throws -> [Float]) throws -> Latent? {
@@ -158,6 +168,11 @@ package enum RenderLoop {
         { request, admitted, seeds, model, cancellation, emit in
             try run(Parts.self, request, admitted, seeds: seeds, model: model, cancellation: cancellation, emit: emit)
         }
+    }
+
+    /// **What the queue judges of a request before it** (`FamilyTraits.admit`): the family's own `admit`.
+    package static func admission<Parts: RenderParts>(_ parts: Parts.Type) -> @Sendable (RequestOutline, Model) throws -> Void {
+        { outline, model in try Parts.admit(outline, model: model) }
     }
 
     /// **What a family's render of `request` would specialize** (`FamilyTraits.prepare`): its part made as the render

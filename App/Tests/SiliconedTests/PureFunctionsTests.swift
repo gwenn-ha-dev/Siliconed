@@ -83,7 +83,7 @@ final class PureFunctionsTests: XCTestCase {
         XCTAssertNoThrow(try Format.check(width: 512, height: 768))
         for (l, h) in [(496, 1024), (1024, 496), (256, 256), (448, 2048)] {
             XCTAssertThrowsError(try Format.check(width: l, height: h)) {
-                XCTAssertEqual($0 as? EngineError, .imageTooSmall(side: min(l, h), minimum: 512))
+                XCTAssertEqual($0 as? EngineError, .formatRefused(width: l, height: h, reason: .sideTooShort, bound: 512))
             }
         }
     }
