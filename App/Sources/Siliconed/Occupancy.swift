@@ -131,6 +131,6 @@ extension Family {
     /// memory, about as fast, and the target is the small Macs.
     package var preselectedVariant: Variant { variants.contains(.compact) ? .compact : .standard }
 
-    /// A community recipe rather than its publisher's (`FamilyTraits.isBeta`).
-    package var isBeta: Bool { traits.isBeta }
+    /// Why the model is in beta, if it is (`FamilyTraits.beta`).
+    package var beta: Beta? { traits.beta }
 }

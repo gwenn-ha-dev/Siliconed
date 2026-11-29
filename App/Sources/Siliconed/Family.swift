@@ -37,6 +37,14 @@ package enum Family: String, CaseIterable, Sendable, Codable {
 }
 
 /// What the app reads of a family, declared in the family's folder.
+/// Why a model is in beta (`FamilyTraits.beta`), said on hover of its badge.
+package enum Beta: Sendable {
+    /// The fast recipe is a community's distillation, not the publisher's: until the publisher releases its own.
+    case communityRecipe
+    /// The port is new to the app and still being settled: its renders and its times may change.
+    case newPort
+}
+
 package struct FamilyTraits: Sendable {
     package let name: String
     package let ditMaps: [Variant: String]
@@ -69,9 +77,8 @@ package struct FamilyTraits: Sendable {
     package var maximumRatio: Int? = nil
     /// The strength of a subtle variation (`Variation.Amount`), when the family's schedule asks for less than 0.1.
     package var subtleVariation: Double = 0.1
-    /// The fast recipe is a community's distillation, not the publisher's: said beside the model's name until the
-    /// publisher releases its own.
-    package var isBeta = false
+    /// **Why the model is said « Beta » beside its name**, if it is: `nil`, it is not.
+    package var beta: Beta? = nil
     /// The license in full, when it asks whoever makes the model available for a copy of itself: shown whole where
     /// it is accepted, and part of what a borrower's Mac agrees to (`LicenseDigest`).
     package var agreement: Agreement? = nil

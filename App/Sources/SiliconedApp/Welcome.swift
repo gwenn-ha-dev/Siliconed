@@ -65,7 +65,7 @@ struct Welcome: View {
             }
             HStack(spacing: 6) {
                 Text(verbatim: model.name).font(.title3.weight(.semibold))
-                if family.isBeta { BetaBadge() }
+                if let beta = family.beta { BetaBadge(beta) }
             }
             Text(Self.blurb(family))
                 .font(.callout).foregroundStyle(Palette.secondary)

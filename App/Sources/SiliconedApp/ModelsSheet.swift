@@ -331,7 +331,7 @@ struct ModelManagement: View {
                 HStack(spacing: 6) {
                     Text(card.name).fontWeight(.medium)
                         .help(Welcome.blurb(p.family))
-                    if p.family.isBeta { BetaBadge() }
+                    if let beta = p.family.beta { BetaBadge(beta) }
                     Text("\(card.defaultSteps) steps").font(.caption).foregroundStyle(Palette.secondary)
                     // The version rendered, said where there is a choice.
                     if p.family.variants.count > 1, let v = p.variant {
@@ -479,10 +479,22 @@ struct VersionChoice: View {
 }
 
 /// « Beta », same outlined capsule as the version badge, in the orange of « non-commercial » (a caveat, not an error).
-/// Shown where a model with a community recipe is chosen (`Family.isBeta`).
+/// Shown where a model in beta is chosen (`Family.beta`), and beside a setting still being settled.
 struct BetaBadge: View {
-    /// What the hover says: by default, why a model is in beta.
-    var help: LocalizedStringKey = "Beta: the 8-step recipe is the community’s distillation, not the publisher’s. It leaves beta when the publisher releases its own fast version."
+    /// What the hover says.
+    var help: LocalizedStringKey
+
+    init(help: LocalizedStringKey) { self.help = help }
+
+    /// Why the model is in beta.
+    init(_ beta: Beta) {
+        switch beta {
+        case .communityRecipe:
+            help = "Beta: the 8-step recipe is the community’s distillation, not the publisher’s. It leaves beta when the publisher releases its own fast version."
+        case .newPort:
+            help = "Beta: new in Siliconed and still being settled. Its images and its times may change from one version to the next."
+        }
+    }
     var body: some View {
         Text("Beta").font(.caption).foregroundStyle(Palette.caution)
             .padding(.horizontal, 5).padding(.vertical, 1)

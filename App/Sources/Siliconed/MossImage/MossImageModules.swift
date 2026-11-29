@@ -139,7 +139,7 @@ extension FamilyTraits {
         // "Moss_SFT_8_steps_dmd_v0.1" (`4abb14e39c1a…`). Without it, a Remix runs the SFT
         // alone at 8 steps and CFG 1, and gets mush.
         civitaiRecipeLoRA: 3_411_385,
-        isBeta: true,
+        beta: .communityRecipe,
         startStrength: 0.80,
         loraModules: { MossImageDiTProgram.loraModules() },
         ditTensors: { MossImageDiTProgram.tensors() },

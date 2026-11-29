@@ -155,7 +155,8 @@ extension FamilyTraits {
         // The recipe's canvas (`resolve_canvas_size`, diffusers 0.43): `canvas_max_pixels` 768 × 1344, from 1:4 to 4:1.
         maximumArea: 768 * 1344,
         maximumRatio: 4,
-        isBeta: true,
+        // The 8 steps are Wuli's distillation of the publisher's DiT.
+        beta: .communityRecipe,
         agreement: Agreement(notice: H3License.notice, text: H3License.text),
         // The blocks' and the refiner's products, the same as H3-Image's (`MiniMaxH3Block`, `MiniMaxH3Refiner`): told apart by
         // the file's base, musubi-tuner's `ss_base_model_version` `minimax_h3`, the model spec's `MiniMax-H3/lora` (read

@@ -166,6 +166,8 @@ extension FamilyTraits {
         // The pipeline's `min_generation_area` (4 194 304 px, 2048²): a smaller size is generated on an enlarged canvas of
         // its proportion and resized back with LANCZOS (its README, "Sizes"); the model is drawn at 4 to 20 Mpx.
         minimumArea: 2048 * 2048,
+        // The publisher's own 6 steps; new to the app (0.34).
+        beta: .newPort,
         agreement: Agreement(notice: H3ImageLicense.notice, text: H3ImageLicense.text),
         // A LoRA on the refiner's and the blocks' four products (`MiniMaxH3Block`, `MiniMaxH3Refiner`): what ai-toolkit
         // adapts (a style LoRA read 28/11, rank 16, the 200 products of the blocks and the refiner's 8).

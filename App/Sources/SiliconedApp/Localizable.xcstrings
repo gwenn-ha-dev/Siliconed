@@ -9249,6 +9249,46 @@
         }
       }
     },
+    "Beta: new in Siliconed and still being settled. Its images and its times may change from one version to the next." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beta: neu in Siliconed und noch in Arbeit. Seine Bilder und Zeiten können sich von einer Version zur nächsten ändern."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beta: nuevo en Siliconed y aún en ajuste. Sus imágenes y sus tiempos pueden cambiar de una versión a otra."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bêta : nouveau dans Siliconed et encore en mise au point. Ses images et ses temps peuvent changer d’une version à l’autre."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beta: nuovo in Siliconed e ancora in fase di messa a punto. Le sue immagini e i suoi tempi possono cambiare da una versione all’altra."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ベータ：Siliconedに新しく加わり、まだ調整中です。画像や所要時間はバージョンごとに変わる場合があります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "测试版：Siliconed 新加入的模型，仍在调整中。其图像和耗时可能随版本而变化。"
+          }
+        }
+      }
+    },
     "Beta: still being settled, and may change." : {
       "localizations" : {
         "de" : {
@@ -12529,82 +12569,82 @@
         }
       }
     },
-    "Compare with the original, merely stretched to this size, under a curtain" : {
+    "Compare with the original, merely stretched to this size, beside it or under a curtain" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mit dem Original vergleichen, nur auf diese Größe gestreckt, unter einem Vorhang"
+            "value" : "Mit dem Original vergleichen, nur auf diese Größe gestreckt, daneben oder unter einem Vorhang"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Comparar con el original, solo estirado a este tamaño, bajo una cortina"
+            "value" : "Comparar con el original, solo estirado a este tamaño, al lado o bajo una cortina"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Comparer à l’original, simplement étiré à cette taille, sous un rideau"
+            "value" : "Comparer à l’original, simplement étiré à cette taille, à côté ou sous un rideau"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Confronta con l’originale, solo stirato a questa dimensione, sotto una tenda"
+            "value" : "Confronta con l’originale, solo stirato a questa dimensione, affiancato o sotto una tendina"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "引き伸ばしただけの元の画像と、カーテンで比較します"
+            "value" : "引き伸ばしただけの元の画像と、並べて、またはカーテンで比較します"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "与原图（仅拉伸到此尺寸）在卷帘下对比"
+            "value" : "与原图（仅拉伸到此尺寸）并排或在卷帘下对比"
           }
         }
       }
     },
-    "Compare with the original: the image edited, under a curtain" : {
+    "Compare with the original: the image edited, beside it or under a curtain" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mit dem Original vergleichen: das bearbeitete Bild, unter einem Vorhang"
+            "value" : "Mit dem Original vergleichen: das bearbeitete Bild, daneben oder unter einem Vorhang"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Comparar con el original: la imagen editada, bajo una cortina"
+            "value" : "Comparar con el original: la imagen editada, al lado o bajo una cortina"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Comparer à l’original : l’image éditée, sous un rideau"
+            "value" : "Comparer à l’original : l’image éditée, à côté ou sous un rideau"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Confronta con l’originale: l’immagine modificata, sotto una tendina"
+            "value" : "Confronta con l’originale: l’immagine modificata, affiancata o sotto una tendina"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "元の画像と比較：編集後の画像を、カーテンで比較します"
+            "value" : "元の画像と比較：編集後の画像を、並べて、またはカーテンで比較します"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "与原图在卷帘下对比：已编辑的图像"
+            "value" : "与原图对比：已编辑的图像，并排或在卷帘下"
           }
         }
       }
