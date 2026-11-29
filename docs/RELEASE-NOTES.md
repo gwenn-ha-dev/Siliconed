@@ -2,6 +2,57 @@ English · [Français](RELEASE-NOTES.fr.md)
 
 # Siliconed — release notes
 
+## 0.34 · Rhossili
+
+MiniMax H3 is on your Mac. Both of them: **MiniMax-H3-Image**, the 33-billion-parameter image model that wants 4 megapixels and up and reads a full page of description, and **MiniMax H3**, the video model that writes its own soundtrack. Same DiT trunk, same 32-billion-parameter text encoder, written once into the engine for the two. A 2048² image in under 40 seconds on a Mac mini, a 5-second clip with its sound in under 8 minutes, both inside Siliconed's memory limit, nothing sent anywhere. Both are in beta: they are new here, and they will move.
+
+Still on Rhossili's sand. The tide brought something big in this time.
+
+### MiniMax-H3-Image (beta)
+
+- **2048² is where it starts.** The model draws nothing under 4 megapixels, by its publisher's design: Siliconed offers its own sizes only, two per proportion, from 2048² up to its 16-megapixel 4K (with Size in Two Scales on, the 4K row appears, for this model alone). On the Mac mini M5 Pro, Compact, 6 steps: **2048² in 38.5 s** with the model loaded, 42.8 s with the load; **4096² in about 4 minutes** (228.6 s, the first one).
+- **It holds under a 24 GB Mac's limit.** Rendered under a 16 GB memory limit, a 24 GB Mac's: the engine keeps 32 of the DiT's 50 groups and reads the 18 others through its ring at every step, 37.7 s on the Mac mini, never past the limit, nothing swapped. On a real 24 GB Mac those groups come from the SSD rather than from the file cache: not timed there yet. Your reports are welcome.
+- **The publisher's own 6 steps**, its per-step heads and its schedule, on Comfy-Org's int8 weights (the DiT, and Qwen3-VL-32B cut after its 50th layer, as the model reads it). Each stage checked against diffusers before a pixel was trusted ([Verification](VERIFY.md)).
+- **Editing, with up to three images.** Drop one to three pictures in the Images box and say what to change: « <Picture 1> » and its siblings, as MiniMax writes them. One reference at 2048², 75.7 s; three, 138.6 s. An edit too long for the model (beyond its 4,096 text tokens, a wide panorama does it) is refused before the render, with its reason.
+- **A short prompt is written out first.** MiniMax's own service rewrites every prompt into a detailed description before the model reads it, and the model shows why: at 2048², the same subject in 11 to 92 tokens came out with faulty hands, at 168 tokens and more it came out clean. So, as MiniMax does, a prompt under 200 tokens goes through the Prompt Lab's writer before the render, in the style the model was trained on (`silicontrol` gives what the model read as `model_prompt`). On by default: Settings › Prompt Lab › Write Out Short Prompts, or `silicontrol set short-prompts`; off, a prompt under 150 tokens is refused rather than rendered badly.
+- **Your LoRAs**: ai-toolkit's, on the blocks and the refiner. **Step previews**, as every model has.
+- Compact only (about 50 GB on disk). **MiniMax-H3-Image Community license** (commercial under $1M annual revenue, territorial exclusions), shown in full before it installs: read it, it says where the model may be used. No image of it in these notes or on the site, on purpose.
+
+### MiniMax H3: video, with its sound (beta)
+
+- **A short film and its soundtrack from one description**: 5 seconds, 124 frames at 24 per second, stereo sound at 32 kHz, generated together by the same DiT, in 896 × 512 and 1024 × 512, their portraits, and 672² and 704² squares. On the Mac mini M5 Pro, 1024 × 512 with its sound: **7 min 39 s** (459 s; 8 steps of about 49 s, then 54 s to decode and write the film).
+- **From one image, or between two.** Give a first frame, a last frame, or both: the video starts there, ends there, or travels from one to the other. A Qwen-Image-2.1 edit makes a fine last frame for its own original.
+- **Written as you like it**: an MP4 in HEVC and AAC by default, in H.264 to play everywhere, or ProRes 422 HQ in a .mov for editing, chosen before the render; the sound can be saved alone as a .wav. The video lives in memory like an image, nothing written to disk without your gesture.
+- **The 8 steps are Wuli's** distillation of the publisher's DiT (int8 by sandpies): a community recipe, hence the beta, until MiniMax ships its own. Your LoRAs too (musubi-tuner's).
+- Compact only. **MiniMax H3 Community license** (commercial under $20M, territorial exclusions), shown in full before it installs. No video of it published by us either.
+
+### Your settings, kept (issue 21)
+
+- **Each model keeps its own settings**: its LoRAs and their strengths, its steps, its solver, its size, found again when you come back to it and at the next launch; the last model reopens. Never the prompt, the seed or the images: those are what you made, and they stay incognito. A LoRA moved away, a model uninstalled, a solver or a size no longer offered: quietly dropped, the rest kept.
+- **A size by proportion and megapixels**: the size field takes `21:9@1.5` and works out the sides, at the model's multiple (1920 × 832 for Qwen-Image-2.1). `silicontrol add` and `grid` take it too.
+- **« Custom » once**: a size outside the table shows one menu, not two.
+
+### Compare (issue 22)
+
+- **An edit against its original gets the three ways two images get**: side by side, the curtain, the switch, the same remembered choice, the selector beside the Compare with Original button. It used to inherit the switch from a pair, with no way out of it.
+
+### Fixed
+
+- **A render that cannot run is refused before the queue**, not in the middle of it: each model's rule is applied to the job's sides and images before it is queued, from the window, `silicontrol add`, `grid`, `again`, `vary` and another Mac alike. Gone: an H3-Image edit failing at the encoder, a 20-pixel reference, an 8,400-token prompt, `again` on an edit whose reference file has moved (it now says to put the file back).
+- **Quitting during a render asks first**, and says what would be lost (the render, the queue, the images not saved, the named subjects). ⌘Q, the menu and a `quit` from outside take the same decision; an open sheet no longer refuses the quit in silence.
+- **The welcome lays its cards in even rows** and scrolls when the window is short: with seven models, the last row no longer slipped under the edge.
+- `silicontrol`: a bare number that can be a side is a square (`2048 11` is 2048², seed 11); `reuse` of a PNG without references drops the previous edit's images; `{a|a}` is refused instead of queuing the same job twice; `save x.gif` is refused instead of making a folder; the engine's errors are said in the app's language; `snapshot` captures the real window (with the screen recording permission) or refuses, never an empty image.
+- The Machine window builds its timeline once per render, and says « Neural Engine » under the pointer.
+- The French text gets its French spaces: non-breaking before a colon, narrow before ; ? ! and inside « ».
+
+### Not yet: the Standard under the Neural Engine
+
+0.33 said the rule that makes the Standard compute in f16 under the Neural Engine would go back on the table for 0.34. It did, for two nights: the rewrite is not ready, and nothing of it ships. The five models of 0.33 render exactly as in 0.33, at its times ([Numbers](ENGINE.md#numbers)); with the Neural Engine off, the Standard still renders in bf16 on the GPU.
+
+### Render on another Mac
+
+- Both Macs on 0.34.
+
 ## 0.33 · Rhossili
 
 Wow, there are a lot of you running Siliconed, and nobody is more surprised than I am. Sorry for putting you through so many changes deep in the engine, one release after another: I am exploring Core AI like a kid let loose in a workshop. Then again, this is open source at 0.x, so we own it!

@@ -241,7 +241,7 @@ enum H3Stages {
         sizes: ["768x512"], options: ["--lora"],
         oracle: "tools/oracle/h3-video.py dit --size {size} (the reference without the LoRA, said beside); under it, dit-lora --lora FILE --size {size} (h3/goldens-h3-dit-lora-user-{size}-22, whose manifest names the LoRA's file) and dit-lora-w8a8 --lora FILE --size {size} (its bar)",
         weights: ["DiT", "the LoRA"],
-        rule: "the file recognized as this family's, every module applied; text_in, model_out and audio_out against the float32 reference under the LoRA: no further than the W8A8 run under the same LoRA is from it, + 25 % (H3-Image's dit-lora rule, 28/11)"
+        rule: "the file recognized as this family's, every module applied; text_in, model_out and audio_out against the float32 reference under the LoRA: no further than the W8A8 run under the same LoRA is from it, + 25 % (H3-Image's dit-lora rule)"
     ) { invocation in
         let stem = "h3/goldens-h3-dit-lora-user-\(invocation.size)-22"
         let goldens = try invocation.goldens.open(stem + ".safetensors"), info = try invocation.goldens.manifest(stem)
