@@ -9,7 +9,8 @@
 //
 // Exactly two images marked in the strip, of the same size: the curtain is the default; the switch in
 // the bar under the image (`CurtainSwitch`) goes back to side by side, or to the switch — and is remembered.
-// Two sizes: side by side only, the switch says why.
+// Two sizes: side by side only, the switch says why. An edit or an enlargement against its original (the bar's
+// curtain button) offers the same three, under the same remembered choice, the switch beside that button (issue #22).
 //
 // - The line is dragged; a click anywhere brings it there. ← → move it by a twentieth of the frame
 //   (`MainWindow.key`, only while the curtain is shown — Esc leaves the comparison as before).
@@ -79,8 +80,8 @@ final class Curtain {
         return (c[0], c[1])
     }
 
-    /// Whether the canvas shows the curtain now: two images marked, or an edit against its original.
-    static func shown(_ app: AppState) -> Bool { shared.preferred && pair(app) != nil || app.showsOriginal }
+    /// Whether the canvas shows the curtain or the switch now: two images marked, or an edit against its original.
+    static func shown(_ app: AppState) -> Bool { shared.preferred && (pair(app) != nil || app.showsOriginal) }
 
     /// **Each side's tag: what differs between the two**, in the fewest words — the size, the seed, the model, the steps,
     /// Detail, the solver, the starting image's strength, the variation, the LoRAs (`loraName`: as the user knows them), an
@@ -368,7 +369,8 @@ struct CurtainSwitch: View {
     private var curtain: Curtain { .shared }
 
     var body: some View {
-        let possible = Curtain.pair(app) != nil
+        // An edit's original is decoded at the output's size: always one frame.
+        let possible = app.showsOriginal || Curtain.pair(app) != nil
         HStack(spacing: 2) {
             segment("square.split.2x1", name: "Side by Side", help: "Side by side", active: curtain.mode == .sideBySide, possible: possible) {
                 curtain.mode = .sideBySide

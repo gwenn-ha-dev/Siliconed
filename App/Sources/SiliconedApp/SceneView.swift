@@ -36,9 +36,16 @@ struct SceneView: View {
                 inProgress(job)
             } else if app.showsOriginal, let original = app.original, let selected = app.selectedImage,
                       let entry = app.selectedEntry {
+                // The same three ways as two marked images, and the same choice (issue #22).
+                let tags = (String(localized: "Original"), String(localized: "Edited"))
                 staged(bar: app.componentsAway ? nil : bar(entry)) {
-                    CurtainView(app: app, a: original.image, b: selected.image, width: entry.width, height: entry.height,
-                                tags: (String(localized: "Original"), String(localized: "Edited")))
+                    if Curtain.shared.preferred {
+                        CurtainView(app: app, a: original.image, b: selected.image, width: entry.width, height: entry.height,
+                                    tags: tags)
+                    } else {
+                        Beside(first: original.image, second: selected.image, width: entry.width, height: entry.height,
+                               tags: tags)
+                    }
                 }
             } else if !app.compared.isEmpty, let entry = app.selectedEntry {
                 staged(bar: app.componentsAway ? nil : bar(entry)) {
@@ -254,9 +261,10 @@ struct SceneView: View {
                     .accessibilityLabel(Text("Compare with Original"))
                     .accessibilityAddTraits(app.comparesOriginal ? .isSelected : [])
                     .help(app.comparesOriginal ? (e.enlarged == nil ? "Show the edited image alone (Esc)" : "Show the enlarged image alone (Esc)")
-                                               : e.enlarged == nil ? "Compare with the original: the image edited, under a curtain"
-                                               : "Compare with the original, merely stretched to this size, under a curtain")
+                                               : e.enlarged == nil ? "Compare with the original: the image edited, beside it or under a curtain"
+                                               : "Compare with the original, merely stretched to this size, beside it or under a curtain")
                 }
+                if app.showsOriginal { CurtainSwitch(app: app) }
                 Button { app.imageDetails.toggle() } label: {
                     Image(systemName: "info.circle").foregroundStyle(app.imageDetails ? Palette.live : .primary)
                 }
@@ -346,6 +354,36 @@ struct SceneView: View {
                 offset.width += value.translation.width
                 offset.height += value.translation.height
             }
+    }
+}
+
+/// **An image and its original side by side** — the curtain's pair (`Curtain.Mode.sideBySide`), both at the output's size.
+private struct Beside: View {
+    let first: CGImage, second: CGImage
+    let width: Int, height: Int
+    let tags: (String, String)
+
+    var body: some View {
+        HStack(spacing: 14) {
+            cell(first, tags.0)
+            cell(second, tags.1)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func cell(_ image: CGImage, _ tag: String) -> some View {
+        VStack(spacing: 6) {
+            Image(image, scale: 1, label: Text(verbatim: tag))
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
+                .frame(maxWidth: CGFloat(width), maxHeight: CGFloat(height))
+            Text(verbatim: tag).font(.caption).foregroundStyle(Palette.secondary).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }
 
