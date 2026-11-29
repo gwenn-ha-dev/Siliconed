@@ -186,7 +186,7 @@ enum H3ImageStages {
         options: ["--lora"],
         oracle: "tools/oracle/h3-image.py dit --size {size} (the reference without the LoRA, said beside); under it, dit-lora --lora FILE --size {size} (h3-image/goldens-h3-image-dit-lora-user-{size}, whose manifest names the LoRA's file) and dit-lora-w8a8 --lora FILE --size {size} (its bar)",
         weights: ["DiT", "the LoRA"],
-        rule: "the file recognized as this family's, every module applied; text_in and model_out against the float32 reference under the LoRA: no further than the W8A8 run under the same LoRA (int8 products on the published codes, the LoRA beside in bf16) is from it, + 25 % — the dit stage's rule. Decided 28/11: Qwen-Image 2.1's bar (the W8A8 without the LoRA) measured this LoRA's own spread, not the engine (model_out: the engine 8.27e-2, the W8A8 under the LoRA 1.28e-1, without it 3.45e-2)"
+        rule: "the file recognized as this family's, every module applied; text_in and model_out against the float32 reference under the LoRA: no further than the W8A8 run under the same LoRA (int8 products on the published codes, the LoRA beside in bf16) is from it, + 25 % — the dit stage's rule; Qwen-Image 2.1's bar (the W8A8 without the LoRA) measured this LoRA's own spread, not the engine (model_out: the engine 8.27e-2, the W8A8 under the LoRA 1.28e-1, without it 3.45e-2)"
     ) { invocation in
         let stem = "h3-image/goldens-h3-image-dit-lora-user-\(invocation.size)"
         let goldens = try invocation.goldens.open(stem + ".safetensors"), info = try invocation.goldens.manifest(stem)

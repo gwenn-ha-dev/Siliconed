@@ -2,6 +2,57 @@
 
 # Siliconed — notes de version
 
+## 0.34 · Rhossili
+
+MiniMax H3 est sur votre Mac. Les deux : **MiniMax-H3-Image**, le modèle d'image de 33 milliards de paramètres qui veut 4 mégapixels et plus et lit une pleine page de description, et **MiniMax H3**, le modèle vidéo qui écrit sa propre bande-son. Le même tronc de DiT, le même encodeur de texte de 32 milliards de paramètres, écrits une fois dans le moteur pour les deux. Une image 2048² en moins de 40 secondes sur un Mac mini, un film de 5 secondes avec son son en moins de 8 minutes, les deux sous la limite de mémoire de Siliconed, rien envoyé nulle part. Les deux sont en bêta : ils sont neufs ici, et ils vont bouger.
+
+Toujours sur le sable de Rhossili. Cette fois, la marée a apporté du gros.
+
+### MiniMax-H3-Image (bêta)
+
+- **Il commence à 2048².** Le modèle ne dessine rien sous 4 mégapixels, par choix de son éditeur : Siliconed n'offre que ses tailles à lui, deux par proportion, de 2048² jusqu'à son 4K de 16 mégapixels (Format en deux échelles allumé, la rangée 4K apparaît, pour ce seul modèle). Au Mac mini M5 Pro, en Compacte, 6 pas : **2048² en 38,5 s** modèle chargé, 42,8 s avec le chargement ; **4096² en 4 minutes environ** (228,6 s, le premier).
+- **Il tient sous la limite d'un Mac de 24 Go.** Rendu sous une limite de 16 Go, celle d'un Mac de 24 Go : le moteur garde 32 des 50 groupes du DiT et lit les 18 autres par son anneau à chaque pas, 37,7 s au Mac mini, jamais au-delà de la limite, rien d'échangé. Sur un vrai Mac de 24 Go, ces groupes viennent du SSD et non du cache de fichiers : pas encore chronométré là. Vos rapports sont les bienvenus.
+- **Les 6 pas de l'éditeur lui-même**, ses têtes par pas et son planning, sur les poids int8 de Comfy-Org (le DiT, et Qwen3-VL-32B coupé après sa 50ᵉ couche, comme le modèle le lit). Chaque étage contrôlé contre diffusers avant qu'on fasse confiance à un pixel ([Vérification](VERIFY.fr.md)).
+- **L'édition, avec jusqu'à trois images.** Déposez une à trois images dans la boîte Images et dites ce qui change : « <Picture 1> » et ses sœurs, comme MiniMax les écrit. Une référence en 2048², 75,7 s ; trois, 138,6 s. Une édition trop longue pour le modèle (au-delà de ses 4 096 jetons de texte, une large panoramique y suffit) est refusée avant le rendu, avec sa raison.
+- **Un prompt court est d'abord écrit.** Le service de MiniMax récrit chaque prompt en description détaillée avant que le modèle le lise, et le modèle montre pourquoi : en 2048², le même sujet en 11 à 92 jetons sortait avec des mains fausses, à 168 jetons et plus il sortait propre. Alors, comme MiniMax, un prompt de moins de 200 jetons passe par le rédacteur de l'Atelier de prompts avant le rendu, dans le style sur lequel le modèle a été entraîné (`silicontrol` donne ce que le modèle a lu sous `model_prompt`). Allumé par défaut : Réglages › Atelier de prompts › Écrire les prompts courts, ou `silicontrol set short-prompts` ; éteint, un prompt de moins de 150 jetons est refusé plutôt que mal rendu.
+- **Vos LoRA** : ceux d'ai-toolkit, sur les blocs et le raffineur. **Les aperçus des pas**, comme tous les modèles.
+- En Compacte seulement (50 Go environ sur le disque). **Licence MiniMax-H3-Image Community** (commerciale sous 1 M$ de chiffre d'affaires annuel, exclusions territoriales), montrée en entier avant l'installation : lisez-la, elle dit où le modèle peut servir. Aucune image de lui dans ces notes ni sur le site, exprès.
+
+### MiniMax H3 : la vidéo, avec son son (bêta)
+
+- **Un petit film et sa bande-son à partir d'une description** : 5 secondes, 124 images à 24 par seconde, un son stéréo à 32 kHz, générés ensemble par le même DiT, en 896 × 512 et 1024 × 512, leurs portraits, et des carrés de 672² et 704². Au Mac mini M5 Pro, 1024 × 512 avec son son : **7 min 39 s** (459 s ; 8 pas d'environ 49 s, puis 54 s pour décoder et écrire le film).
+- **À partir d'une image, ou entre deux.** Donnez une première image, une dernière, ou les deux : la vidéo part de là, finit là, ou voyage de l'une à l'autre. Une édition de Qwen-Image-2.1 fait une belle dernière image pour son propre original.
+- **Écrite comme vous la voulez** : un MP4 en HEVC et AAC par défaut, en H.264 pour être lu partout, ou du ProRes 422 HQ dans un .mov pour le montage, choisi avant le rendu ; le son peut s'enregistrer seul en .wav. La vidéo vit en mémoire comme une image, rien d'écrit sur le disque sans votre geste.
+- **Les 8 pas sont ceux de Wuli**, distillation du DiT de l'éditeur (en int8 par sandpies) : une recette de la communauté, d'où la bêta, jusqu'à ce que MiniMax publie la sienne. Vos LoRA aussi (ceux de musubi-tuner).
+- En Compacte seulement. **Licence MiniMax H3 Community** (commerciale sous 20 M$, exclusions territoriales), montrée en entier avant l'installation. Aucune vidéo de lui publiée par nous non plus.
+
+### Vos réglages, gardés (issue 21)
+
+- **Chaque modèle garde ses réglages** : ses LoRA et leurs forces, ses pas, son solveur, sa taille, retrouvés quand vous y revenez et au lancement suivant ; le dernier modèle se rouvre. Jamais le prompt, la graine ni les images : c'est ce que vous avez fait, ça reste incognito. Un LoRA déplacé, un modèle désinstallé, un solveur ou une taille qui ne sont plus offerts : retirés sans bruit, le reste gardé.
+- **Une taille par proportion et mégapixels** : le champ de la taille lit `21:9@1.5` et calcule les côtés, au multiple du modèle (1920 × 832 pour Qwen-Image-2.1). `silicontrol add` et `grid` le lisent aussi.
+- **« Personnalisé » une seule fois** : une taille hors de la table montre un menu, pas deux.
+
+### Comparer (issue 22)
+
+- **Une édition contre son original a les trois façons de deux images** : Côte à côte, Rideau, Alterner, le même choix mémorisé, le sélecteur à côté du bouton Comparer à l'original. Elle héritait d'Alterner choisi pour une paire, sans moyen d'en sortir.
+
+### Corrigé
+
+- **Un rendu qui ne peut pas tourner est refusé avant la file**, et non en plein milieu : la règle de chaque modèle s'applique aux côtés et aux images du travail avant qu'il entre dans la file, depuis la fenêtre, `silicontrol add`, `grid`, `again`, `vary` comme depuis un autre Mac. Fini : l'édition de H3-Image qui échouait à l'encodeur, la référence de 20 pixels, le prompt de 8 400 jetons, `again` d'une édition dont le fichier de référence a bougé (il dit maintenant de remettre le fichier).
+- **Quitter pendant un rendu demande d'abord**, et dit ce qui serait perdu (le rendu, la file, les images non enregistrées, les sujets nommés). ⌘Q, le menu et un `quit` venu d'ailleurs prennent la même décision ; une feuille ouverte ne refuse plus le Quitter en silence.
+- **L'accueil pose ses cartes en rangées égales** et défile quand la fenêtre est basse : avec sept modèles, la dernière rangée ne glissait plus sous le bord.
+- `silicontrol` : un nombre nu qui peut être un côté est un carré (`2048 11`, c'est 2048², graine 11) ; `reuse` d'un PNG sans références laisse les images de l'édition d'avant ; `{a|a}` est refusé au lieu de mettre deux fois le même travail en file ; `save x.gif` est refusé au lieu de créer un dossier ; les erreurs du moteur sont dites dans la langue de l'app ; `snapshot` capture la vraie fenêtre (avec l'autorisation d'enregistrer l'écran) ou refuse, jamais une image vide.
+- La fenêtre Machine construit sa ligne du temps une fois par rendu, et dit « Neural Engine » sous le pointeur.
+- Le français prend ses espaces françaises : insécable avant les deux-points, fine avant ; ? ! et dans les « ».
+
+### Pas encore : la Standard sous le Neural Engine
+
+La 0.33 disait que la règle qui fait calculer la Standard en f16 sous le Neural Engine reviendrait sur la table pour la 0.34. Elle y est revenue, deux nuits : la récriture n'est pas prête, et rien n'en sort. Les cinq modèles de la 0.33 rendent exactement comme en 0.33, à ses temps ([Chiffres](ENGINE.fr.md#les-chiffres)) ; Neural Engine éteint, la Standard rend toujours en bf16 au GPU.
+
+### Rendre sur un autre Mac
+
+- Les deux Mac en 0.34.
+
 ## 0.33 · Rhossili
 
 Ouah, vous êtes nombreux à utiliser Siliconed, et j'en suis le premier surpris. Désolé de vous infliger autant de changements au fond du moteur, version après version : j'explore Core AI comme un petit fou. En même temps, c'est un logiciel open source en 0.x : on assume !

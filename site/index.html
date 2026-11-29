@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <link rel="icon" href="images/icon-small.svg" type="image/svg+xml">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Siliconed — five image models on Core AI: local image generation and editing for Apple silicon</title>
-<meta name="description" content="Free, open-source macOS app that runs Krea 2 Turbo, Z-Image Turbo, Qwen-Image-2.1, Anima Turbo and MOSS-Image natively in Swift on Core AI, Apple's runtime, on the very files their publishers released. Text-to-image and image editing, offline, checked stage by stage against the reference, within a memory budget planned before every render.">
+<title>Siliconed — seven models on Core AI: local image generation, editing and video for Apple silicon</title>
+<meta name="description" content="Free, open-source macOS app that runs Krea 2 Turbo, Z-Image Turbo, Qwen-Image-2.1, Anima Turbo, MOSS-Image, MiniMax-H3-Image and MiniMax H3 natively in Swift on Core AI, Apple's runtime, on their published files. Text-to-image, image editing and video with sound, offline, checked stage by stage against the reference, within a memory budget planned before every render.">
 <link rel="canonical" href="https://gwenn-ha-dev.github.io/Siliconed/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Siliconed — their weights, Apple's runtime">
-<meta property="og:description" content="Krea 2 Turbo, Z-Image Turbo, Qwen-Image-2.1, Anima Turbo and MOSS-Image, native in Swift on Core AI, on the publishers' own files. Offline, checked against the reference, within a fixed memory budget.">
+<meta property="og:description" content="Krea 2 Turbo, Z-Image Turbo, Qwen-Image-2.1, Anima Turbo, MOSS-Image, MiniMax-H3-Image and MiniMax H3, native in Swift on Core AI, on their published files. Offline, checked against the reference, within a fixed memory budget.">
 <meta property="og:url" content="https://gwenn-ha-dev.github.io/Siliconed/">
 <meta property="og:image" content="https://gwenn-ha-dev.github.io/Siliconed/images/social-preview.jpg">
 <meta property="og:image:width" content="1280">
@@ -22,9 +22,9 @@
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Siliconed",
  "operatingSystem":"macOS 27 or later (Apple silicon)","applicationCategory":"MultimediaApplication",
- "description":"Local text-to-image generation and image editing on Apple silicon Macs: Krea 2 Turbo, Z-Image Turbo, Qwen-Image-2.1, Anima Turbo and MOSS-Image in Swift on Core AI, read from their publishers' files, each render planned under a fixed memory budget.",
+ "description":"Local text-to-image generation, image editing and video with sound on Apple silicon Macs: Krea 2 Turbo, Z-Image Turbo, Qwen-Image-2.1, Anima Turbo, MOSS-Image, MiniMax-H3-Image and MiniMax H3 in Swift on Core AI, read from their published files, each render planned under a fixed memory budget.",
  "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://www.apache.org/licenses/LICENSE-2.0",
- "downloadUrl":"https://github.com/gwenn-ha-dev/Siliconed/releases/download/v0.33/Siliconed-0.33.dmg",
+ "downloadUrl":"https://github.com/gwenn-ha-dev/Siliconed/releases/download/v0.34/Siliconed-0.34.dmg",
  "codeRepository":"https://github.com/gwenn-ha-dev/Siliconed","image":"https://gwenn-ha-dev.github.io/Siliconed/images/window.jpg"}
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -201,7 +201,7 @@
 <body>
 <div class="wrap bar">
   <a class="brand" href="#top"><img src="images/icon.svg" width="40" height="40" alt="">Siliconed</a>
-  <a class="pill" href="https://github.com/gwenn-ha-dev/Siliconed/releases/download/v0.33/Siliconed-0.33.dmg">Download</a>
+  <a class="pill" href="https://github.com/gwenn-ha-dev/Siliconed/releases/download/v0.34/Siliconed-0.34.dmg">Download</a>
 </div>
 
 <header class="wrap hero" id="top">
@@ -215,13 +215,13 @@
       <path d="M 40 830 L 560 830 A 310 310 0 0 0 560 210 A 310 310 0 0 0 250 520"/>
     </g>
   </svg>
-  <p class="eyebrow h-fade">v0.33 · the Rhossili edition · free · open source</p>
+  <p class="eyebrow h-fade">v0.34 · the Rhossili edition · free · open source</p>
     <h1 class="h-fade d1"><span class="grad">Apple wrote the kernels.<br>We brought the models.</span><span class="sub">And a plan that fits them in <em>your</em> Mac's memory.</span></h1>
-    <p class="lead h-fade d2">Five image models written as Core AI functions, on the very files their publishers released.
+    <p class="lead h-fade d2">Seven models written as Core AI functions, images and now films with their sound, on their published files, read as they are.
       Core AI computes them on your Mac's GPU and Neural Engine; Siliconed plans every byte under your Mac's memory
       limit and checks every stage against the original code. No Python. No server. No cloud. No excuses.</p>
   <div class="cta h-fade d3">
-    <a class="btn primary" href="https://github.com/gwenn-ha-dev/Siliconed/releases/download/v0.33/Siliconed-0.33.dmg">Download for macOS</a>
+    <a class="btn primary" href="https://github.com/gwenn-ha-dev/Siliconed/releases/download/v0.34/Siliconed-0.34.dmg">Download for macOS</a>
     <a class="btn" href="https://github.com/gwenn-ha-dev/Siliconed">Source on GitHub</a>
   </div>
   <p class="req">Apache 2.0 · macOS 27 or later · Apple silicon · signed and notarized · also <a href="https://huggingface.co/gwenn-ha-dev/Siliconed/resolve/main/Siliconed.dmg?download=true">from Hugging Face</a></p>
@@ -230,14 +230,14 @@
     <figcaption>A photo by Krea 2 Turbo. Then Qwen-Image-2.1, after one prompt: &ldquo;Repaint this photo as a bold cut-paper collage… nothing is moved, zoomed or cropped.&rdquo; Not a pixel out of place. (The lettering is ours.)</figcaption>
   </figure>
   <div class="strip" aria-label="Models and principles">
-    <span>Krea 2 Turbo</span><span>Qwen-Image-2.1</span><span>Z-Image Turbo</span><span>Anima Turbo</span><span>MOSS-Image</span><span>Core AI</span><span>Neural Engine</span><span>published files</span><span>offline</span>
+    <span>Krea 2 Turbo</span><span>Qwen-Image-2.1</span><span>Z-Image Turbo</span><span>Anima Turbo</span><span>MOSS-Image</span><span>MiniMax-H3-Image</span><span>MiniMax H3</span><span>Core AI</span><span>Neural Engine</span><span>published files</span><span>offline</span>
   </div>
 </header>
 
 <section class="wrap" id="krea2">
   <div class="split">
     <div class="text reveal">
-      <p class="kicker">Five models · the heavy one first</p>
+      <p class="kicker">Seven models · the big one on a small Mac</p>
       <h2><span class="grad">Krea 2 Turbo.</span><br>Too big for your Mac. Runs anyway.</h2>
       <p class="punch">12.8 billion parameters on a 16 GB M1 Pro, under a 10 GB limit: just under two minutes, and not a byte over.</p>
       <p>Aesthetic images, from photography to painting. The whole 8-step recipe on the publisher's bf16
@@ -268,7 +268,7 @@
   </figure>
 
   <div class="reveal" style="margin-top:clamp(56px, 8vw, 96px)">
-    <h2>Five models.<br><span class="grad">Zero servers. Zero sign-ins.</span></h2>
+    <h2>Seven models.<br><span class="grad">Zero servers. Zero sign-ins.</span></h2>
     <div class="tablewrap"><table>
       <tr><th>Model</th><th>What it does</th><th>License</th></tr>
       <tr><td><a href="https://huggingface.co/krea/Krea-2-Turbo">Krea 2 Turbo</a></td><td>text-to-image (aesthetic images, from photography to painting), LoRA</td><td>Krea 2 Community (commercial under $1M annual revenue, content filter required when deployed)</td></tr>
@@ -276,8 +276,10 @@
       <tr><td><a href="https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo">Qwen-Image-2.1 Turbo</a></td><td>text-to-image, editing by instruction with 1 to 3 images, LoRA</td><td>Qwen Research (non-commercial)</td></tr>
       <tr><td><a href="https://huggingface.co/circlestone-labs/Anima">Anima Turbo</a></td><td>text-to-image (illustration, painting, anime), LoRA</td><td>CircleStone Labs Non-Commercial (the images may be used commercially)</td></tr>
       <tr><td><a href="https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT">MOSS-Image</a></td><td>text-to-image, LoRA; beta, under the community's 8-step LoRA</td><td>Apache 2.0</td></tr>
+      <tr><td><a href="https://huggingface.co/MiniMaxAI/MiniMax-H3-Image">MiniMax-H3-Image</a></td><td>text-to-image from 2048² to 4K, editing with 1 to 3 images, LoRA; beta, Compact only</td><td>MiniMax-H3-Image Community (commercial under $1M, territorial exclusions)</td></tr>
+      <tr><td><a href="https://huggingface.co/MiniMaxAI/MiniMax-H3">MiniMax H3</a></td><td>text-to-video with its sound, from a first or a last frame or both, LoRA; beta, under Wuli's 8-step distillation, Compact only</td><td>MiniMax H3 Community (commercial under $20M, territorial exclusions)</td></tr>
     </table></div>
-    <p class="times">At 1024², 8 steps, seed 42, the model loaded: on a Mac mini M5 Pro with 64 GB, Standard, Krea 2 Turbo 41.9 s, Z-Image Turbo 23.8 s, Qwen-Image-2.1 Turbo 31.2 s, Anima Turbo 8.6 s, MOSS-Image 22.1 s; on a 16 GB M1 Pro, Compact, 118.1 s, 72.0 s, 87.8 s, 35.0 s, 74.0 s. Core AI compiles ahead, in the background. <a href="https://github.com/gwenn-ha-dev/Siliconed/blob/main/docs/ENGINE.md#numbers">All the numbers</a>; yours are welcome, the 8 GB Macs first: <a href="https://github.com/gwenn-ha-dev/Siliconed/issues/new?template=times.yml">one command, one form</a>.</p>
+    <p class="times">At 1024², 8 steps, seed 42, the model loaded: on a Mac mini M5 Pro with 64 GB, Standard, Krea 2 Turbo 41.9 s, Z-Image Turbo 23.8 s, Qwen-Image-2.1 Turbo 31.2 s, Anima Turbo 8.6 s, MOSS-Image 22.1 s; on a 16 GB M1 Pro, Compact, 118.1 s, 72.0 s, 87.8 s, 35.0 s, 74.0 s. On the same Mac mini, Compact: MiniMax-H3-Image 38.5 s at 2048² in its 6 steps, the model loaded; MiniMax H3 7 min 39 s for 5 seconds at 1024 × 512 with their sound, in its 8. Core AI compiles ahead, in the background. <a href="https://github.com/gwenn-ha-dev/Siliconed/blob/main/docs/ENGINE.md#numbers">All the numbers</a>; yours are welcome, the 8 GB Macs first: <a href="https://github.com/gwenn-ha-dev/Siliconed/issues/new?template=times.yml">one command, one form</a>.</p>
   </div>
   <div class="split rev" id="moss" style="margin-top:clamp(64px, 9vw, 112px)">
     <div class="text reveal">
@@ -296,6 +298,33 @@
       <img src="images/start.gif" width="800" height="533" alt="A curtain sweeping across two pictures of the same shot: the Krea 2 Turbo photo of Angharad wading out of the sea with her yellow surfboard on a grey spring morning, and MOSS-Image&rsquo;s render started from it, the same woman and board in a winter storm, dark breaking waves and rain behind her" loading="lazy">
       <figcaption>The Krea 2 photo, then MOSS-Image started from it (Start From This Image, strength 75 %), Standard, 1216 × 832, 8 steps, seed 6603: &ldquo;Dramatic surf photograph in a violent winter storm at Rhossili Bay…&rdquo; Same shot, worse weather.</figcaption>
     </figure>
+  </div>
+  <div class="split" id="minimax" style="margin-top:clamp(64px, 9vw, 112px)">
+    <div class="text reveal">
+      <p class="kicker">Beta · since 0.34</p>
+      <h2><span class="grad">MiniMax H3, both of them.</span><br>Big pictures. Then moving ones, with sound.</h2>
+      <p class="punch">33 billion parameters, read by a 32-billion-parameter text encoder: a 2048² image in 38.5 s on a Mac mini M5 Pro.</p>
+      <p>MiniMax-H3-Image draws nothing under 4 megapixels, by its publisher's design: here it starts at 2048² and goes
+        up to 4K, 4096² in about four minutes. Give it one to three pictures and say what to change. It draws best from a
+        long description, so a short prompt is written out first by the Prompt Lab, as MiniMax's own service does. The
+        publisher's own 6 steps, on Comfy-Org's int8, each stage checked against diffusers.</p>
+      <p>MiniMax H3 is the same trunk, turned to film: 5 seconds, 124 frames and their stereo soundtrack from one
+        description, or from a first frame, a last frame, or both. 7 min 39 s at 1024 × 512 on the same Mac mini, written
+        as MP4 or ProRes. Its 8 steps are Wuli's distillation, a community recipe: hence the beta.</p>
+      <p>Both inside the memory limit, nothing sent anywhere. Compact only. MiniMax-H3-Image Community license
+        (commercial under $1M, territorial exclusions) and MiniMax H3 Community (commercial under $20M, territorial
+        exclusions), shown in full before installing: read them, they say where the models may be used. No picture of
+        either here, on purpose.</p>
+    </div>
+    <div class="map reveal" role="img" aria-label="MiniMax-H3-Image and MiniMax H3 on a Mac mini M5 Pro, Compact, in 0.34: a 2048² image in 38.5 s, 4096² in 228.6 s, an edit from one reference at 2048² in 75.7 s, 2048² under a 24 GB Mac's 16 GB limit in 37.7 s, a 5-second film with its sound at 1024 × 512 in 7 min 39 s.">
+      <p class="head">MiniMax · a Mac mini M5 Pro · Compact · 0.34</p>
+      <div class="row"><span>2048² image</span><span class="on">38.5 s</span><span class="gain">6 steps</span></div>
+      <div class="row"><span>4096², the 4K</span><span class="on">228.6 s</span><span class="gain">first</span></div>
+      <div class="row"><span>edit, one reference</span><span class="on">75.7 s</span><span class="gain">2048²</span></div>
+      <div class="row"><span>2048², a 24 GB Mac's limit</span><span class="on">37.7 s</span><span class="gain">16 GB</span></div>
+      <div class="row"><span>5 s film and its sound</span><span class="on">7 min 39 s</span><span class="gain">8 steps</span></div>
+      <p class="note">2048² with the model loaded, 42.8 s with the load. Under a 16 GB limit, the image model keeps 32 of its DiT's 50 groups and reads the 18 others in turn at every step; not yet timed on a real 24 GB Mac. Nothing swapped.</p>
+    </div>
   </div>
 </section>
 
@@ -451,7 +480,7 @@
     <div class="card reveal"><h3>The published files, as they are</h3><p>The publisher's bf16 for the Standard, published int8 for the Compact. An installation is a download: nothing is converted or rewritten on disk, and a LoRA is computed beside the product it adapts, never merged into the weights.</p></div>
     <div class="card reveal"><h3>Private by construction</h3><p>Nothing leaves your Mac but the model downloads you accepted and what you send to another Mac of yours, encrypted. It works offline once a model is installed, and the render cache is gone when you quit.</p></div>
     <div class="card reveal"><h3>Scriptable, agents included</h3><p><code>silicontrol</code> drives the running app from a terminal, with JSON lines out; <code>silicontrol help</code> is all a script or a coding agent needs.</p></div>
-    <div class="card reveal"><h3>A seed is diffusers' seed</h3><p>The starting noise is <code>torch.randn</code>'s, bit for bit, on all five models. The rest is Core AI's arithmetic: the same picture to the eye, bits that may move with macOS.</p></div>
+    <div class="card reveal"><h3>A seed is diffusers' seed</h3><p>The starting noise is <code>torch.randn</code>'s, bit for bit, on all seven models, the film's sound included. The rest is Core AI's arithmetic: the same picture to the eye, bits that may move with macOS.</p></div>
     <div class="card reveal" style="grid-column:1/-1"><h3>Render on another Mac</h3><p>The MacBook in the living room computes on the Mac mini next door: Render › Compute On moves the whole window there. Paired once with a six-digit code, TLS with a key per Mac.</p></div>
   </div>
 </section>
@@ -465,7 +494,7 @@
       as it is, and borrows its family's encoder and VAE. LoRAs too. Siliconed censors no prompt and adds no filter of its own; nothing goes to
       a server. Whatever you're into stays between
       you and your GPU.</p>
-    <p style="margin:0;font-size:14px">Each model's license still applies: Krea 2 Community's, for one, asks whoever deploys the model for a content filter.</p>
+    <p style="margin:0;font-size:14px">Each model's license still applies: Krea 2 Community's, for one, asks whoever deploys the model for a content filter, and MiniMax's two say where their models may be used at all.</p>
   </div>
 </section>
 
@@ -477,7 +506,7 @@
       <p class="punch">Standard or Compact.</p>
       <p>The publisher's weights, or published 8-bit ones. The Compact is
         preselected: half the disk, half the memory for the weights, and its products computed in int8 on the GPU. Both can live side
-        by side. Every file is pinned to a revision and checked by sha256, and downloads resume where they
+        by side. The MiniMax pair comes in Compact alone, about 50 GB for the image model. Every file is pinned to a revision and checked by sha256, and downloads resume where they
         stopped.</p>
     </div>
     <figure class="shot reveal"><img src="images/models.jpg" width="1600" height="905" alt="The Models window: the five publishers' models, MOSS-Image marked beta, each with its steps, its license accepted, its size on disk (here both versions side by side) and Use; under them the inCase style v2 LoRA for Anima; the disk used and free at the bottom" loading="lazy"></figure>
@@ -498,7 +527,7 @@
   <div class="wrap">
     <h2 class="reveal"><span class="grad">Your Mac can take it.</span></h2>
     <div class="cta">
-      <a class="btn primary" href="https://github.com/gwenn-ha-dev/Siliconed/releases/download/v0.33/Siliconed-0.33.dmg">Download the .dmg</a>
+      <a class="btn primary" href="https://github.com/gwenn-ha-dev/Siliconed/releases/download/v0.34/Siliconed-0.34.dmg">Download the .dmg</a>
       <a class="btn" href="https://github.com/gwenn-ha-dev/Siliconed#readme">Read the README</a>
       <a class="btn" href="https://github.com/gwenn-ha-dev/Siliconed/blob/main/README.fr.md">En français</a>
     </div>
