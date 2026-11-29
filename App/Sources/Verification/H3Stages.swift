@@ -481,9 +481,10 @@ enum H3Stages {
             print("h3 pace: " + d.described)
             return d
         } evaluate: { d, e, _ in
-            let v = try d.velocity(Pace.noise(24 * frames * h * w, seed: UInt64(e + 2)), audio: Pace.noise(2 * audio * 32, seed: UInt64(e + 100)),
-                                   step: e % 8)
-            return v.video + v.audio
+            // The render's own call: the joint latent read where it is, the velocities in their storage (`H3Denoiser.evaluate`).
+            let joint = Pace.noise(24 * frames * h * w, seed: UInt64(e + 2)) + Pace.noise(2 * audio * 32, seed: UInt64(e + 100))
+            try joint.withUnsafeBufferPointer { try d.evaluate($0, step: e % 8, taps: nil) }
+            return d.velocities
         }
     }
 

@@ -108,7 +108,7 @@ package final class Movie {
     /// bounded above by 16 MiB and 24 bytes a pixel.
     /// The three formats again on the 28/11, other frames, the same way: HEVC 16.2 and 16.0 MiB, H.264 8.4 and 15.6, ProRes
     /// 8.8 and 14.2, all under it. The file is written on disk as it goes and read into memory once the video's decoder
-    /// has closed, in what it gave back: 0.14 bytes a pixel a frame in HEVC, 0.86 in ProRes (94 MiB at 1344 × 768).
+    /// has closed, in what it gave back: 0.14 bytes a pixel a frame in HEVC, 0.8 to 0.9 in ProRes (94 MiB at 1344 × 768), its weight following the picture.
     package static func held(width: Int, height: Int) -> Int { 16 << 20 + 24 * width * height }
 
     let path: String, width: Int, height: Int, framesPerSecond: Int, format: Format

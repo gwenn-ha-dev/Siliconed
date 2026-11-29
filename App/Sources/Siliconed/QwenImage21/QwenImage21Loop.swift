@@ -163,10 +163,10 @@ package final class QwenImage21Loop {
     /// off, beside the ANE with it on (its rows a control's or found in flight), or alone where that is faster; bf16, the
     /// Standard. Under `loras`, their factors written before the first call.
     package static func open(map: String, sequence: QwenImage21DiT.Sequence, loras: LoRAStack = .none, tapped: Bool = false,
-                             budget: Int = MemoryBudget.machineCeiling()) async throws -> QwenImage21Loop {
+                             budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0) async throws -> QwenImage21Loop {
         let file = try Self.file(map)
         let g = Geometry(sequence), ranks = QwenImage21Functions.ranks(loras)
-        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: marker, budget: budget) { declaration(g, $0, ranks: ranks, tapped: tapped) }
+        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: marker, budget: budget, pending: pending) { declaration(g, $0, ranks: ranks, tapped: tapped) }
         let loop = QwenImage21Loop(block, g, arithmetic, ranks: ranks)
         try loop.write(loras)
         return loop

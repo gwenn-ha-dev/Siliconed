@@ -109,7 +109,7 @@ final class H3ImageSession {
 
     /// **The DiT of `file` at `geometry` under `budget`**, in the shared forms under the Neural Engine switch
     /// (`Arithmetic.block`), the LoRAs' factors and its tables written.
-    static func open(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false, budget: Int) async throws -> H3ImageSession {
+    static func open(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false, budget: Int, pending: Int = 0) async throws -> H3ImageSession {
         guard Arithmetic.codes(file, marker: marker) else { throw ProgramError("h3-image: \(marker) is not int8: the Compact alone") }
         let rank = try MiniMaxH3Curve.rank(file)
         // The heads' bank read before the block is planned, so that the floor it plans over holds it.
@@ -118,7 +118,7 @@ final class H3ImageSession {
             throw ProgramError("h3-image: final_layer.video_out holds \(bank.1.count) outputs, not \(heads) heads of \(patch)")
         }
         let ranks = MiniMaxH3Block.ranks(loras, on: .h3Image)
-        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: marker, budget: budget) {
+        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: marker, budget: budget, pending: pending) {
             declaration(geometry, $0, rank: rank, ranks: ranks, taps: taps)
         }
         let session = H3ImageSession(block, geometry: geometry, streams: streams(rank, geometry), arithmetic: arithmetic, bank: bank)

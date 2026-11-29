@@ -334,20 +334,29 @@ extension RemoteControl {
         queueing(c, gesture)
     }
 
-    /// **A gesture that queues jobs, answered with them**: those the function queued, or the refusal the window would have shown greyed out.
-    /// On a mirror each job is answered by the other Mac (`RemoteAnswer`), as `vary` does.
+    /// **A gesture that queues jobs, answered with them**: those the function queued, or why not — what the queue's door said
+    /// (`AppState.admit`, shown in the window as `problem`) under its code, as `add` answers it, else the refusal the window would
+    /// have shown greyed out. On a mirror each job is answered by the other Mac (`RemoteAnswer`), as `vary` does.
     func queueing(_ c: Connection, _ gesture: () -> Void) {
+        let shown = app.problem
+        app.problem = nil
+        func refused() -> [String: Any] {
+            guard let p = app.problem else { app.problem = shown; return renderRefusal() }
+            return Response.failure(p.code ?? "refused", p.title, help: p.suggestion, detail: p.detail)
+        }
         if let mirror = app.mirror {
             let first = mirror.nextRequest
             gesture()
             let count = mirror.nextRequest - first
-            guard count > 0 else { finish(c, renderRefusal()); return }
+            guard count > 0 else { finish(c, refused()); return }
+            if app.problem == nil { app.problem = shown }
             answerQueued(mirror, from: first, count: count, c)
         } else {
             let before = app.lastJob
             gesture()
             let jobs = ([app.currentJob].compactMap { $0 } + app.file).filter { $0.ordinal > before }
-            guard !jobs.isEmpty else { finish(c, renderRefusal()); return }
+            guard !jobs.isEmpty else { finish(c, refused()); return }
+            if app.problem == nil { app.problem = shown }
             finish(c, ["ok": true, "jobs": jobs.map { json($0) }])
         }
     }

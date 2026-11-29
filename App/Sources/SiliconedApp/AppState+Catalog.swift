@@ -208,7 +208,7 @@ extension AppState {
         // and its largest side) — and this Mac's memory, or the footer says so and offers the largest that fits. A size of
         // the table the new model does not offer goes too (`SizeScales.offers`: H3-Image's 4K is no Z-Image size), even
         // one typed by hand that falls on it.
-        let offered = card.map { c in sizeCell.map { SizeScales.offers($0, family: c.family) } ?? true } ?? true
+        let offered = card.map { c in SizeScales.cell(matching: format).map { SizeScales.offers($0, family: c.family) } ?? true } ?? true
         if !offered || (try? checkFormat(width: format.width, height: format.height)) == nil {
             format = formats[0]; orientation = format.orientation
         }
@@ -282,8 +282,9 @@ extension AppState {
 
     // ── Size in two scales (Beta): the cells are `SizeScales`'; this is only what the rack asks of them ──
 
-    /// The table cell the form's size is, `nil` for a size typed by hand or from the default menu that is not in the table.
-    var sizeCell: SizeCell? { SizeScales.cell(matching: format) }
+    /// The table cell the form's size is, as the two menus show it: `nil` for a size not in the table, or in it but not offered
+    /// to the chosen model (`4096` typed for Z-Image, a 4K cell its menus do not list) — « Custom », as any size typed by hand.
+    var sizeCell: SizeCell? { SizeScales.cell(matching: format).flatMap { offers($0) ? $0 : nil } }
 
     /// **Whether the rack offers a cell**: what the chosen model renders and its recipe reaches (`SizeScales.offers`: the
     /// preflight's rules, its largest side and smallest area, and no larger than the card's largest size). A size the model

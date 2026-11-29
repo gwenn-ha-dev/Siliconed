@@ -150,12 +150,13 @@ package enum Arithmetic: Equatable, Sendable, CustomStringConvertible {
     /// the switch on, the shared forms end to end, their share of none (the GPU alone, the same functions) measured in
     /// flight like any other (decided 24/11/2026: one arithmetic, one curve; its price on the M5 Pro at 1024², the
     /// Standard's bf16 on the GPU alone 5.169 s a step against 5.21 in f16 beside the ANE, Krea 2, and 0.839 against
-    /// 0.94, Anima). `marker`: the product whose element says the Compact (`codes`).
-    package static func block(file: SafeTensors, codes marker: String, budget: Int,
+    /// 0.94, Anima). `marker`: the product whose element says the Compact (`codes`). `pending`: what the render's loop will
+    /// hold beside it (`RenderLoop.held`), on the plan's floor (`Block.open`).
+    package static func block(file: SafeTensors, codes marker: String, budget: Int, pending: Int = 0,
                               _ declaration: (Arithmetic) -> Block.Declaration) async throws -> (block: Block, arithmetic: Arithmetic) {
         guard let device = MTLCreateSystemDefaultDevice() else { throw ProgramError("no Metal device") }
         let arithmetic = of(codes: Self.codes(file, marker: marker), neuralEngine: CoreAI.neuralEngineInForce)
-        let block = try await Block.open(device, declaration(arithmetic), files: [file], budget: budget, share: arithmetic.share)
+        let block = try await Block.open(device, declaration(arithmetic), files: [file], budget: budget, share: arithmetic.share, pending: pending)
         return (block, arithmetic)
     }
 

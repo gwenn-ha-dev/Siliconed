@@ -22,8 +22,9 @@ package protocol RenderDecoder: SendableMetatype {
     static func open(_ admitted: Admitted) async throws -> Self
     /// Whether B made its plan cut finer than the one it prefers (`bandDecodingNotice`).
     var narrowed: Bool { get }
-    /// A latent, as the decoder reads it (`RenderParts.decoderInput`), to what the render hands back.
-    func decoded(_ latent: [Float]) async throws -> Decoded
+    /// A latent, as the decoder reads it (`RenderParts.decoderInput`), to what the render hands back. `cancellation` is
+    /// read where a decoding is long enough to be waited on (a movie's: minutes on a small Mac).
+    func decoded(_ latent: [Float], cancellation: Cancellation?) async throws -> Decoded
 }
 
 /// A decoder that never cuts its plan finer than it prefers.
@@ -45,7 +46,7 @@ package protocol LatentDecoder: RenderDecoder {
 }
 
 extension LatentDecoder {
-    package func decoded(_ latent: [Float]) async throws -> Decoded { Decoded(pixels: try await pixels(latent)) }
+    package func decoded(_ latent: [Float], cancellation: Cancellation?) async throws -> Decoded { Decoded(pixels: try await pixels(latent)) }
 }
 
 /// **The decoder of a render**, opened once for a batch: beside the DiT's last evaluation where B holds both at their
@@ -62,9 +63,9 @@ package final class DecoderSession<Decoder: RenderDecoder> {
     package var warning: String? { decoder.value.narrowed ? bandDecodingNotice : nil }
 
     /// A latent, as the decoder reads it, to what the render hands back.
-    package func decoded(_ latent: [Float]) throws -> Decoded {
+    package func decoded(_ latent: [Float], cancellation: Cancellation? = nil) throws -> Decoded {
         let decoder = decoder
-        return try blocking { try await decoder.value.decoded(latent) }
+        return try blocking { try await decoder.value.decoded(latent, cancellation: cancellation) }
     }
 }
 

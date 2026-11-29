@@ -30,7 +30,8 @@ package protocol RenderParts: SendableMetatype {
     mutating func image(ahead: Stage.Ahead?) throws -> Latent?
     /// **The DiT for the batch, opened under B from what the tokens say** — its shapes, its LoRAs —, the text not read
     /// yet (`give`): on a thread of its own, beside the family's last stage before it where B holds both (`opensAhead`).
-    func denoiser(height: Int, width: Int) throws -> any RenderDenoiser
+    /// `pending`: the bytes the loop will hold beside it once it runs (`RenderLoop.held`), counted on its plan's floor.
+    func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser
     /// **What the DiT reads once, given once the text is encoded** and the image stage done: the text, an edit's references.
     func give(_ dit: any RenderDenoiser) throws
     /// Whether its DiT opens from the tokens alone (`denoiser`), beside the text: not where the text is fused into it
@@ -214,12 +215,17 @@ package enum RenderLoop {
         let tokens = try parts.tokens()
         timings.tokenizer = Date().timeIntervalSince(textStart)
         try cancellation.check()
+        let schedule = denoising.sigmas(steps: steps)
+        // A walk a stream, each over its own values of the latent and on its own σ.
+        let streams = parts.streams(space, height: height, width: width, schedule: schedule)
+        let count = streams.reduce(0) { $0 + $1.count }
+        let host = held(values: count, request: request, images: seeds.count, encodes: parts.encodes)
         // The DiT opened from the tokens on, on a thread of its own: its functions built and named while the decoder is
         // judged, its memory beside the family's last stage before it where B holds both (`Stage.Ahead`), after it
         // otherwise. A render that fails meanwhile stops it and waits for it: nothing of it outlives the render.
         let ahead = Stage.Ahead()
         let opening = parts.opensAhead ? Beside<any RenderDenoiser>(ahead) { [p = UncheckedSendable(parts)] in
-            try p.value.denoiser(height: height, width: width)
+            try p.value.denoiser(height: height, width: width, pending: host)
         } : nil
         var decoding: Beside<DecoderSession<Parts.Decoder>>?
         defer {
@@ -253,14 +259,10 @@ package enum RenderLoop {
         try cancellation.check()
         emit(.stage(.denoising, image: 0))
         let ditStart = Date()
-        var dit: (any RenderDenoiser)? = try opening?.get() ?? parts.denoiser(height: height, width: width)
+        var dit: (any RenderDenoiser)? = try opening?.get() ?? parts.denoiser(height: height, width: width, pending: host)
         try parts.give(dit!)
-        let schedule = denoising.sigmas(steps: steps)
         let told = request.detail.modelSigmas(schedule, start: start, bell: denoising.detailBell,
                                               scale: Detail.scale(width: request.width, height: request.height))
-        // A walk a stream, each over its own values of the latent and on its own σ.
-        let streams = parts.streams(space, height: height, width: width, schedule: schedule)
-        let count = streams.reduce(0) { $0 + $1.count }
         var pending: [KeptLatents.Image] = []
         var imageStart = totalStart
         for (n, seed) in seeds.enumerated() {
@@ -339,6 +341,19 @@ package enum RenderLoop {
         }
     }
 
+    /// **What the loop holds beside its DiT, in bytes, that its footprint does not show when the DiT is planned**: latents
+    /// of `values` floats, the DiT opening before any of them is made (from the tokens on, beside the text) — the seed's
+    /// noise and the latent it walks, the derivative a step hands back (an upper bound: a family whose DiT negates its
+    /// velocities in their own storage, counted on its floor, hands none of its own), the solver's pages
+    /// (`Solver.history`), the latents of the batch's images already denoised, waiting for the decoder, the image to start
+    /// from where the render encodes one, and a variation's second draw while the noise is mixed. At MiniMax H3's largest
+    /// frames a latent is 14.3 MB: a few of them are past the stage's margin.
+    static func held(values: Int, request: Request, images: Int, encodes: Bool) -> Int {
+        let latents = 3 + request.solver.history + (images - 1) + (encodes ? 1 : 0)
+            + (request.variations.contains { $0.effectiveStrength > 0 } ? 1 : 0)
+        return latents * values * MemoryLayout<Float>.size
+    }
+
     /// **Where the worker's render keeps its latents between its DiT and its decoder** (`RenderOrder.keeping`), the
     /// render's own file, nil outside the worker. The fuse stops the process the moment it passes B, and a decoder that
     /// passes it would lose the DiT's minutes with it: the next worker, handed the same call, finds them here and decodes
@@ -376,7 +391,7 @@ package enum RenderLoop {
                 emit(.stage(.decoding, image: n))
                 decodingStart = Date()
             }
-            let decoded = try decoder.decoded(parts.decoderInput(image.latent))
+            let decoded = try decoder.decoded(parts.decoderInput(image.latent), cancellation: cancellation)
             let pixels = parts.picture(decoded.pixels)
             var t = image.timings
             t.decoding = Date().timeIntervalSince(decodingStart)

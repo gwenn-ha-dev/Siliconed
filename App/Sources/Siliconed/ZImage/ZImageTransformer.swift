@@ -186,9 +186,9 @@ final class ZImageTransformer {
     /// **A render's DiT** of `file` at `geometry` under B, in the map's arithmetic under the Neural Engine switch
     /// (`Arithmetic.block`), the LoRAs' factors written into it.
     static func open(file: SafeTensors, geometry g: Geometry, loras: LoRAStack = .none,
-                     budget: Int = MemoryBudget.machineCeiling()) async throws -> ZImageTransformer {
+                     budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0) async throws -> ZImageTransformer {
         let ranks = ZImageDiT.loraRanks(loras)
-        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: ZImageDiT.codesMarker, budget: budget) { declaration(g, $0, ranks: ranks) }
+        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: ZImageDiT.codesMarker, budget: budget, pending: pending) { declaration(g, $0, ranks: ranks) }
         let dit = try await ZImageTransformer(block, g, arithmetic, ranks: ranks)
         try dit.writeLowRank(loras)
         return dit

@@ -88,8 +88,6 @@ package enum MiniMaxH3Block {
     /// The text's palier: 512, then by 512 (Krea 2's): no prompt up to it asks for a new shape.
     static func palier(_ text: Int) -> Int { max(512, (text + 511) / 512 * 512) }
 
-    /// **What tells one DiT's functions from the other's**: the curve's rank (`MiniMaxH3Curve.rank`) and whether an
-    /// audio stream walks beside the visual one.
     /// The t a condition's rows are noised to and held at, every step: H3's keyframes (`keyframe_noise_aug`, `max(t, 0.999)`:
     /// t never reaches it) and H3-Image's references (`reference_noise_aug`).
     package static let heldTime: Float = 0.999
@@ -105,6 +103,8 @@ package enum MiniMaxH3Block {
         }
     }
 
+    /// **What tells one DiT's functions from the other's**: the curve's rank (`MiniMaxH3Curve.rank`) and whether an
+    /// audio stream walks beside the visual one.
     struct Streams: Sendable, Equatable {
         let rank: Int
         let audio: Bool

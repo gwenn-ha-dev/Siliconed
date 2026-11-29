@@ -58,9 +58,9 @@ package enum MossImageRender {
 
         func image(ahead: Stage.Ahead?) throws -> Latent? { try inputs.image(ahead: ahead) { try Flux2VAEEncoder.latent(of: $0, path: $1.path) } }
 
-        func denoiser(height: Int, width: Int) throws -> any RenderDenoiser {
+        func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
             try Denoiser(map: inputs.denoising.map, loras: try MossImageRender.recipe(inputs.denoising.turbo, then: inputs.loras),
-                         latentHeight: height, latentWidth: width, textLength: ids.count)
+                         latentHeight: height, latentWidth: width, textLength: ids.count, pending: pending)
         }
 
         func give(_ dit: any RenderDenoiser) throws {
@@ -95,10 +95,10 @@ package enum MossImageRender {
         private let dit: MossDiT
         private var prompted = false
 
-        package init(map path: String, loras: LoRAStack, latentHeight: Int, latentWidth: Int, textLength: Int) throws {
+        package init(map path: String, loras: LoRAStack, latentHeight: Int, latentWidth: Int, textLength: Int, pending: Int = 0) throws {
             let file = try MossDiT.file(path)
             let g = MossDiT.Geometry(height: latentHeight, width: latentWidth, text: textLength)
-            dit = try blocking { try await MossDiT.open(file: file, geometry: g, budget: MemoryBudget.machineCeiling(), loras: loras) }
+            dit = try blocking { try await MossDiT.open(file: file, geometry: g, budget: MemoryBudget.machineCeiling(), pending: pending, loras: loras) }
         }
 
         /// What the DiT is: its arithmetic and its plan under B.

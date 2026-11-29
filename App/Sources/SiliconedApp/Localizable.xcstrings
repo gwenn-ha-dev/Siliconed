@@ -38743,46 +38743,6 @@
         }
       }
     },
-    "The license is granted outside the European Union, the United Kingdom, the Republic of Korea and the United States (I.3), and asks whoever makes the model available to others for safeguards against its prohibited uses (IV.5). Siliconed applies no filter: by installing the model and accepting its license, you take on that responsibility." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Lizenz gilt außerhalb der Europäischen Union, des Vereinigten Königreichs, der Republik Korea und der Vereinigten Staaten (I.3) und verlangt von allen, die das Modell anderen zur Verfügung stellen, Schutzmaßnahmen gegen seine verbotenen Verwendungen (IV.5). Siliconed wendet keinen Filter an: Wer das Modell installiert und seine Lizenz akzeptiert, übernimmt diese Verantwortung."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La licencia se concede fuera de la Unión Europea, el Reino Unido, la República de Corea y los Estados Unidos (I.3), y pide a quien pone el modelo a disposición de otros salvaguardas contra sus usos prohibidos (IV.5). Siliconed no aplica ningún filtro: al instalar el modelo y aceptar su licencia, asumes esa responsabilidad."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La licence est accordée hors de l’Union européenne, du Royaume-Uni, de la République de Corée et des États-Unis (I.3), et demande à qui met le modèle à disposition d’autrui des garde-fous contre ses usages interdits (IV.5). Siliconed n’applique aucun filtre : en installant le modèle et en acceptant sa licence, vous en prenez la responsabilité."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La licenza è concessa al di fuori dell’Unione europea, del Regno Unito, della Repubblica di Corea e degli Stati Uniti (I.3) e chiede a chi mette il modello a disposizione di altri misure di salvaguardia contro i suoi usi vietati (IV.5). Siliconed non applica alcun filtro: installando il modello e accettandone la licenza, te ne assumi la responsabilità."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このライセンスは欧州連合、英国、大韓民国、米国以外で付与され（第I.3条）、モデルを他者に提供する者には、禁止された用途に対する安全措置が求められています（第IV.5条）。Siliconedはフィルタを適用しません：モデルをインストールしてライセンスに同意することで、その責任はあなたが負います。"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "该许可证在欧盟、英国、大韩民国和美国以外授予（第 I.3 条），并要求向他人提供该模型的人针对其禁止用途采取防护措施（第 IV.5 条）。Siliconed 不做任何过滤：安装该模型并接受其许可证，即表示你承担这一责任。"
-          }
-        }
-      }
-    },
     "The license is granted outside the European Union, the United Kingdom, the Republic of Korea and the United States (I.3), and asks whoever makes the model available to others for safeguards against its prohibited uses (V.5). Siliconed applies no filter: by installing the model and accepting its license, you take on that responsibility." : {
       "localizations" : {
         "de" : {

@@ -131,7 +131,7 @@ package enum H3ImagePublished {
 
 extension ModelCard {
     /// ⚖️ MiniMax-H3-Image Community License: commercial under $1M annual revenue and without a hosted service (IV.1),
-    /// "MiniMax-H3-Image" on the interface (IV.2), safeguards for whoever makes generation available (IV.5), and no use
+    /// "MiniMax-H3-Image" on the interface (IV.2), safeguards for whoever makes generation available (V.5), and no use
     /// outside its territory (I.3, IV.4).
     package static let h3Image = ModelCard(
         id: "h3-image", name: "MiniMax-H3-Image", family: .h3Image, map: nil,
@@ -178,8 +178,8 @@ extension FamilyTraits {
         // The publisher's own expander writes every prompt out, and the API does it unasked (H3-Image-Context-IR): the model
         // reads a detailed description of the whole image. At 2048², seed 42 (26/11), the same subject at 11, 47 and 92 tokens
         // came with faulty hands and a melted brooch, at 168 and 236 clean; 200 leaves a margin over the clean, and stays under
-        // what the writer is asked for (`H3ImageWriterStyle`), so a written prompt is never written again. Under 150 the
-        // encoder is never handed a prompt: refused when it is not written out.
+        // what the writer is asked for (`H3ImageWriterStyle`), so a written prompt is never written again. Under 150 a prompt
+        // not written out is refused; an edit's instruction goes as typed, its pictures saying the rest (`Engine.written`).
         shortPrompt: .init(below: 200, floor: 150) { prompt, model in
             guard let text = model.chain.text as? H3ImageTextModule else { return Int.max }
             return try Tokenizer(directory: text.tokenizer).encode(prompt).count

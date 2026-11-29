@@ -312,8 +312,8 @@ extension AppState {
         exportFormat = ExportFormat.allCases[max(kind.indexOfSelectedItem, 0)]
         let ext = exportFormat.fileExtension
         if let failed = await written(entries, as: exportFormat, at: { Self.freeURL(in: folder, base: $0, ext: $1 ?? ext) }) {
-            problem = Problem(failed.pathExtension == "mp4" ? EngineError.videoWriteFailed(file: failed.path)
-                                                            : EngineError.imageWriteFailed(file: failed.path))
+            let video = Movie.Format.allCases.contains { $0.fileExtension == failed.pathExtension }
+            problem = Problem(video ? EngineError.videoWriteFailed(file: failed.path) : EngineError.imageWriteFailed(file: failed.path))
             return false
         }
         flash(String(localized: "\(entries.count) images exported to \(folder.lastPathComponent)"))

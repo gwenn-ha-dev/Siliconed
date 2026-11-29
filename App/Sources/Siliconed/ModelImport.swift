@@ -69,7 +69,7 @@ package enum ModelImport {
 
     /// A family's DiT tensors (`FamilyTraits.ditTensors`), its graph built once a process: a classification reads all
     /// five, and an import classifies twice (`recognize`, then `importFile`).
-    static func tensors(of family: Family) -> [String: [Int]] {
+    package static func tensors(of family: Family) -> [String: [Int]] {
         known.withLock { known in
             if let t = known[family] { return t }
             let t = family.traits.ditTensors()

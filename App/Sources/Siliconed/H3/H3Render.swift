@@ -155,11 +155,11 @@ package enum H3Render {
         /// Its text refined before its DiT opens, their stages one after the other.
         var opensAhead: Bool { false }
 
-        func denoiser(height: Int, width: Int) throws -> any RenderDenoiser {
+        func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
             guard let hidden else { preconditionFailure("the text before the DiT") }
             return try H3Denoiser(map: inputs.denoising.map, hidden: hidden, frames: shape.latentFrames, latentHeight: shape.latentHeight,
                                   latentWidth: shape.latentWidth, audio: shape.audio, anchors: anchors, pictures: presentation?.blocks ?? [],
-                                  loras: inputs.loras)
+                                  loras: inputs.loras, pending: pending)
         }
 
         /// The refined text given as the DiT opened (`H3Denoiser`).
@@ -208,11 +208,9 @@ extension H3Denoiser: RenderDenoiser {
         guard let step = H3DenoisingModule.schedule.dropLast().firstIndex(of: sigma) else {
             throw ProgramError("h3: σ \(sigma) is not a step of the published schedule")
         }
-        let split = videoValues
-        let v = try velocity(Array(latent[..<split]), audio: Array(latent[split...]), step: step)
-        var d = v.video + v.audio
-        for i in d.indices { d[i] = -d[i] }
-        return d
+        // The latent read where it is, the velocities negated in their own storage: no copy of a step's latent outside the plan.
+        try latent.withUnsafeBufferPointer { try evaluate($0, step: step, taps: nil) }
+        return negated()
     }
 }
 
@@ -257,7 +255,7 @@ package final class H3Decoder: RenderDecoder {
 
     /// **The DiT's latent — the video's `[24, F, h, w]`, then the audio's rows `[2A, 32]` — to its movie**, the first
     /// frame as the picture.
-    package func decoded(_ latent: [Float]) async throws -> Decoded {
+    package func decoded(_ latent: [Float], cancellation: Cancellation?) async throws -> Decoded {
         let (shape, a) = (admitted.shape, admitted)
         precondition(latent.count == shape.videoValues + shape.audioValues, "h3: \(latent.count) values for the video and its sound")
         // `MiniMaxH3AfterDenoiseStep`: the audio's rows channel-major `[2, A, 32]`, each channel transposed to `[32, A]`.
@@ -274,6 +272,7 @@ package final class H3Decoder: RenderDecoder {
             try await decoder.waveforms(rows) { samples = Array($0) }
         }
         let sound = Movie.Sound(samples: samples, channels: H3AudioDecoder.channels, rate: H3AudioDecoder.sampleRate)
+        try cancellation.check()
 
         // The movie in a folder of its own, removed after: its bytes go back in the render.
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("siliconed-movie-\(UUID().uuidString)")
@@ -292,6 +291,7 @@ package final class H3Decoder: RenderDecoder {
             do {
                 let tap = Self.frames
                 try await video.frames(Array(latent[..<at]), count: shape.latentFrames) { f, frame in
+                    try cancellation.check()
                     tap?(f, frame)
                     if f == 0 { poster = frame }
                     try await movie.append(frame)
