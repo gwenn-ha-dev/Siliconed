@@ -20,7 +20,7 @@ enum PreparedStages {
         Stage(
             model: card.id, name: "prepared",
             proves: "a render prepared ahead compiles nothing: this process's specializations erased, the render's preparation specialized, then the render's stages each at 0 s of Core AI compilation",
-            sizes: ["512", "1024"], oracle: nil, weights: ["text encoder", "DiT", "VAE"],
+            sizes: MemoryStages.sizes(card), oracle: nil, weights: ["text encoder", "DiT", "VAE"],
             rule: "every stage of the render compiles 0 s once its preparation is specialized"
         ) { invocation in
             let report = Report(title: "\(card.id) prepared \(invocation.size)")

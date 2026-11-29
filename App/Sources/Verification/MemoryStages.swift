@@ -26,11 +26,19 @@ enum MemoryStages {
     /// The prompt of every memory check.
     static let prompt = "a lighthouse on a cliff at dusk, waves breaking on the rocks below, a warm light in its window"
 
+    /// **The sizes a render of `card` is checked at** (here and `prepared`): 512² and 1024² where its family renders them,
+    /// else its own first format — MiniMax-H3-Image draws nothing under 2048².
+    static func sizes(_ card: ModelCard) -> [String] {
+        let squares = [512, 1024].filter { (try? Format.check(width: $0, height: $0, family: card.family)) != nil }
+        if !squares.isEmpty { return squares.map(String.init) }
+        return card.formats.prefix(1).map { Format.fileLabel(width: $0.width, height: $0.height) }
+    }
+
     static func stage(_ card: ModelCard) -> Stage {
         Stage(
             model: card.id, name: "memory",
             proves: "one render's memory, stage by stage (text, DiT, decoder): the footprint at its most while each lived against B less the margin its stage keeps, the process's footprint against B, no page swapped out",
-            sizes: ["512", "1024"], options: ["--reference"], oracle: nil, weights: ["text encoder", "DiT", "VAE"],
+            sizes: sizes(card), options: ["--reference"], oracle: nil, weights: ["text encoder", "DiT", "VAE"],
             rule: "each stage's footprint stays under B less 64 MiB; the process's under B (¾ · RAM − 2 GiB); no swap-out"
         ) { invocation in
             let report = Report(title: "\(card.id) memory \(invocation.extras["--reference"] == nil ? invocation.size : "edit")")

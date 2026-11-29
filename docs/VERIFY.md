@@ -94,7 +94,7 @@ We have no bf16 reference at 1024² for Z-Image's trajectory or for Krea 2's.
 
 ## Are your goldens ours?
 
-We do not publish the goldens (several gigabytes, and weights whose licenses forbid it). We publish their fingerprints: shape, type and statistics of every tensor. MiniMax-H3-Image's and MiniMax H3's are not published yet: `compare` lists them as not fingerprinted.
+We do not publish the goldens (several gigabytes, and weights whose licenses forbid it). We publish their fingerprints: shape, type and statistics of every tensor.
 
 ```sh
 oracle-env/bin/python tools/oracle/fingerprints.py compare

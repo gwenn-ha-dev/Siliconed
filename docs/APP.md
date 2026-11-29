@@ -153,7 +153,7 @@ Every series of the session is kept. In the history, its tile — its grid in sm
 
 Models live in `~/Library/Application Support/Siliconed` (override with `SILICONED_ROOT`). To free the internal disk, Settings › Move Library… moves them to another one — an external disk, a network share: every file is copied, checked, then removed from the Mac. Siliconed then copies to the Mac only the models you render, for the session, and removes them when it quits; the licenses you accepted and this Mac's settings stay on the Mac. Unplugged, the disk is flagged: nothing renders until it is back. From a terminal: `silicontrol library move DIR` (without `--yes`, it says what would be copied and the room there is).
 
-![The Models window: the five publishers' models installed in Standard (Z-Image Turbo, Anima Turbo, Krea 2 Turbo, MOSS-Image marked beta, Qwen-Image-2.1 Turbo), each with its steps, its license accepted, its size on disk and Use; under them the inCase style v2 LoRA for Anima; Import… and Show in Finder at the top, the disk used and free at the bottom](images/models.jpg)
+![The Models window: the seven publishers' models installed in Compact (Z-Image Turbo, Anima Turbo, Krea 2 Turbo, MOSS-Image, Qwen-Image-2.1 Turbo, MiniMax-H3-Image and MiniMax H3, the last three marked beta), each with its steps, its license accepted, its size on disk and Use; Import… and Show in Finder at the top, the disk used and free at the bottom](images/models.jpg)
 
 *The Models window, here with a library moved to `~/Pictures/Siliconed` and both versions of each model installed side by side: each line's size is the two together (the sizes of each version are those of the text above).*
 

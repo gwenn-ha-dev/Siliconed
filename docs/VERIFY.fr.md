@@ -94,7 +94,7 @@ Nous n'avons pas de référence bf16 à 1024² pour la trajectoire de Z-Image ni
 
 ## Vos goldens sont-ils les nôtres ?
 
-Nous ne publions pas les goldens (plusieurs gigaoctets, et des poids dont les licences l'interdisent). Nous publions leurs empreintes : forme, type et statistiques de chaque tenseur. Celles de MiniMax-H3-Image et de MiniMax H3 ne sont pas encore publiées : `compare` les dit non relevées (`not fingerprinted`).
+Nous ne publions pas les goldens (plusieurs gigaoctets, et des poids dont les licences l'interdisent). Nous publions leurs empreintes : forme, type et statistiques de chaque tenseur.
 
 ```sh
 oracle-env/bin/python tools/oracle/fingerprints.py compare
