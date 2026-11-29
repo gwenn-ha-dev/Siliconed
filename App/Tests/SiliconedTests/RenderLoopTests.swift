@@ -149,6 +149,20 @@ final class RenderLoopTests: XCTestCase {
         XCTAssertEqual(unusable.map(\.0), [0, 1])
         XCTAssertEqual(unusable.map(\.1), [.decoding, .decoding])
     }
+
+    /// **What the loop holds beside its DiT is on the DiT's floor** (`RenderLoop.held`): a latent's bytes for the noise,
+    /// the latent and a step's derivative, each page of the solver, each image of the batch already denoised, the image
+    /// to start from, a variation's second draw.
+    func testTheLoopsLatentsAreCountedOnTheDiTsFloor() {
+        let latent = 1000 * MemoryLayout<Float>.size
+        var request = Request("a prompt", width: 64, height: 64)
+        XCTAssertEqual(RenderLoop.held(values: 1000, request: request, images: 1, encodes: false), 3 * latent)
+        request.solver = .unipc
+        XCTAssertEqual(RenderLoop.held(values: 1000, request: request, images: 1, encodes: false), (3 + 4) * latent)
+        XCTAssertEqual(RenderLoop.held(values: 1000, request: request, images: 4, encodes: true), (3 + 4 + 3 + 1) * latent)
+        request.variations = [Variation(seed: 7, strength: 0.3)]
+        XCTAssertEqual(RenderLoop.held(values: 1000, request: request, images: 4, encodes: true), (3 + 4 + 3 + 1 + 1) * latent)
+    }
 }
 
 private struct LoopText: TextModule {
@@ -181,7 +195,7 @@ private struct LoopParts: RenderParts {
     }
     mutating func encode(ahead: Stage.Ahead?) throws -> Bool { false }
     mutating func image(ahead: Stage.Ahead?) throws -> Latent? { nil }
-    func denoiser(height: Int, width: Int) throws -> any RenderDenoiser {
+    func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
         Thread.sleep(forTimeInterval: RenderLoopTests.pause)
         return LoopDiT()
     }

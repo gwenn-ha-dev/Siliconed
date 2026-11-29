@@ -114,7 +114,7 @@ extension AppState {
             // A frame the cell's model holds has no strength; an img2img cell of a series whose base holds its frame takes
             // its family's.
             if cellStart == nil || holds { s.strength = nil }
-            else if s.strength == nil { s.strength = StartImage.defaultStrength(for: card?.family) }
+            else if s.strength == nil { s.strength = StartImage.defaultStrength(for: model?.card.family ?? card?.family) }
             let plan = model.map { Self.plan($0.chain.denoising, steps: s.steps, format: s.format, strength: s.strength) }
             var job = Job(ordinal: nextJobNumber(), settings: s, seeds: [cell.seed], references: used,
                           previews: previews, defaultSteps: card?.defaultSteps, plan: plan)

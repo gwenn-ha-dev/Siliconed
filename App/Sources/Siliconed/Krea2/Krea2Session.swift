@@ -154,9 +154,9 @@ final class Krea2Session {
     /// **The DiT of `file` at `geometry` under `budget`**, in the map's arithmetic under the Neural Engine switch
     /// (`Arithmetic.block`), the LoRAs' factors and the tables written.
     static func open(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false,
-                     budget: Int) async throws -> Krea2Session {
+                     budget: Int, pending: Int = 0) async throws -> Krea2Session {
         let ranks = Self.ranks(loras)
-        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: marker, budget: budget) {
+        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: marker, budget: budget, pending: pending) {
             declaration(geometry, $0, ranks: ranks, taps: taps)
         }
         let session = Krea2Session(block, geometry: geometry, arithmetic: arithmetic, ranks: ranks)

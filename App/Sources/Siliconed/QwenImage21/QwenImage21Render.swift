@@ -117,9 +117,9 @@ package enum QwenImage21Render {
             return nil
         }
 
-        func denoiser(height: Int, width: Int) throws -> any RenderDenoiser {
+        func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
             let sequence = try QwenImage21DiT.Sequence(slots: Array(rows.dropFirst(dropped)), references: grids, height: height, width: width)
-            return try Denoiser(map: denoising.map, loras: loras, sequence: sequence)
+            return try Denoiser(map: denoising.map, loras: loras, sequence: sequence, pending: pending)
         }
 
         func give(_ dit: any RenderDenoiser) throws {
@@ -225,9 +225,9 @@ package enum QwenImage21Render {
     package final class Denoiser {
         let loop: QwenImage21Loop
 
-        package init(map path: String, loras: LoRAStack = .none, sequence: QwenImage21DiT.Sequence) throws {
+        package init(map path: String, loras: LoRAStack = .none, sequence: QwenImage21DiT.Sequence, pending: Int = 0) throws {
             nonisolated(unsafe) let loras = loras
-            loop = try blocking { UncheckedSendable(try await QwenImage21Loop.open(map: path, sequence: sequence, loras: loras)) }.value
+            loop = try blocking { UncheckedSendable(try await QwenImage21Loop.open(map: path, sequence: sequence, loras: loras, pending: pending)) }.value
         }
 
         /// **What it reads once**: `text`, the encoder's text rows, in order (`spoken`); `references`: `[R, 64]`, each

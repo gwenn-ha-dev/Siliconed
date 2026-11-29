@@ -20,7 +20,7 @@ Toujours sur le sable de Rhossili. Cette fois, la marée a apporté du gros.
 
 ### MiniMax H3 : la vidéo, avec son son (bêta)
 
-- **Un petit film et sa bande-son à partir d'une description** : 5 secondes, 124 images à 24 par seconde, un son stéréo à 32 kHz, générés ensemble par le même DiT, en 896 × 512 et 1024 × 512, leurs portraits, et des carrés de 672² et 704². Au Mac mini M5 Pro, 1024 × 512 avec son son : **7 min 39 s** (459 s ; 8 pas d'environ 49 s, puis 54 s pour décoder et écrire le film).
+- **Un petit film et sa bande-son à partir d'une description** : 5 secondes, 124 images à 24 par seconde, un son stéréo à 32 kHz, générés ensemble par le même DiT, en 896 × 512 et 1024 × 512, leurs portraits, et des carrés de 672² et 704². Au Mac mini M5 Pro, 1024 × 512 avec son son : **7 min 39 s** (459 s ; 8 pas d'environ 49 s, puis 54 s pour décoder et écrire le film, en ProRes 422 HQ).
 - **À partir d'une image, ou entre deux.** Donnez une première image, une dernière, ou les deux : la vidéo part de là, finit là, ou voyage de l'une à l'autre. Une édition de Qwen-Image-2.1 fait une belle dernière image pour son propre original.
 - **Écrite comme vous la voulez** : un MP4 en HEVC et AAC par défaut, en H.264 pour être lu partout, ou du ProRes 422 HQ dans un .mov pour le montage, choisi avant le rendu ; le son peut s'enregistrer seul en .wav. La vidéo vit en mémoire comme une image, rien d'écrit sur le disque sans votre geste.
 - **Les 8 pas sont ceux de Wuli**, distillation du DiT de l'éditeur (en int8 par sandpies) : une recette de la communauté, d'où la bêta, jusqu'à ce que MiniMax publie la sienne. Vos LoRA aussi (ceux de musubi-tuner).

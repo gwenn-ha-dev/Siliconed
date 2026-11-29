@@ -95,10 +95,10 @@ package final class AnimaEvaluation {
 
     /// **The DiT of the file at `path` under B** (`budget`), in the work's arithmetic (`Arithmetic.block`): the Standard's
     /// bf16; the Compact's shared forms (`sharedBlocks`), with the ANE's share when the Neural Engine is on.
-    package static func open(_ path: String, geometry: Geometry, taps: Bool = false, loras: LoRAStack = .none, budget: Int) async throws -> AnimaEvaluation {
+    package static func open(_ path: String, geometry: Geometry, taps: Bool = false, loras: LoRAStack = .none, budget: Int, pending: Int = 0) async throws -> AnimaEvaluation {
         let file = try Self.file(path)
         let quantized = blocks.indices.map { Self.quantized($0, in: file) }, ranks = ranks(loras)
-        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: codesMarker, budget: budget) {
+        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: codesMarker, budget: budget, pending: pending) {
             declaration(geometry, $0, quantized: quantized, taps: taps, ranks: ranks)
         }
         let dit = await AnimaEvaluation(block, geometry, arithmetic, quantized: quantized, taps: taps)

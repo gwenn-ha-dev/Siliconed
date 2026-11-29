@@ -32,7 +32,9 @@ package final class RemoteChannel: @unchecked Sendable {
     private let connection: NWConnection
     private var handler: (@Sendable (Event) -> Void)?
     private var reader = FrameReader()
-    private var blobs = BlobAssembler()
+    /// An entry's blob is its PNG, then a video's movie and sound (`MirrorServer` sends the three as one): a ProRes film
+    /// at MiniMax H3's largest frames weighs about 100 MiB, past the assembler's 64 MiB default.
+    private var blobs = BlobAssembler(maximumSize: 256 << 20)
     /// Whether a blob is taken: set on `queue` once the other side is known — a session's `join` checked, the server's
     /// `welcome` read. Until then a piece ends the connection (`FrameFailure.unexpectedBlob`); a pairing never sets it.
     package var acceptsBlobs = false

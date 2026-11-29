@@ -239,8 +239,12 @@ final class Delegate: NSObject, NSApplicationDelegate {
         MainWindow.shared.mayQuit()
     }
 
+    /// Kept open by the alert's Cancel, the event answers « user canceled », as AppKit's handler does: the logout or the
+    /// shutdown that sent it stops at once rather than waiting for the app to end.
     @objc func quitEvent(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
-        MainWindow.shared.quit()
+        if !MainWindow.shared.quit() {
+            reply.setParam(NSAppleEventDescriptor(int32: Int32(userCanceledErr)), forKeyword: AEKeyword(keyErrorNumber))
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

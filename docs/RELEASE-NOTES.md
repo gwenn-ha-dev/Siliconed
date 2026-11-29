@@ -20,7 +20,7 @@ Still on Rhossili's sand. The tide brought something big in this time.
 
 ### MiniMax H3: video, with its sound (beta)
 
-- **A short film and its soundtrack from one description**: 5 seconds, 124 frames at 24 per second, stereo sound at 32 kHz, generated together by the same DiT, in 896 × 512 and 1024 × 512, their portraits, and 672² and 704² squares. On the Mac mini M5 Pro, 1024 × 512 with its sound: **7 min 39 s** (459 s; 8 steps of about 49 s, then 54 s to decode and write the film).
+- **A short film and its soundtrack from one description**: 5 seconds, 124 frames at 24 per second, stereo sound at 32 kHz, generated together by the same DiT, in 896 × 512 and 1024 × 512, their portraits, and 672² and 704² squares. On the Mac mini M5 Pro, 1024 × 512 with its sound: **7 min 39 s** (459 s; 8 steps of about 49 s, then 54 s to decode and write the film, in ProRes 422 HQ).
 - **From one image, or between two.** Give a first frame, a last frame, or both: the video starts there, ends there, or travels from one to the other. A Qwen-Image-2.1 edit makes a fine last frame for its own original.
 - **Written as you like it**: an MP4 in HEVC and AAC by default, in H.264 to play everywhere, or ProRes 422 HQ in a .mov for editing, chosen before the render; the sound can be saved alone as a .wav. The video lives in memory like an image, nothing written to disk without your gesture.
 - **The 8 steps are Wuli's** distillation of the publisher's DiT (int8 by sandpies): a community recipe, hence the beta, until MiniMax ships its own. Your LoRAs too (musubi-tuner's).

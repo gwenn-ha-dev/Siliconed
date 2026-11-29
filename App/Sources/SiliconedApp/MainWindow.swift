@@ -235,12 +235,13 @@ final class MainWindow: NSObject, NSWindowDelegate {
 
     /// **Quit, from the menu, ⌘Q or an Apple event** (`Delegate.quitEvent`): decided here, before AppKit's `terminate`, which
     /// refuses silently while a sheet is open — the Models sheet made ⌘Q do nothing and an AppleScript `quit` answer « user
-    /// canceled » (28/11). Decided, it quits without asking again (`quitDecided`).
-    func quit() {
+    /// canceled » (28/11). Decided, it quits without asking again (`quitDecided`). `false` when the alert's Cancel kept it open.
+    @discardableResult
+    func quit() -> Bool {
         switch decideQuit() {
-        case .now: quitDecided()
-        case .cancel: return
-        case .afterExport(let lost): Task { if await local.export(lost) { quitDecided() } }
+        case .now: quitDecided(); return true
+        case .cancel: return false
+        case .afterExport(let lost): Task { if await local.export(lost) { quitDecided() } }; return true
         }
     }
 

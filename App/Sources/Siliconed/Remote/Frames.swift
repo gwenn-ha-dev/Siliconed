@@ -11,7 +11,7 @@ import Foundation
 ///       kind 1, piece:    payload = blob id u32 ‖ bytes ; flags bit 0 = last piece
 ///       kind 2, stream:   payload = stream id u32 ‖ bytes ; flags bit 0 = last piece (`Upload.swift`)
 ///
-/// **A blob is whole in memory** on both sides (a PNG: megabytes, bounded at 64 MiB). **A stream is
+/// **A blob is whole in memory** on both sides (a PNG: megabytes; with a video's movie and sound, about 100 MiB at most; bounded by its assembler). **A stream is
 /// never**: a file of several GB goes out as it is read, one piece pulled from its source when the
 /// network took the last, and comes in as it is written (`StreamSource`, `RemoteChannel.streams`).
 /// Messages go first, then blob pieces, then stream pieces: an upload yields to a PNG coming down.

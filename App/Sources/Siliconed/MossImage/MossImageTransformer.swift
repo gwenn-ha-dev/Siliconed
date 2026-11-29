@@ -155,9 +155,9 @@ final class MossDiT {
 
     /// **The DiT of `file` under B** in the map's arithmetic under the Neural Engine switch (`Arithmetic.block`); the
     /// low-rank factors written.
-    static func open(file: SafeTensors, geometry g: Geometry, budget: Int, tapped: Bool = false, loras: LoRAStack = .none) async throws -> MossDiT {
+    static func open(file: SafeTensors, geometry g: Geometry, budget: Int, pending: Int = 0, tapped: Bool = false, loras: LoRAStack = .none) async throws -> MossDiT {
         let ranks = Self.ranks(loras)
-        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: "layers.0.proj.qkv.weight", budget: budget) {
+        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: "layers.0.proj.qkv.weight", budget: budget, pending: pending) {
             declaration(g, $0, tapped: tapped, ranks: ranks)
         }
         for i in 0..<layers where !ranks.isEmpty {

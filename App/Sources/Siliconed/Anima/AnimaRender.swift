@@ -59,10 +59,10 @@ package enum AnimaRender {
 
         func image(ahead: Stage.Ahead?) throws -> Latent? { try inputs.image(ahead: ahead) { try QwenImageVAEEncoder.latent(of: $0, path: $1.path) } }
 
-        func denoiser(height: Int, width: Int) throws -> any RenderDenoiser {
+        func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
             // The conditioner's rows, from the tokens: what its context will be.
             let rows = AnimaConditioner(targetLength: t5Ids.count, sourceLength: qwenIds.count).rows
-            return try Denoiser(map: inputs.denoising.map, loras: inputs.loras, latentHeight: height, latentWidth: width, textLength: rows)
+            return try Denoiser(map: inputs.denoising.map, loras: inputs.loras, latentHeight: height, latentWidth: width, textLength: rows, pending: pending)
         }
 
         func give(_ dit: any RenderDenoiser) throws {
@@ -125,9 +125,9 @@ package enum AnimaRender {
         private let dit: AnimaEvaluation
         private var given = false
 
-        package init(map path: String, loras: LoRAStack = .none, latentHeight: Int, latentWidth: Int, textLength: Int) throws {
+        package init(map path: String, loras: LoRAStack = .none, latentHeight: Int, latentWidth: Int, textLength: Int, pending: Int = 0) throws {
             let geometry = AnimaEvaluation.Geometry(height: latentHeight, width: latentWidth, context: textLength)
-            dit = try blocking { try await AnimaEvaluation.open(path, geometry: geometry, loras: loras, budget: MemoryBudget.machineCeiling()) }
+            dit = try blocking { try await AnimaEvaluation.open(path, geometry: geometry, loras: loras, budget: MemoryBudget.machineCeiling(), pending: pending) }
         }
 
         /// What the DiT is: its arithmetic and its plan under B.

@@ -15,7 +15,8 @@ import Siliconed
 // installed version's (pure tests read those headers; no such file has been rendered).
 
 enum ImportStages {
-    static let all: [Stage] = ModelCard.allCards.map(stage)
+    /// The cards whose family an import recognizes (`ModelImport.family(shape:)` skips one without DiT tensors).
+    static let all: [Stage] = ModelCard.allCards.filter { !ModelImport.tensors(of: $0.family).isEmpty }.map(stage)
 
     static func stage(_ card: ModelCard) -> Stage {
         Stage(

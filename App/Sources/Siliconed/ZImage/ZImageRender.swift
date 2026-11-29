@@ -62,8 +62,8 @@ package enum ZImageRender {
 
         func image(ahead: Stage.Ahead?) throws -> Latent? { try inputs.image(ahead: ahead) { try FluxVAEEncoder.latent(of: $0, path: $1.path) } }
 
-        func denoiser(height: Int, width: Int) throws -> any RenderDenoiser {
-            try Denoiser(map: inputs.denoising.map, loras: inputs.loras, latentHeight: height, latentWidth: width, capLength: ids.count)
+        func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
+            try Denoiser(map: inputs.denoising.map, loras: inputs.loras, latentHeight: height, latentWidth: width, capLength: ids.count, pending: pending)
         }
 
         func give(_ dit: any RenderDenoiser) throws {
@@ -103,11 +103,11 @@ package enum ZImageRender {
         let dit: ZImageTransformer
         private var prompted = false
 
-        package init(map path: String, loras: LoRAStack = .none, latentHeight: Int, latentWidth: Int, capLength: Int) throws {
+        package init(map path: String, loras: LoRAStack = .none, latentHeight: Int, latentWidth: Int, capLength: Int, pending: Int = 0) throws {
             let file = try ZImageDiT.file(path)
             let geometry = try ZImageTransformer.Geometry(latentHeight: latentHeight, latentWidth: latentWidth, capLength: capLength)
             nonisolated(unsafe) let loras = loras
-            dit = try blocking { try await ZImageTransformer.open(file: file, geometry: geometry, loras: loras) }
+            dit = try blocking { try await ZImageTransformer.open(file: file, geometry: geometry, loras: loras, pending: pending) }
         }
 
         /// What the DiT is: its arithmetic and its plan under B.

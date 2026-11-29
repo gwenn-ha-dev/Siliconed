@@ -36,7 +36,6 @@ package enum Family: String, CaseIterable, Sendable, Codable {
     package func encoderMap(_ v: Variant) -> String { traits.encoderMaps[v]! }
 }
 
-/// What the app reads of a family, declared in the family's folder.
 /// Why a model is in beta (`FamilyTraits.beta`), said on hover of its badge.
 package enum Beta: Sendable {
     /// The fast recipe is a community's distillation, not the publisher's: until the publisher releases its own.
@@ -45,6 +44,7 @@ package enum Beta: Sendable {
     case newPort
 }
 
+/// What the app reads of a family, declared in the family's folder.
 package struct FamilyTraits: Sendable {
     package let name: String
     package let ditMaps: [Variant: String]
