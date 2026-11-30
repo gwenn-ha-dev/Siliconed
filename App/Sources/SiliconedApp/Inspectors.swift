@@ -109,6 +109,10 @@ private struct InspectorRoot<Content: View>: View {
 /// the CLI prints, for each history image. The popover of the ⓘ under the image.
 struct ImageInspector: View {
     let app: AppState
+    /// Held here, not by each `DisclosureGroup`: `ViewThatFits` keeps two copies of the content, and opening the model
+    /// prompt in the plain one made it too tall, so the scrolling copy — still closed — took its place (30/11, issue 20:
+    /// « Model Prompt » opened at the second click).
+    @State private var modelPromptShown = false
 
     /// As tall as what it says — a popover takes its content's height —, scrolling only past 640 points (a long model
     /// prompt opened, many LoRAs).
@@ -123,7 +127,7 @@ struct ImageInspector: View {
 
     @ViewBuilder private var content: some View {
         if let entry = app.selectedEntry {
-            ImageDetails(app: app, entry: entry)
+            ImageDetails(app: app, entry: entry, modelPromptShown: $modelPromptShown)
         } else {
             Text("No image is shown.")
                 .font(.callout).foregroundStyle(Palette.secondary)
@@ -136,6 +140,7 @@ struct ImageInspector: View {
 private struct ImageDetails: View {
     let app: AppState
     let entry: Entry
+    @Binding var modelPromptShown: Bool
 
     var body: some View {
         let r = entry.settings, c = entry.timings, m = entry.footprints
@@ -145,10 +150,16 @@ private struct ImageDetails: View {
             Text(r.prompt).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             // Named subjects, a short prompt written out: what the model read, under what was typed — to understand a miss.
             if let model = r.modelPrompt {
-                DisclosureGroup("Model Prompt") {
+                DisclosureGroup(isExpanded: $modelPromptShown) {
                     Text(model).font(.caption).foregroundStyle(Palette.secondary).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                } label: {
+                    // The whole line opens it, not the chevron alone.
+                    Button { withAnimation { modelPromptShown.toggle() } } label: {
+                        Text("Model Prompt").frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
                 .font(.caption)
             }
