@@ -2,7 +2,7 @@
 """MOSS-Image's goldens: what `siliconed check moss-image <stage>` judges the engine against.
 
 The recipe is the community turbo: MOSS-Image-SFT + the LoRA `lodestones/MOSS-Image-SFT-8-steps-dmd`
-(`lora.safetensors`, strength 1), 8 Euler steps, CFG 1 (one forward per step), 512 x 512, seed 42.
+(`lora.safetensors`, strength 1), 8 Euler steps, CFG 1 (one forward per step), 512 x 512 (`--size 1024`: 1024 x 1024), seed 42.
 
     moss-image.py schedule                     the sigmas of 2..10, 20 and 50 steps          -> goldens-moss-schedule
     moss-image.py tokenizer                    chat template and ids, six prompts            -> goldens-moss-tokenizer
@@ -733,9 +733,8 @@ def stage_w8a8(size: str):
 
 def stage_trajectory(size: str):
     height, width, name = common.parse_size(size)
-    assert height == width == 512
     text = read("goldens-moss-text", "moss-image.py text")["final"]
-    latents, _, embeds, scheduler = dit_inputs(text)
+    latents, _, embeds, scheduler = dit_inputs(text, height, width)
     model = load_dit(lora=True)
     payload = {"latent_init": latents[0].clone(), "sigmas": scheduler.sigmas.float(),
                "timesteps": scheduler.timesteps.float()}
@@ -810,7 +809,6 @@ def stage_img2img(size: str):
     from diffusers import Flux2Pipeline
     from diffusers.pipelines.qwenimage.pipeline_qwenimage_img2img import QwenImageImg2ImgPipeline
     height, width, name = common.parse_size(size)
-    assert height == width == 512
     text = read("goldens-moss-text", "moss-image.py text")["final"]
     standard = f"goldens-moss-img2img-{name}"
     if VARIANT:
@@ -889,15 +887,14 @@ def decode_taps(vae) -> dict:
 
 
 def stage_vae(size: str):
-    """A realistic latent without the DiT: a test picture resized to 512, encoded (posterior mean), patchified and
+    """A realistic latent without the DiT: a test picture resized to the size, encoded (posterior mean), patchified and
     normalised. Decoded through the pipeline's own path. The keys the engine reads: `latent` (the DiT's space),
     `latent_z` (the decoder's input), `image` (after the pipeline's clamp)."""
     from PIL import Image
     height, width, name = common.parse_size(size)
-    assert height == width == 512
     vae = load_vae()
     picture = Image.open(Path(__file__).resolve().parent / "inputs" / "border-collie-beach.png").convert("RGB")
-    picture = picture.resize((512, 512), Image.LANCZOS)
+    picture = picture.resize((width, height), Image.LANCZOS)
     pixels = torch.from_numpy(__import__("numpy").asarray(picture).copy()).permute(2, 0, 1).float() / 127.5 - 1
     moments = vae._encode(pixels[None])
     z_mode = moments[:, :32]
@@ -908,7 +905,7 @@ def stage_vae(size: str):
     print(f"  denormalised z against the posterior mean: {relative(z[0], z_mode[0], 0)}")
     write(f"goldens-moss-vae-{name}", {"image_in": pixels, "moments": moments[0], "latent": latent[0], "latent_z": z[0],
                                        "image": image[0], **taps},
-          {"picture": "inputs/border-collie-beach.png, LANCZOS to 512x512", "decode": "bn denormalise, unpatchify, decode, clamp"})
+          {"picture": f"inputs/border-collie-beach.png, LANCZOS to {width}x{height}", "decode": "bn denormalise, unpatchify, decode, clamp"})
     common.save_preview(image[0], OUT / f"reference-moss-vae-{name}.png")
 
 
@@ -960,7 +957,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("stage", choices=["schedule", "tokenizer", "text", "text-witness", "vae", "vae-witness", "dit", "witness",
                                      "dit-bf16", "w8a8", "bf16", "trajectory", "vae-final", "img2img", "text-bf16", "text-w8a8", "trajectory-bf16", "all"])
-    p.add_argument("--size", default="512", help="512 (every stage); 1024 for dit, witness and dit-bf16")
+    p.add_argument("--size", default="512", help="512 or 1024 (every stage that takes a size)")
     p.add_argument("--lora", action="store_true", help="dit, witness: the 8-step LoRA merged at strength 1")
     p.add_argument("--long", action="store_true", help="text, text-witness, text-bf16: the long prompt, several chunks of the delta rule")
     p.add_argument("--variant", choices=list(quantized.SOURCES["moss-image"]),

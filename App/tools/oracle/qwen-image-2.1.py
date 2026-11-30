@@ -139,7 +139,7 @@ ALPHA_PICTURE = "rgba-512x384.png"
 SEED = 0
 RESOLUTION = 512
 #: The stages a generation writes at another side (`--size 1024`): everything after the text, which reads no size.
-SIZED = ("dit", "bf16", "w8a8", "witness", "trajectory", "trajectory-bf16", "vae", "vae-witness", "vae-bf16")
+SIZED = ("dit", "dit-lora", "bf16", "w8a8", "witness", "trajectory", "trajectory-bf16", "vae", "vae-witness", "vae-bf16")
 #: The scheduler's sigma for `sample_sigmas`, as float32 bit patterns: `float32(sample_sigmas)` then the
 #: appended 0. Every trajectory checks it gets these.
 SIGMAS_BITS = [0x3f800000, 0x3f7a7be5, 0x3f744524, 0x3f6d375d, 0x3f6523f6, 0x3f585b9f, 0x3f345c57, 0x3ed44242, 0x00000000]
@@ -828,7 +828,7 @@ def stage_dit_lora(lora: Path):
     + `set_adapters(["user"], [1])` compute, up to fp32 rounding), on the `dit` golden's own inputs and text: the prefill
     of the whole joint sequence, its probes. Then what the LoRA moves against the Turbo alone (the `dit` golden), per
     channel and in relative norm: the golden discriminates only if that gap is far above the engine's error on the
-    Turbo alone. Writes `goldens-qwen21-dit-lora-user-512`."""
+    Turbo alone. Writes `goldens-qwen21-dit-lora-user-<size>`."""
     import hashlib
     t0 = time.time()
     if not lora.is_file():
