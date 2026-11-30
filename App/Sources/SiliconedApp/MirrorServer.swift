@@ -68,6 +68,8 @@ final class MirrorServer {
     private static let uploadCount = 4 * AppState.maxQueueLength
     /// **The Rewrite this Mac's writer runs for a Mac**, while it holds the Prompt Lab's writer (`MirrorServer+Writing.swift`).
     var writing: (identity: Data, id: Int)?
+    /// A Describe whose image has not come yet, by Mac: a message never waits for its blob.
+    var waitingWrites: [Data: RemoteWrite] = [:]
     /// Renders and grids waiting for their images, in their order.
     var held: [(identity: Data, asked: Asked)] = []
     /// This Mac's signals, heard until lending stops (`stop`).
@@ -181,10 +183,14 @@ final class MirrorServer {
             let refused = held.filter { $0.identity == identity }
             held.removeAll { $0.identity == identity }
             for r in refused { refuse(.app(.queueFull), r.asked, to: identity) }
+            if let w = waitingWrites.removeValue(forKey: identity) {
+                host.send(.writing(w.id, .failed(code: "queue_full", message: AppRefusal.queueFull.sentence)), to: identity)
+            }
             return
         }
         uploads[identity, default: [:]][id] = data
         release()
+        imageCame(from: identity)
     }
 
     func handle(_ m: SessionMessage, from identity: Data) {

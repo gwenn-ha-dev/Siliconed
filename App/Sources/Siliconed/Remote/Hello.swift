@@ -147,7 +147,7 @@ package enum SessionMessage: Codable, Equatable, Sendable {
     /// A file of the borrower to import on the lender: offered, then streamed (`Upload.swift`) if the answer is yes.
     case uploadOffer(UploadOffer)
     case uploadCancel(UInt32)
-    /// A Rewrite, written by this Mac's writer (`Writing.swift`); `stopWriting` ends it.
+    /// A Rewrite or a Describe, written by this Mac's writer (`Writing.swift`); `stopWriting` ends it.
     case write(RemoteWrite)
     case stopWriting(Int)
 

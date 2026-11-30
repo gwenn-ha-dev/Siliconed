@@ -36,7 +36,7 @@ import Foundation
 ///                  cancel, removeJob, stopAll, clearQueue, deleteImages
 ///                  restoreImages  the images just deleted, asked back from the lender's session trash
 ///                  answerLicense  the click on that sheet, with the digest of the text shown (`Licensing.swift`)
-///                  write, stopWriting  a Rewrite, written by the lender's writer (`Writing.swift`)
+///                  write, stopWriting  a Rewrite or a Describe, written by the lender's writer, an image as its blob (`Writing.swift`)
 ///
 /// **No `Date` crosses**: the two clocks differ. What remains of a render is a duration. **No sentence
 /// crosses** where a code can: a refusal is `RemoteRefusal` (`Refusal.swift`), said in the reader's language.

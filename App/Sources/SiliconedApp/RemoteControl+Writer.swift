@@ -3,8 +3,8 @@
 // They go through the lab's own functions (`LabRemote.swift`, `Lab.swift`), so a command and a click write the same text.
 //
 // - **The refusals are the lab's** (`LabModel.pause`): an image renders, no writer installed — on the Mac the window follows,
-//   when it follows one, whose writer then writes the rewrite; Describe is refused there. Each has a stable code
-//   (`WriterPause.code`); the sentence is the one the lab shows.
+//   when it follows one, whose writer then writes. Each has a stable code (`WriterPause.code`); the sentence is the one the lab
+//   shows.
 // - **Incognito**: the text goes out on the socket only. A client that hangs up cancels the gesture.
 
 import Foundation
@@ -24,7 +24,6 @@ extension RemoteControl {
         let lab = LabModel.shared
         lab.watchRender()
         lab.refresh()
-        if gesture == .describe, lab.following { throw Self.describeFollowing }
         // The queue is read here, not the lab's copy of it: a job added a moment ago counts.
         if let pause = lab.pause(rendering: local.busy) { throw Self.refusal(pause) }
         guard !lab.isWriting else {
@@ -104,11 +103,6 @@ extension RemoteControl {
     }
 
     // ── The refusals ──
-
-    /// Describe, with the window on another Mac: the image does not cross yet.
-    static var describeFollowing: Refusal {
-        Refusal(WriterPause.describeFollowingCode, LabModel.describeFollowing, help: String(localized: "Render › Compute On › This Mac, then retry"))
-    }
 
     static func refusal(_ pause: WriterPause) -> Refusal {
         let hint: String? = switch pause {

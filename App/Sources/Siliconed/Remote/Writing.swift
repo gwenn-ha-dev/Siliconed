@@ -1,11 +1,13 @@
 import Foundation
 
-/// **The Prompt Lab's writer, lent**: a Mac that follows another one rewrites its prompt with the writer of the Mac that
-/// renders — the one that needs it most is the small Mac, whose own writer may not fit.
+/// **The Prompt Lab's writer, lent**: a Mac that follows another one rewrites its prompt and describes its images with the
+/// writer of the Mac that renders — the one that needs it most is the small Mac, whose own writer may not fit.
 ///
 ///     borrower → lender
 ///                  write          a text to rewrite, its `@names` already put aside (`LabInputs.MentionGuard` stays on the
-///                                 borrower, as the subjects do), and the instruction the borrower's user chose for the model
+///                                 borrower, as the subjects do), or an image to describe, its bytes as a blob (a message
+///                                 never waits for a blob: the write is held until it comes); and the instruction the
+///                                 borrower's user chose for the model and the gesture
 ///                  stopWriting    the borrower stopped, or left: the run ends at its next token
 ///     lender → borrower
 ///                  writing        loading · text (all of it so far) · finished · stoppedByRender · failed(code, sentence)
@@ -24,10 +26,23 @@ import Foundation
 package struct RemoteWrite: Codable, Equatable, Sendable {
     /// The borrower's number for this write: the lender's answers carry it.
     package var id: Int
-    package var text: String
+    package var input: Input
     /// The system turn: ours for the model and the gesture, or the user's (Settings › Prompt Lab, kept on the borrower).
     package var instruction: String
-    package init(id: Int, text: String, instruction: String) { self.id = id; self.text = text; self.instruction = instruction }
+    package init(id: Int, input: Input, instruction: String) { self.id = id; self.input = input; self.instruction = instruction }
+
+    package enum Input: Codable, Equatable, Sendable {
+        /// Rewrite: the text, its mentions put aside.
+        case text(String)
+        /// Describe: the image's bytes as the borrower holds them (a file's, or a PNG), the blob that goes with it.
+        case image(blob: UInt32)
+    }
+
+    /// The blob the write waits for before it can start; `nil`: none.
+    package var blob: UInt32? {
+        if case .image(let blob) = input { return blob }
+        return nil
+    }
 
     /// **Why the lender does not write**, in the order the Prompt Lab says it (`WriterPause.decide`), then the writer already
     /// holding a text; `nil`: it writes.

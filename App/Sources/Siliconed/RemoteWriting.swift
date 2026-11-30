@@ -31,10 +31,6 @@ package enum WriterPause: Equatable, Sendable {
         if rendering { return .rendering }
         return installed && hasTarget ? nil : .notInstalled
     }
-
-    /// **Describe, while the window follows another Mac**: the image does not cross yet, the writer here is not the one
-    /// that renders. The code of its refusal.
-    package static let describeFollowingCode = "remote"
 }
 
 // MARK: - The model the lab writes for

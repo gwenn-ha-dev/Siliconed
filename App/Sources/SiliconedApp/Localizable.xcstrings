@@ -14649,46 +14649,6 @@
         }
       }
     },
-    "Describe is off while the window follows another Mac." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Beschreiben ist aus, solange das Fenster einem anderen Mac folgt."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Describir está desactivado mientras la ventana sigue a otro Mac."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Décrire est éteint tant que la fenêtre suit un autre Mac."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Descrivi è disattivato mentre la finestra segue un altro Mac."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ウインドウが別のMacに追従している間、「説明する」は使えません。"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "窗口跟随另一台 Mac 时，“描述”不可用。"
-          }
-        }
-      }
-    },
     "Deselect" : {
       "localizations" : {
         "de" : {
@@ -31580,6 +31540,46 @@
         }
       }
     },
+    "Rewrite and Describe wait while an image renders on “%@”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umschreiben und Beschreiben warten, solange auf „%@“ ein Bild gerendert wird."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reescribir y Describir esperan mientras se genera una imagen en «%@»."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réécrire et Décrire attendent pendant qu’une image est rendue sur « %@ »."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riscrivi e Descrivi attendono mentre si genera un’immagine su «%@»."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」で画像の生成中は、「書き直す」と「説明する」は待機します。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”上生成图像期间，“改写”和“描述”会等待。"
+          }
+        }
+      }
+    },
     "Rewrite and Describe wait while an image renders." : {
       "localizations" : {
         "de" : {
@@ -31656,46 +31656,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“改写”遵循你为 %@ 编写的指令，而非 Siliconed 的指令。"
-          }
-        }
-      }
-    },
-    "Rewrite waits while an image renders on “%@”." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Umschreiben wartet, solange auf „%@“ ein Bild gerendert wird."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reescribir espera mientras se genera una imagen en «%@»."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Réécrire attend pendant qu’une image est rendue sur « %@ »."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Riscrivi attende mentre si genera un’immagine su «%@»."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "「%@」で画像の生成中は、「書き直す」は待機します。"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“%@”上生成图像期间，“改写”会等待。"
           }
         }
       }

@@ -75,8 +75,6 @@ extension LabModel {
         }
     }
 
-    /// Describe, while the window follows another Mac: the image does not cross yet.
-    static let describeFollowing = String(localized: "Describe is off while the window follows another Mac.")
 
     var canRewrite: Bool { rewriteRefusal == nil }
 
@@ -92,7 +90,6 @@ extension LabModel {
 
     /// **Why Describe is greyed**, its hover; `nil` when it can write.
     var describeRefusal: String? {
-        if following { return Self.describeFollowing }
         if let p = writerPause { return p.sentence }
         return isWriting ? String(localized: "The writer is writing: wait for it, or stop it") : nil
     }

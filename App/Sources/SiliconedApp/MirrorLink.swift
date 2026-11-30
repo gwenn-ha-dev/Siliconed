@@ -136,9 +136,10 @@ final class MirrorLink {
 
     // MARK: The writer lent
 
-    /// **A Rewrite written by the other Mac's writer**: the same events as this Mac's (`LabWriter.write`), its failures the same
-    /// `LabWriterFailure` — the Prompt Lab reads one stream or the other. Ending the stream early stops the run there.
-    func write(_ text: String, instruction: String) -> AsyncThrowingStream<PromptWriter.Event, Error> {
+    /// **A Rewrite or a Describe written by the other Mac's writer**: the same events as this Mac's (`LabWriter.write`), its
+    /// failures the same `LabWriterFailure` — the Prompt Lab reads one stream or the other. An image goes first, as a blob. Ending
+    /// the stream early stops the run there.
+    func write(_ input: LabInput, instruction: String) -> AsyncThrowingStream<PromptWriter.Event, Error> {
         let (stream, continuation) = AsyncThrowingStream<PromptWriter.Event, Error>.makeStream()
         if let down {
             continuation.finish(throwing: LabWriterFailure(down, code: "remote"))
@@ -148,7 +149,11 @@ final class MirrorLink {
         continuation.onTermination = { [weak self] _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.stopWriting(id) } }
         }
-        sender(.write(RemoteWrite(id: id, text: text, instruction: instruction)))
+        let crossing: RemoteWrite.Input = switch input {
+        case .text(let text): .text(text)
+        case .image(let data): .image(blob: send(blob: data))
+        }
+        sender(.write(RemoteWrite(id: id, input: crossing, instruction: instruction)))
         return stream
     }
 
@@ -186,7 +191,7 @@ final class MirrorLink {
     /// only it has (its memory limit, the writer's length).
     private func writingSentence(_ code: String, theirs: String) -> String {
         switch code {
-        case WriterPause.rendering.code: String(localized: "Rewrite waits while an image renders on “\(macName)”.")
+        case WriterPause.rendering.code: String(localized: "Rewrite and Describe wait while an image renders on “\(macName)”.")
         case WriterPause.notInstalled.code: String(localized: "No writer is installed on “\(macName)” yet. Install a model there to have one.")
         case RemoteWrite.Refusal.writerBusy.code: String(localized: "The writer of “\(macName)” is writing another text: wait for it.")
         case "stopped": String(localized: "Stopped on “\(macName)”.")
@@ -222,10 +227,16 @@ final class MirrorLink {
         case .subject(nil, _): data = nil; file = false
         }
         guard let data else { throw .imageUnreadable(file: ref.name) }
+        let id = send(blob: data)
+        return file ? .file(blob: id) : .image(blob: id)
+    }
+
+    /// The bytes go out as a blob, under a number of their own (never 0).
+    private func send(blob data: Data) -> UInt32 {
         let id = nextBlob
         nextBlob = nextBlob &+ 1 == 0 ? 1 : nextBlob &+ 1
         blobSender(data, id)
-        return file ? .file(blob: id) : .image(blob: id)
+        return id
     }
 }
 

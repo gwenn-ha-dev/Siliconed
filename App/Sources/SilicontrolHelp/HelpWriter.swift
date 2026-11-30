@@ -101,8 +101,9 @@ extension RemoteControlHelp {
           {"ok": true, "gesture": "describe", "for": "z-image", "image": "i7", "text": "A woman…", "tokens": 138}
 
         --for ID   as in « rewrite ».
-        FAILURES: those of « rewrite »; remote (the window computes on another Mac: the image does not cross yet); ref (the
-        file is unreadable or missing, or not an image); unknown_image (an i… that is not in the history).
+        With the window on another Mac, the image is sent to that Mac, whose writer describes it.
+        FAILURES: those of « rewrite »; ref (the file is unreadable or missing, or not an image); unknown_image (an i… that is
+        not in the history).
         """, fr: """
         silicontrol describe <image|i7> [--for ID]
 
@@ -118,8 +119,9 @@ extension RemoteControlHelp {
           {"ok": true, "gesture": "describe", "for": "z-image", "image": "i7", "text": "A woman…", "tokens": 138}
 
         --for ID   comme dans « rewrite ».
-        ÉCHECS : ceux de « rewrite » ; remote (la fenêtre calcule sur un autre Mac : l'image ne passe pas encore) ; ref (le
-        fichier est illisible ou absent, ou n'est pas une image) ; unknown_image (un i… qui n'est pas dans l'historique).
+        La fenêtre sur un autre Mac, l'image est envoyée à ce Mac, dont le rédacteur la décrit.
+        ÉCHECS : ceux de « rewrite » ; ref (le fichier est illisible ou absent, ou n'est pas une image) ; unknown_image (un i… qui
+        n'est pas dans l'historique).
         """),
 
         "instructions": Page(en: """

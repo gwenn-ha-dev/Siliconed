@@ -15,14 +15,15 @@ final class RemoteWritingTests: XCTestCase {
 
     func testEachRefusalHasItsOwnStableCode() {
         let all: [WriterPause] = [.rendering, .notInstalled]
-        XCTAssertEqual(all.map(\.code) + [WriterPause.describeFollowingCode, RemoteWrite.Refusal.writerBusy.code], ["busy", "writer_absent", "remote", "writer_busy"])
+        XCTAssertEqual(all.map(\.code) + [RemoteWrite.Refusal.writerBusy.code], ["busy", "writer_absent", "writer_busy"])
     }
 
     // ── The writer lent to a Mac that follows ─────────────────────────────────────────────
 
     func testTheWriterLentTravelsAsJSON() throws {
         let messages: [SessionMessage] = [
-            .write(RemoteWrite(id: 3, text: "a cat on \u{E000}1\u{E001}, rain", instruction: "Rewrite the prompt.")),
+            .write(RemoteWrite(id: 3, input: .text("a cat on \u{E000}1\u{E001}, rain"), instruction: "Rewrite the prompt.")),
+            .write(RemoteWrite(id: 4, input: .image(blob: 7), instruction: "Describe the image.")),
             .stopWriting(3),
             .writing(3, .loading(0.25)), .writing(3, .text("A grey cat")),
             .writing(3, .finished(text: "A grey cat under the rain.", tokens: 12)), .writing(3, .stoppedByRender),
@@ -33,6 +34,12 @@ final class RemoteWritingTests: XCTestCase {
         }
         let catalog = MirrorCatalog(ready: [], traits: [:], loras: [:], loraNames: [:], ceiling: 1, writes: true)
         XCTAssertTrue(try WireJSON.decode(MirrorCatalog.self, from: WireJSON.encode(catalog)).writes)
+    }
+
+    /// A Describe waits for its image's blob; a Rewrite for nothing.
+    func testADescribeWaitsForItsBlob() {
+        XCTAssertEqual(RemoteWrite(id: 1, input: .image(blob: 9), instruction: "").blob, 9)
+        XCTAssertNil(RemoteWrite(id: 1, input: .text("a cat"), instruction: "").blob)
     }
 
     /// The lender judges again, in the Lab's order, then its writer already writing — for its window, a command or another Mac.

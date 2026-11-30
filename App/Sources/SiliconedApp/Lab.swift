@@ -26,10 +26,10 @@
 //   back; one the writer lost or deformed is told, never dropped in silence.
 // - **Incognito**: the text, the images, the subjects live in memory; no file, no default, no history. Folding the column
 //   cancels a gesture under way (`RackColumnModel`).
-// - **Following another Mac** (`Carrier.mirror`): Rewrite writes with that Mac's writer (`MirrorLink.write`), token by token in
-//   the field as here, the `@names` put aside and put back here; that Mac's render has priority, and its queue is the one the
-//   buttons wait on. Describe is off and says so. The text, images, roles and subjects are the rack's that is shown, which
-//   sends its references to the Mac that renders.
+// - **Following another Mac** (`Carrier.mirror`): Rewrite and Describe write with that Mac's writer (`MirrorLink.write`, the
+//   image sent as its bytes), token by token in the field as here, the `@names` put aside and put back here; that Mac's render
+//   has priority, and its queue is the one the buttons wait on. The text, images, roles and subjects are the rack's that is
+//   shown, which sends its references to the Mac that renders.
 // - The engine is behind `LabWriter` (`LabWriter.swift`): nothing of it stays in memory between two gestures.
 
 import AppKit
@@ -142,7 +142,7 @@ final class LabModel {
     /// **Where a gesture writes**: with this Mac's writer — or, while the window follows another Mac, with that Mac's
     /// (`there`). One stream either way, the same events, the same failures.
     func events(_ input: LabInput, instruction: String) -> (events: AsyncThrowingStream<PromptWriter.Event, Error>, there: Bool) {
-        if let link = rack.mirror, case .text(let text) = input { return (link.write(text, instruction: instruction), true) }
+        if let link = rack.mirror { return (link.write(input, instruction: instruction), true) }
         return (writer.write(input, instruction: instruction), false)
     }
 
