@@ -23,8 +23,9 @@ package struct Hello: Codable, Equatable, Sendable {
     /// 17: an edit's area refused names the model's, `AppRefusal.editSurface(surface:)`, and a model's traits carry it,
     /// `RemoteTraits.editingSurface`; 18: refusals the queue makes before a job enters, an edit's text past its encoder,
     /// `EngineError.textTooLong`, a canvas side too short, `FormatRefusal.sideTooShort`, a group that repeats an alternative,
-    /// `PromptRefusal.repeatedAlternative`).
-    package static let protocolVersion = 18
+    /// `PromptRefusal.repeatedAlternative`; 19: the memory series becomes the machine's, the calls' FLOP in time beside the
+    /// footprint, `Engine.MachineSeries.compute`, `RemoteMeasures.series`).
+    package static let protocolVersion = 19
 
     package let protocolVersion: Int
     /// The Mac's name, as the user knows it ("Mac mini de Gwenn").

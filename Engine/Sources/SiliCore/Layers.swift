@@ -186,7 +186,7 @@ extension Block {
         }
         let left = try Run.encode(functions[f]!, stage.stream, inputs: [:], chained: given, outputs: io.outputs)
         let end = traced ? Stages.End() : nil, encoded = DispatchTime.now().uptimeNanoseconds
-        let done = stage.stream.done(end)
+        let done = stage.stream.done(end, flops: signatures[f]?.flops ?? 0)
         (marks[f], last) = (done, done)
         executed(gpu: signatures[f]?.flops ?? 0)
         if firstCall == nil { began(encoded) }

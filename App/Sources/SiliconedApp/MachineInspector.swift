@@ -24,13 +24,13 @@
 // - **The render in time, one axis for both graphs.** The memory: under each instant the base — the process's footprint
 //   before the engine's stages opened —, the model's weights they hold (`Engine.MemoryLevel`: the residents, the groups
 //   kept, the ring's slots), and above them the intermediates (the stages' tensors and Core AI's working memory, what
-//   comes and goes within the calls), under Siliconed's limit. The compute, in TFLOP/s: each DiT cycle at its rate, the
-//   Neural Engine's part over the GPU's (`Engine.Cycle.aneFraction`), a mark where the share moved; the text encoder's
-//   and the VAE's at their rate over their calls' span (`Engine.Held.work`, the VAE's an image each). A stage that told
-//   no rate (a text read from the cache, a Mac lent that does not say it) is shaded.
+//   comes and goes within the calls), under Siliconed's limit. The compute, in TFLOP/s: under each instant, what the
+//   calls executed there, the Neural Engine's over the GPU's (`Engine.MachineSeries.compute`, every call's FLOP spread
+//   over its span by the engine), as live as the memory; a mark where the DiT's share moved. A stage with no call (a
+//   text read from the cache) is shaded.
 // - **Debug Live** (`AppState.debugLive`, this Mac's, off at every launch): the next renders record their trace, which
 //   `silicontrol trace` reads; under the pointer, a DiT step's units busy over its seconds.
-// - **Its refresh is the data's**: the memory comes four times a second while a stage is open, a cycle at its end; the
+// - **Its refresh is the data's**: the memory and the calls come four times a second while a stage is open; the
 //   pointer redraws the readout and the lines over the graphs, neither the timeline nor the graphs (`RenderTimeline`).
 
 import AppKit
@@ -48,11 +48,11 @@ struct MachineInspector: View {
                 // Read every second for a render's compilation burst (`Measures.burst`); paused at rest.
                 TimelineView(.animation(minimumInterval: 1, paused: !app.inProgress)) { context in coreAI(now: context.date) }
                 PanelSection(title: "The Render in Time", right: m.job?.legend) {
-                    if m.memory.buckets.isEmpty {
+                    if m.series.memory.isEmpty {
                         Text(app.inProgress ? "The render begins." : "No renders yet.")
                             .font(.callout).foregroundStyle(Palette.secondary)
                     } else {
-                        RenderTimeline(timeline: Timeline(series: m.memory, held: m.held,
+                        RenderTimeline(timeline: Timeline(series: m.series, held: m.held,
                                                           cycles: m.held.first { $0.stage == .denoising }?.cycles ?? []))
                     }
                     if app.mirror == nil { debugLive }
@@ -190,7 +190,7 @@ private struct RenderTimeline: View {
                            (MemoryLane.weights, String(localized: "model weights")),
                            (MemoryLane.intermediates, String(localized: "intermediates"))],
                    dashed: t.limit > 0 ? String(localized: "Siliconed’s limit, \(Figures.memory(t.limit))") : nil)
-            title("Compute, in TFLOP/s", right: t.laid.map(\.total).max().map { String(localized: "max \(Figures.tflops($0)) TFLOP/s") })
+            title("Compute, in TFLOP/s", right: t.top > 0 ? String(localized: "max \(Figures.tflops(t.top)) TFLOP/s") : nil)
                 .padding(.top, 6)
             lane(height: 110, t) { ComputeLane(timeline: t).equatable() }
             Legend(items: [(Palette.live, String(localized: "Neural Engine")), (ComputeLane.gpu, "GPU")],
@@ -262,7 +262,7 @@ extension Timeline {
         guard let at else {
             var parts = [Figures.seconds(duration)]
             if let peak { parts.append(String(localized: "peak \(Figures.memory(peak))")) }
-            if let top = laid.map(\.total).max(), top > 0 { parts.append(String(localized: "max \(Figures.tflops(top)) TFLOP/s")) }
+            if top > 0 { parts.append(String(localized: "max \(Figures.tflops(top)) TFLOP/s")) }
             return parts.joined(separator: " · ")
         }
         var parts = [Figures.seconds(at)]
@@ -276,23 +276,26 @@ extension Timeline {
             parts.append(span.kept >= span.groups ? String(localized: "all \(span.groups) weight groups kept")
                                                    : String(localized: "\(span.kept) of \(span.groups) weight groups kept"))
         }
-        if let c = cycle(at: at) {
-            parts.append(c.ane > 0 || c.cycle ? String(localized: "Neural Engine \(Figures.tflops(c.ane)) + GPU \(Figures.tflops(c.gpu)) TFLOP/s")
-                                              : String(localized: "GPU \(Figures.tflops(c.gpu)) TFLOP/s"))
-            if c.cycle { parts.append(c.rows > 0 ? String(localized: "\(c.rows) rows on the Neural Engine") : String(localized: "GPU only")) }
+        let c = cycle(at: at)
+        if let rate = rate(at: at) {
+            parts.append(rate.ane > 0 || (c?.rows ?? 0) > 0 ? String(localized: "Neural Engine \(Figures.tflops(rate.ane)) + GPU \(Figures.tflops(rate.gpu)) TFLOP/s")
+                                                           : String(localized: "GPU \(Figures.tflops(rate.gpu)) TFLOP/s"))
+        } else if let stage, stage != .denoising, !counted.contains(stage) {
+            parts.append(String(localized: "rates not counted"))
+        }
+        if let c {
+            parts.append(c.rows > 0 ? String(localized: "\(c.rows) rows on the Neural Engine") : String(localized: "GPU only"))
             if let busy = c.busy {
                 let ane = Figures.percent(Int((busy.ane * 100).rounded())), gpu = Figures.percent(Int((busy.gpu * 100).rounded()))
                 parts.append(String(localized: "busy: Neural Engine \(ane), GPU \(gpu)"))
             }
-        } else if let stage, stage != .denoising, !counted.contains(stage) {
-            parts.append(String(localized: "rates not counted"))
         }
         return parts.joined(separator: " · ")
     }
 }
 
 /// **What both graphs read**, drawn from the render's events once per change: the stages' spans, what they held in time,
-/// the DiT's cycles laid in time, the scales.
+/// the rates in time, the DiT's cycles laid in time, the scales.
 private struct Timeline: Equatable {
     struct Span: Equatable {
         let stage: Engine.Stage
@@ -303,56 +306,50 @@ private struct Timeline: Equatable {
         let floor: Int?
     }
 
-    /// A DiT cycle on the render's clock, its block's rate split between the units; or another stage's calls over
-    /// their span (`Engine.Work`: not a cycle, no rows).
+    /// A DiT cycle on the render's clock: its rows on the Neural Engine, whether they moved, what Debug Live read of it.
     struct Laid: Equatable {
         let from, to: Double
-        let ane, gpu: Double
         let rows: Int
         /// Its rows on the Neural Engine are not the cycle before's.
         let moved: Bool
-        var cycle = true
         /// Under Debug Live: each unit's busy seconds over the cycle's (`Engine.Occupancy`).
         var busy: Busy? = nil
-        var total: Double { ane + gpu }
         struct Busy: Equatable { let ane, gpu: Double }
     }
 
-    let series: Engine.MemorySeries
+    let series: Engine.MachineSeries
     let spans: [Span]
     let laid: [Laid]
-    /// The stages other than the DiT that told their rates.
+    /// The stages whose calls executed something (`MachineSeries.compute` over their span).
     let counted: Set<Engine.Stage>
     let duration: Double
     let limit: Int
+    /// The highest rate of both units together, over `Self.columns` columns of the render: the compute lane's scale.
+    let top: Double
 
-    init(series: Engine.MemorySeries, held: [Engine.Held], cycles: [Engine.Cycle]) {
+    /// The columns the scale is read over: about the lane's width in points.
+    static let columns = 400
+    /// **The seconds a rate is the mean over**, centred on its instant: the lane's and the readout's. Column by column
+    /// (53 ms in a render of 22 s) the rate within a step went up and down by a third — the attention's calls and the
+    /// products' run at their own rates, an ANE call lands whole —, which read as hatching; a quarter of a second, the
+    /// window's refresh, keeps the steps and the seconds between them.
+    static let window = 0.25
+
+    init(series: Engine.MachineSeries, held: [Engine.Held], cycles: [Engine.Cycle]) {
         self.series = series
-        // A cycle has its end on the series' clock; one from a Mac that does not say it is laid after the one before,
-        // from the DiT's start.
+        // A cycle has its end on the series' clock; one without it is laid after the one before, from the DiT's start.
         var laid: [Laid] = [], cursor = series.marks.first { $0.stage == .denoising }?.at ?? 0
         for (n, c) in cycles.enumerated() {
             let to = c.end ?? cursor + c.seconds, from = max(0, to - c.seconds)
-            let ane = c.tflops * (c.aneFraction ?? 0)
-            var l = Laid(from: from, to: to, ane: ane, gpu: c.tflops - ane, rows: c.rows, moved: n > 0 && cycles[n - 1].rows != c.rows)
+            var l = Laid(from: from, to: to, rows: c.rows, moved: n > 0 && cycles[n - 1].rows != c.rows)
             l.busy = c.occupancy.flatMap { o in o.seconds > 0 ? Laid.Busy(ane: o.ane / o.seconds, gpu: o.gpu / o.seconds) : nil }
             laid.append(l)
             cursor = to
         }
-        // The other stages' calls, each run at its rate over its span: one that does not say its end is not laid.
-        var counted = Set<Engine.Stage>()
-        for h in held where h.stage != .denoising {
-            for w in h.work {
-                guard let to = w.end, w.seconds > 0 else { continue }
-                let ane = w.tflops * w.aneFraction
-                laid.append(Laid(from: max(0, to - w.seconds), to: to, ane: ane, gpu: w.tflops - ane, rows: 0, moved: false, cycle: false))
-                counted.insert(h.stage)
-            }
-        }
-        self.counted = counted
-        self.laid = laid.sorted { $0.from < $1.from }
+        self.laid = laid
         let duration = max(series.duration, laid.last?.to ?? 0, 0.001)
         self.duration = duration
+        top = series.rates(columns: Self.columns, duration: duration, window: Self.window).map { $0.ane + $0.gpu }.max() ?? 0
         let marks = series.marks
         spans = marks.indices.map { i in
             let h = held.first { $0.stage == marks[i].stage }
@@ -360,13 +357,24 @@ private struct Timeline: Equatable {
                         groups: h?.groups ?? 0, kept: h?.kept ?? 0, floor: h.flatMap { $0.process > 0 ? $0.process - $0.held : nil })
         }
         limit = held.map(\.budget).max() ?? 0
+        let step = series.step
+        counted = Set(spans.filter { s in
+            series.compute.contains { b in b.ane + b.gpu > 0 && Double(b.index + 1) * step > s.from && Double(b.index) * step < s.to }
+        }.map(\.stage))
     }
 
-    var peak: Int? { series.buckets.map(\.high).max() }
+    var peak: Int? { series.memory.map(\.high).max() }
 
     func span(at t: Double) -> Span? { spans.last { $0.from <= t } }
 
     func cycle(at t: Double) -> Laid? { laid.first { $0.from <= t && t < $0.to } }
+
+    /// Each unit's rate around `t`, in TFLOP/s: over `Self.window` centred on it, the render's ends cutting it short;
+    /// `nil` where no call ran.
+    func rate(at t: Double) -> (ane: Double, gpu: Double)? {
+        let r = series.rate(from: max(0, t - Self.window / 2), to: min(duration, t + Self.window / 2))
+        return r.ane + r.gpu > 0 ? r : nil
+    }
 
     /// What the engine's stages held at `t` (`Engine.MemoryLevel`); from a Mac that does not say it, the stage's floor
     /// and no weights.
@@ -378,7 +386,7 @@ private struct Timeline: Equatable {
     /// The highest footprint of the bucket at `t`.
     func footprint(at t: Double) -> Int? {
         let i = Int(t / series.step)
-        return series.buckets.last { $0.index <= i }?.high
+        return series.memory.last { $0.index <= i }?.high
     }
 
     /// Grid lines a step apart, the step the smallest of `steps` that leaves at most `count` of them under `top`.
@@ -389,7 +397,7 @@ private struct Timeline: Equatable {
 }
 
 /// **The memory lane**: under each pixel column, up to the highest footprint of the 20 ms buckets it covers
-/// (`MemorySeries.envelope`), the base grey up to the floor the stages opened on, the model's weights they hold over it,
+/// (`MachineSeries.envelope`), the base grey up to the floor the stages opened on, the model's weights they hold over it,
 /// the intermediates above; no stage open, the whole column is the process's. Siliconed's limit dashed across, the
 /// stages' starts thin separators, a grid in round gigabytes.
 private struct MemoryLane: View, Equatable {
@@ -447,9 +455,9 @@ private struct MemoryLane: View, Equatable {
     }
 }
 
-/// **The compute lane, in TFLOP/s**: each DiT cycle a column as wide as it lasted, at its block's rate — the GPU's part
-/// under, the Neural Engine's over it —, a mark at the top where the share moved; the text encoder's and the VAE's calls
-/// each a column over their span; the stages that told no rate shaded.
+/// **The compute lane, in TFLOP/s**: under each pixel column, what the calls executed around it (`MachineSeries.rates`,
+/// the mean over `Timeline.window`) — the GPU's under, the Neural Engine's over it, each one area —, a mark at the top
+/// where the DiT's share moved; the stages with no call shaded.
 private struct ComputeLane: View, Equatable {
     let timeline: Timeline
 
@@ -461,7 +469,7 @@ private struct ComputeLane: View, Equatable {
 
     private func draw(_ context: GraphicsContext, _ size: CGSize) {
         let t = timeline, h = size.height
-        let top = max(t.laid.map(\.total).max() ?? 0, 0.5) * 1.15
+        let top = max(t.top, 0.5) * 1.15
         let y: (Double) -> CGFloat = { h - h * CGFloat($0 / top) }
         let x: (Double) -> CGFloat = { size.width * CGFloat($0 / t.duration) }
         for s in t.spans where s.stage != .denoising && !t.counted.contains(s.stage) {
@@ -474,12 +482,25 @@ private struct ComputeLane: View, Equatable {
             context.draw(Text(verbatim: "\(Figures.tflops(line)) TFLOP/s").font(.system(size: 9)).foregroundStyle(Palette.secondary),
                          at: CGPoint(x: 2, y: at - 1), anchor: .bottomLeading)
         }
+        // Each unit one area, its edge through every column's top: no seam between two columns. Clipped at the scale:
+        // a column narrower than the scale's (`Timeline.columns`) may read a little above it.
+        let columns = max(1, Int(size.width)), wide = size.width / CGFloat(columns)
+        let rates = t.series.rates(columns: columns, duration: t.duration, window: Timeline.window)
+        let under = rates.map { max(0, y($0.gpu)) }, over = rates.map { max(0, y($0.ane + $0.gpu)) }
         var gpu = Path(), ane = Path(), marks = Path()
+        gpu.move(to: CGPoint(x: 0, y: h))
+        ane.move(to: CGPoint(x: 0, y: under.first ?? h))
+        for c in rates.indices {
+            gpu.addLine(to: CGPoint(x: CGFloat(c) * wide, y: under[c])); gpu.addLine(to: CGPoint(x: CGFloat(c + 1) * wide, y: under[c]))
+            ane.addLine(to: CGPoint(x: CGFloat(c) * wide, y: over[c])); ane.addLine(to: CGPoint(x: CGFloat(c + 1) * wide, y: over[c]))
+        }
+        gpu.addLine(to: CGPoint(x: size.width, y: h)); gpu.closeSubpath()
+        for c in rates.indices.reversed() {
+            ane.addLine(to: CGPoint(x: CGFloat(c + 1) * wide, y: under[c])); ane.addLine(to: CGPoint(x: CGFloat(c) * wide, y: under[c]))
+        }
+        ane.closeSubpath()
         for c in t.laid {
-            // A hair between two cycles, so that each reads as one.
-            let left = x(c.from), width = max(1, x(c.to) - left - (x(c.to) - left > 3 ? 1 : 0))
-            gpu.addRect(CGRect(x: left, y: y(c.gpu), width: width, height: h - y(c.gpu)))
-            if c.ane > 0 { ane.addRect(CGRect(x: left, y: y(c.total), width: width, height: y(c.gpu) - y(c.total))) }
+            let left = x(c.from)
             if c.moved {
                 marks.move(to: CGPoint(x: left - 3.5, y: 0)); marks.addLine(to: CGPoint(x: left + 3.5, y: 0))
                 marks.addLine(to: CGPoint(x: left, y: 6)); marks.closeSubpath()

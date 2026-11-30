@@ -150,7 +150,8 @@ final class EngineWorkerTests: XCTestCase {
                 return r }()),
             .warning("a fallback"),
             .held([held]),
-            .memory(Engine.MemorySeries(buckets: [.init(index: 2, low: 1 << 30, high: 2 << 30)], marks: [.init(stage: .text, at: 0.25)])),
+            .series(Engine.MachineSeries(memory: [.init(index: 2, low: 1 << 30, high: 2 << 30)], compute: [.init(index: 2, ane: 1e9, gpu: 3e9)],
+                                         marks: [.init(stage: .text, at: 0.25)])),
         ]
         for (n, event) in events.enumerated() {
             let (wire, blob) = WorkerEvent.of(event, blob: UInt32(100 + n))

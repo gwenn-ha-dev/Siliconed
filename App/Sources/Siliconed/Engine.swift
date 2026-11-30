@@ -75,7 +75,7 @@ package final class Engine: Sendable {
     }
 
     /// **What an engine stage's calls executed, over their span**: its TFLOP/s, its seconds, where it ended on the
-    /// memory series' clock (`MemorySeries`), the fraction of its FLOP the Neural Engine executed.
+    /// machine series' clock (`MachineSeries`), the fraction of its FLOP the Neural Engine executed.
     package struct Work: Sendable, Codable, Equatable {
         package var tflops, seconds: Double
         package var end: Double?
@@ -127,8 +127,8 @@ package final class Engine: Sendable {
     /// unknown, or the share predicted the fastest); its seconds; and **its rates, in TFLOP/s**: the block's — what its
     /// calls executed over its own seconds, what its start loaded for a move left out —, and each unit's over its own
     /// calls (nil: not timed — the GPU alone, a block's last cycle). **Where it lies in the render**: its end, in seconds
-    /// on the memory series' clock (`MemorySeries`, from the render's start), and the fraction of its FLOP the Neural
-    /// Engine executed — what the Machine window lays in time, each unit's part of the block's rate.
+    /// on the machine series' clock (`MachineSeries`, from the render's start) — where the Machine window marks a move of
+    /// the share and reads its rows.
     package struct Cycle: Sendable, Codable, Equatable {
         package var rows, shareable, unit: Int
         package var zero: Bool
@@ -136,15 +136,14 @@ package final class Engine: Sendable {
         package var tflops: Double
         package var neuralEngine: Double?, gpu: Double?
         package var end: Double?
-        package var aneFraction: Double?
         /// Where its seconds went, unit by unit: under the debug live switch only.
         package var occupancy: Occupancy?
         package init(rows: Int, shareable: Int, unit: Int, zero: Bool = false, seconds: Double, tflops: Double = 0,
-                     neuralEngine: Double? = nil, gpu: Double? = nil, end: Double? = nil, aneFraction: Double? = nil,
+                     neuralEngine: Double? = nil, gpu: Double? = nil, end: Double? = nil,
                      occupancy: Occupancy? = nil) {
             (self.rows, self.shareable, self.unit, self.zero, self.seconds) = (rows, shareable, unit, zero, seconds)
             (self.tflops, self.neuralEngine, self.gpu) = (tflops, neuralEngine, gpu)
-            (self.end, self.aneFraction, self.occupancy) = (end, aneFraction, occupancy)
+            (self.end, self.occupancy) = (end, occupancy)
         }
     }
 
@@ -407,9 +406,10 @@ package final class Engine: Sendable {
         /// **What the stages held so far**, read in the engine's ledger: after each stage's start, each step and each
         /// result, so that a display follows the memory as it is taken.
         case held([Held])
-        /// **The footprint's buckets since the last of these** (`MemorySeries`, a delta), sent with each `held`; the app
+        /// **The footprint's and the calls' buckets since the last of these** (`MachineSeries`, a delta), sent with each
+        /// `held`; the app
         /// keeps the series whole.
-        case memory(MemorySeries)
+        case series(MachineSeries)
     }
 
     /// **An honest progress fraction, and the time remaining**, drawn from the events alone.
@@ -470,7 +470,7 @@ package final class Engine: Sendable {
                 // and the time remaining no longer counts it.
                 done += Progress.decodingWeights
                 decodingsDone += 1
-            case .stage, .written, .preview, .image, .unusable, .warning, .held, .memory: break
+            case .stage, .written, .preview, .image, .unusable, .warning, .held, .series: break
             }
         }
     }

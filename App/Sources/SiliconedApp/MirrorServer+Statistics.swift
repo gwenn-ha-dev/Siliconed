@@ -18,7 +18,7 @@ extension MirrorServer {
                 evaluations: m.plan?.denoising.evaluations,
                 tokens: m.tokens, tokenizer: m.tokenizer, encoder: m.encoder, encoding: m.encoding, textCached: m.textCached,
                 stepSeconds: m.stepSeconds, decodings: m.decodings, timings: m.timings, footprints: m.footprints,
-                memory: m.memory.isEmpty ? nil : m.memory.thinned(to: RemoteMeasures.memoryBuckets))
+                series: m.series.isEmpty ? nil : m.series.thinned(to: RemoteMeasures.seriesBuckets))
         }
         let mine = (app.currentJob.map { [$0] } ?? []) + app.file + app.awaitingLicense
         var keys = Set(mine.filter { $0.owner == identity }.map(\.speedKey))

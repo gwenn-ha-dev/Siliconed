@@ -8,10 +8,20 @@ extension RemoteControl {
     /// over their spans (`Engine.Held.work`, in every render), and under Debug Live (`AppState.debugLive`, `set
     /// debug-live`) each DiT step's units — busy, idle and where, step by step (`Engine.Occupancy`) —, the runs of calls
     /// outside the steps (the text encoder's layers, the decoder's bands), each engine stage's opening and close piece by
-    /// piece. Seconds on the render's clock (`MemorySeries`, from its start).
+    /// piece. Seconds on the render's clock (`MachineSeries`, from its start). Beside them, in every render, what the calls
+    /// executed in time (`MachineSeries.compute`): each bucket's start and each unit's TFLOP/s over it.
     func trace() -> [String: Any] {
-        let held = app.measurements.held
-        return ["ok": true, "debug_live": local.debugLive, "stages": held.map(Self.traceJSON)]
+        let m = app.measurements
+        return ["ok": true, "debug_live": local.debugLive, "stages": m.held.map(Self.traceJSON), "compute": Self.computeJSON(m.series)]
+    }
+
+    /// The calls' buckets: their length, then each one's start and rates (a bucket where no call ran is absent).
+    static func computeJSON(_ s: Engine.MachineSeries) -> [String: Any] {
+        ["step": Response.number(s.step, 4),
+         "buckets": s.compute.map { b -> [String: Any] in
+             ["at": Response.number(Double(b.index) * s.step, 4), "ane_tflops": Response.number(b.ane / s.step / 1e12, 3),
+              "gpu_tflops": Response.number(b.gpu / s.step / 1e12, 3)]
+         }]
     }
 
     static func traceJSON(_ h: Engine.Held) -> [String: Any] {
