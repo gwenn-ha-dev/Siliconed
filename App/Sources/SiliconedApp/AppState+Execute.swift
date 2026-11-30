@@ -35,7 +35,7 @@ extension AppState {
             request.solver = settings.solver
             request.videoFormat = settings.videoFormat
             request.variations = settings.variations
-            request.rewrite = LabModel.shared.shortPromptInstruction(settings.identifier)
+            request.rewrite = LabModel.shared.shortPromptInstruction(settings.identifier, prompt: settings.prompt)
 
             var progress = Engine.Progress()
             // A train: its jobs' seeds, one image each, in order.

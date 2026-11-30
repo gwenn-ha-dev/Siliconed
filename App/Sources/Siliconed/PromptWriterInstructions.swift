@@ -19,7 +19,8 @@ import Foundation
 ///   - **Length**: diffusers cuts Z-Image, Anima and Krea 2 at 512 tokens, and Qwen-Image-2.1's own cut is
 ///     1 024 (`Request.maximumPromptTokens`); the rewrites ask for under 350 words (about 470 tokens), inside both.
 ///     MiniMax-H3-Image asks for the length of its publisher's expanded example (about 200 to 260 words), over the
-///     threshold under which its render writes a prompt out (`FamilyTraits.shortPrompt`).
+///     threshold under which its render writes a prompt out (`FamilyTraits.shortPrompt`); a text Rewrite left under it
+///     is not written again (`shortPrompt(_:written:instruction:)`).
 ///     MOSS-Image asks for the length its publisher's enhancer gives (60 to 120 words): a minimal text left as it was
 ///     stayed « a cat ». Krea 2 keeps the ceiling alone: a range of 60 to 150 words cut its rich rewrites down to the
 ///     length where the concrete words go first (camera angle, focus, texture, a poster's flat colours) and mood prose
@@ -67,6 +68,16 @@ package enum PromptWriterInstructions {
     }
 
     private static let contract = "Answer with the prompt alone: no preamble, no quotes around it, no markdown, no commentary."
+
+    /// **What a render sends the writer for a short prompt** (`Request.rewrite`): the family's Rewrite instruction, unless
+    /// the prompt is the text Rewrite left in the field, untouched since. Written once, it is not written again: the writer
+    /// does not always reach the length it is asked (MiniMax-H3-Image, 30/11: 145 words, 183 tokens, under the 200 of its
+    /// `FamilyTraits.shortPrompt`), and a second pass adds what no one asked. Under the family's floor it is refused, as
+    /// the writer's text at a render is (`Engine.written`).
+    package static func shortPrompt(_ prompt: String, written: String?, instruction: String?) -> String? {
+        guard let written, prompt.trimmingCharacters(in: .whitespacesAndNewlines) == written else { return instruction }
+        return nil
+    }
 
     // MARK: - The user's own
 

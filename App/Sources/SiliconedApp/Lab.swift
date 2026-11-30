@@ -63,6 +63,9 @@ final class LabModel {
     /// **The images are the rack's** (`AppState.inputs`), each with its role.
     var pictures: [InputImage] { rack.inputs }
     private(set) var changes: Changes?
+    /// The text the last Rewrite left in the field: a render of it, untouched, does not write it out again
+    /// (`PromptWriterInstructions.shortPrompt`).
+    @ObservationIgnored private(set) var leftByRewrite: String?
 
     private(set) var phase = Phase.idle
     /// The gesture under way, and the image it describes.
@@ -149,6 +152,7 @@ final class LabModel {
             notice = back.notice
             place(Self.splice(back.text, into: text, at: nil))
             changes = Changes(before: typed, after: text)
+            leftByRewrite = text.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return true
     }
@@ -327,11 +331,13 @@ final class LabModel {
     }
     static let shortPromptsKey = "writesShortPrompts"
 
-    /// What a render of `identifier` sends the writer for a short prompt: the Rewrite instruction of its family, the user's
-    /// if they wrote one; `nil` when the switch is off. The engine writes only for a family that declares the threshold.
-    func shortPromptInstruction(_ identifier: String) -> String? {
+    /// What a render of `prompt` by `identifier` sends the writer for a short prompt: the Rewrite instruction of its family,
+    /// the user's if they wrote one; `nil` when the switch is off, or when the prompt is the one Rewrite left in the field.
+    /// The engine writes only for a family that declares the threshold.
+    func shortPromptInstruction(_ identifier: String, prompt: String) -> String? {
         guard writesShortPrompts, let family = Family(rawValue: String(identifier.prefix { $0 != "/" })) else { return nil }
-        return instructions.instruction(for: family, .rewrite)
+        return PromptWriterInstructions.shortPrompt(prompt, written: leftByRewrite,
+                                                    instruction: instructions.instruction(for: family, .rewrite))
     }
 
     /// The system turn for a gesture: Rewrite reads a text, Describe an image.
