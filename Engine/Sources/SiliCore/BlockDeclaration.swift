@@ -45,8 +45,12 @@ extension Block {
         public var bind: [String: Bind]
         /// The step has a tapped form (`Build.tapped`): a function that writes more, for a check listening inside the block.
         public var taps: Bool
-        public init(_ name: String, on unit: Unit = .either, whole: Set<String> = [], bind: [String: Bind] = [:], taps: Bool = false) {
-            self.name = name; self.unit = unit; self.whole = whole; self.bind = bind; self.taps = taps
+        /// The step written in the engine's vocabulary (`Aicode.Flow`), whose module the engine makes (`Block.flowing`);
+        /// nil, its form's `module`.
+        public var body: (@Sendable (Aicode.Flow) throws -> Void)?
+        public init(_ name: String, on unit: Unit = .either, whole: Set<String> = [], bind: [String: Bind] = [:], taps: Bool = false,
+                    _ body: (@Sendable (Aicode.Flow) throws -> Void)? = nil) {
+            self.name = name; self.unit = unit; self.whole = whole; self.bind = bind; self.taps = taps; self.body = body
         }
     }
 
@@ -72,7 +76,15 @@ extension Block {
         public init(_ name: String, steps: [Step], bind: [String: Bind] = [:], module: @escaping @Sendable (String, Build) throws -> Aicode.Module) {
             self.name = name; self.steps = steps; self.bind = bind; self.module = module
         }
+        /// **A form of steps written in Flow** (`Step.body`, every step's): their modules the engine's, made at the
+        /// block's opening from the arguments as it binds them (`Block.flowing`).
+        public init(_ name: String, steps: [Step], bind: [String: Bind] = [:]) {
+            precondition(steps.allSatisfy { $0.body != nil }, "\(name): a step without its body in a form of Flow steps")
+            self.init(name, steps: steps, bind: bind) { step, _ in preconditionFailure("\(name).\(step): a Flow step's module before the block opens") }
+        }
         var shared: Bool { steps.contains { $0.unit == .either } }
+        /// Its steps are written in Flow: the engine makes their modules.
+        var flows: Bool { steps.contains { $0.body != nil } }
     }
 
     /// `held`: weights of the group kept whatever B (residents named `<group>.<name>`), bound by their own names in the
@@ -132,6 +144,10 @@ extension Block {
         /// Passes may be run tapped (`run`'s `tapped`): the functions of the steps that tap are built in both forms, and the
         /// calls over every row of a pass the GPU's alone, at their own heights.
         public var tapped = false
+        /// **The arithmetic of the GPU's functions of the forms written in Flow** (`Form.init(_:steps:bind:)`): plain in
+        /// the file's format, or under the guard; the ANE's always under the guard, on its copy of the codes. The client's
+        /// word until the plan chooses it.
+        public var emission: Aicode.Flow.Emission? = nil
         public init(_ name: String, rows: Int) { self.name = name; self.rows = rows }
 
         /// The forms its groups run, by name: the only ones built.
@@ -139,8 +155,12 @@ extension Block {
             let byName = Dictionary(uniqueKeysWithValues: forms.map { ($0.name, $0) })
             return Set(groups.map(\.form)).sorted().map { byName[$0]! }
         }
-        /// The rows the ANE may share: the tallest pass's shareable rows where a form used is shared, else 0.
-        var shareable: Int { used.contains(where: \.shared) ? passes.compactMap(\.shareable).map(\.count).max() ?? 0 : 0 }
+        /// The rows the ANE may share: the tallest pass's shareable rows where a form used is shared, else 0 — and 0 where
+        /// the Flow forms are emitted plain: the ANE computes f16 alone.
+        var shareable: Int {
+            if case .plain? = emission { return 0 }
+            return used.contains(where: \.shared) ? passes.compactMap(\.shareable).map(\.count).max() ?? 0 : 0
+        }
     }
 
     /// The ANE's share: none; a control's rows (0, the shared forms on the GPU alone); found in flight.

@@ -29,14 +29,22 @@ extension Block {
         /// bindings are the output's. A per-row tensor named — by the argument, a binding or `whole` — is the group's own
         /// (`<group>.<name>`) where the group has one: a layer's cache, a layer's keys.
         func resolve(_ arg: String, input: Bool, shadowed: Bool = false, group: Group?, pass: Pass?, step: Step?, call: [String: Bind]) -> Target {
+            guard let target = resolved(arg, input: input, shadowed: shadowed, group: group, pass: pass, step: step, call: call) else {
+                preconditionFailure("no binding for \(arg)\(group.map { " in \($0.name)" } ?? "")\(step.map { ", step \($0.name)" } ?? "")")
+            }
+            return target
+        }
+
+        /// `resolve`'s target, or nil for a name nothing binds (an argument a Flow step asks after: a product's low-rank path).
+        func resolved(_ arg: String, input: Bool, shadowed: Bool = false, group: Group?, pass: Pass?, step: Step?, call: [String: Bind]) -> Target? {
             let target = named(arg, input: input, shadowed: shadowed, group: group, pass: pass, step: step, call: call)
-            if case .rows(let t, let next, let whole) = target, let g = group, perRow["\(g.name).\(t)"] != nil {
+            if case .rows(let t, let next, let whole)? = target, let g = group, perRow["\(g.name).\(t)"] != nil {
                 return .rows("\(g.name).\(t)", next: next, whole: whole)
             }
             return target
         }
 
-        private func named(_ arg: String, input: Bool, shadowed: Bool, group: Group?, pass: Pass?, step: Step?, call: [String: Bind]) -> Target {
+        private func named(_ arg: String, input: Bool, shadowed: Bool, group: Group?, pass: Pass?, step: Step?, call: [String: Bind]) -> Target? {
             let form = group.map { forms[$0.form]! }
             if !shadowed, let b = call[arg] ?? step?.bind[arg] ?? pass?.bind[arg] ?? form?.bind[arg] {
                 switch b {
@@ -55,7 +63,7 @@ extension Block {
             if let s = nextOf[arg] { return .rows(s, next: true, whole: false) }
             if let g = group, tensorNames.contains("\(g.name).\(arg)") { return .tensor("\(g.name).\(arg)", row: nil) }
             if tensorNames.contains(arg) { return .tensor(arg, row: nil) }
-            preconditionFailure("no binding for \(arg)\(group.map { " in \($0.name)" } ?? "")\(step.map { ", step \($0.name)" } ?? "")")
+            return nil
         }
     }
 

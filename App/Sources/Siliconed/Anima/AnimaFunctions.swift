@@ -1,12 +1,11 @@
 import Foundation
 import SiliCore
 
-/// **Anima's DiT in functions** (`AnimaCosmosDiT` says the math): each a Core AI function at fixed shapes, every weight
-/// an argument, written op by op. Two paths, one per variant:
+/// **Anima's DiT's edges in functions** (`AnimaCosmosDiT` says the math; its blocks are written in Flow steps,
+/// `AnimaBlock`): each a Core AI function at fixed shapes, every weight an argument, written op by op. Two paths:
 ///
-///   - **bf16**, the Standard: every value in bf16 as diffusers runs it, the GPU alone;
-///   - **f16**, the Compact's edges (context, embed, final; its blocks are the shared forms', `AnimaShared`): under the
-///     guard of f16 (`Guard.swift`), the residual stream kept as (x̂, X), each product's input brought under its target;
+///   - **bf16**, the Standard on the GPU alone: every value in bf16 as diffusers runs it;
+///   - **f16**, wherever the blocks are under the guard (the Compact, the Standard beside the ANE): under the guard of f16 (`Guard.swift`), the residual stream kept as (x̂, X), each product's input brought under its target;
 ///     the cross keys' and values' products int8 × int8 on Bedovyy's int8 `convrot` codes (the activation rotated by the
 ///     file's Hadamard, then brought to int8 codes by its rows' peaks: `w8a8`).
 ///
@@ -14,17 +13,13 @@ import SiliCore
 /// their values are the reference's, rounded once at their outputs.
 ///
 ///     time         t_freq → temb [1, 3d], embedded [1, d] (f32); the final layer's shift and 1 + scale [2, d]
-///     modulation   embedded, temb → each sublayer's shift, 1 + scale, gate: self, cross, mlp [3, d]
+///     modulation   embedded, temb → each sublayer's shift, 1 + scale, gate (k = 1 self, 2 cross, 3 mlp), a tensor
+///                  `[1, 1, d]` each: what a block's steps read, the ANE's whole
 ///     context      the conditioner's context → each block's cross keys and values `ctx_k`, `ctx_v`, heads first (once a prompt)
 ///     embed        latent [16, h, w] → patchify → x_embedder → the residual stream's rows
-///     pre          the Standard's, a tile: LN · (1 + scale₁) + shift₁ → q, k, v (QK norm, RoPE); k, v into the whole sequence's
-///     post         the Standard's, a tile: self-attention · output_proj → x₁; cross-attention → x₂; GELU MLP → y
 ///     final        LN · (1 + scale) + shift → final_layer.linear → unpatchify → velocity [16, h, w] f32
-///
-/// Every tile's pre runs before any tile's post: post's attention reads the keys and values of every row. A block is
-/// pre and post on the same weights: its modulation once, then the tiles.
 package struct AnimaFunction: Sendable {
-    enum Kind: String { case time, modulation, context, embed, pre, post, final }
+    enum Kind: String { case time, modulation, context, embed, final }
     enum Path: String { case bf16, f16 }
 
     let kind: Kind
@@ -32,14 +27,12 @@ package struct AnimaFunction: Sendable {
     /// The function's products on int8 codes (the Compact's cross keys and values, where the file holds them as codes);
     /// the others on float weights. Only the function's own (`products`).
     var quantized: Set<String> = []
-    /// pre, post: the tile's rows; embed, final: the image's tokens.
+    /// embed, final: the image's tokens.
     var rows = 1
-    /// post: the self-attention's keys (the image's rows, padded); context, post: the cross-attention's keys.
-    var keys = 0, context = 0
+    /// context: the cross-attention's keys.
+    var context = 0
     /// embed, final: the latent's sides.
     var height = 0, width = 0
-    /// post: block 0's three branches as outputs besides (the oracle's boundaries; a check's alone).
-    var taps = false
     /// The low-rank path beside the products a LoRA adapts (`LoRAStack`): each one's rank, the same for every block that
     /// calls the function; none, the function as it is.
     var ranks: [String: Int] = [:]
@@ -47,8 +40,8 @@ package struct AnimaFunction: Sendable {
     typealias Argument = (name: String, shape: [Int], element: Aicode.Element)
 
     package static let d = 2048, heads = 16, hd = 128, hidden = 8192, low = 256, textDim = 1024, channels = 16, patch = 2
-    /// A row of the modulation's (`final`, `self`, `cross`, `mlp`): each starts a page of its own, its readers taking one
-    /// row each, a buffer of its own (`Layout.pageRow`).
+    /// A row of the final layer's modulation (`final`): each starts a page of its own, its reader taking one row each, a
+    /// buffer of its own (`Layout.pageRow`).
     package static let gainRow = Layout.pageRow(d, .bfloat16)
     /// The patch's values: the latent's channels and the padding mask's (zeros), `patch²` each.
     static let patchValues = (channels + 1) * patch * patch
@@ -62,8 +55,6 @@ package struct AnimaFunction: Sendable {
     static func products(_ kind: Kind) -> [String] {
         switch kind {
         case .context: ["ck", "cv"]
-        case .pre: ["q", "k", "v"]
-        case .post: ["o", "cq", "co", "m1", "m2"]
         case .time, .modulation, .embed, .final: []
         }
     }
@@ -122,16 +113,6 @@ package struct AnimaFunction: Sendable {
             return [("latent", [Self.channels, height, width], .f32), ("xe", [Self.patchValues, d], e)]
         case .final:
             return stream + [("shift", row, e), ("scale", row, e), ("fl", [d, Self.outputValues], e)]
-        case .pre:
-            return stream + [("shift1", row, e), ("scale1", row, e)] + product("q", d, d) + product("k", d, d) + product("v", d, d)
-                + [("q_norm", [hd], e), ("k_norm", [hd], e), ("cos", [rows, 1, hd / 2], .f32), ("sin", [rows, 1, hd / 2], .f32)]
-        case .post:
-            let attention: [Argument] = [("q", [1, Self.heads, rows, hd], e), ("k", [1, keys, Self.heads, hd], e), ("v", [1, keys, Self.heads, hd], e),
-                                         ("mask", [1, keys], e)]
-            let gains: [Argument] = ["gate1", "shift2", "scale2", "gate2", "shift3", "scale3", "gate3"].map { ($0, row, e) }
-            let cross: [Argument] = [("ctx_k", [1, Self.heads, context, hd], e), ("ctx_v", [1, Self.heads, context, hd], e), ("ctx_mask", [1, context], e)]
-            return stream + attention + gains + product("o", d, d) + product("cq", d, d) + [("cq_norm", [hd], e)] + cross
-                + product("co", d, d) + product("m1", d, Self.hidden) + product("m2", Self.hidden, d)
         }
     }
 
@@ -167,22 +148,6 @@ package struct AnimaFunction: Sendable {
             return b.binary(.mul, n, a(gain))
         }
         func headsFirst(_ t: Int, _ l: Int) -> Int { b.reshape(b.transpose(t, [1, 0, 2]), [1, heads, l, hd]) }
-        // The self-attention's keys and values token first, `[1, l, heads, 128]`: a tile's a block of the sequence's, written
-        // whole, their heads taken first inside the attention (measured 19/11 on Z: the same bits, the write twice faster).
-        func tokenFirst(_ t: Int, _ l: Int) -> Int { b.reshape(t, [1, l, heads, hd]) }
-        /// `apply_rotary_emb(use_real_unbind_dim=-2)`: a head's halves `(x[p], x[64 + p])` rotated in f32, rounded once.
-        func rope(_ t: Int, _ l: Int) -> Int {
-            let f = b.cast(t, to: .f32), half = hd / 2
-            let x0 = b.slice(f, axis: 2, start: 0, size: half), x1 = b.slice(f, axis: 2, start: half, size: half)
-            let (c, s) = (a("cos"), a("sin"))
-            let first = b.binary(.sub, b.binary(.mul, x0, c), b.binary(.mul, x1, s))
-            let second = b.binary(.add, b.binary(.mul, x1, c), b.binary(.mul, x0, s))
-            return b.cast(b.concat([first, second], axis: 2), to: e)
-        }
-        func attend(_ q: Int, _ k: Int, _ v: Int, _ mask: Int, _ l: Int, symbol: String) -> Int {
-            let o = b.attention([q, k, v, mask], scale: 1 / Double(hd).squareRoot(), symbol: symbol)
-            return b.reshape(b.transpose(b.reshape(o, [heads, l, hd]), [1, 0, 2]), [l, d])
-        }
         /// `CosmosAdaLayerNormZero`'s norm: LN without affine (ε = 10⁻⁶) · (1 + scale) + shift, both rows given. Guarded,
         /// LN reads x̂ with ε / X² (`epsilon`): LN(x̂ X) = LN(x̂) but for ε, so its value is true.
         func modulated(_ x: Int, _ shift: String, _ scale: String, epsilon: Int? = nil) -> Int {
@@ -229,12 +194,14 @@ package struct AnimaFunction: Sendable {
             let final = b.concat([columns(mf, 0, d), b.scale("add", columns(mf, d, d), 1)], axis: 0)
             m.outputs = [("temb", temb), ("embedded", embedded), ("final", b.zeroPadded(b.cast(final, to: e), to: [2, Self.gainRow]))]
         case .modulation:
-            // Each sublayer's [shift, scale, gate] = linear(linear(SiLU(embedded))) + temb, as rows: shift, 1 + scale, gate.
+            // Each sublayer's [shift, scale, gate] = linear(linear(SiLU(embedded))) + temb: shift, 1 + scale, gate, a tensor
+            // `[1, 1, d]` each, which the ANE's steps read whole (a row of a tensor it cannot: `Block.places`).
             let s = b.silu(a("embedded"))
-            m.outputs = [("self", "sa"), ("cross", "ca"), ("mlp", "ml")].map { name, p in
+            m.outputs = ["sa", "ca", "ml"].enumerated().flatMap { k, p -> [(name: String, value: Int)] in
                 let m3 = b.reshape(b.binary(.add, wide(wide(s, p + "1"), p + "2"), a("temb")), [3, d])
-                let rows3 = b.concat([rowsOf(m3, 0, 1), b.scale("add", rowsOf(m3, 1, 1), 1), rowsOf(m3, 2, 1)], axis: 0)
-                return (name, b.zeroPadded(b.cast(rows3, to: e), to: [3, Self.gainRow]))
+                func row(_ r: Int) -> Int { b.reshape(rowsOf(m3, r, 1), [1, 1, d]) }
+                return [("shift\(k + 1)", b.cast(row(0), to: e)), ("scale\(k + 1)", b.cast(b.scale("add", row(1), 1), to: e)),
+                        ("gate\(k + 1)", b.cast(row(2), to: e))]
             }
         case .context:
             let l = context, c = a("context")
@@ -273,27 +240,6 @@ package struct AnimaFunction: Sendable {
             // The rows `[h·w, p·p·c]` back to `[c, h·p, w·p]`: `(ph, pw, c)`-major.
             let image = b.reshape(b.transpose(b.reshape(y, [h, w, p, p, Self.channels]), [4, 0, 2, 1, 3]), [Self.channels, height, width])
             m.outputs = [("velocity", image)]
-        case .pre:
-            precondition(!guarded, "pre: the Standard's alone, the Compact's blocks are the shared forms'")
-            let l = rows
-            let n = modulated(a("x"), "shift1", "scale1")
-            func normed(_ w: String, _ gain: String) -> Int { headNorm(b.reshape(product(n, w), [l, heads, hd]), gain) }
-            m.outputs = [("q", headsFirst(rope(normed("q", "q_norm"), l), l)), ("k", tokenFirst(rope(normed("k", "k_norm"), l), l)),
-                         ("v", tokenFirst(b.reshape(product(n, "v"), [l, heads, hd]), l))]
-        case .post:
-            precondition(!guarded, "post: the Standard's alone, the Compact's blocks are the shared forms'")
-            let l = rows
-            let o = attend(a("q"), b.transpose(a("k"), [0, 2, 1, 3]), b.transpose(a("v"), [0, 2, 1, 3]), a("mask"), l, symbol: "sdpa_self")
-            let o1 = product(o, "o")
-            let x1 = b.binary(.add, a("x"), b.binary(.mul, a("gate1"), o1))
-            let n2 = modulated(x1, "shift2", "scale2")
-            let q2 = headNorm(b.reshape(product(n2, "cq"), [l, heads, hd]), "cq_norm")
-            let o2 = product(attend(headsFirst(q2, l), a("ctx_k"), a("ctx_v"), a("ctx_mask"), l, symbol: "sdpa_cross"), "co")
-            let x2 = b.binary(.add, x1, b.binary(.mul, a("gate2"), o2))
-            let ff = product(b.gelu(product(modulated(x2, "shift3", "scale3"), "m1"), tanh: false), "m2")
-            m.outputs = [("y", b.binary(.add, x2, b.binary(.mul, a("gate3"), ff)))]
-            let taps = [("attn1", b.cast(o1, to: .f32)), ("attn2", b.cast(o2, to: .f32)), ("ff", b.cast(ff, to: .f32))]
-            if self.taps { m.outputs += taps }
         }
         return m
     }
