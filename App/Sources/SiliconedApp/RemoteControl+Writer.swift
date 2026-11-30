@@ -2,8 +2,9 @@
 // `instructions`, Settings › Prompt Lab: what the writer is told, the user's to rewrite; and `settings`, the window that shows it.
 // They go through the lab's own functions (`LabRemote.swift`, `Lab.swift`), so a command and a click write the same text.
 //
-// - **The refusals are the lab's** (`LabModel.pause`): the window follows another Mac, an image renders, no writer installed.
-//   Each has a stable code (`WriterPause.code`); the sentence is the one the lab shows.
+// - **The refusals are the lab's** (`LabModel.pause`): an image renders, no writer installed — on the Mac the window follows,
+//   when it follows one, whose writer then writes the rewrite; Describe is refused there. Each has a stable code
+//   (`WriterPause.code`); the sentence is the one the lab shows.
 // - **Incognito**: the text goes out on the socket only. A client that hangs up cancels the gesture.
 
 import Foundation
@@ -23,6 +24,7 @@ extension RemoteControl {
         let lab = LabModel.shared
         lab.watchRender()
         lab.refresh()
+        if gesture == .describe, lab.following { throw Self.describeFollowing }
         // The queue is read here, not the lab's copy of it: a job added a moment ago counts.
         if let pause = lab.pause(rendering: local.busy) { throw Self.refusal(pause) }
         guard !lab.isWriting else {
@@ -42,7 +44,8 @@ extension RemoteControl {
 
         emit(c, ["type": "started", "gesture": gesture.rawValue, "for": family.rawValue])
         let finished = Finished()
-        lab.writeForRemote(input, for: family, guarded: guarded, progress: { [self] event in
+        let (events, there) = lab.events(input, instruction: lab.instruction(for: family, input))
+        lab.writeForRemote(events, there: there, guarded: guarded, progress: { [self] event in
             switch event {
             case .loading(let fraction): emit(c, ["type": "loading", "fraction": fraction.map { Response.number($0, 3) } ?? NSNull()])
             case .text(let text): emit(c, ["type": "text", "text": text])
@@ -102,9 +105,13 @@ extension RemoteControl {
 
     // ── The refusals ──
 
+    /// Describe, with the window on another Mac: the image does not cross yet.
+    static var describeFollowing: Refusal {
+        Refusal(WriterPause.describeFollowingCode, LabModel.describeFollowing, help: String(localized: "Render › Compute On › This Mac, then retry"))
+    }
+
     static func refusal(_ pause: WriterPause) -> Refusal {
         let hint: String? = switch pause {
-        case .following: String(localized: "Render › Compute On › This Mac, then retry")
         case .rendering: "silicontrol wait, then retry"
         // The model whose encoder writes, by the id `install` takes.
         case .notInstalled: Family.allCases.first { $0.traits.writer != nil }.map { "silicontrol install \($0.rawValue)" }

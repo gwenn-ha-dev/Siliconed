@@ -103,12 +103,14 @@ extension AppState {
             linkBlocker = lost; mirror?.down = lost
             remoteConfirming = false; uploadLinkChanged(s); noteCut()
             mirror?.failEnlargements(lost)
+            mirror?.endWrites(lost, tell: false)
             problem = { var p = Problem(lost); p.code = "remote"; return p }()
         case .refused:
             let why = OtherMacsSection.state(s, found: true)
             linkBlocker = why; mirror?.down = why
             remoteConfirming = false; uploadLinkChanged(s)
             mirror?.failEnlargements(why)
+            mirror?.endWrites(why, tell: false)
             problem = { var p = Problem(why); p.code = "remote"; return p }()
         }
     }

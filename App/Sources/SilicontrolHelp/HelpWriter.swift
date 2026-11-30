@@ -34,10 +34,12 @@ extension RemoteControlHelp {
         One gesture at a time: the writer is the Lab's too. An image that renders has priority, as in the Lab: a render
         that starts ends the gesture ("stopped"). A client that hangs up cancels it: the sampling stops, the weights go back.
         The engine plans the memory itself when the gesture runs: nothing is checked before.
-        FAILURES: usage, model (--for names none of the models installed), busy (an image renders or waits), remote (the
-        window computes on another Mac: the writer is this Mac's), writer_absent (no installed model carries a writer:
-        install qwen-image-2.1), writer_busy (another Rewrite or Describe is under way, from the terminal or the Text
-        box), stopped, prompt_too_long, writer_failed (it failed or wrote nothing; "message" says why), and the
+        With the window on another Mac (Render › Compute On), that Mac's writer writes, and its renders are the ones that
+        have priority; the @names stay on this Mac, and so do the instructions.
+        FAILURES: usage, model (--for names none of the models installed), busy (an image renders or waits), writer_absent
+        (no installed model carries a writer: install qwen-image-2.1), writer_busy (another Rewrite or Describe is under
+        way, from the terminal, the Text box or another Mac), remote (the link with the Mac the window follows was lost),
+        stopped, prompt_too_long, writer_failed (it failed or wrote nothing; "message" says why), and the
         engine's codes (insufficient_memory: no plan fits this Mac's memory; render_already_running: another process
         renders; engine_stopped: the engine's process went past this Mac's budget, or crashed — the next gesture starts
         another).
@@ -73,10 +75,12 @@ extension RemoteControlHelp {
         Un geste à la fois : le rédacteur est aussi celui de l'Atelier. Une image qui se rend est prioritaire, comme dans
         l'Atelier : un rendu qui démarre met fin au geste ("stopped"). Un client qui raccroche l'annule : l'échantillonnage
         s'arrête, les poids repartent. Le moteur planifie lui-même la mémoire quand le geste tourne : rien n'est vérifié avant.
-        ÉCHECS : usage, model (--for nomme aucun des modèles installés), busy (une image se rend ou attend), remote (la fenêtre
-        calcule sur un autre Mac : le rédacteur est celui de ce Mac), writer_absent (aucun modèle installé n'a de rédacteur :
-        install qwen-image-2.1), writer_busy (un autre Réécrire ou Décrire est en cours, du terminal ou de la boîte
-        Texte), stopped, prompt_too_long, writer_failed (il a échoué ou n'a rien écrit ; "message" dit pourquoi), et les
+        La fenêtre sur un autre Mac (Rendu › Calculer sur), c'est le rédacteur de ce Mac qui écrit, et ses rendus qui sont
+        prioritaires ; les @noms restent sur ce Mac, les consignes aussi.
+        ÉCHECS : usage, model (--for nomme aucun des modèles installés), busy (une image se rend ou attend), writer_absent
+        (aucun modèle installé n'a de rédacteur : install qwen-image-2.1), writer_busy (un autre Réécrire ou Décrire est en
+        cours, du terminal, de la boîte Texte ou d'un autre Mac), remote (le lien avec le Mac que suit la fenêtre est perdu),
+        stopped, prompt_too_long, writer_failed (il a échoué ou n'a rien écrit ; "message" dit pourquoi), et les
         codes du moteur (insufficient_memory : aucun plan ne tient dans la mémoire de ce Mac ; render_already_running : un
         autre processus rend ; engine_stopped : le processus du moteur a dépassé le budget de ce Mac, ou planté — le geste
         suivant en lance un autre).
@@ -97,8 +101,8 @@ extension RemoteControlHelp {
           {"ok": true, "gesture": "describe", "for": "z-image", "image": "i7", "text": "A woman…", "tokens": 138}
 
         --for ID   as in « rewrite ».
-        FAILURES: those of « rewrite »; ref (the file is unreadable or missing, or not an image); unknown_image (an i… that is
-        not in the history).
+        FAILURES: those of « rewrite »; remote (the window computes on another Mac: the image does not cross yet); ref (the
+        file is unreadable or missing, or not an image); unknown_image (an i… that is not in the history).
         """, fr: """
         silicontrol describe <image|i7> [--for ID]
 
@@ -114,8 +118,8 @@ extension RemoteControlHelp {
           {"ok": true, "gesture": "describe", "for": "z-image", "image": "i7", "text": "A woman…", "tokens": 138}
 
         --for ID   comme dans « rewrite ».
-        ÉCHECS : ceux de « rewrite » ; ref (le fichier est illisible ou absent, ou n'est pas une image) ; unknown_image (un i… qui
-        n'est pas dans l'historique).
+        ÉCHECS : ceux de « rewrite » ; remote (la fenêtre calcule sur un autre Mac : l'image ne passe pas encore) ; ref (le
+        fichier est illisible ou absent, ou n'est pas une image) ; unknown_image (un i… qui n'est pas dans l'historique).
         """),
 
         "instructions": Page(en: """

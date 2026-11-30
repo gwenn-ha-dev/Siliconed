@@ -23,8 +23,9 @@ package struct Hello: Codable, Equatable, Sendable {
     /// 17: an edit's area refused names the model's, `AppRefusal.editSurface(surface:)`, and a model's traits carry it,
     /// `RemoteTraits.editingSurface`; 18: refusals the queue makes before a job enters, an edit's text past its encoder,
     /// `EngineError.textTooLong`, a canvas side too short, `FormatRefusal.sideTooShort`, a group that repeats an alternative,
-    /// `PromptRefusal.repeatedAlternative`).
-    package static let protocolVersion = 18
+    /// `PromptRefusal.repeatedAlternative`; 19: the Prompt Lab's writer lent, `write`, `writing`, `stopWriting` (`Writing.swift`),
+    /// and the catalog says whether the lender has one, `MirrorCatalog.writes`).
+    package static let protocolVersion = 19
 
     package let protocolVersion: Int
     /// The Mac's name, as the user knows it ("Mac mini de Gwenn").
@@ -124,6 +125,8 @@ package enum SessionMessage: Codable, Equatable, Sendable {
     /// An upload offered (`Upload.swift`): taken or refused before its first byte, then verified or failed.
     case uploadAnswer(id: UInt32, UploadAnswer)
     case uploadResult(id: UInt32, UploadResult)
+    /// The writer's word on a `write`, by its number, until its end (`Writing.swift`).
+    case writing(Int, RemoteWriting)
 
     // borrower → lender
     case render(RemoteJob)
@@ -144,6 +147,9 @@ package enum SessionMessage: Codable, Equatable, Sendable {
     /// A file of the borrower to import on the lender: offered, then streamed (`Upload.swift`) if the answer is yes.
     case uploadOffer(UploadOffer)
     case uploadCancel(UInt32)
+    /// A Rewrite, written by this Mac's writer (`Writing.swift`); `stopWriting` ends it.
+    case write(RemoteWrite)
+    case stopWriting(Int)
 
     package static func proof(_ key: PairedKey, challenge: Data) -> Data {
         Pairing.proof(key.key, side: "session", transcript: challenge)

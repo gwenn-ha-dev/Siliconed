@@ -135,6 +135,8 @@ extension AppState {
         case .ended(let e):
             link.endings.append(e)
             endHeld()
+        case .writing(let id, let w):
+            link.wrote(id, w)
         case .quoted(let a):
             link.asked.remove(a.quote)
             mirrorQuotes[a.quote] = a

@@ -91,7 +91,7 @@ extension MirrorServer {
         }
         return MirrorCatalog(ready: app.readySet.sorted(), traits: traits, loras: loras, loraNames: names,
                              ceiling: app.memoryCeiling,
-                             enlarges: SuperResolution.available)
+                             enlarges: SuperResolution.available, writes: PromptWriter.family(in: app.library) != nil)
     }
 
     func send(_ e: Entry, to identity: Data) {

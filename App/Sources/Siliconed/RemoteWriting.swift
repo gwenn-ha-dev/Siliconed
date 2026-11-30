@@ -9,10 +9,9 @@ import Measurement
 // MARK: - The writer waits
 
 /// **Why Rewrite and Describe wait**, from facts: the Prompt Lab says it in a sentence under its buttons, `silicontrol` in a
-/// stable code. One rule for both (`decide`), so the order of the reasons is the same in the window and in the terminal.
+/// stable code. One rule for both (`decide`), so the order of the reasons is the same in the window and in the terminal —
+/// and on a Mac that writes for another one (`RemoteWrite.refusal`). Following another Mac, the facts are that Mac's.
 package enum WriterPause: Equatable, Sendable {
-    /// The window computes on another Mac: the writer is this Mac's, and is off.
-    case following
     /// An image renders or waits: the render always has priority.
     case rendering
     /// No installed model carries a writer.
@@ -21,19 +20,21 @@ package enum WriterPause: Equatable, Sendable {
     /// The `error` of the remote control's refusal.
     package var code: String {
         switch self {
-        case .following: "remote"
         case .rendering: "busy"
         case .notInstalled: "writer_absent"
         }
     }
 
-    /// The reasons in order: the other Mac first (nothing here is the writer's to ask), then the render, then the disk.
+    /// The reasons in order: the render, then the disk.
     /// `installed`: some installed model carries a writer; `hasTarget`: some installed model to write for.
-    package static func decide(following: Bool, rendering: Bool, installed: Bool, hasTarget: Bool) -> WriterPause? {
-        if following { return .following }
+    package static func decide(rendering: Bool, installed: Bool, hasTarget: Bool) -> WriterPause? {
         if rendering { return .rendering }
         return installed && hasTarget ? nil : .notInstalled
     }
+
+    /// **Describe, while the window follows another Mac**: the image does not cross yet, the writer here is not the one
+    /// that renders. The code of its refusal.
+    package static let describeFollowingCode = "remote"
 }
 
 // MARK: - The model the lab writes for

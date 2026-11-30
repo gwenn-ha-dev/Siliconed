@@ -86,6 +86,7 @@ extension RemoteControl {
         let lab = LabModel.shared
         lab.watchRender()
         lab.refresh()
+        if picture != nil, lab.following { throw Self.describeFollowing }
         // The queue is read here, as `rewrite` reads it: a job added a moment ago counts.
         if let pause = lab.pause(rendering: local.busy) { throw Self.refusal(pause) }
         guard !lab.isWriting else {

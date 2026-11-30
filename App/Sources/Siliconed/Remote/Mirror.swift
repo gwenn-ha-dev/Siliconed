@@ -21,6 +21,7 @@ import Foundation
 ///                              what was removed during a cut is removed here too
 ///                  statistics  what the Statistics window reads, for the borrower's renders only (`Statistics.swift`)
 ///                  licensing   the license a waiting job of the borrower's needs, accepted on the borrower's screen
+///                  writing     the writer's word on a `write`, token by token (`Writing.swift`)
 ///     borrower → lender
 ///                  render      one job from the borrower's form; the lender checks it again (B, steps) before
 ///                              queueing it — the borrower's judgment is never the last word; an edit's images
@@ -35,6 +36,7 @@ import Foundation
 ///                  cancel, removeJob, stopAll, clearQueue, deleteImages
 ///                  restoreImages  the images just deleted, asked back from the lender's session trash
 ///                  answerLicense  the click on that sheet, with the digest of the text shown (`Licensing.swift`)
+///                  write, stopWriting  a Rewrite, written by the lender's writer (`Writing.swift`)
 ///
 /// **No `Date` crosses**: the two clocks differ. What remains of a render is a duration. **No sentence
 /// crosses** where a code can: a refusal is `RemoteRefusal` (`Refusal.swift`), said in the reader's language.
@@ -290,9 +292,11 @@ package struct MirrorCatalog: Codable, Equatable, Sendable {
     package var ceiling: Int
     /// macOS's super-resolution is offered there (`SuperResolution.available`).
     package var enlarges: Bool
+    /// Some model installed there carries the Prompt Lab's writer (`PromptWriter.family`): Rewrite writes with it.
+    package var writes: Bool
     package init(ready: [String], traits: [String: RemoteTraits], loras: [String: [RemoteLoRA]], loraNames: [String: String],
-                 ceiling: Int, enlarges: Bool = false) {
-        self.enlarges = enlarges
+                 ceiling: Int, enlarges: Bool = false, writes: Bool = false) {
+        self.enlarges = enlarges; self.writes = writes
         self.ready = ready; self.traits = traits; self.loras = loras; self.loraNames = loraNames
         self.ceiling = ceiling
     }

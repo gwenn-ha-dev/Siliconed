@@ -78,6 +78,8 @@ final class MirrorLink {
     var grids: [Int: [Int]] = [:]
     /// The files this Mac offers to import there (`MirrorUpload.swift`).
     let uploads: UploadBorrower
+    /// The Rewrites asked of the other Mac's writer, until their end (`Writing.swift`).
+    private var writes = RemoteWrites<AsyncThrowingStream<PromptWriter.Event, Error>.Continuation>()
 
     init(macName: String, send: @escaping (SessionMessage) -> Void, sendBlob: @escaping (Data, UInt32) -> Void,
          uploadPort: UploadPort? = nil) {
@@ -130,6 +132,66 @@ final class MirrorLink {
         exploreReferences = references
         opensNextSeries = true
         sender(.grid(RemoteGridRequest(spec: RemoteGridSpec(grid), job: job, request: request)))
+    }
+
+    // MARK: The writer lent
+
+    /// **A Rewrite written by the other Mac's writer**: the same events as this Mac's (`LabWriter.write`), its failures the same
+    /// `LabWriterFailure` — the Prompt Lab reads one stream or the other. Ending the stream early stops the run there.
+    func write(_ text: String, instruction: String) -> AsyncThrowingStream<PromptWriter.Event, Error> {
+        let (stream, continuation) = AsyncThrowingStream<PromptWriter.Event, Error>.makeStream()
+        if let down {
+            continuation.finish(throwing: LabWriterFailure(down, code: "remote"))
+            return stream
+        }
+        let id = writes.begin(continuation)
+        continuation.onTermination = { [weak self] _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.stopWriting(id) } }
+        }
+        sender(.write(RemoteWrite(id: id, text: text, instruction: instruction)))
+        return stream
+    }
+
+    /// Ended here before its end there: the other Mac is told, once.
+    private func stopWriting(_ id: Int) {
+        if writes.stop(id) { sender(.stopWriting(id)) }
+    }
+
+    /// The other Mac's word on a write. A render there stops it as one here would (`.cancelled`, the Prompt Lab's « Stopped »).
+    func wrote(_ id: Int, _ w: RemoteWriting) {
+        guard let continuation = writes.answer(id, w) else { return }
+        switch w {
+        case .loading(let fraction): continuation.yield(.loading(fraction))
+        case .text(let text): continuation.yield(.text(text))
+        case .finished(let text, let tokens):
+            continuation.yield(.finished(text: text, tokens: tokens))
+            continuation.finish()
+        case .stoppedByRender:
+            continuation.yield(.cancelled)
+            continuation.finish()
+        case .failed(let code, let message):
+            continuation.finish(throwing: LabWriterFailure(writingSentence(code, theirs: message), code: code))
+        }
+    }
+
+    /// **The writes cut short**: the link was lost (`tell: false`), or the window leaves this Mac (the other one stops writing).
+    func endWrites(_ why: String, tell: Bool) {
+        for (id, continuation) in writes.cut() {
+            if tell { sender(.stopWriting(id)) }
+            continuation.finish(throwing: LabWriterFailure(why, code: "remote"))
+        }
+    }
+
+    /// The codes this Mac knows, said in its words and naming the other Mac; the others in its sentence, which carries numbers
+    /// only it has (its memory limit, the writer's length).
+    private func writingSentence(_ code: String, theirs: String) -> String {
+        switch code {
+        case WriterPause.rendering.code: String(localized: "Rewrite waits while an image renders on “\(macName)”.")
+        case WriterPause.notInstalled.code: String(localized: "No writer is installed on “\(macName)” yet. Install a model there to have one.")
+        case RemoteWrite.Refusal.writerBusy.code: String(localized: "The writer of “\(macName)” is writing another text: wait for it.")
+        case "stopped": String(localized: "Stopped on “\(macName)”.")
+        default: theirs
+        }
     }
 
     /// A grid answered: its cells are known, to follow.
