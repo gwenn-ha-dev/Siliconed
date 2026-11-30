@@ -105,7 +105,7 @@ extension Block {
         // A cold cycle's calls carry their specialization: neither smoothed nor weighed.
         guard warm else { return nil }
         smooth(records, at: a0)
-        try admit()
+        try await admit()
         let kappa = alone ?? 1
         func predicted(_ u: Int) -> Double { Self.predicted(smoothed, measured: a0, rows: u * unit, unit: unit, alone: kappa) }
         let best = Self.bestShare(smoothed, measured: a0, unit: unit, shareable: shareable, admitted: admitted ?? [], alone: kappa).rows / unit
@@ -179,13 +179,39 @@ extension Block {
     /// among them —, against B beside what is kept (`Stage.holds`); a share the fuse stopped or with no bound left out.
     /// Weighed before any move, so that the share followed is never one B refuses; a refusal in flight (an estimate
     /// short) takes its share out still.
-    func admit() throws {
+    func admit() async throws {
         guard admitted == nil else { return }
         let share = max(stage.observe(), 0)
-        let range = Array(1..<max(shareable / unit, 2))
-        let forms = try range.map { try form(units: $0, cut: cut) }
-        let known = estimated(forms, share: share, now: try form(units: units, cut: cut))
+        let range = admissible
+        let forms = try await weighed(range)
+        let now = range.contains(units) ? forms[units - range[0]] : try form(units: units, cut: cut)
+        let known = estimated(forms, share: share, now: now)
         admitted = Set(zip(range, known).compactMap { n, e in e.bytes.map { stage.holds(expects: $0 - share) } == true ? n : nil })
+    }
+
+    /// The counts of units `admit` weighs.
+    var admissible: [Int] { Array(1..<max(shareable / unit, 2)) }
+
+    /// **The forms `admit` weighs, built beside the cycles before it** (`weigh`): the functions of every share built and
+    /// named, a pure function of the declaration, the calls' height and the edges' and the ANE's functions loaded — taken
+    /// where those are still the ones they were built from, built now otherwise. Built at the first warm cycle's start,
+    /// they held both units idle 0.27 to 0.36 s (30/11/2026, the M5 Pro: two transformers of 4096 rows, seven shares of 512 rows).
+    func weighed(_ range: [Int]) async throws -> [(key: String, extent: Stage.Extent)] {
+        defer { weighing = nil }
+        if let w = weighing, w.cut == cut, w.base == Set(base.keys), let forms = await w.forms.value { return forms }
+        return try range.map { try form(units: $0, cut: cut) }
+    }
+
+    /// **The forms `admit` will weigh, begun beside the cycle** (`weighed`), once a block, from what they are a function
+    /// of, copied: nothing of the block is read while it runs.
+    func weigh() {
+        guard admitted == nil, weighing == nil else { return }
+        let (d, base, unit, cut, range) = (declaration, base, unit, cut, admissible)
+        let inFlight = stage.plan.declaration.inFlight
+        let forms = Task.detached(priority: .userInitiated) {
+            try? range.map { try Self.form(d, base: base, units: $0, unit: unit, cut: cut, inFlight: inFlight) }
+        }
+        weighing = (cut, Set(base.keys), forms)
     }
 
     /// **A value smoothed**: the new one weighed so that a cycle's half-life is two (1 − 2^−½ ≈ 0.29), the heat and the
@@ -450,12 +476,22 @@ extension Block {
     /// (`Stage.key`) and what they hold (`Block.extent`) — the edges' and the ANE's as the stage loaded them, the steps'
     /// built and named (not written).
     private func form(units: Int, cut: Int?) throws -> (key: String, extent: Stage.Extent) {
-        var loaded = stage.plan.declaration.functions.filter { functions[$0.key] != nil && ($0.key.hasPrefix("edge-") || $0.key.hasPrefix("ane-")) }
-        for (name, spec) in Self.steps(declaration, declaration.used, neural: units * unit, unit: unit, cut: cut) {
-            nonisolated(unsafe) let m = try Self.module(spec)
+        try Self.form(declaration, base: base, units: units, unit: unit, cut: cut, inFlight: stage.plan.declaration.inFlight)
+    }
+
+    /// The edges' and the ANE's functions as the stage loaded them: what every form shares.
+    private var base: [String: Stage.Function] {
+        stage.plan.declaration.functions.filter { functions[$0.key] != nil && ($0.key.hasPrefix("edge-") || $0.key.hasPrefix("ane-")) }
+    }
+
+    private static func form(_ d: Declaration, base: [String: Stage.Function], units: Int, unit: Int, cut: Int?,
+                             inFlight: Int) throws -> (key: String, extent: Stage.Extent) {
+        var loaded = base
+        for (name, spec) in steps(d, d.used, neural: units * unit, unit: unit, cut: cut) {
+            nonisolated(unsafe) let m = try module(spec)
             loaded[name] = Stage.Function(Functions.name(m, prefix: "block"), unit: .gpu) { m }
         }
-        return (Stage.key(loaded.values.map { ($0.asset, $0.unit) }), try Self.extent(loaded, inFlight: stage.plan.declaration.inFlight))
+        return (Stage.key(loaded.values.map { ($0.asset, $0.unit) }), try extent(loaded, inFlight: inFlight))
     }
 
     /// **The estimates of `forms` in flight** (`Stage.estimates`): this Mac's readings, and the share read now under the

@@ -142,8 +142,46 @@ public struct ThisMac: Codable, Sendable, Equatable {
         return "\(sysctl("hw.model")) macOS \(v.majorVersion).\(v.minorVersion).\(v.patchVersion) (\(sysctl("kern.osversion")))"
     }()
 
+    /// **The file as last parsed or written, while it is the one on disk**: its path, inode, size and modification time
+    /// the same, nothing else wrote it since. The flight reads it at every estimate: parsed each time, the 3 MB of an
+    /// M5 Pro's file took 25 ms, the units idle at a cycle's start (30/11/2026); another process's write is a new file
+    /// (`update` renames one beside), seen at the next read.
+    private struct Parsed { let path: String, inode: UInt64, size: Int64, modified: timespec, all: [String: ThisMac] }
+    nonisolated(unsafe) private static var parsed: Parsed?
+    private static let parsedLock = NSLock()
+
+    private static func stamp(_ path: String) -> (inode: UInt64, size: Int64, modified: timespec)? {
+        var s = stat()
+        guard stat(path, &s) == 0 else { return nil }
+        return (UInt64(s.st_ino), Int64(s.st_size), s.st_mtimespec)
+    }
+
+    private static func same(_ d: Parsed, _ path: String, _ t: (inode: UInt64, size: Int64, modified: timespec)) -> Bool {
+        d.path == path && d.inode == t.inode && d.size == t.size
+            && d.modified.tv_sec == t.modified.tv_sec && d.modified.tv_nsec == t.modified.tv_nsec
+    }
+
     private static func all() -> [String: ThisMac] {
-        (try? JSONDecoder().decode([String: ThisMac].self, from: Data(contentsOf: url))) ?? [:]
+        let path = url.path
+        parsedLock.lock()
+        defer { parsedLock.unlock() }
+        guard let before = stamp(path) else { return [:] }
+        if let d = parsed, same(d, path, before) { return d.all }
+        let every = (try? JSONDecoder().decode([String: ThisMac].self, from: Data(contentsOf: url))) ?? [:]
+        // Kept only where the file did not change while it was read.
+        if let after = stamp(path), after.inode == before.inode, after.size == before.size,
+           after.modified.tv_sec == before.modified.tv_sec, after.modified.tv_nsec == before.modified.tv_nsec {
+            parsed = Parsed(path: path, inode: after.inode, size: after.size, modified: after.modified, all: every)
+        }
+        return every
+    }
+
+    /// What `update` wrote, kept as the file parsed: the file it renamed in place, its stamp read after.
+    private static func wrote(_ every: [String: ThisMac]) {
+        let path = url.path
+        parsedLock.lock()
+        defer { parsedLock.unlock() }
+        parsed = stamp(path).map { Parsed(path: path, inode: $0.inode, size: $0.size, modified: $0.modified, all: every) }
     }
 
     /// What this Mac measured under this system.
@@ -168,5 +206,6 @@ public struct ThisMac: Codable, Sendable, Equatable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(every).write(to: url, options: .atomic)
+        wrote(every)
     }
 }
