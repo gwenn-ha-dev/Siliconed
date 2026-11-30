@@ -166,8 +166,12 @@ class Checkpoint:
         self._open = {shard: safe_open(str(directory / shard), framework="pt")
                       for shard in sorted(set(self._shard.values()))}
 
+    def raw(self, key: str) -> torch.Tensor:
+        """The tensor as the file stores it."""
+        return self._open[self._shard[key]].get_tensor(key)
+
     def tensor(self, key: str, dtype: torch.dtype) -> torch.Tensor:
-        t = self._open[self._shard[key]].get_tensor(key)
+        t = self.raw(key)
         return t.to(dtype) if t.is_floating_point() else t
 
     def under(self, prefix: str, dtype: torch.dtype) -> dict:
