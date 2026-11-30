@@ -24,17 +24,23 @@ extension Block {
         if (io.inputs.values.map { $0 } + io.outputs.map(\.1)).contains(where: { $0.offset % Arena.page != 0 }) { await settled() }
         let left = try Run.encode(functions[f]!, stage.stream, inputs: io.inputs, outputs: io.outputs)
         precondition(left.isEmpty, "\(f): outputs no view holds, \(left.keys.sorted())")
-        let end = traced ? Stages.End() : nil
-        let timing = Timing(before: last, encoded: DispatchTime.now().uptimeNanoseconds, done: stage.stream.done(end, flops: flops), end: end, after: streamEnd)
-        if firstCall == nil { began(timing.encoded) }
-        marks[f] = timing.done
-        last = timing.done
-        if traced { streamEnd = end }
+        let timing = counted(f, flops: flops)
         // And its result from off a page is copied back the same way, after the call: the next call reads it once it is, or
         // reads what the call before wrote (measured 19/11 on the mini, a shared form beside the ANE at 512², the rows past
         // the ANE's of a factor a row each, from byte 1024: the attention's gate and keys were the previous block's in
         // one run of two; with this wait, 6 in 6, the same bits and time on a transformer's).
         if io.outputs.contains(where: { $0.1.offset % Arena.page != 0 }) { await settled() }
+        return timing
+    }
+
+    /// **A GPU call just put on the stream, counted** (`encode`, `chain`): its end told to the stream, the function's
+    /// mark and the block's last call, the block's first call, the trace's end.
+    func counted(_ f: String, flops: Int) -> Timing {
+        let end = traced ? Stages.End() : nil
+        let timing = Timing(before: last, encoded: DispatchTime.now().uptimeNanoseconds, done: stage.stream.done(end, flops: flops), end: end, after: streamEnd)
+        if firstCall == nil { began(timing.encoded) }
+        (marks[f], last) = (timing.done, timing.done)
+        if traced { streamEnd = end }
         return timing
     }
 

@@ -92,25 +92,10 @@ extension Stage {
     /// the new functions are first called in (`signal`), not on the lower functions' numbers before the taller ones took
     /// their working memory. `extent`: what the new functions hold, kept beside their reading. `false`: nothing changed.
     public func rekey(_ key: String, expects: Int, extent: Extent? = nil) -> Bool {
-        guard holds(expects: expects) else { return false }
-        return rekeyed(key, expects: expects, extent: extent)
-    }
-
-    /// **Whether functions whose share grows by `expects` would hold** under B beside what is kept now: `rekey`'s rule,
-    /// nothing changed — what a block weighs its shares by before it moves (`Block.admit`).
-    public func holds(expects: Int) -> Bool {
-        let (share, now, current) = read()
-        let extra = max(expects, 0)
-        // Frozen (`beside`): nothing more taken in flight — the stage beside was judged on what this one holds now.
-        return lock.withLock { !frozen && now + (share - current) + promised + extra + left(share) + max(Stage.margin, (share + extra) / 20) <= plan.budget }
-    }
-
-    private func rekeyed(_ key: String, expects: Int, extent: Extent?) -> Bool {
         let (share, now, current) = read()
         let reserve = measured.reserves?[key], extra = max(expects, 0)
         let old = lock.withLock { () -> (key: String, reading: Int, extent: Extent?)? in
-            guard !frozen, now + (share - current) + promised + extra + left(share) + max(Stage.margin, (share + extra) / 20) <= plan.budget
-            else { return nil }
+            guard fits(share: share, now: now, current: current, extra: extra) else { return nil }
             let old = (readingKey, keyed, readingExtent)
             watch?.reset()
             (readingKey, readingExtent, keyed, self.reserve, first) = (key, extent, 0, reserve, nil)
@@ -123,6 +108,19 @@ extension Stage {
         if called(again: true) { Self.keep(reading: old.reading, under: old.key, extent: old.extent, budget: plan.budget, first: !trailing) }
         opened(key)
         return true
+    }
+
+    /// **Whether functions whose share grows by `expects` would hold** under B beside what is kept now: `rekey`'s rule,
+    /// nothing changed — what a block weighs its shares by before it moves (`Block.admit`).
+    public func holds(expects: Int) -> Bool {
+        let (share, now, current) = read()
+        return lock.withLock { fits(share: share, now: now, current: current, extra: max(expects, 0)) }
+    }
+
+    /// `rekey`'s inequality, under the lock. Frozen (`beside`): nothing more taken in flight — the stage beside was
+    /// judged on what this one holds now.
+    private func fits(share: Int, now: Int, current: Int, extra: Int) -> Bool {
+        !frozen && now + (share - current) + promised + extra + left(share) + max(Stage.margin, (share + extra) / 20) <= plan.budget
     }
 
     /// A kept group's heap allocated (or its place failed): no longer promised.

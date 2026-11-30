@@ -53,7 +53,7 @@ extension Runs {
 }
 
 extension Runs {
-    /// **Probe (19/11, temporary): a VAE band's convolution under each layout.** Flux's decoder at 1024², its last level:
+    /// **Probe (19/11, temporary): a VAE band's convolution under each layout.** A decoder's last level:
     /// 128 channels, bands of 16 rows (2¹⁴ positions) over 1024 columns, a 3 × 3 kernel constant. Each case's share and
     /// time: the band viewed in a `[C, H + 2, W]` slab (today's), the band a tensor of its own, the band a page-aligned
     /// view of a contiguous region (rows outermost, `[H + 2, C, W]`, transposed inside the function).
@@ -170,7 +170,7 @@ extension Runs {
 }
 
 extension Runs {
-    /// **Probe (19/11, temporary): a DiT tile's keys written into the whole sequence's.** Z at 1024²: 30 heads of 128, a
+    /// **Probe (19/11, temporary): a DiT tile's keys written into the whole sequence's.** 30 heads of 128, a
     /// tile of 1024 rows, 4128 keys, bf16. The tile's `qkv` `[r, 3·d]` to its keys heads first: into a view of the
     /// sequence's `[1, 30, keys, 128]` with gaps (today's), into a tensor of its own.
     @Test(.enabled(if: metalEnabled && ProcessInfo.processInfo.environment["SILICORE_LAYOUT_PROBE"] != nil))
@@ -203,7 +203,7 @@ extension Runs {
 }
 
 extension Runs {
-    /// **Probe (19/11, temporary): a DiT tile read from and written into the whole stream.** Z at 1024²: the stream
+    /// **Probe (19/11, temporary): a DiT tile read from and written into the whole stream.** The stream
     /// `[4128, 3840]` bf16, a tile of 1024 rows from row 2048, a product by `[3840, 3840]`. The tile a view of the
     /// stream's buffer (today's), against a tensor of its own.
     @Test(.enabled(if: metalEnabled && ProcessInfo.processInfo.environment["SILICORE_LAYOUT_PROBE"] != nil))
@@ -252,7 +252,7 @@ extension Runs {
 }
 
 extension Runs {
-    /// **Probe (19/11, temporary): the keys token-first.** Z at 1024²: 4128 keys, 30 heads of 128, a tile of 1024 rows
+    /// **Probe (19/11, temporary): the keys token-first.** 4128 keys, 30 heads of 128, a tile of 1024 rows
     /// from row 2048. Today the tile writes its keys heads-first into the sequence's `[1, 30, keys, 128]` through a view
     /// with gaps, and the attention reads them whole. Token-first, `[1, keys, 30, 128]`: the tile writes a block of its
     /// own pages, no transpose, and the attention transposes them inside, before the composite. Bar set before: taken if

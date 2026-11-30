@@ -10,7 +10,7 @@ import Testing
 /// these functions (`Stage.signal`); a row through the layers must give that signal as a pass does, at every turn,
 /// until the stage keeps. Measured 20/11 on the mini before the fix: `through` gave it once, on its first row, so a
 /// writing whose functions this Mac had not met kept nothing and read its 36 layers through the ring at every token
-/// (Qwen3-VL-8B in bf16: 1.5 tokens/s against 10.6 once the reserve was read).
+/// (a model of 8B in bf16: 1.5 tokens/s against 10.6 once the reserve was read).
 ///
 /// Four bf16 layers of a product, B far above them, `this-mac.json` a file of its own and empty. The bar was written
 /// before the run: every layer kept after six rows.

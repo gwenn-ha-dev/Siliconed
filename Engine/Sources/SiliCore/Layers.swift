@@ -185,16 +185,10 @@ extension Block {
             given[name] = value
         }
         let left = try Run.encode(functions[f]!, stage.stream, inputs: [:], chained: given, outputs: io.outputs)
-        let end = traced ? Stages.End() : nil, encoded = DispatchTime.now().uptimeNanoseconds
-        let done = stage.stream.done(end, flops: signatures[f]?.flops ?? 0)
-        (marks[f], last) = (done, done)
-        executed(gpu: signatures[f]?.flops ?? 0)
-        if firstCall == nil { began(encoded) }
-        if traced {
-            recorded.append(Recorded(call: Stages.Called(kind: .edge, step: name, group: traceGroup, place: traceGroup * Self.places - 1,
-                                                         flops: signatures[f]?.flops ?? 0), end: end, after: streamEnd, encoded: encoded))
-            streamEnd = end
-        }
+        let n = signatures[f]?.flops ?? 0
+        let timing = counted(f, flops: n)
+        executed(gpu: n)
+        if traced { trace(.edge, name, group: traceGroup, place: traceGroup * Self.places - 1, rows: 0, flops: n, timing) }
         return left
     }
 }

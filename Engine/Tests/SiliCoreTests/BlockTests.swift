@@ -162,7 +162,7 @@ import Testing
     }
 
     /// **The best share is on its unit's grid**: the cycle ran at 3072 rows; 1024's grid has 3.0 s at best, 512's 2.5 s
-    /// at 2560 rows — a share the taller unit cannot take (MOSS-Image on the M1 Pro, 25/11/2026: 8.55 s a step at 2560
+    /// at 2560 rows — a share the taller unit cannot take (measured on the M1 Pro, 25/11/2026: 8.55 s a step at 2560
     /// against 9.15 at 3072).
     @Test func theBestShareIsOnItsUnitsGrid() {
         typealias C = Block.Timed
@@ -276,7 +276,7 @@ import Testing
 
     /// **The share of none, predicted from a cycle at a share and κ** (`ThisMac.Capacity.alone`): the GPU's past rows over
     /// every row, κ times faster alone, its `gpu` steps as they were; and κ read back from the cycle at 0 it predicts.
-    /// Z-Image Compact 1024² on the M1 Pro (25/11/2026): the GPU beside the ANE at 2048 rows 6.60 s for 2108 rows a layer,
+    /// A block on int8 codes, 4156 rows, on the M1 Pro (25/11/2026): the GPU beside the ANE at 2048 rows 6.60 s for 2108 rows a layer,
     /// its `gpu` steps 3.15 s; at 0, 16.14 s: κ 1.00.
     @Test func theShareOfNoneIsPredictedByKappa() {
         typealias C = Block.Timed
@@ -296,7 +296,7 @@ import Testing
     }
 
     /// **Between none and the share measured, the GPU's seconds a row on a straight line** from 1/κ of them to them: the
-    /// GPU slows as the ANE beside it takes more. Krea 2 Standard 1024² on the M5 Pro (25/11/2026): at 2048 rows the ANE
+    /// GPU slows as the ANE beside it takes more. A bf16 block of 4096 rows on the M5 Pro (25/11/2026): at 2048 rows the ANE
     /// 6.55 s, the GPU beside 2.93 for 2048 rows, its `gpu` steps 1.00; at 0, 5.40 s; 1024 rows told took 4.82. The
     /// constant predicted 1024 at 5.40, no faster than none, and the share of none stayed.
     @Test func theGPUSlowsAsTheANETakesMore() {
@@ -314,22 +314,22 @@ import Testing
     }
 
     /// **κ not known yet, at its bound** (`Block.aloneAtMost`): the share of none visited only where it could win with it.
-    /// Z-Image Compact 1024² on the M1 Pro (ρ 1.69): none 9.66 s at best against 8.15 at 2560 rows, never visited (the
-    /// visit cost its first render 16 s); Krea 2 Standard 1024² on the M5 Pro (ρ ≈ 0.3): none 3.93 at best against 4.30 at
+    /// The block on codes on the M1 Pro (ρ 1.69): none 9.66 s at best against 8.15 at 2560 rows, never visited (the
+    /// visit cost its first run 16 s); the bf16 block on the M5 Pro (ρ ≈ 0.3): none 3.93 at best against 4.30 at
     /// 1024, visited, and once κ is measured (1.33) left: 5.40 against 4.85.
     @Test func theShareOfNoneIsVisitedWhereItCouldWin() {
         typealias C = Block.Timed
-        let z: [[C]] = [[C(kind: .neural, step: "ffn", phase: 0, rows: 2048, seconds: 3.84),
+        let codes: [[C]] = [[C(kind: .neural, step: "ffn", phase: 0, rows: 2048, seconds: 3.84),
                          C(kind: .past, step: "ffn", phase: 0, rows: 2108, seconds: 6.60),
                          C(kind: .fixed, step: "heads", phase: 1, rows: 4156, seconds: 3.15)]]
-        let m1 = Block.zeroAgainstBest(z, measured: 2048, unit: 512, shareable: 4096, alone: nil)
+        let m1 = Block.zeroAgainstBest(codes, measured: 2048, unit: 512, shareable: 4096, alone: nil)
         #expect(abs(m1.zero - 9.656) < 0.001 && abs(m1.best - 8.147) < 0.001)
-        let krea: [[C]] = [[C(kind: .neural, step: "ffn", phase: 0, rows: 2048, seconds: 6.55),
+        let bf16: [[C]] = [[C(kind: .neural, step: "ffn", phase: 0, rows: 2048, seconds: 6.55),
                             C(kind: .past, step: "ffn", phase: 0, rows: 2048, seconds: 2.93),
                             C(kind: .fixed, step: "heads", phase: 1, rows: 4096, seconds: 1.00)]]
-        let m5 = Block.zeroAgainstBest(krea, measured: 2048, unit: 1024, shareable: 4096, alone: nil)
+        let m5 = Block.zeroAgainstBest(bf16, measured: 2048, unit: 1024, shareable: 4096, alone: nil)
         #expect(abs(m5.zero - 3.93) < 0.001 && abs(m5.best - 4.296) < 0.001)
-        let known = Block.zeroAgainstBest(krea, measured: 2048, unit: 1024, shareable: 4096, alone: 1.332)
+        let known = Block.zeroAgainstBest(bf16, measured: 2048, unit: 1024, shareable: 4096, alone: 1.332)
         #expect(known.zero > known.best)
     }
 
