@@ -232,7 +232,7 @@ extension Stage {
     public static func open(_ device: MTLDevice, _ declaration: Declaration, files: [SafeTensors], budget: Int, depth: Int = 2,
                             measured: ThisMac = .current) async throws -> Stage {
         let choice = try chosen(declaration, files: files, budget: budget, depth: depth, measured: measured)
-        let p = try planned(measured: measured) { floor in try ((), choice(floor)) }
+        let p = try await planned(measured: measured) { floor in try ((), choice(floor)) }
         return try await Stage(device, plan: p.plan, files: files, measured: measured, opening: p.opening)
     }
 

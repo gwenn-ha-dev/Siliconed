@@ -69,7 +69,7 @@ extension Runs {
         var got: [(group: String, y: [UInt16])] = []
         for _ in 0..<3 {
             for (i, g) in names.enumerated() {
-                let held = try stage.acquire(g)
+                let held = try await stage.acquire(g)
                 try await call(stage.functions["product"]!, stage, held)
                 stage.release(held)
                 if i == 1 { stage.signal() }
@@ -79,8 +79,8 @@ extension Runs {
         }
         let peak = watch.peak, kept = stage.kept
         watch.stop()
-        stage.close()
-        let settled = Stage.settle()
+        await stage.close()
+        let settled = await Stage.settle()
 
         // The same function on each group's weights read apart, the same input.
         let entries: [Weights.Entry] = [("w", "a", .codes)]

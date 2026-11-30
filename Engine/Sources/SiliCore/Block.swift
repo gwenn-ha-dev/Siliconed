@@ -336,7 +336,11 @@ public final class Block: @unchecked Sendable {
         for r in d.perRow where r.next != nil { current[r.name] = 0 }
     }
 
-    /// A block its owner lets go unclosed (an error past its opening: a low rank refused) is closed all the same; one
-    /// closed already lets nothing go twice (`Stage.close` gives what its first close left).
-    deinit { close() }
+    /// A block its owner lets go unclosed (an error past its opening: a low rank refused) keeps and tells what a close
+    /// would, unwaited: its stage goes unclosed once the copies that hold it are done (`Stage.deinit`). One closed
+    /// already keeps nothing twice.
+    deinit {
+        stage.stopPeeking()
+        finish()
+    }
 }

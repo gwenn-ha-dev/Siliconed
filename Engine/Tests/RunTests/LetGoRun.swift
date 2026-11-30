@@ -44,12 +44,12 @@ extension Runs {
             let stage = try await Stage.open(bench.device, d, files: [file], budget: 1 << 40)
             floors.append(stage.plan.floor)
             try await call(stage.functions["product"]!, stage)
-            let settled = autoreleasepool { () -> Stage.Settled in
+            autoreleasepool {
                 let p = stage.pointer("big")
                 for i in stride(from: 0, to: big, by: Arena.page) { p.storeBytes(of: UInt8(truncatingIfNeeded: i), toByteOffset: i, as: UInt8.self) }
-                stage.close()
-                return Stage.settle()
             }
+            await stage.close()
+            let settled = await Stage.settle()
             print("let go \(round): floor \(Memory.mib(stage.plan.floor)), P \(Memory.mib(stage.plan.p)), \(settled.line), lingering \(Memory.mib(Arena.lingering))")
             #expect(settled.within, "round \(round): \(settled.line)")
             #expect(Arena.lingering == 0, "round \(round): \(Memory.mib(Arena.lingering)) held")

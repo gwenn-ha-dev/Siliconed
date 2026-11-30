@@ -39,7 +39,7 @@ package enum FluxVAEEncoder {
         let budget = MemoryBudget.machineCeiling()
         let mean = try blocking {
             let (pass, _) = try await FluxVAEDecoder.vae.open(.encode, path: path, height: image.height, width: image.width, budget: budget)
-            defer { pass.stage.close() }
+            defer { await pass.stage.close() }
             return try await pass.encode(image.pixels)
         }
         return normalized(mean)

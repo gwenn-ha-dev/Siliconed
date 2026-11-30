@@ -424,5 +424,5 @@ package final class MiniMaxH3ViTDecoder {
     }
 
     /// Everything let go.
-    package func close() { layers.close() }
+    package func close() async { await layers.close() }
 }

@@ -84,7 +84,7 @@ public final class BandStage: @unchecked Sendable {
     public static func open(_ c: Candidates) async throws -> BandStage {
         guard let device = MTLCreateSystemDefaultDevice() else { throw Failure("no Metal device") }
         let began = DispatchTime.now().uptimeNanoseconds
-        var p = try Stage.planned { floor in
+        var p = try await Stage.planned { floor in
             let choice = try choice(c, floor: floor)
             return (choice, choice.plan)
         }
@@ -116,7 +116,7 @@ public final class BandStage: @unchecked Sendable {
     public static func read(_ c: Candidates) async throws {
         guard unread(c) else { return }
         let stage = try await open(c)
-        defer { _ = stage.stage.close() }
+        defer { _ = await stage.stage.close() }
         _ = try await stage.run(keeping: [], each: 2)
     }
 
@@ -210,7 +210,7 @@ public final class BandStage: @unchecked Sendable {
             for (n, s, t) in sig.inputs { inputs[n] = bind(n, s, t) }
             let outputs = sig.outputs.map { n, s, t in (n, bind(n, s, t)) }
             if flight.count == Self.inFlight { landed(await flight.removeFirst().value) }
-            let left = try Run.encode(functions[call.function]!, stream, inputs: inputs, outputs: outputs)
+            let left = try await Run.encode(functions[call.function]!, stream, inputs: inputs, outputs: outputs)
             precondition(left.isEmpty, "\(call.function.key): outputs no view holds, \(left.keys.sorted())")
             let at = DispatchTime.now().uptimeNanoseconds
             if first == nil {

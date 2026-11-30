@@ -39,7 +39,7 @@ enum H3Stages {
         let path = try component("video-vae.safetensors"), values = Array(latent)
         let video = try blocking { () async throws -> [Float] in
             let decoder = try await H3VAEDecoder.open(path: path, latentHeight: h, latentWidth: w, budget: MemoryBudget.machineCeiling(), pending: 0)
-            defer { decoder.close() }
+            defer { await decoder.close() }
             print("h3 vae: " + decoder.described)
             // The frames laid as the golden's `[3, F, H, W]`.
             let frames = H3VAEDecoder.frames(latentFrames: count), plane = 256 * h * w
@@ -159,7 +159,7 @@ enum H3Stages {
         let path = try component("audio-vae.safetensors"), values = Array(latent), latents = entry.shape[2]
         let audio = try blocking { () async throws -> [Float] in
             let decoder = try await H3AudioDecoder.open(path: path, latents: latents, budget: MemoryBudget.machineCeiling())
-            defer { decoder.close() }
+            defer { await decoder.close() }
             print("h3 audio: " + decoder.described)
             var out: [Float] = []
             try await decoder.waveforms(values) { out = Array($0) }
@@ -193,7 +193,7 @@ enum H3Stages {
         try blocking { () async throws in
             let decoder = try await H3VAEDecoder.open(path: videoPath, latentHeight: h, latentWidth: w, budget: MemoryBudget.machineCeiling(),
                                                       pending: Movie.held(width: 16 * w, height: 16 * h))
-            defer { decoder.close() }
+            defer { await decoder.close() }
             let movie = try Movie(path: path, width: 16 * w, height: 16 * h, framesPerSecond: 24, sound: nil)
             do {
                 try await decoder.frames(values, count: count) { _, frame in try await movie.append(frame) }
@@ -269,7 +269,7 @@ enum H3Stages {
         let (velocity, refined): ((video: [Float], audio: [Float]), [Float]) = try {
             let denoiser = try H3Denoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), frames: frames,
                                           latentHeight: h, latentWidth: w, audio: a, loras: stack, boundaries: true)
-            defer { denoiser.close() }
+            defer { _ = try? blocking { await denoiser.close() } }
             print("h3 dit-lora: " + denoiser.described)
             return (try denoiser.velocity(Array(latent), audio: Array(audio), step: step), denoiser.text!)
         }()
@@ -373,7 +373,7 @@ enum H3Stages {
             let denoiser = try H3Denoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), frames: frames,
                                           latentHeight: h, latentWidth: w, audio: a, anchors: anchors,
                                           pictures: pictures, boundaries: true)
-            defer { denoiser.close() }
+            defer { _ = try? blocking { await denoiser.close() } }
             if keyframe { try denoiser.hold(conditions) }
             print("h3 \(kind): " + denoiser.described)
             return (try denoiser.velocity(Array(latent), audio: Array(audio), step: step, taps: buffers), denoiser.text!)
@@ -441,7 +441,7 @@ enum H3Stages {
         report.add(Judge.bound("update", worst, 1e-6, unit: "max |Δ|"))
         let denoiser = try H3Denoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), frames: shape.latentFrames,
                                       latentHeight: h, latentWidth: w, audio: shape.audio)
-        defer { denoiser.close() }
+        defer { _ = try? blocking { await denoiser.close() } }
         print("h3 trajectory: " + denoiser.described)
         denoiser.expect(evaluations: steps)
         for i in 0..<steps {

@@ -99,7 +99,7 @@ enum AnimaStages {
         let tapped = try blocking {
             let dit = try await AnimaEvaluation.open(path, geometry: geometry, taps: true, budget: MemoryBudget.machineCeiling())
             print("\(model) block: " + dit.described)
-            defer { print("let go: \(dit.close().line)") }
+            defer { print("let go: \(await dit.close().line)") }
             try await dit.prompt(Array(context), rows: rows)
             try await dit.blockZero(x: Array(x), temb: Array(temb), embedded: Array(embedded))
             return dit.tapped
@@ -139,7 +139,7 @@ enum AnimaStages {
         let (velocity, tapped) = try blocking {
             let dit = try await AnimaEvaluation.open(path, geometry: geometry, taps: true, budget: MemoryBudget.machineCeiling())
             print("\(model) dit: " + dit.described)
-            defer { print("let go: \(dit.close().line)") }
+            defer { print("let go: \(await dit.close().line)") }
             try await dit.prompt(Array(context), rows: rows)
             // The bf16 reference is told its timestep in bf16 (`timestep.to(half)`).
             let v = try await dit.evaluate(Array(latent), time: BFloat.round(sigma[0]), taps: Set(AnimaCosmosDiT.Tap.blocks.keys))
@@ -338,7 +338,7 @@ enum AnimaStages {
             let dit = try await AnimaEvaluation.open(path, geometry: AnimaEvaluation.Geometry(height: h, width: w, context: rows), loras: stack,
                                                      budget: MemoryBudget.machineCeiling())
             print("\(model) dit-lora: " + dit.described)
-            defer { dit.close() }
+            defer { await dit.close() }
             try await dit.prompt(Array(context), rows: rows)
             // The bf16 reference is told its timestep in bf16 (`timestep.to(half)`).
             let v = try await dit.evaluate(Array(latent), time: BFloat.round(sigma[0]), taps: Set(AnimaCosmosDiT.Tap.blocks.keys))

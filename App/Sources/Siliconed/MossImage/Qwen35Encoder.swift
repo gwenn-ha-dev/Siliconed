@@ -177,7 +177,7 @@ package struct Qwen35Encoder: Sendable {
             guard let device = MTLCreateSystemDefaultDevice() else { throw Failure("no Metal device") }
             let declaration = e.declaration(rows: rows, path: path)
             let layers = try await Layers.open(device, declaration, files: [file], budget: MemoryBudget.machineCeiling())
-            defer { layers.close() }
+            defer { await layers.close() }
             return try await e.encode(ids, layers, file: file, rows: rows, path: path, taps: taps)
         }
     }

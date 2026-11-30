@@ -22,7 +22,7 @@ extension Runs {
         let y = View(buffer: arena.buffer(arena.take(n * 2)), type: .float16, shape: [n])
         var returned = 0
         for _ in 0..<20_000 {
-            #expect(try Run.encode(f, bench.stream, inputs: ["x": x], outputs: [("y", y)]).isEmpty)
+            #expect(try await Run.encode(f, bench.stream, inputs: ["x": x], outputs: [("y", y)]).isEmpty)
             for w in (0..<4).map({ _ in bench.stream.done() }) { _ = await w.value; returned += 1 }
         }
         #expect(returned == 80_000)

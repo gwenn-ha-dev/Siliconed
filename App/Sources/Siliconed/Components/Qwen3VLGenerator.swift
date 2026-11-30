@@ -102,7 +102,7 @@ package final class Qwen3VLGenerator {
         let table = try encoder.table(file)
         let shape = Qwen3Head.Shape(rows: 1, input: false), model = encoder
         let layers = try await encoder.open(file, a, rows: rows, writing: .init(capacity: capacity), head: shape)
-        defer { layers.close() }
+        defer { await layers.close() }
         let head = try await Qwen3Head(shape, encoder, a, layers: layers, file: file)
         timings.preparation = Date().timeIntervalSince(started)
         started = Date()
@@ -156,7 +156,7 @@ package final class Qwen3VLGenerator {
         let table = try encoder.table(file)
         let shape = Qwen3Head.Shape(rows: rows, input: true), model = encoder
         let layers = try await encoder.open(file, a, rows: try Qwen3Encoder.palier(ids.count), head: shape)
-        defer { layers.close() }
+        defer { await layers.close() }
         let head = try await Qwen3Head(shape, encoder, a, layers: layers, file: file)
         try await encoder.embed(layers, a, ids, pictures: read, table: table, file: file)
         try await layers.forward(after: { i in

@@ -282,7 +282,7 @@ package struct Qwen3VLVision {
                 // The pixels live in the picture's pages: it is held until the run has copied them.
                 try await vision.run(layers, pixels: UnsafeBufferPointer(picture.values), positions: positions, into: &out)
                 withExtendedLifetime(picture) {}
-                layers.close()
+                await layers.close()
                 for (name, values) in out { rows[name, default: []] += values }
             }
             return rows

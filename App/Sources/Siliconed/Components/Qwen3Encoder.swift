@@ -101,7 +101,7 @@ package struct Qwen3Encoder {
         var made = Dictionary(uniqueKeysWithValues: names.map { ($0, [Float](repeating: 0, count: n * width)) })
         do {
             let layers = try await open(file, a, rows: try Qwen3Encoder.palier(n))
-            defer { layers.close() }
+            defer { await layers.close() }
             try await embed(layers, a, ids, pictures: pictures, table: table, file: file)
             try await layers.forward(before: { i in
                 if entries.contains(i) { await layers.values("x", rows: 0..<n, into: &made["layer\(i)_in"]!) }

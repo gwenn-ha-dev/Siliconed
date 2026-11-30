@@ -67,7 +67,7 @@ enum BandStages {
             let start = Date()
             let (image, plan, p) = try blocking { () async throws -> ([Float], FluxVAEPlan, SiliCore.Stage.Plan) in
                 let (pass, _) = try await vae.open(.decode, path: vaePath, height: h, width: w, budget: budget, positions: forced > 0 ? forced : nil)
-                defer { pass.stage.close() }
+                defer { await pass.stage.close() }
                 return (try await pass.decode(values), pass.plan, pass.stage.plan)
             }
             let seconds = Date().timeIntervalSince(start), peak = watch.peak
@@ -133,7 +133,7 @@ enum BandStages {
             let admitted = try Decoder.admit(path: vae, latentHeight: h, latentWidth: w, budget: machine)
             let (whole, preferred, wholeP) = try blocking { () async throws -> ([Float], Int, Int) in
                 let run = try await Decoder.open(admitted)
-                defer { run.stage.close() }
+                defer { await run.stage.close() }
                 return (try await run.pixels(input), run.positions, run.stage.plan.p)
             }
             let wholeSeconds = Date().timeIntervalSince(start), budget = given ?? wholeP / 4 * 3
@@ -145,7 +145,7 @@ enum BandStages {
             let small = try Decoder.admit(path: vae, latentHeight: h, latentWidth: w, budget: budget)
             let (banded, positions, p) = try blocking { () async throws -> ([Float], Int, SiliCore.Stage.Plan) in
                 let run = try await Decoder.open(small)
-                defer { run.stage.close() }
+                defer { await run.stage.close() }
                 return (try await run.pixels(input), run.positions, run.stage.plan)
             }
             let bandedSeconds = Date().timeIntervalSince(start), peak = watch.peak

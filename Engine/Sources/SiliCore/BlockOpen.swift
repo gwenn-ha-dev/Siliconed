@@ -34,7 +34,7 @@ extension Block {
         let began = DispatchTime.now().uptimeNanoseconds
         let o = try opening(d, files: files, budget: budget, share: share, measured: measured)
         let named = Functions.seconds(since: began)
-        var p = try Stage.planned(measured: measured) { floor in
+        var p = try await Stage.planned(measured: measured) { floor in
             let j = try o.judged(on: floor + pending, measured: measured)
             return (j, j.plans[j.height])
         }

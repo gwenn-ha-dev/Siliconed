@@ -235,7 +235,9 @@ package final class H3Decoder: RenderDecoder {
     private var audio: H3AudioDecoder?
 
     private init(_ admitted: Admitted, audio: H3AudioDecoder) { (self.admitted, self.audio) = (admitted, audio) }
-    deinit { audio?.close() }
+    /// The audio's decoder no movie took (the render failed or stopped before its decoding): closed all the same, by a
+    /// task of its own — a `deinit` does not wait.
+    deinit { if let audio { let held = UncheckedSendable(audio); Task { await held.value.close() } } }
 
     /// Whether both VAEs hold under `budget`, each alone over the floor the render gives back.
     static func admit(video: String, audio: String, shape: H3Render.Shape, format: Movie.Format, budget: Int) throws -> Admitted {
@@ -268,7 +270,7 @@ package final class H3Decoder: RenderDecoder {
         }
         var samples: [Float] = []
         do {
-            defer { decoder.close() }
+            defer { await decoder.close() }
             try await decoder.waveforms(rows) { samples = Array($0) }
         }
         let sound = Movie.Sound(samples: samples, channels: H3AudioDecoder.channels, rate: H3AudioDecoder.sampleRate)
@@ -285,7 +287,7 @@ package final class H3Decoder: RenderDecoder {
             // The movie made once the decoder's plan counted it whole (`Movie.held`), its buffers born as frames go in.
             let video = try await H3VAEDecoder.open(path: a.video, latentHeight: shape.latentHeight, latentWidth: shape.latentWidth, budget: a.budget,
                                                     pending: Movie.held(width: width, height: height))
-            defer { video.close() }
+            defer { await video.close() }
             let movie = try Movie(path: path, width: width, height: height, framesPerSecond: H3Render.framesPerSecond,
                                   format: a.format, sound: sound)
             do {

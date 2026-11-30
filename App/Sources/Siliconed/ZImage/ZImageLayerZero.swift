@@ -130,7 +130,7 @@ package enum ZImageLayerZero {
         precondition(x.count == rows * d && adaln.count == c.adalnDim, "x of \(x.count) values for \(rows) rows, adaln of \(adaln.count)")
         let block = try await Block.open(device, ZImageTransformer.declaration(g, arithmetic, part: .tapped), files: [file],
                                          budget: MemoryBudget.machineCeiling(), share: .gpu)
-        defer { block.close() }
+        defer { await block.close() }
         await give(block, g, form, x: x, adaln: adaln)
         try await run(block, form: form, tapped: true)
 

@@ -252,7 +252,7 @@ package enum ZImageLowRankCheck {
         func opened(ranks: [String: Int], part: ZImageTransformer.Part, share: Block.Share, _ body: (Block) async throws -> Void) async throws {
             let block = try await Block.open(device, ZImageTransformer.declaration(g, arithmetic, ranks: ranks, part: part), files: [file],
                                              budget: MemoryBudget.machineCeiling(), share: share)
-            defer { block.close() }
+            defer { await block.close() }
             for (p, r) in ranks {
                 let b = LowRank.bytes(inn: shapes[p]!.inn, out: shapes[p]!.out, rank: r, element: element)
                 memset(await block.pointer(factor(p, "down")), 0, b.down)

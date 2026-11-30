@@ -56,7 +56,7 @@ package final class H3ImageVAEDecoder {
     }
 
     /// Everything let go.
-    package func close() { decoder.close() }
+    package func close() async { await decoder.close() }
 }
 
 extension MiniMaxH3ViT {

@@ -161,7 +161,7 @@ enum H3ImageStages {
         let (velocity, refined): ([Float], [Float]) = try {
             let denoiser = try H3ImageDenoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)),
                                                latentHeight: h, latentWidth: w, boundaries: true)
-            defer { denoiser.close() }
+            defer { _ = try? blocking { await denoiser.close() } }
             print("h3-image dit: " + denoiser.described)
             return (try denoiser.velocity(Array(latent), step: 0, taps: buffers), denoiser.text!)
         }()
@@ -214,7 +214,7 @@ enum H3ImageStages {
         let (velocity, refined): ([Float], [Float]) = try {
             let denoiser = try H3ImageDenoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), loras: stack,
                                                latentHeight: h, latentWidth: w, boundaries: true)
-            defer { denoiser.close() }
+            defer { _ = try? blocking { await denoiser.close() } }
             print("h3-image dit-lora: " + denoiser.described)
             return (try denoiser.velocity(Array(latent), step: 0), denoiser.text!)
         }()
@@ -262,7 +262,7 @@ enum H3ImageStages {
         report.add(Judge.schedule(H3ImageDenoisingModule(map: path).sigmas(steps: 6), sigmas))
         let denoiser = try H3ImageDenoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)),
                                            latentHeight: h, latentWidth: w)
-        defer { denoiser.close() }
+        defer { _ = try? blocking { await denoiser.close() } }
         print("h3-image trajectory: " + denoiser.described)
         denoiser.expect(evaluations: sigmas.count - 1)
         try report.trajectory(reference, steps: sigmas.count - 1, half: half, columns: h * w, name: { "velocity_\($0)" }) { step, latent in
@@ -315,7 +315,7 @@ enum H3ImageStages {
         let path = try vaePath(), values = Array(latent)
         let image = try blocking { () async throws -> [Float] in
             let decoder = try await H3ImageVAEDecoder.open(path: path, latentHeight: h, latentWidth: w, budget: MemoryBudget.machineCeiling())
-            defer { decoder.close() }
+            defer { await decoder.close() }
             print("h3-image vae: " + decoder.described)
             return try await decoder.picture(values)
         }
@@ -528,7 +528,7 @@ enum H3ImageStages {
         let (velocity, refined): ([Float], [Float]) = try {
             let denoiser = try H3ImageDenoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), latentHeight: h, latentWidth: w,
                                                references: references, pictures: pictures, boundaries: true)
-            defer { denoiser.close() }
+            defer { _ = try? blocking { await denoiser.close() } }
             print("h3-image dit-edit: " + denoiser.described)
             try denoiser.hold(conditions)
             return (try denoiser.velocity(Array(latent), step: 0, taps: buffers), denoiser.text!)

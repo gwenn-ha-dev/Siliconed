@@ -26,7 +26,7 @@ extension Runs {
         let file = try SafeTensors(try weightsFile("shared-block.safetensors", [("L.w", "BF16", [64, 64], [UInt8](repeating: 0, count: 64 * 64 * 2))]))
         func run(_ share: Block.Share) async throws -> [Float] {
             let block = try await Block.open(bench.device, Self.sharedDeclaration(rows: rows, heads: heads, hd: hd), files: [file], budget: 1 << 40, share: share)
-            defer { block.close() }
+            defer { await block.close() }
             let p = await block.rows("input").bindMemory(to: Float16.self, capacity: rows * d)
             for i in 0..<rows * d { p[i] = Float16(x[i]) }
             try await block.call("enter")

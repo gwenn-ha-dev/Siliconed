@@ -81,7 +81,7 @@ final class Qwen3Head {
             stretches["logits\(k)"] = .tensor("logits\(k)")
             if arithmetic.half { stretches["w_scale\(k)"] = .tensor("head_s\(k)") }
         }
-        try layers.chain("head", bind: bind.merging(stretches) { a, _ in a }, values: values)
+        try await layers.chain("head", bind: bind.merging(stretches) { a, _ in a }, values: values)
         await layers.finish()
     }
 

@@ -255,7 +255,7 @@ package final class H3ImageDenoiser {
     package var block: Block { session.block }
 
     /// Everything let go.
-    package func close() { session.close() }
+    package func close() async { await session.close() }
 }
 
 extension H3ImageDenoiser: BlockDenoiser {

@@ -30,11 +30,14 @@ extension Stage {
     /// **The wait for what the stages let go**: until the footprint is back within `margin` of the rest, 2 s at most;
     /// past them, what is left lies in the floors that follow. What it left, against the rest.
     @discardableResult
-    public static func settle() -> Settled {
+    public static func settle() async -> Settled {
         let t = DispatchTime.now().uptimeNanoseconds
         var f = Memory.footprint()
         let rest = restLock.withLock { resting } ?? f
-        while f > rest + margin && Functions.seconds(since: t) < 2 { usleep(2000); f = Memory.footprint() }
+        while f > rest + margin && Functions.seconds(since: t) < 2 {
+            try? await Task.sleep(for: .milliseconds(2))
+            f = Memory.footprint()
+        }
         restLock.withLock { resting = nil }
         return Settled(footprint: f, before: rest, seconds: Functions.seconds(since: t), alive: Arena.alive, held: Arena.lingering)
     }
@@ -56,13 +59,13 @@ extension Stage {
     /// client's forms judged there, `Plan.on`, `choose`); called on the footprint now, and where what the stages before
     /// let go still trails, on the rest too: the same choice and functions read on this Mac, the plan on now, no wait;
     /// else the wait (`settle`), then the plan on the footprint it leaves.
-    public static func planned<T>(measured: ThisMac = .current, _ plan: (_ floor: Int) throws -> (T, Plan)) throws -> (value: T, plan: Plan, opening: Opening) {
+    public static func planned<T>(measured: ThisMac = .current, _ plan: (_ floor: Int) throws -> (T, Plan)) async throws -> (value: T, plan: Plan, opening: Opening) {
         var opening = Opening()
         opening.start = DispatchTime.now().uptimeNanoseconds
         // Opened ahead (`Ahead`): beside the stage the client said, where B holds them both (`beside`); else after it.
         if let ahead = Self.ahead {
             let t = DispatchTime.now().uptimeNanoseconds
-            let said = try ahead.wait()
+            let said = try await ahead.wait()
             opening.ahead = Functions.seconds(since: t)
             switch said {
             case .stage(let w):
@@ -71,9 +74,9 @@ extension Stage {
                     opening.trailing = true
                     return (b.value, b.plan, opening)
                 }
-                opening.after = awaitClose([w])
+                opening.after = await awaitClose([w])
             case .after(let all):
-                opening.after = awaitClose(all)
+                opening.after = await awaitClose(all)
             case .alone:
                 break
             }
@@ -88,7 +91,7 @@ extension Stage {
             opening.trailing = true
             return (a.0, a.1, opening)
         }
-        opening.waited = settle().seconds
+        opening.waited = await settle().seconds
         let (v, p) = try plan(Memory.floor())
         return (v, p, opening)
     }

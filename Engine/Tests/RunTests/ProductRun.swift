@@ -124,8 +124,8 @@ extension Runs {
         m.outputs = [("y", b.binary(.add, b.binary(.mul, m.argument("x"), b.scalar(2, .f16)), b.scalar(1, .f16)))]
         let f = try await Functions.load(try Functions.asset(m, "run-chain"))
         var value = Run.value(View(buffer: arena.buffer(x), type: .float16, shape: [n]))
-        for _ in 0..<7 { value = try Run.encode(f, bench.stream, inputs: [:], chained: ["x": value], outputs: [])["y"]! }
-        let left = try Run.encode(f, bench.stream, inputs: [:], chained: ["x": value], outputs: [("y", View(buffer: arena.buffer(y), type: .float16, shape: [n]))])
+        for _ in 0..<7 { value = try await Run.encode(f, bench.stream, inputs: [:], chained: ["x": value], outputs: [])["y"]! }
+        let left = try await Run.encode(f, bench.stream, inputs: [:], chained: ["x": value], outputs: [("y", View(buffer: arena.buffer(y), type: .float16, shape: [n]))])
         #expect(left.isEmpty)
         await Run.finish(bench.stream)
         let got = arena.halves(y, n), want = (0..<n).map { i -> Float in (0..<8).reduce(Float(i % 7)) { v, _ in 2 * v + 1 } }

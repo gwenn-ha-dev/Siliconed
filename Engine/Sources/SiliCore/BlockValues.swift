@@ -84,10 +84,16 @@ extension Block {
 
     /// Everything let go, no wait (`Stage.close`): the functions the block loaded itself first.
     @discardableResult
-    public func close() -> Stage.Settled {
+    public func close() async -> Stage.Settled {
         // A copy prepared ahead writes into the arena: done, or its wait for the ring's next use given up, first.
         stage.stopPeeking()
-        copier.sync {}
+        await marker().value
+        finish()
+        return await stage.close()
+    }
+
+    /// **What the block keeps and tells at its end**, its functions let go; twice, nothing kept or told twice.
+    func finish() {
         let end = DispatchTime.now().uptimeNanoseconds
         // A run that ended on its measured cycle at 0 rows: decided here, the next opening at the share kept.
         if case .measured(let rows, let seconds) = zero, let b = begun {
@@ -103,6 +109,5 @@ extension Block {
             firstCall = nil
         }
         functions = [:]
-        return stage.close()
     }
 }

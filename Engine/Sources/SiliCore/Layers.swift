@@ -123,11 +123,11 @@ public final class Layers: @unchecked Sendable {
             // through the ring (20/11, the mini, 36 bf16 layers of 8 billion parameters: 1.5 rows/s against 10.6). Each signal
             // waits for the row's calls so far: two or three rows pay it.
             if i == 2 && !stage.keeps { await block.signal() }
-            let weights = try stage.acquire(layer.name)
+            let weights = try await stage.acquire(layer.name)
             block.held = (block.groups[layer.name]!, weights)
             defer { block.held = nil }
             let given = stream.isEmpty ? entry.merging(bind(layer.name)) { a, _ in a } : bind(layer.name)
-            let out = try block.chain(edge, from: row, given, values: stream, carry: Set(input.keys))
+            let out = try await block.chain(edge, from: row, given, values: stream, carry: Set(input.keys))
             stream = Dictionary(uniqueKeysWithValues: out.map { (input[$0.key]!, $0.value) })
             if weights.use != nil { await block.settled(); stage.release(weights) }
         }
@@ -136,8 +136,8 @@ public final class Layers: @unchecked Sendable {
 
     /// **Edge `edge`'s call put on the stream unwaited**, `values` its inputs as Core AI's values (`through`'s), the others
     /// bound (`bind`, then `Block`'s rules); every output held by a view.
-    public func chain(_ edge: String, bind: [String: Block.Bind] = [:], values: [String: InferenceFunction.AsyncValue] = [:]) throws {
-        let left = try block.chain(edge, from: 0, bind, values: values, carry: [])
+    public func chain(_ edge: String, bind: [String: Block.Bind] = [:], values: [String: InferenceFunction.AsyncValue] = [:]) async throws {
+        let left = try await block.chain(edge, from: 0, bind, values: values, carry: [])
         precondition(left.isEmpty, "\(edge): outputs no view holds, \(left.keys.sorted())")
     }
 
@@ -161,7 +161,7 @@ public final class Layers: @unchecked Sendable {
 
     /// Everything let go, no wait (`Stage.close`).
     @discardableResult
-    public func close() -> Stage.Settled { block.close() }
+    public func close() async -> Stage.Settled { await block.close() }
 }
 
 extension Block {
@@ -171,7 +171,7 @@ extension Block {
     /// reading the values the one before returns, and the CPU reads nothing of them before `settled`. Its outputs off a
     /// page (a cache's row) are read by the next row's calls alone, after that wait.
     func chain(_ name: String, from row: Int, _ bind: [String: Bind], values: [String: InferenceFunction.AsyncValue],
-               carry: Set<String>) throws -> [String: InferenceFunction.AsyncValue] {
+               carry: Set<String>) async throws -> [String: InferenceFunction.AsyncValue] {
         let f = Self.edge(name)
         var written = Set<String>()
         let io = views(f, start: row, group: held?.group, pass: nil, step: nil, call: bind, neural: false,
@@ -184,7 +184,7 @@ extension Block {
             self.values[key] = value
             given[name] = value
         }
-        let left = try Run.encode(functions[f]!, stage.stream, inputs: [:], chained: given, outputs: io.outputs)
+        let left = try await Run.encode(functions[f]!, stage.stream, inputs: [:], chained: given, outputs: io.outputs)
         let n = signatures[f]?.flops ?? 0
         let timing = counted(f, flops: n)
         executed(gpu: n)

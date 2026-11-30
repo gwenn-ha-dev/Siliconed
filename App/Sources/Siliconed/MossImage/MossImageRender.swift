@@ -124,7 +124,7 @@ package enum MossImageRender {
             try await dit.prompt(text)
             let v = try await dit.evaluate(latent, timestep: timestep)
             let boundaries = dit.boundaries
-            dit.close()
+            await dit.close()
             return (v, boundaries)
         }
     }

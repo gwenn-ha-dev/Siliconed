@@ -32,7 +32,7 @@ package enum Flux2VAEEncoder {
         let budget = MemoryBudget.machineCeiling()
         return try blocking {
             let (pass, _) = try await Flux2VAEDecoder.vae.open(.encode, path: path, height: image.height, width: image.width, budget: budget)
-            defer { pass.stage.close() }
+            defer { await pass.stage.close() }
             return try await pass.encode(image.pixels)
         }
     }

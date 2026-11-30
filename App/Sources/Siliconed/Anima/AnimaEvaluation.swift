@@ -123,7 +123,7 @@ package final class AnimaEvaluation {
     package var described: String { "\(arithmetic), " + block.stage.plan.line }
 
     @discardableResult
-    package func close() -> SiliCore.Stage.Settled { block.close() }
+    package func close() async -> SiliCore.Stage.Settled { await block.close() }
 
     // MARK: - Writing and reading
 

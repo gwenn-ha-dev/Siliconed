@@ -32,7 +32,7 @@ extension Runs {
 
         for share in [Block.Share.inFlight, .gpu] {
             let block = try await Block.open(bench.device, d, files: [file], budget: 1 << 40, share: share)
-            defer { block.close() }
+            defer { await block.close() }
             #expect(!block.stage.compiled, "\(share): its opening compiled")
         }
         #expect(compilations.withLock { $0 } == specializations.count, "the openings compiled")

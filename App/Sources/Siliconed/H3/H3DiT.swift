@@ -135,7 +135,7 @@ final class H3Session {
 
     /// Everything let go, and the footprint waited for (`Stage.close`).
     @discardableResult
-    func close() -> SiliCore.Stage.Settled { block.close() }
+    func close() async -> SiliCore.Stage.Settled { await block.close() }
 
     // MARK: - The tables
 
@@ -439,5 +439,5 @@ package final class H3Denoiser {
     package var block: Block { session.block }
 
     /// Everything let go.
-    package func close() { session.close() }
+    package func close() async { await session.close() }
 }

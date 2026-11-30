@@ -79,7 +79,7 @@ package enum QwenImageVAEEncoder {
         }
         return try blocking {
             let run = try await QwenImageVAERun.open(plans)
-            defer { run.stage.close() }
+            defer { await run.stage.close() }
             return try await run.run(image)
         }
     }

@@ -186,7 +186,7 @@ final class Krea2Session {
 
     /// Everything let go, and the footprint waited for (`Stage.close`).
     @discardableResult
-    func close() -> SiliCore.Stage.Settled { block.close() }
+    func close() async -> SiliCore.Stage.Settled { await block.close() }
 
     // MARK: - The tables
 

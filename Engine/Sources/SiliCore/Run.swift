@@ -26,7 +26,7 @@ public enum Run {
     /// One call of `function`, waited for: one invocation in flight per function (Apple's doc: a function called
     /// concurrently allocates other intermediate buffers). Its outputs each written in place in its view.
     public static func call(_ function: InferenceFunction, _ stream: SerialStream, inputs: [String: View], outputs: [(String, View)]) async throws {
-        let left = try encode(function, stream, inputs: inputs, outputs: outputs)
+        let left = try await encode(function, stream, inputs: inputs, outputs: outputs)
         guard left.isEmpty else { throw Failure("outputs no view holds: \(left.keys.sorted())") }
         await finish(stream)
     }
@@ -38,10 +38,13 @@ public enum Run {
     /// the returned values, right). `finish` waits for the stream. A stage's stream: the stage called (`Stage.keep`).
     public static func encode(_ function: InferenceFunction, _ stream: SerialStream, inputs: [String: View],
                               chained: [String: InferenceFunction.AsyncValue] = [:],
-                              outputs: [(String, View)]) throws -> [String: InferenceFunction.AsyncValue] {
+                              outputs: [(String, View)]) async throws -> [String: InferenceFunction.AsyncValue] {
         var ins = chained
         for (name, v) in inputs { ins[name] = value(v) }
-        let values = try stream.encode { try bind(function, $0, ins, outputs[...], InferenceFunction.AsyncMutableViews()) }
+        // A view's buffer is not `Sendable`: read by the encoding alone, while this call waits for it.
+        nonisolated(unsafe) let out = outputs
+        let given = ins
+        let values = try await stream.encode { try bind(function, $0, given, out[...], InferenceFunction.AsyncMutableViews()) }
         Stage.call(on: stream)
         return values
     }
