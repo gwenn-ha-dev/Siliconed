@@ -13,6 +13,7 @@
                                                drawn summation order (0: the identity, same calls) -> draw-krea2-<size>-trajectory-perm<kind>N
     krea2.py text-bf16                         the text in bfloat16, the same prompt         -> witness-bf16-krea2-text
     krea2.py trajectory-bf16 --size 512        each step's velocity in bfloat16              -> witness-bf16-krea2-trajectory-<size>
+    krea2.py render-bf16 --size 1024           the whole render in bfloat16, the pipeline's own call -> witness-bf16-krea2-render-<size>
     krea2.py vae --size 512 [1024 768x512]     the decoder on the final latent               -> goldens-krea2-vae-<size>
     krea2.py witness --size 512                time, img_in, blocks 0-1 in float64           -> witness-krea2-f64-<size>
     krea2.py witness-step --size 512 --step 1  a WHOLE evaluation in float64, at step i      -> witness-krea2-f64-<size>-step<i>
@@ -1057,6 +1058,40 @@ def stage_vae_bf16(size: str):
     write(f"witness-bf16-krea2-vae-{name}", {"image": image})
 
 
+def stage_render_bf16(size: str):
+    """**The whole render in bfloat16**, `Krea2Pipeline.__call__` itself as `from_pretrained(torch_dtype=torch.bfloat16)` runs
+    it (`--cfg 0.0`, 8 steps, the reference seed): the text from `witness-bf16-krea2-text`'s embeddings, the noise drawn in
+    bf16 by `prepare_latents`, the free loop with its latent in bf16 between steps, then the pipeline's own decoding in bf16
+    (convolutions with fp32 sums, `common.bf16_convolutions_in_fp32`, as `vae-bf16`). How far diffusers in bf16 lands from the
+    float32 picture of `goldens-krea2-vae-<size>`: said beside `siliconed check krea2 render`. Writes
+    `witness-bf16-krea2-render-<size>`: `latent_final`, `image`."""
+    from diffusers import AutoencoderKLQwenImage, FlowMatchEulerDiscreteScheduler
+    resolution = int(size)
+    half = torch.bfloat16
+    reference = read(f"goldens-krea2-vae-{resolution}", f"krea2.py vae --size {resolution}")
+    _, mask = text_inputs()
+    embeds = read("witness-bf16-krea2-text", "krea2.py text-bf16")["hidden_padded"][None].to(half)
+    vae = AutoencoderKLQwenImage.from_pretrained(snap() / "vae", torch_dtype=half).eval()
+    pipe = make_pipeline(transformer=load_transformer(half), vae=vae,
+                         scheduler=FlowMatchEulerDiscreteScheduler.from_pretrained(snap() / "scheduler"))
+    pipe.set_progress_bar_config(disable=True)
+    with torch.no_grad():
+        packed = pipe(prompt_embeds=embeds, prompt_embeds_mask=mask, height=resolution, width=resolution,
+                      num_inference_steps=STEPS, guidance_scale=0.0, generator=torch.Generator("cpu").manual_seed(SEED),
+                      max_sequence_length=MAX_SEQUENCE_LENGTH, output_type="latent", return_dict=False)[0]
+        # The pipeline's decoding, line for line (`output_type` other than "latent").
+        common.bf16_convolutions_in_fp32()
+        latents = pipe._unpack_latents(packed, resolution, resolution).to(vae.dtype)
+        mean = torch.tensor(vae.config.latents_mean).view(1, vae.config.z_dim, 1, 1, 1).to(latents.dtype)
+        inv_std = 1.0 / torch.tensor(vae.config.latents_std).view(1, vae.config.z_dim, 1, 1, 1).to(latents.dtype)
+        image = vae.decode(latents / inv_std + mean, return_dict=False)[0][:, :, 0][0].float()
+    rmse = (image.double() - reference["image"].double()).pow(2).mean().sqrt()       # the check's `imageError`
+    print(f"  render {resolution}: diffusers in bf16 against float32, PSNR {float(20 * torch.log10(2 / rmse)):.2f} dB")
+    write(f"witness-bf16-krea2-render-{resolution}", {"latent_final": latents[0, :, 0].float(), "image": image},
+          {"dtype": "bfloat16", "inputs": ["witness-bf16-krea2-text", f"goldens-krea2-vae-{resolution}"]})
+    common.save_preview(image, OUT / f"witness-bf16-krea2-render-{resolution}.png")
+
+
 def everything(goldens: Path, sizes: list[str], witness_steps: list[int], draws: int) -> None:
     """Per size, in dependency order: the text, the evaluation and its head witness, the trajectory and the
     whole-evaluation witnesses of its steps (squares: they start from the trajectory's latents), then the
@@ -1084,7 +1119,7 @@ def main() -> None:
     common.unbuffered()
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("stage", choices=["text", "dit", "bf16", "w8a8", "trajectory", "vae", "witness", "witness-step", "draw",
-                                     "vae-witness", "vae-bf16", "img2img", "img2img-bf16", "img2img-witness", "img2img-draw", "text-bf16", "trajectory-bf16", "all"])
+                                     "vae-witness", "vae-bf16", "img2img", "img2img-bf16", "img2img-witness", "img2img-draw", "text-bf16", "trajectory-bf16", "render-bf16", "all"])
     p.add_argument("--size", nargs="+", default=None,
                    help="512, 1024 or WIDTHxHEIGHT (dit, witness, vae: a rectangle too; default 512, all: every size)")
     p.add_argument("--step", type=int, nargs="+", default=[0],
@@ -1152,7 +1187,7 @@ def main() -> None:
         else:
             {"dit": stage_dit, "bf16": stage_bf16, "trajectory": stage_trajectory, "vae": stage_vae, "witness": stage_witness,
              "vae-witness": stage_vae_witness, "vae-bf16": stage_vae_bf16, "img2img": stage_img2img, "img2img-bf16": stage_img2img_bf16,
-             "trajectory-bf16": stage_trajectory_bf16}[args.stage](size)
+             "trajectory-bf16": stage_trajectory_bf16, "render-bf16": stage_render_bf16}[args.stage](size)
 
 
 if __name__ == "__main__":
