@@ -177,9 +177,9 @@ extension FamilyTraits {
         loraBases: ["minimaxh3image"],
         // The publisher's own expander writes every prompt out, and the API does it unasked (H3-Image-Context-IR): the model
         // reads a detailed description of the whole image. At 2048², seed 42 (26/11), the same subject at 11, 47 and 92 tokens
-        // came with faulty hands and a melted brooch, at 168 and 236 clean; 200 leaves a margin over the clean, and stays under
-        // what the writer is asked for (`H3ImageWriterStyle`), so a written prompt is never written again. Under 150 a prompt
-        // not written out is refused; an edit's instruction goes as typed, its pictures saying the rest (`Engine.written`).
+        // came with faulty hands and a melted brooch, at 168 and 236 clean; 200 leaves a margin over the clean. The writer,
+        // asked for more (`H3ImageWriterStyle`), can stop under it: the text Rewrite left is not written again
+        // (`PromptWriterInstructions.shortPrompt`). Under 150 a prompt not written out is refused; an edit's instruction goes as typed, its pictures saying the rest (`Engine.written`).
         shortPrompt: .init(below: 200, floor: 150) { prompt, model in
             guard let text = model.chain.text as? H3ImageTextModule else { return Int.max }
             return try Tokenizer(directory: text.tokenizer).encode(prompt).count

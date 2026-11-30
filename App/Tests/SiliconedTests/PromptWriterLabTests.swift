@@ -115,6 +115,22 @@ final class PromptWriterLabTests: XCTestCase {
         XCTAssertEqual(I.Edits.key(.qwenImage21, .describe), "qwen-image-2.1.describe")
     }
 
+    /// The text Rewrite left in the field goes to the render as it is, whatever its length; any other text, a touched one
+    /// included, is written out under the family's threshold. The writer's text for « a cat and a chicken in a cardboard
+    /// box » (30/11) is 183 tokens, under MiniMax-H3-Image's 200: it was written a second time.
+    func testTheTextRewriteLeftIsNotWrittenAgain() {
+        typealias I = PromptWriterInstructions
+        let instruction = I.instruction(for: .h3Image, .rewrite)
+        let written = "A candid photograph from a slightly elevated angle, capturing the cramped interior of a weathered cardboard box."
+        XCTAssertNil(I.shortPrompt(written, written: written, instruction: instruction))
+        XCTAssertNil(I.shortPrompt(written + "\n", written: written, instruction: instruction))
+        XCTAssertEqual(I.shortPrompt(written + " Dust motes.", written: written, instruction: instruction), instruction)
+        XCTAssertEqual(I.shortPrompt("a cat and a chicken in a cardboard box", written: written, instruction: instruction), instruction)
+        XCTAssertEqual(I.shortPrompt(written, written: nil, instruction: instruction), instruction)
+        // The switch off: nothing is asked, written or not.
+        XCTAssertNil(I.shortPrompt("a cat", written: written, instruction: nil))
+    }
+
     // ── the image ──────────────────────────────────────────────────────────────────────────────
 
     /// A PNG of `width × height` RGBA pixels (straight alpha stored premultiplied, as Core Graphics wants), with the EXIF orientation.
