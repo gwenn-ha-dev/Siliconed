@@ -2,8 +2,9 @@
 // `instructions`, Settings › Prompt Lab: what the writer is told, the user's to rewrite; and `settings`, the window that shows it.
 // They go through the lab's own functions (`LabRemote.swift`, `Lab.swift`), so a command and a click write the same text.
 //
-// - **The refusals are the lab's** (`LabModel.pause`): the window follows another Mac, an image renders, no writer installed.
-//   Each has a stable code (`WriterPause.code`); the sentence is the one the lab shows.
+// - **The refusals are the lab's** (`LabModel.pause`): an image renders, no writer installed — on the Mac the window follows,
+//   when it follows one, whose writer then writes. Each has a stable code (`WriterPause.code`); the sentence is the one the lab
+//   shows.
 // - **Incognito**: the text goes out on the socket only. A client that hangs up cancels the gesture.
 
 import Foundation
@@ -42,7 +43,8 @@ extension RemoteControl {
 
         emit(c, ["type": "started", "gesture": gesture.rawValue, "for": family.rawValue])
         let finished = Finished()
-        lab.writeForRemote(input, for: family, guarded: guarded, progress: { [self] event in
+        let (events, there) = lab.events(input, instruction: lab.instruction(for: family, input))
+        lab.writeForRemote(events, there: there, guarded: guarded, progress: { [self] event in
             switch event {
             case .loading(let fraction): emit(c, ["type": "loading", "fraction": fraction.map { Response.number($0, 3) } ?? NSNull()])
             case .text(let text): emit(c, ["type": "text", "text": text])
@@ -104,7 +106,6 @@ extension RemoteControl {
 
     static func refusal(_ pause: WriterPause) -> Refusal {
         let hint: String? = switch pause {
-        case .following: String(localized: "Render › Compute On › This Mac, then retry")
         case .rendering: "silicontrol wait, then retry"
         // The model whose encoder writes, by the id `install` takes.
         case .notInstalled: Family.allCases.first { $0.traits.writer != nil }.map { "silicontrol install \($0.rawValue)" }

@@ -1,7 +1,8 @@
 // **The Prompt Lab's two gestures, asked from the terminal** (`silicontrol rewrite`, `silicontrol describe`).
 //
 //     command ──▶ LabModel.pause / target / rewriteInput      the lab's own refusals, target and preparation
-//             ──▶ LabModel.writeForRemote ──▶ writer.write    the lab's writer (`LabWriter`), the lab's instructions
+//             ──▶ LabModel.writeForRemote ──▶ LabModel.events the lab's writer (`LabWriter`), or the followed Mac's, the lab's instructions
+//     another Mac's write (`MirrorServer+Writing.swift`) ──▶ LabModel.writeForRemote ──▶ writer.write
 //             ◀── loading · text (cumulative) · written / failed / stopped
 //
 // - **Same road as the window, minus the field.** The writer, its instructions per family and gesture, the protection of the
@@ -38,9 +39,9 @@ extension LabModel {
         case stoppedByRender
     }
 
-    /// Starts a gesture for a command. `finish` is called once, unless `cancelRemote` took the gesture away first.
-    /// The caller has already judged `pause` and `isWriting`.
-    func writeForRemote(_ input: LabInput, for family: Family, guarded: LabInputs.MentionGuard?,
+    /// Starts a gesture for a command or another Mac, on `events` (`there`: they come from the Mac the window follows). `finish`
+    /// is called once, unless `cancelRemote` took the gesture away first. The caller has already judged `pause` and `isWriting`.
+    func writeForRemote(_ events: AsyncThrowingStream<PromptWriter.Event, Error>, there: Bool, guarded: LabInputs.MentionGuard?,
                         progress: @escaping @MainActor (RemoteEvent) -> Void,
                         finish: @escaping @MainActor (RemoteOutcome) -> Void) {
         let ended = Box()
@@ -50,10 +51,10 @@ extension LabModel {
             remote = nil
             finish(outcome)
         }
-        let task = Task { [writer] in
+        let task = Task {
             do {
                 var last = "", tokens = 0
-                for try await event in writer.write(input, instruction: instruction(for: family, input)) {
+                for try await event in events {
                     if Task.isCancelled { return }
                     switch event {
                     case .loading(let fraction): progress(.loading(fraction))
@@ -78,7 +79,7 @@ extension LabModel {
                 end(.failed(code: failure?.code ?? "writer_failed", message: error.localizedDescription))
             }
         }
-        remote = (task, stop: { outcome in task.cancel(); end(outcome) })
+        remote = (task, there, stop: { outcome in task.cancel(); end(outcome) })
     }
 
     /// The client is gone: the gesture ends without an answer.

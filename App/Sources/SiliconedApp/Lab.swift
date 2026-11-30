@@ -26,8 +26,10 @@
 //   back; one the writer lost or deformed is told, never dropped in silence.
 // - **Incognito**: the text, the images, the subjects live in memory; no file, no default, no history. Folding the column
 //   cancels a gesture under way (`RackColumnModel`).
-// - **Following another Mac** (`Carrier.mirror`): Rewrite and Describe are off and say so (the writer is this Mac's); the
-//   text, images, roles and subjects are the rack's that is shown, which sends its references to the Mac that renders.
+// - **Following another Mac** (`Carrier.mirror`): Rewrite and Describe write with that Mac's writer (`MirrorLink.write`, the
+//   image sent as its bytes), token by token in the field as here, the `@names` put aside and put back here; that Mac's render
+//   has priority, and its queue is the one the buttons wait on. The text, images, roles and subjects are the rack's that is
+//   shown, which sends its references to the Mac that renders.
 // - The engine is behind `LabWriter` (`LabWriter.swift`): nothing of it stays in memory between two gestures.
 
 import AppKit
@@ -92,12 +94,15 @@ final class LabModel {
     /// order, and with it their roles —, each after the one before; one unreadable is said, the others still come.
     @ObservationIgnored var arriving: Task<Void, Never>?
 
-    /// A gesture of the window, or one `silicontrol` asked: there is one writer, and it writes one text at a time.
+    /// A gesture of the window, or one `silicontrol` or another Mac asked: there is one writer, and it writes one text at a time.
     var isWriting: Bool { phase != .idle || remote != nil }
 
-    /// **The gesture a command asked** (`LabRemote.swift`), if one is under way: it holds the writer like the window's does, and
-    /// a render starting stops it (`stop` is what says so to the command).
-    @ObservationIgnored var remote: (task: Task<Void, Never>, stop: @MainActor (RemoteOutcome) -> Void)?
+    /// **The gesture a command or another Mac asked** (`LabRemote.swift`), if one is under way: it holds the writer like the
+    /// window's does, and a render starting here stops it (`stop` is what says so to the command) — unless it writes on the
+    /// Mac the window follows (`there`), whose render is the one that has priority.
+    @ObservationIgnored var remote: (task: Task<Void, Never>, there: Bool, stop: @MainActor (RemoteOutcome) -> Void)?
+    /// The window's gesture writes on the Mac it follows: a render here does not stop it.
+    @ObservationIgnored private var writesThere = false
 
     func refresh() { installed = writer.isInstalled }
 
@@ -128,14 +133,21 @@ final class LabModel {
         guard busy != rendering else { return }
         rendering = busy
         if busy {
-            if phase != .idle { stop(becauseOfRender: true) }
-            remote?.stop(.stoppedByRender)
+            if phase != .idle, !writesThere { stop(becauseOfRender: true) }
+            if let remote, !remote.there { remote.stop(.stoppedByRender) }
         } else {
             refresh()
         }
     }
 
     // MARK: Writing
+
+    /// **Where a gesture writes**: with this Mac's writer — or, while the window follows another Mac, with that Mac's
+    /// (`there`). One stream either way, the same events, the same failures.
+    func events(_ input: LabInput, instruction: String) -> (events: AsyncThrowingStream<PromptWriter.Event, Error>, there: Bool) {
+        if let link = rack.mirror { return (link.write(input, instruction: instruction), true) }
+        return (writer.write(input, instruction: instruction), false)
+    }
 
     /// **Rewrite**: the whole text, its mentions put aside and put back. It is written **in the field, as it comes**: the marks
     /// (additions in the accent, removals struck) follow each token, and stay over the text it leaves.
@@ -220,16 +232,19 @@ final class LabModel {
         let mine = generation
         phase = .loading(nil); stopped = false; failure = nil; failureCode = nil; notice = nil; changes = nil
         running = gesture; describing = picture
-        task = Task { [writer] in
+        let (events, there) = events(input, instruction: instruction(for: target, input))
+        writesThere = there
+        task = Task {
             do {
                 var last = ""
-                for try await event in writer.write(input, instruction: instruction(for: target, input)) {
+                for try await event in events {
                     guard mine == self.generation else { return }
                     switch event {
                     case .loading(let f): phase = .loading(f)
                     case .text(let t): phase = .writing; last = t; progress(t)
                     case .finished(let t, _): last = t; end(last, finished)
-                    case .cancelled: self.stop(becauseOfRender: false); return
+                    // The run stopped where it ran, by a render there (here, a render stops the gesture before it is read).
+                    case .cancelled: self.stop(becauseOfRender: true); return
                     }
                 }
                 guard mine == self.generation else { return }
@@ -304,12 +319,24 @@ final class LabModel {
     func stop(becauseOfRender: Bool = false) {
         // A command's gesture holds the writer too (`isWriting`): the window's « Stop » ends it, and the command hears why.
         if !becauseOfRender { remote?.stop(.failed(code: "stopped", message: String(localized: "Stopped in the Prompt Lab."))) }
+        endGesture()
+        stopped = becauseOfRender
+    }
+
+    /// **The window shows another rack** (`MainWindow.compute(on:)`): the window's gesture wrote for the one it leaves, and
+    /// stops there, quietly; a command's or another Mac's goes on, being nobody's field.
+    func rackChanged() {
+        guard running != nil else { return }
+        endGesture()
+        stopped = false
+    }
+
+    private func endGesture() {
         generation += 1
         task?.cancel(); task = nil
         // Marks still coming are half a text's: the field keeps the one it had.
         if running != nil { changes = nil }
         phase = .idle; running = nil; describing = nil
-        stopped = becauseOfRender
     }
 
     /// Puts the marks of the last rewrite away; the text stays.
@@ -318,7 +345,8 @@ final class LabModel {
     // MARK: The instructions
 
     /// **What the writer is told**, family by family and gesture by gesture: ours, or the user's own written in Settings ›
-    /// Prompt Lab (`PromptWriterInstructions.Edits`), kept in this Mac's preferences — the writer is this Mac's.
+    /// Prompt Lab (`PromptWriterInstructions.Edits`), kept in this Mac's preferences — sent with a rewrite to the Mac the window
+    /// follows, whose writer then writes.
     var instructions = PromptWriterInstructions.Edits(UserDefaults.standard.dictionary(forKey: LabModel.instructionsKey) as? [String: String] ?? [:]) {
         didSet { UserDefaults.standard.set(instructions.texts, forKey: Self.instructionsKey) }
     }

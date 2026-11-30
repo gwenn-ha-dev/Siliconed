@@ -57,18 +57,24 @@ extension LabModel {
     var writerPause: (symbol: String, sentence: String)? { pause(rendering: rendering).map(Self.presentation) }
 
     /// The decision (`WriterPause.decide`), for the window and for `silicontrol rewrite` and `describe`: the render is passed in
-    /// because the command reads the queue itself, not the copy this model keeps up to date for the window.
+    /// because the command reads the queue itself, not the copy this model keeps up to date for the window. **Following another
+    /// Mac, the facts are that Mac's**: its queue (the jobs of this Mac there, and the others'), the writer its catalog says it
+    /// has — it judges again when the write comes.
     func pause(rendering: Bool) -> WriterPause? {
-        return WriterPause.decide(following: following, rendering: rendering, installed: installed, hasTarget: target != nil)
+        if following {
+            return WriterPause.decide(rendering: rack.busy || rack.othersQueued > 0, installed: rack.mirrorCatalog?.writes ?? false,
+                                      hasTarget: target != nil)
+        }
+        return WriterPause.decide(rendering: rendering, installed: installed, hasTarget: target != nil)
     }
 
     static func presentation(_ pause: WriterPause) -> (symbol: String, sentence: String) {
         switch pause {
-        case .following: ("macbook", String(localized: "Rewrite and Describe are off while the window follows another Mac."))
         case .rendering: ("pause.circle", String(localized: "Rewrite and Describe wait while an image renders."))
         case .notInstalled: ("shippingbox", String(localized: "No writer is installed yet. Install a model to have one."))
         }
     }
+
 
     var canRewrite: Bool { rewriteRefusal == nil }
 

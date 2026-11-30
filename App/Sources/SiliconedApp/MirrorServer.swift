@@ -66,6 +66,10 @@ final class MirrorServer {
     /// waiting renders are refused and its images dropped — a paired Mac does not pin the lender's memory.
     private static let uploadBytes = 512 << 20
     private static let uploadCount = 4 * AppState.maxQueueLength
+    /// **The Rewrite this Mac's writer runs for a Mac**, while it holds the Prompt Lab's writer (`MirrorServer+Writing.swift`).
+    var writing: (identity: Data, id: Int)?
+    /// A Describe whose image has not come yet, by Mac: a message never waits for its blob.
+    var waitingWrites: [Data: RemoteWrite] = [:]
     /// Renders and grids waiting for their images, in their order.
     var held: [(identity: Data, asked: Asked)] = []
     /// This Mac's signals, heard until lending stops (`stop`).
@@ -166,6 +170,7 @@ final class MirrorServer {
         seen[identity] = nil
         uploads[identity] = nil
         held.removeAll { $0.identity == identity }
+        stopWriting(of: identity)
         // Another Mac's request may have waited behind one of this Mac's.
         release()
     }
@@ -178,10 +183,14 @@ final class MirrorServer {
             let refused = held.filter { $0.identity == identity }
             held.removeAll { $0.identity == identity }
             for r in refused { refuse(.app(.queueFull), r.asked, to: identity) }
+            if let w = waitingWrites.removeValue(forKey: identity) {
+                host.send(.writing(w.id, .failed(code: "queue_full", message: AppRefusal.queueFull.sentence)), to: identity)
+            }
             return
         }
         uploads[identity, default: [:]][id] = data
         release()
+        imageCame(from: identity)
     }
 
     func handle(_ m: SessionMessage, from identity: Data) {
@@ -238,6 +247,10 @@ final class MirrorServer {
             importHub.offer(o, from: identity)
         case .uploadCancel(let id):
             importHub.abort(identity, id: id)
+        case .write(let w):
+            write(w, from: identity)
+        case .stopWriting(let id):
+            stopWriting(of: identity, id)
         default:
             break
         }

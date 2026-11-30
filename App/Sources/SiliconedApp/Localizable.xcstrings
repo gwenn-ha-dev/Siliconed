@@ -25299,6 +25299,46 @@
         }
       }
     },
+    "No writer is installed on “%@” yet. Install a model there to have one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf „%@“ ist noch kein Textmodell installiert. Installiere dort ein Modell, um eines zu haben."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todavía no hay ningún redactor instalado en «%@». Instala allí un modelo para tener uno."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun rédacteur n’est installé sur « %@ ». Installez-y un modèle pour en avoir un."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun redattore è ancora installato su «%@». Installa lì un modello per averne uno."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」にはまだライターがインストールされていません。そのMacにモデルをインストールすると使えるようになります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”上尚未安装写作模型。请在那台 Mac 上安装一个模型。"
+          }
+        }
+      }
+    },
     "No writer is installed yet. Install a model to have one." : {
       "localizations" : {
         "de" : {
@@ -31460,46 +31500,6 @@
         }
       }
     },
-    "Rewrite and Describe are off while the window follows another Mac." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Umschreiben und Beschreiben sind aus, solange das Fenster einem anderen Mac folgt."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reescribir y Describir están desactivados mientras la ventana sigue a otro Mac."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Réécrire et Décrire sont éteints tant que la fenêtre suit un autre Mac."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Riscrivi e Descrivi sono disattivati finché la finestra segue un altro Mac."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ウインドウが別のMacに追従している間、「書き直す」と「説明する」は使えません。"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "窗口跟随另一台 Mac 时，“改写”和“描述”不可用。"
-          }
-        }
-      }
-    },
     "Rewrite and Describe follow your instructions for %@, not Siliconed’s." : {
       "localizations" : {
         "de" : {
@@ -31536,6 +31536,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“改写”和“描述”遵循你为 %@ 编写的指令，而非 Siliconed 的指令。"
+          }
+        }
+      }
+    },
+    "Rewrite and Describe wait while an image renders on “%@”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umschreiben und Beschreiben warten, solange auf „%@“ ein Bild gerendert wird."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reescribir y Describir esperan mientras se genera una imagen en «%@»."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réécrire et Décrire attendent pendant qu’une image est rendue sur « %@ »."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riscrivi e Descrivi attendono mentre si genera un’immagine su «%@»."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」で画像の生成中は、「書き直す」と「説明する」は待機します。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”上生成图像期间，“改写”和“描述”会等待。"
           }
         }
       }
@@ -34916,6 +34956,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已在提示词实验室中停止。"
+          }
+        }
+      }
+    },
+    "Stopped on “%@”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf „%@“ angehalten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detenido en «%@»."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interrompu sur « %@ »."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interrotto su «%@»."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」で停止しました。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已在“%@”上停止。"
           }
         }
       }
@@ -41143,6 +41223,46 @@
         }
       }
     },
+    "The window no longer follows “%@”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Fenster folgt „%@“ nicht mehr."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La ventana ya no sigue a «%@»."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La fenêtre ne suit plus « %@ »."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La finestra non segue più «%@»."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ウインドウは「%@」に追従しなくなりました。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "窗口已不再跟随“%@”。"
+          }
+        }
+      }
+    },
     "The writer is writing the prompt." : {
       "localizations" : {
         "de" : {
@@ -41259,6 +41379,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "写作模型需要 %@ 内存，超出这台 Mac 的上限 %@。"
+          }
+        }
+      }
+    },
+    "The writer of “%@” is writing another text: wait for it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Textmodell von „%@“ schreibt gerade einen anderen Text: Warte darauf."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El redactor de «%@» está escribiendo otro texto: espéralo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le rédacteur de « %@ » écrit un autre texte : attendez-le."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il redattore di «%@» sta scrivendo un altro testo: aspettalo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」のライターは別のテキストを書いています：終わるのを待ってください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”上的写作模型正在写另一段文字：请等它写完。"
           }
         }
       }

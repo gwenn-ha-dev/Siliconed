@@ -114,6 +114,9 @@ final class MainWindow: NSObject, NSWindowDelegate {
     func compute(on mac: Pairings.Borrowed?) {
         guard mac?.id != carrier.showing else { return }
         let from = app
+        // A gesture of the window writes into the rack it leaves; one written there, for nobody: the other Mac stops it.
+        LabModel.shared.rackChanged()
+        if let link = from.mirror { link.endWrites(String(localized: "The window no longer follows “\(link.macName)”."), tell: true) }
         otherMacs.show(nil, in: nil)
         if let mac {
             let link = MirrorLink(macName: mac.name, send: { [weak self] m in self?.otherMacs.send(m, to: mac.id) },
