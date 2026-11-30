@@ -372,12 +372,15 @@ package struct HostTensor: Sendable, Equatable {
 
 /// **Waits on the calling thread for `body`, run as a task**: the one bridge from `async` work (a URLSession request,
 /// the engine's preparation) to a synchronous caller — the render queue, an installation, the command line.
-/// The calling thread blocks on a semaphore: **never call it from Swift's cooperative pool** (a `Task`), whose few
-/// threads the task it waits for may need; an `async` caller goes through `offThePool`.
+/// The calling thread blocks on a semaphore: **never from a task** (`inATask`), refused at once. Swift's cooperative
+/// pool has one thread a core and no spare: a task that blocks one waiting for another task takes it away, and as many
+/// such waits as cores freeze every task of the process, silently, on the smallest Macs first. An `async` caller goes
+/// through `offThePool`.
 ///
 /// **The opening ahead goes with it** (`Stage.ahead`): a detached task inherits no task-local value, and a DiT opened
 /// beside the text opens its stages through here.
 package func blocking<T>(_ body: @escaping () async throws -> T) throws -> T {
+    precondition(!inATask, "blocking called from a task: it would hold a thread of Swift's pool (offThePool)")
     let box = BlockingOutcome<T>()
     let done = DispatchSemaphore(value: 0)
     let work = UncheckedSendable(body)
@@ -391,6 +394,9 @@ package func blocking<T>(_ body: @escaping () async throws -> T) throws -> T {
 }
 
 private final class BlockingOutcome<T>: @unchecked Sendable { var result: Result<T, Error>? }
+
+/// Whether the calling code runs in a task: on Swift's cooperative pool, or on the main actor's.
+package var inATask: Bool { withUnsafeCurrentTask { $0 != nil } }
 
 /// **Synchronous work that blocks (`blocking`), for an `async` caller**: run on a thread of Dispatch's, outside the
 /// cooperative pool, the caller suspended meanwhile.

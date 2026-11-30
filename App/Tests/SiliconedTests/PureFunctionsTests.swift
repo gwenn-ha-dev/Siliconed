@@ -1,3 +1,4 @@
+import Synchronization
 import XCTest
 @testable import Siliconed
 
@@ -184,5 +185,19 @@ final class PureFunctionsTests: XCTestCase {
         XCTAssertTrue(t.contains("4.2 Content Filtering Requirement."))
         XCTAssertTrue(t.hasSuffix("will not operate as a waiver of such right or provision."))
         XCTAssertFalse(t.contains("\n_\n"), "a PDF extraction artefact left in")
+    }
+    /// **`blocking` knows a task** (`inATask`), where it refuses to wait: a task's own code and what it calls
+    /// synchronously, not a thread of ours or Dispatch's — from which it waits for its task and gives its value back.
+    func testBlockingKnowsATaskAndWaitsFromAThread() throws {
+        XCTAssertFalse(inATask, "the test's own thread")
+        let fromDispatch = DispatchQueue.global().sync { inATask }
+        XCTAssertFalse(fromDispatch)
+        let seen = Mutex<(own: Bool, callee: Bool)?>(nil), done = DispatchSemaphore(value: 0)
+        func callee() -> Bool { inATask }
+        Task.detached { seen.withLock { $0 = (inATask, callee()) }; done.signal() }
+        done.wait()
+        XCTAssertEqual(seen.withLock { $0?.own }, true)
+        XCTAssertEqual(seen.withLock { $0?.callee }, true, "a synchronous callee of a task is in it")
+        XCTAssertEqual(try blocking { try await Task.sleep(for: .milliseconds(1)); return 7 }, 7)
     }
 }
