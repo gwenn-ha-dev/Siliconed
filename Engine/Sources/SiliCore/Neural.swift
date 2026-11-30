@@ -60,9 +60,16 @@ extension Aicode.Block {
     /// at least**, not `peak`'s 2⁻¹⁴: its scale p / 127 then stays among f16's normals (2⁻¹⁴ / 127 is a subnormal, which a
     /// unit may flush to 0: a row of zeros quantized by 0 / 0). A row whose peak lies under it takes fewer than 127 codes,
     /// its error still within half its scale.
+    ///
+    /// **x in bf16 (the plain emission)**: its peak, its scale and its quantization in bf16, the operands and their sums
+    /// in f16 as above — bounded by the codes alone, no guard —, the result times p · 64 s in bf16. Measured 29/11/2026 on
+    /// a transformer's two products at 4096 rows: the M5 Pro 44.7 – 44.9 TFLOP/s and 41.8 against 44.8 and 41.7 in f16,
+    /// the M1 Pro 3.9 against 3.9, where bf16 throughout (its sums in bf16) runs 2.2; 1.7e-3 from the exact int8 product,
+    /// rows at 10⁶ included.
     public func w8a8(_ x: Int, codes: Int, scale s: Int, constants: inout Aicode.ScalingConstants) -> Int {
         let flat = Aicode.shape(types[x]).shape.count == 2
         let u = flat ? reshape(x, [1] + Aicode.shape(types[x]).shape) : x
+        let outer = Aicode.shape(types[u]).element
         let shape = Aicode.shape(types[u]).shape, rows = shape[1], k = shape[2]
         let ws = Aicode.shape(types[codes]).shape, (count, piece, n) = (ws[0], ws[2], ws[1])
         precondition(count * piece == k, "w8a8: codes \(ws) for \(k) inputs")
@@ -81,7 +88,7 @@ extension Aicode.Block {
         // Under the guard (each row's peak p in [2^(e₀−1), 2^e₀], K · 128 · max s · 2^e₀ ≤ 65 504, `target`), p · 64 s is
         // within 65 504 / 2K, and its product with the sums is the result the guard bounds: no step past f16. The sums
         // times p (to 2K · 2^e₀) pass it where max s < 1/64; the sums times 64 s (to 128 K max s) where e₀ < 0.
-        let y = binary(.mul, sums!, binary(.mul, p, scale("mul", s, 64)))
+        let y = binary(.mul, castUnlessSame(sums!, to: outer), binary(.mul, p, scale("mul", castUnlessSame(s, to: outer), 64)))
         return flat ? reshape(y, [rows, n]) : y
     }
 
