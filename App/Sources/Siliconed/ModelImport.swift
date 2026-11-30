@@ -13,6 +13,9 @@ import os
 // **Recognized by its tensors, never by its name or its metadata**: a fine-tune keeps its architecture's names and
 // shapes, and a file is its family's when that family's graph can be built over it — the same graph that renders.
 //
+// **One `.safetensors`, the file copied**: never a shards' index (`….index.json`) — the app, `silicontrol` and the Hub's
+// link take one file, and a shard alone lacks its family's tensors.
+//
 // **An import downloads nothing**: a model whose family is not installed is refused (`importNeedsFamily`), and the
 // app offers the installation first.
 
@@ -131,6 +134,10 @@ package enum ModelImport {
         try EngineError.boundary {
             let name = (file as NSString).lastPathComponent
             guard FileManager.default.fileExists(atPath: file) else { throw EngineError.fileMissing(path: file) }
+            // One file, the one copied: a shards' index would be read through its shards, then copied alone.
+            guard name.lowercased().hasSuffix(".safetensors") else {
+                throw EngineError.importRefused(file: name, detail: "an import takes one .safetensors file, not a model published in shards")
+            }
             let map: MapWeights
             do { map = try MapWeights(dit: file) } catch { throw EngineError.importRefused(file: name, detail: "\(error)") }
             if let family = family(shape: map.shape) {
