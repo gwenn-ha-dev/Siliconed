@@ -58,9 +58,9 @@ enum MossImageEncoderStages {
         model: model, name: "text",
         proves: "the Qwen3.5-9B encoder (32 layers, Gated DeltaNet and full attention, bf16) gives the reference's layer outputs and last_hidden_state (the DiT's prompt_embeds) on the real tokens",
         options: ["--variant"], variants: [[], ["--variant", "compact"]],
-        oracle: "tools/oracle/moss-image.py text; text-witness; text-bf16", weights: ["text encoder"],
-        rule: "the rule against transformers in bf16, at the fp64 witness (with --variant compact, the Compact's int8 encoder against the same references)"
-    ) { invocation in try judged(invocation, title: "text", suffix: "", script: "tools/oracle/moss-image.py text-bf16") }
+        oracle: "tools/oracle/moss-image.py text; text-witness; text-bf16; with --variant compact, text and text-w8a8 with --variant compact", weights: ["text encoder"],
+        rule: "the rule against transformers in bf16, at the fp64 witness (with --variant compact, against the Compact's own reference on its dequantized codes, with ComfyUI's W8A8 run beside it)"
+    ) { invocation in try judged(invocation, title: "text", suffix: "") }
 
     /// The same judgement past one chunk of the gated delta rule: the recurrent state carried from chunk to chunk,
     /// and a short last chunk.
@@ -68,23 +68,24 @@ enum MossImageEncoderStages {
         model: model, name: "text-long",
         proves: "the same encoder on the long prompt: the gated delta rule's 64-token chunks and the state carried between them give the reference's layer outputs and last_hidden_state",
         options: ["--variant"], variants: [[], ["--variant", "compact"]],
-        oracle: "tools/oracle/moss-image.py text --long; text-witness --long; text-bf16 --long", weights: ["text encoder"],
-        rule: "the rule against transformers in bf16, at the fp64 witness"
-    ) { invocation in try judged(invocation, title: "text-long", suffix: "-long", script: "tools/oracle/moss-image.py text-bf16 --long") }
+        oracle: "tools/oracle/moss-image.py text --long; text-witness --long; text-bf16 --long; with --variant compact, text --long and text-w8a8 --long with --variant compact", weights: ["text encoder"],
+        rule: "the rule against transformers in bf16, at the fp64 witness (with --variant compact, as text)"
+    ) { invocation in try judged(invocation, title: "text-long", suffix: "-long") }
 
     /// The encoder's layers 0, 3, 15 and 31 and its final state, on the golden's identifiers.
-    static func judged(_ invocation: Invocation, title: String, suffix: String, script: String) throws -> Report {
-        let report = Report(title: "\(model) \(title)")
-        // `--variant compact`: the Compact's encoder (int8 convrot, W8A8 in f16). The goldens have no Compact of their
-        // own for the text: the 8-bit map is taken against the Standard's, said, its measures the quantization's error
-        // and the path's together.
+    static func judged(_ invocation: Invocation, title: String, suffix: String) throws -> Report {
+        // `--variant compact`: the Compact's encoder (int8 convrot, W8A8 in f16), against the reference on its own codes
+        // dequantized, ComfyUI's W8A8 run its bar; no fp64 witness of the Compact's.
         let compact = try invocation.compact()
+        let report = Report(title: "\(model) \(title)\(compact ? " compact" : "")", half: compact ? "W8A8" : "bf16")
         let path = try MapCheck.use(Library.processWide.map(compact ? Family.mossImage.encoderMap(.compact) : mapName),
                                     golden: compact ? .eightBit : .standard)
-        if compact { print("Compact: no reference of its own for the text, judged against the Standard's (bf16 weights): the int8 weights' error counts") }
-        let goldens = try invocation.goldens.open("\(goldenStem)\(suffix).safetensors")
-        let witness = invocation.goldens.optional("moss/witness-moss-text\(suffix)-f64.safetensors")
-        let half = try invocation.goldens.half("moss/witness-bf16-moss-text\(suffix).safetensors", script: script)
+        let long = suffix.isEmpty ? "" : " --long"
+        let goldens = try invocation.goldens.open("\(goldenStem)\(suffix)\(compact ? "-compact" : "").safetensors")
+        let witness = compact ? nil : invocation.goldens.optional("moss/witness-moss-text\(suffix)-f64.safetensors")
+        let half = compact
+            ? try invocation.goldens.int8("moss/witness-w8a8-moss-text\(suffix)-compact.safetensors", script: "tools/oracle/moss-image.py text-w8a8 --variant compact\(long)")
+            : try invocation.goldens.half("moss/witness-bf16-moss-text\(suffix).safetensors", script: "tools/oracle/moss-image.py text-bf16\(long)")
         guard let ids = goldens.int32("ids") else { throw Skip("\(goldens.path): no ids") }
         let encoder = Qwen35Encoder()
         let width = encoder.config.width
@@ -93,7 +94,7 @@ enum MossImageEncoderStages {
         for (name, key) in taps.sorted().map({ ("layer\($0)_out", "layer\($0)") }) + [("final", "hidden")] {
             guard let expected = goldens.float32(name), let got = out[key]?.floats else { report.add(Judge.missing(name)); continue }
             report.add(Judge.boundary(name, engine: got, oracle: expected, witness: witness?.float32(name),
-                                      half: half.float32(name).map(Array.init), columns: width))
+                                      half: half.float32(name).map(Array.init), halfName: report.half, columns: width))
         }
         return report
     }

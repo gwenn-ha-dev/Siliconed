@@ -57,6 +57,12 @@ SOURCES = {
                         file="diffusion_models/moss_image_sft_int8_convrot.safetensors", format="convrot",
                         sha256="b4d1475bc7eeffd7b809e82ea13a1fba1fb85c4e18365af3813722faa5c0fe4f"),
     },
+    # Not a DiT: MOSS-Image's Compact text encoder, Qwen3.5-9B in int8 convrot, the embedding table too (`MossImageModules.swift`).
+    "moss-image-text": {
+        "compact": dict(repo="Comfy-Org/MOSS-Image", revision="530a4c94f92c35ef6818b1b035a983fe9dcf5f54",
+                        file="text_encoders/qwen3.5_9b_int8_convrot.safetensors", format="convrot",
+                        sha256="32e3787472f708fa5f83624acbf5ef23f7fc89c439e05065ea57cfe5a97f025a"),
+    },
     # Not a DiT: the text encoder of MiniMax-H3-Image, Qwen3-VL-32B cut after its 50th layer (`H3ImageModules.swift`).
     "h3-image-text": {
         "compact": dict(repo="Comfy-Org/MiniMax-H3-Image", revision="a70325ac34ca5c0c83df578bb5e02237460c1d8d",
@@ -126,6 +132,10 @@ def to_map_names(family: str, tensors: dict) -> dict:
             else:
                 out[k] = v
         return out
+    if family == "moss-image-text":
+        # transformers' `Qwen3_5Model` names; the multi-token head (`mtp.`), the LM head and the vision tower are no
+        # part of a prompt's encoding.
+        return {k.removeprefix("model."): v for k, v in tensors.items() if not k.startswith(("mtp.", "lm_head.", "model.visual."))}
     if family == "h3-image-text":
         # transformers' `Qwen3VLModel` names: the language model under `language_model.`.
         return {"language_model." + k.removeprefix("model."): v for k, v in tensors.items()}
@@ -457,7 +467,9 @@ class Int8Products:
             if isinstance(m, torch.nn.Linear) and variant.is_int8(f"{name}.weight"):
                 m.forward = Int8Forward(self, m, f"{name}.weight")
                 self.layers.append(name)
-        published = {variant._where[k] for k in variant.keys if variant.is_int8(k)}
+        # A table looked up (an embedding) is no product: ComfyUI dequantizes the rows it reads.
+        tables = {f"{n}.weight" for n, m in model.named_modules() if isinstance(m, torch.nn.Embedding)}
+        published = {variant._where[k] for k in variant.keys if variant.is_int8(k) and k not in tables}
         mapped = {variant._where[f"{n}.weight"] for n in self.layers}
         assert mapped == published, f"int8 layers without a module: {sorted(published - mapped)[:4]}"
 

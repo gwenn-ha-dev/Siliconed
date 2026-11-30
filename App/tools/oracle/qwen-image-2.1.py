@@ -58,7 +58,7 @@ the float64 witnesses. The pipeline is stopped where a stage ends by raising `Ca
 its goldens in place of `encode_prompt`.
 
 Prompts: generation `PROMPT`, seed 0; editing with N pictures `EDIT_PROMPTS[N]` on `EDIT_IMAGES[N]`. The output
-resolution is 512. Without height/width the output takes the aspect ratio of the LAST picture (the pipeline's
+resolution is 512 (`--size 1024` for a generation's stages after the text). Without height/width the output takes the aspect ratio of the LAST picture (the pipeline's
 rule). The schedule is the pipeline's own: `sample_sigmas` of the Turbo's `model_index.json`, handed to the
 constructor as `from_pretrained` does; `__call__` gets neither `sigmas` nor `num_inference_steps`.
 
@@ -138,6 +138,8 @@ EDIT_IMAGES = {1: ["surfer-raincoat-cloudy-beach.png"], 2: ["surfer-raincoat-clo
 ALPHA_PICTURE = "rgba-512x384.png"
 SEED = 0
 RESOLUTION = 512
+#: The stages a generation writes at another side (`--size 1024`): everything after the text, which reads no size.
+SIZED = ("dit", "dit-lora", "bf16", "w8a8", "witness", "trajectory", "trajectory-bf16", "vae", "vae-witness", "vae-bf16")
 #: The scheduler's sigma for `sample_sigmas`, as float32 bit patterns: `float32(sample_sigmas)` then the
 #: appended 0. Every trajectory checks it gets these.
 SIGMAS_BITS = [0x3f800000, 0x3f7a7be5, 0x3f744524, 0x3f6d375d, 0x3f6523f6, 0x3f585b9f, 0x3f345c57, 0x3ed44242, 0x00000000]
@@ -826,7 +828,7 @@ def stage_dit_lora(lora: Path):
     + `set_adapters(["user"], [1])` compute, up to fp32 rounding), on the `dit` golden's own inputs and text: the prefill
     of the whole joint sequence, its probes. Then what the LoRA moves against the Turbo alone (the `dit` golden), per
     channel and in relative norm: the golden discriminates only if that gap is far above the engine's error on the
-    Turbo alone. Writes `goldens-qwen21-dit-lora-user-512`."""
+    Turbo alone. Writes `goldens-qwen21-dit-lora-user-<size>`."""
     import hashlib
     t0 = time.time()
     if not lora.is_file():
@@ -1099,9 +1101,10 @@ def stage_vae_witness():
     vae = AutoencoderKLQwenImage21.from_pretrained(snap() / "vae", torch_dtype=torch.float32).eval().double()
     mean = torch.tensor(vae.config.latents_mean, dtype=torch.float64).view(1, 64, 1, 1, 1)
     std = torch.tensor(vae.config.latents_std, dtype=torch.float64).view(1, 64, 1, 1, 1)
-    encoded = read(f"goldens-qwen21-vae-encode-{RESOLUTION}", "qwen-image-2.1.py vae-encode")
     payload = {}
-    for i in range(2):
+    # The encoder's pictures are an edit's, read at 512 whatever the output's side: at 1024 the witness is the decoder's.
+    encoded = read(f"goldens-qwen21-vae-encode-{RESOLUTION}", "qwen-image-2.1.py vae-encode") if RESOLUTION == 512 else {}
+    for i in range(2 if encoded else 0):
         z = vae.encode(encoded[f"image_{i}"].double()[None, :, None]).latent_dist.mode()
         payload[f"latent_mean_raw_{i}"] = z[0, :, 0].clone()
         payload[f"latent_{i}"] = ((z - mean) / std)[0, :, 0].clone()
@@ -1374,6 +1377,9 @@ def main() -> None:
                    help="editing with N pictures (text, text-bf16, dit, bf16, trajectory, trajectory-bf16, vae); 0 is generation")
     p.add_argument("--long", action="store_true", help="text only, generation: the long prompt, past 512 tokens")
     p.add_argument("--side", type=int, default=512, help="references only: the prepared side (512, 443)")
+    p.add_argument("--size", type=int, choices=[512, 1024], default=512,
+                   help="generation's output side (dit, bf16, w8a8, witness, trajectory, trajectory-bf16, vae, vae-witness,"
+                        " vae-bf16): 512, or 1024, the product's; an edit's references stay at 512")
     p.add_argument("--variant", choices=quantized.VARIANTS,
                    help="dit and bf16 (generation): the Compact's published DiT instead of the Standard's;"
                         " w8a8: compact, required")
@@ -1388,8 +1394,11 @@ def main() -> None:
         p.error("--variant goes with dit, bf16 or w8a8, generation (no --edit)")
     if args.stage == "w8a8" and args.variant != "compact":
         p.error("w8a8 takes --variant compact: the Compact's int8 convrot is what ComfyUI computes in W8A8")
-    global CONFIG_ONLY
+    if args.size != 512 and (args.edit or args.stage not in SIZED):
+        p.error(f"--size goes with {', '.join(SIZED)}, generation (no --edit)")
+    global CONFIG_ONLY, RESOLUTION
     CONFIG_ONLY = bool(args.variant)
+    RESOLUTION = args.size
     goldens = common.goldens_directory(args.goldens)
     OUT, INPUTS = goldens / "qwen21", common.provide_inputs(goldens)
     OUT.mkdir(parents=True, exist_ok=True)
