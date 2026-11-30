@@ -127,6 +127,7 @@ extension Block {
             let climbed = try await climb()
             var moved: Double?
             if case .inFlight = share, units > 0 || zero != nil { moved = try await rebalance(last: last, warm: warm) }
+            if case .inFlight = share, units > 0 { weigh() }
             cycled(until: at)
             begun = (at, units * unit, unit, zero != nil, moved, climbed, first, zeroRefused)
             zeroRefused = false

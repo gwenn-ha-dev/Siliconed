@@ -125,6 +125,8 @@ public final class Block: @unchecked Sendable {
     /// cycles at one share and what a move costs, both measured on this block; the cycles its client said are left
     /// (`expect`); the cycle before's own seconds and share, and the first's; the ANE's rate against the GPU's, smoothed.
     var admitted: Set<Int>?
+    /// The forms `admit` will weigh, built beside the cycles (`weigh`): the height and the functions they were built from.
+    var weighing: (cut: Int?, base: Set<String>, forms: Task<[(key: String, extent: Stage.Extent)]?, Never>)?
     var smoothed: [[Timed]] = [], smoothedAt: Int?
     var noise: Double?, cost: Double?, left: Int?
     var previous: (seconds: Double, rows: Int, warm: Bool)?, firstCycle: Double?
