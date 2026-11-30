@@ -132,4 +132,15 @@ final class MachineSeriesTests: XCTestCase {
         }
         XCTAssertEqual(s.rate(from: 0.5, to: 1.5).gpu, 25, accuracy: 1e-6, "half the span ran")
     }
+
+    /// Calls that run one bucket in two, 1 TFLOP each: 25 TFLOP/s on average, which a column of 20 ms reads as 50 then 0
+    /// and a window of 0.25 s as 25 within 8 %.
+    func testAWindowSmoothsTheRateAndKeepsItsLevel() {
+        let s = Engine.MachineSeries(compute: (0..<50).filter { $0 % 2 == 0 }.map { .init(index: $0, ane: 0, gpu: 1e12) })
+        XCTAssertEqual(s.rates(columns: 50, duration: 1)[0...1].map(\.gpu), [50, 0])
+        let smooth = s.rates(columns: 50, duration: 1, window: 0.25)
+        for r in smooth[6..<44] { XCTAssertEqual(r.gpu, 25, accuracy: 2) }
+        XCTAssertEqual(s.rates(columns: 2, duration: 1, window: 0.25).map { ($0.gpu * 1e6).rounded() / 1e6 }, [26, 24],
+                       "a column wider than the window: its own mean, 13 calls in the first half second")
+    }
 }

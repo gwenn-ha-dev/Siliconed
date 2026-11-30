@@ -157,8 +157,10 @@ extension Engine {
 
         /// **Each unit's rate over `columns` pixel columns** spanning `0 ... duration`, in TFLOP/s: the FLOP of the
         /// buckets that overlap a column, each in proportion to the part of it the column covers, over the column's
-        /// seconds — the mean over the column, at any width the same FLOP in all.
-        package func rates(columns: Int, duration: Double) -> [(ane: Double, gpu: Double)] {
+        /// seconds — the mean over the column, at any width the same FLOP in all. `window`, in seconds: each column's
+        /// the mean over the columns that window centred on it covers (the render's ends cut it short), where it is
+        /// wider than a column.
+        package func rates(columns: Int, duration: Double, window: Double = 0) -> [(ane: Double, gpu: Double)] {
             guard columns > 0, duration > 0 else { return [] }
             var out = [(ane: Double, gpu: Double)](repeating: (0, 0), count: columns)
             let width = duration / Double(columns)
@@ -171,7 +173,14 @@ extension Engine {
                     c += 1
                 }
             }
-            return out.map { ($0.ane / width / 1e12, $0.gpu / width / 1e12) }
+            let k = max(0, Int((window / width / 2).rounded(.down)))
+            guard k > 0 else { return out.map { ($0.ane / width / 1e12, $0.gpu / width / 1e12) } }
+            var sum = [(ane: 0.0, gpu: 0.0)]
+            for o in out { sum.append((sum.last!.ane + o.ane, sum.last!.gpu + o.gpu)) }
+            return (0..<columns).map { c in
+                let lo = max(0, c - k), hi = min(columns, c + k + 1), seconds = Double(hi - lo) * width * 1e12
+                return ((sum[hi].ane - sum[lo].ane) / seconds, (sum[hi].gpu - sum[lo].gpu) / seconds)
+            }
         }
     }
 }

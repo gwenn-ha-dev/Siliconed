@@ -327,8 +327,13 @@ private struct Timeline: Equatable {
     /// The highest rate of both units together, over `Self.columns` columns of the render: the compute lane's scale.
     let top: Double
 
-    /// The columns the scale and the readout's rate are read over: about the lane's width in points.
+    /// The columns the scale is read over: about the lane's width in points.
     static let columns = 400
+    /// **The seconds a rate is the mean over**, centred on its instant: the lane's and the readout's. Column by column
+    /// (53 ms in a render of 22 s) the rate within a step went up and down by a third — the attention's calls and the
+    /// products' run at their own rates, an ANE call lands whole —, which read as hatching; a quarter of a second, the
+    /// window's refresh, keeps the steps and the seconds between them.
+    static let window = 0.25
 
     init(series: Engine.MachineSeries, held: [Engine.Held], cycles: [Engine.Cycle]) {
         self.series = series
@@ -344,7 +349,7 @@ private struct Timeline: Equatable {
         self.laid = laid
         let duration = max(series.duration, laid.last?.to ?? 0, 0.001)
         self.duration = duration
-        top = series.rates(columns: Self.columns, duration: duration).map { $0.ane + $0.gpu }.max() ?? 0
+        top = series.rates(columns: Self.columns, duration: duration, window: Self.window).map { $0.ane + $0.gpu }.max() ?? 0
         let marks = series.marks
         spans = marks.indices.map { i in
             let h = held.first { $0.stage == marks[i].stage }
@@ -364,10 +369,10 @@ private struct Timeline: Equatable {
 
     func cycle(at t: Double) -> Laid? { laid.first { $0.from <= t && t < $0.to } }
 
-    /// Each unit's rate around `t`, in TFLOP/s: over the column of `Self.columns` that holds it; `nil` where no call ran.
+    /// Each unit's rate around `t`, in TFLOP/s: over `Self.window` centred on it, the render's ends cutting it short;
+    /// `nil` where no call ran.
     func rate(at t: Double) -> (ane: Double, gpu: Double)? {
-        let width = duration / Double(Self.columns), from = (t / width).rounded(.down) * width
-        let r = series.rate(from: from, to: from + width)
+        let r = series.rate(from: max(0, t - Self.window / 2), to: min(duration, t + Self.window / 2))
         return r.ane + r.gpu > 0 ? r : nil
     }
 
@@ -450,9 +455,9 @@ private struct MemoryLane: View, Equatable {
     }
 }
 
-/// **The compute lane, in TFLOP/s**: under each pixel column, what the calls executed over it (`MachineSeries.rates`)
-/// — the GPU's under, the Neural Engine's over it —, a mark at the top where the DiT's share moved; the stages with no
-/// call shaded.
+/// **The compute lane, in TFLOP/s**: under each pixel column, what the calls executed around it (`MachineSeries.rates`,
+/// the mean over `Timeline.window`) — the GPU's under, the Neural Engine's over it, each one area —, a mark at the top
+/// where the DiT's share moved; the stages with no call shaded.
 private struct ComputeLane: View, Equatable {
     let timeline: Timeline
 
@@ -477,14 +482,23 @@ private struct ComputeLane: View, Equatable {
             context.draw(Text(verbatim: "\(Figures.tflops(line)) TFLOP/s").font(.system(size: 9)).foregroundStyle(Palette.secondary),
                          at: CGPoint(x: 2, y: at - 1), anchor: .bottomLeading)
         }
-        var gpu = Path(), ane = Path(), marks = Path()
+        // Each unit one area, its edge through every column's top: no seam between two columns. Clipped at the scale:
+        // a column narrower than the scale's (`Timeline.columns`) may read a little above it.
         let columns = max(1, Int(size.width)), wide = size.width / CGFloat(columns)
-        for (c, r) in t.series.rates(columns: columns, duration: t.duration).enumerated() where r.ane + r.gpu > 0 {
-            // Clipped at the scale: a column narrower than the scale's (`Timeline.columns`) may read a little above it.
-            let left = CGFloat(c) * wide, under = max(0, y(r.gpu)), over = max(0, y(r.ane + r.gpu))
-            gpu.addRect(CGRect(x: left, y: under, width: wide, height: h - under))
-            if r.ane > 0 { ane.addRect(CGRect(x: left, y: over, width: wide, height: under - over)) }
+        let rates = t.series.rates(columns: columns, duration: t.duration, window: Timeline.window)
+        let under = rates.map { max(0, y($0.gpu)) }, over = rates.map { max(0, y($0.ane + $0.gpu)) }
+        var gpu = Path(), ane = Path(), marks = Path()
+        gpu.move(to: CGPoint(x: 0, y: h))
+        ane.move(to: CGPoint(x: 0, y: under.first ?? h))
+        for c in rates.indices {
+            gpu.addLine(to: CGPoint(x: CGFloat(c) * wide, y: under[c])); gpu.addLine(to: CGPoint(x: CGFloat(c + 1) * wide, y: under[c]))
+            ane.addLine(to: CGPoint(x: CGFloat(c) * wide, y: over[c])); ane.addLine(to: CGPoint(x: CGFloat(c + 1) * wide, y: over[c]))
         }
+        gpu.addLine(to: CGPoint(x: size.width, y: h)); gpu.closeSubpath()
+        for c in rates.indices.reversed() {
+            ane.addLine(to: CGPoint(x: CGFloat(c + 1) * wide, y: under[c])); ane.addLine(to: CGPoint(x: CGFloat(c) * wide, y: under[c]))
+        }
+        ane.closeSubpath()
         for c in t.laid {
             let left = x(c.from)
             if c.moved {
