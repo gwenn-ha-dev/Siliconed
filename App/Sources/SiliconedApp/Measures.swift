@@ -49,9 +49,9 @@ struct Measures {
     private(set) var footprints: Engine.Footprints?
     /// What the stages held so far, as the engine's ledger read it (`Engine.Event.held`); the last image's once it is out.
     private(set) var held: [Engine.Held] = []
-    /// The footprint over the render's whole time (`Engine.Event.memory`): the render under way's, then the last one's
-    /// until the next begins (`beginJob` clears it).
-    private(set) var memory = Engine.MemorySeries()
+    /// The footprint and the calls' FLOP over the render's whole time (`Engine.Event.series`): the render under way's,
+    /// then the last one's until the next begins (`beginJob` clears it).
+    private(set) var series = Engine.MachineSeries()
     /// A mirror has no `plan`: the other Mac's evaluations per image (`RemoteMeasures`).
     private(set) var remoteEvaluations: Int?
     /// When each stage was last heard compiling (`compiling(_:at:)`).
@@ -85,7 +85,7 @@ struct Measures {
         textCached = r.textCached; stepSeconds = r.stepSeconds; decodings = r.decodings
         timings = r.timings; footprints = r.footprints
         held = r.footprints?.stages ?? []
-        memory = r.memory ?? Engine.MemorySeries()
+        series = r.series ?? Engine.MachineSeries()
     }
 
     /// The evaluations planned per image, here or on the Mac that renders.
@@ -114,8 +114,8 @@ struct Measures {
             timings = renderResult.timings
             footprints = renderResult.footprints
             held = renderResult.footprints.stages
-        case .memory(let delta):
-            memory.append(delta)
+        case .series(let delta):
+            series.append(delta)
         case .held(let stages):
             // Heard compiling, or done compiling since the last event: the burst's last moment so far.
             for s in stages where s.compiling || held.first(where: { $0.stage == s.stage })?.compiling == true { compiledAt[s.stage] = Date() }

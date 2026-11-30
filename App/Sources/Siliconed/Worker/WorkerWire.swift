@@ -237,7 +237,7 @@ package enum WorkerEvent: Codable, Sendable {
     case unusable(image: Int, stage: Engine.Stage)
     case warning(String)
     case held([Engine.Held])
-    case memory(Engine.MemorySeries)
+    case series(Engine.MachineSeries)
 
     /// The event on the wire, and the blob that goes before it.
     package static func of(_ event: Engine.Event, blob id: UInt32) -> (event: WorkerEvent, blob: Data?) {
@@ -264,7 +264,7 @@ package enum WorkerEvent: Codable, Sendable {
         case let .unusable(image, stage): return (.unusable(image: image, stage: stage), nil)
         case .warning(let w): return (.warning(w), nil)
         case .held(let h): return (.held(h), nil)
-        case .memory(let m): return (.memory(m), nil)
+        case .series(let m): return (.series(m), nil)
         }
     }
 
@@ -298,7 +298,7 @@ package enum WorkerEvent: Codable, Sendable {
         case let .unusable(image, stage): return .unusable(image: image, stage: stage)
         case .warning(let w): return .warning(w)
         case .held(let h): return .held(h)
-        case .memory(let m): return .memory(m)
+        case .series(let m): return .series(m)
         }
     }
 

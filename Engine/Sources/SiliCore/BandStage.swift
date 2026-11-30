@@ -218,7 +218,7 @@ public final class BandStage: @unchecked Sendable {
                 Stages.tell(.calling(stage: stage.plan.declaration.name))
             }
             flops += sig.flops
-            flight.append(stream.done())
+            flight.append(stream.done(nil, flops: sig.flops))
             if traced {
                 calls.append(Stages.Called(kind: .fixed, step: call.function.key, group: 0, place: 1, flops: sig.flops))
                 encoded.append(at)

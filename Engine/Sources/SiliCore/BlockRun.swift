@@ -5,8 +5,9 @@ import Metal
 /// **The calls**: each put on the stream ahead of the GPU (`encode`), an edge called, a group run over a pass, the
 /// stage's signal.
 extension Block {
-    /// One GPU call put on the stream once the function's last is done: the task done when this one is, and its time.
-    private func encode(_ f: String, _ io: (inputs: [String: View], outputs: [(String, View)])) async throws -> Timing {
+    /// One GPU call put on the stream once the function's last is done: the task done when this one is, and its time;
+    /// what it executes (`flops`) told at its end (`Stages.Throughput`).
+    private func encode(_ f: String, _ io: (inputs: [String: View], outputs: [(String, View)]), flops: Int) async throws -> Timing {
         if let m = marks[f] { _ = await m.value }
         // A buffer Core AI sees for the first time (a part of a surface made for this call, `Arena.part`) is read out of
         // the stream's order: the first pass of a block shared with the ANE read its GPU rows of a stream an edge had just
@@ -24,7 +25,7 @@ extension Block {
         let left = try Run.encode(functions[f]!, stage.stream, inputs: io.inputs, outputs: io.outputs)
         precondition(left.isEmpty, "\(f): outputs no view holds, \(left.keys.sorted())")
         let end = traced ? Stages.End() : nil
-        let timing = Timing(before: last, encoded: DispatchTime.now().uptimeNanoseconds, done: stage.stream.done(end), end: end, after: streamEnd)
+        let timing = Timing(before: last, encoded: DispatchTime.now().uptimeNanoseconds, done: stage.stream.done(end, flops: flops), end: end, after: streamEnd)
         if firstCall == nil { began(timing.encoded) }
         marks[f] = timing.done
         last = timing.done
@@ -90,12 +91,13 @@ extension Block {
             if firstCall == nil { began(start) }
             try await Run.neural(functions[f]!, inputs: io.inputs, outputs: io.outputs)
             let end = DispatchTime.now().uptimeNanoseconds
+            Stages.executed(n, neural: true, from: start, to: end)
             lastEnd = max(lastEnd, end)
             if traced { trace(.neuralEdge, name, group: ordinal, place: ordinal * Self.places - 1, rows: 0, flops: n, start: start, end: end) }
             return
         }
         executed(gpu: n)
-        let timing = try await encode(f, views(f, start: row, group: g, pass: nil, step: nil, call: bind, neural: false, written: &written))
+        let timing = try await encode(f, views(f, start: row, group: g, pass: nil, step: nil, call: bind, neural: false, written: &written), flops: n)
         if traced { trace(.edge, name, group: ordinal, place: ordinal * Self.places - 1, rows: 0, flops: n, timing) }
     }
 
@@ -172,7 +174,7 @@ extension Block {
         /// The ANE's call of step `s` (the form's `index`) on unit `u`, after the ANE's call put before it and `gpu`.
         func launch(_ u: Int, _ s: Step, _ index: Int, after gpu: Task<UInt64, Never>?) {
             let previous = launched.last?.task, c = calls[u][s.name]!
-            let function = c.function, ready = copied
+            let function = c.function, ready = copied, n = signatures[Self.neural(g.form, s.name, ane)]?.flops ?? 0
             nonisolated(unsafe) let io = c.io
             let task = Task { () async throws -> (start: UInt64, end: UInt64) in
                 _ = try await previous?.value
@@ -180,7 +182,9 @@ extension Block {
                 _ = await ready?.value
                 let t = DispatchTime.now().uptimeNanoseconds
                 try await Run.neural(function, inputs: io.inputs, outputs: io.outputs)
-                return (t, DispatchTime.now().uptimeNanoseconds)
+                let end = DispatchTime.now().uptimeNanoseconds
+                Stages.executed(n, neural: true, from: t, to: end)
+                return (t, end)
             }
             launched.append((s.name, index, task))
         }
@@ -213,7 +217,7 @@ extension Block {
                     let f = Self.gpu(g.form, s.name, t.rows, tapped: tapped && s.taps)
                     let n = signatures[f]?.flops ?? 0
                     executed(gpu: n)
-                    let timing = try await encode(f, views(f, start: t.start, group: g, pass: p, step: s, call: [:], neural: false, written: &written))
+                    let timing = try await encode(f, views(f, start: t.start, group: g, pass: p, step: s, call: [:], neural: false, written: &written), flops: n)
                     if split && c == 0 { firstDone = timing.done }
                     if shared, case .inFlight = share {
                         record.append(Timed(kind: s.unit == .either ? .past : .fixed, step: s.name, phase: Self.phase(form, i), rows: t.rows, timing: timing,

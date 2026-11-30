@@ -68,7 +68,7 @@ extension Engine {
         @Sendable func tell(final: Bool = false) {
             telling.withLock {
                 onProgress?(.held(stages.held().stages))
-                if let memory = stages.memory(final: final) { onProgress?(.memory(memory)) }
+                if let series = stages.series(final: final) { onProgress?(.series(series)) }
             }
         }
         stages.changed = { tell() }
@@ -195,7 +195,7 @@ package final class StageWatch: @unchecked Sendable {
 
     private let lock = NSLock()
     private let watch: FootprintWatch
-    private let recorder = MemoryRecorder()
+    private let recorder = SeriesRecorder()
     private var observation: SiliCore.Stages.Observation?
     private var entries: [Entry] = []
     private var swapsAtOpen: [Int: UInt64] = [:], openedAt: [Int: UInt64] = [:]
@@ -224,7 +224,7 @@ package final class StageWatch: @unchecked Sendable {
         t.resume()
     }
 
-    /// The footprint is read by the process's one ticker, every millisecond; each reading is also the series' (`MemoryRecorder`).
+    /// The footprint is read by the process's one ticker, every millisecond; each reading is also the series' (`SeriesRecorder`).
     package init() {
         let recorder = self.recorder
         watch = FootprintWatch(reading: { let f = Memory.footprint(); recorder.record(f); return f })
@@ -253,7 +253,7 @@ package final class StageWatch: @unchecked Sendable {
 
     deinit { if observation != nil { stop() } }
 
-    /// Under `lock`: **what the open stages hold, told to the series** (`MemoryRecorder.level`) — the floor the first of
+    /// Under `lock`: **what the open stages hold, told to the series** (`SeriesRecorder.level`) — the floor the first of
     /// them opened on, the weights of all; none open, the footprint is the process's.
     private func leveled() {
         let open = entries.filter(\.open)
@@ -266,8 +266,9 @@ package final class StageWatch: @unchecked Sendable {
         lock.withLock { if order.last != stage { order.removeAll { $0 == stage }; order.append(stage) } }
     }
 
-    /// **The footprint's buckets since the last call** (`MemoryRecorder.drain`); `final`: the render is over.
-    package func memory(final: Bool = false) -> Engine.MemorySeries? { recorder.drain(final: final) }
+    /// **The footprint's and the calls' buckets since the last call** (`SeriesRecorder.drain`); `final`: the render is
+    /// over.
+    package func series(final: Bool = false) -> Engine.MachineSeries? { recorder.drain(final: final) }
 
     /// The engine stages heard so far, in the order they opened; an open one's peak as it stands.
     package var heard: [Entry] {
@@ -400,10 +401,9 @@ package final class StageWatch: @unchecked Sendable {
                 // Its block's cycles as they ran, each with its rates: the last block of the stage that ran one.
                 if !e.cycles.isEmpty {
                     h.cycles = e.cycles.enumerated().map { n, c in
-                        let r = c.rates, total = c.flops.ane + c.flops.gpu
+                        let r = c.rates
                         return Engine.Cycle(rows: c.rows, shareable: c.shareable, unit: c.unit, zero: c.trying, seconds: c.seconds,
                                             tflops: r.block, neuralEngine: r.ane, gpu: r.gpu, end: recorder.seconds(c.end),
-                                            aneFraction: total > 0 ? Double(c.flops.ane) / Double(total) : nil,
                                             occupancy: e.traced[n].map(Self.occupancy))
                     }
                 }

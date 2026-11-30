@@ -24,18 +24,18 @@ package struct RemoteMeasures: Codable, Equatable, Sendable {
     package var decodings: [Double]
     package var timings: Engine.Timings?
     package var footprints: Engine.Footprints?
-    /// The footprint's series, thinned (`MemorySeries.thinned`, `memoryBuckets`) to stay small in a snapshot sent again
-    /// at each change; absent from a lender that predates it.
-    package var memory: Engine.MemorySeries?
-    package static let memoryBuckets = 300
+    /// The footprint's and the calls' series, thinned (`MachineSeries.thinned`, `seriesBuckets`) to stay small in a
+    /// snapshot sent again at each change.
+    package var series: Engine.MachineSeries?
+    package static let seriesBuckets = 300
 
     package init(job: RemoteJob, elapsed: Double, evaluations: Int?, tokens: Int?, tokenizer: Double?,
                  encoder: Double?, encoding: Double?, textCached: Bool, stepSeconds: [[Double]], decodings: [Double],
-                 timings: Engine.Timings?, footprints: Engine.Footprints?, memory: Engine.MemorySeries? = nil) {
+                 timings: Engine.Timings?, footprints: Engine.Footprints?, series: Engine.MachineSeries? = nil) {
         self.job = job; self.elapsed = elapsed; self.evaluations = evaluations
         self.tokens = tokens; self.tokenizer = tokenizer; self.encoder = encoder; self.encoding = encoding
         self.textCached = textCached; self.stepSeconds = stepSeconds; self.decodings = decodings
-        self.timings = timings; self.footprints = footprints; self.memory = memory
+        self.timings = timings; self.footprints = footprints; self.series = series
     }
 }
 

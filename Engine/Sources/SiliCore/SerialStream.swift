@@ -41,17 +41,26 @@ public final class SerialStream: @unchecked Sendable {
     }
 
     /// **A task done once every call put on the stream so far is**, its value when (`uptimeNanoseconds`); written also
-    /// into `end` where a trace reads it without waiting (`Stages.tracing`).
-    func done(_ end: Stages.End?) -> Task<UInt64, Never> {
-        // The waits' executor holds the lock for every step of this task: the stream is its alone while it runs.
+    /// into `end` where a trace reads it without waiting (`Stages.tracing`). Asked right after a call is put on:
+    /// `flops`, what that call executes, told at its end over its span (`Stages.Throughput`) — from now or the end of
+    /// the wait before, the later: the waits end in the order of their calls, one at a time.
+    func done(_ end: Stages.End?, flops: Int = 0) -> Task<UInt64, Never> {
+        // The waits' executor holds the lock for every step of this task: the stream is its alone while it runs, and
+        // `lastEnd` with it.
         nonisolated(unsafe) let stream = stream
+        let encoded = DispatchTime.now().uptimeNanoseconds
         return Task(executorPreference: executor) {
             await stream.currentWorkCompleted()
             let t = DispatchTime.now().uptimeNanoseconds
             end?.value.store(t, ordering: .releasing)
+            Stages.executed(flops, neural: false, from: max(encoded, self.lastEnd), to: t)
+            self.lastEnd = max(self.lastEnd, t)
             return t
         }
     }
+
+    /// The last wait's end: touched by the waits alone, under the lock.
+    private var lastEnd: UInt64 = 0
 
     /// **A task done once every call put on the stream so far is**, its value when (`uptimeNanoseconds`).
     public func done() -> Task<UInt64, Never> { done(nil) }

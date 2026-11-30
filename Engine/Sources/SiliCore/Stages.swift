@@ -129,13 +129,20 @@ public enum Stages {
     public final class Observation: Sendable {
         let id: Int
         init(_ id: Int) { self.id = id }
-        public func cancel() { Stages.lock.withLock { _ = Stages.observers.removeValue(forKey: id) } }
+        public func cancel() {
+            Stages.lock.withLock {
+                _ = Stages.observers.removeValue(forKey: id)
+                Stages.throughputs.removeAll { $0.id == id }
+            }
+        }
         deinit { cancel() }
     }
 
     nonisolated(unsafe) private static var observers: [Int: @Sendable (Event) -> Void] = [:]
-    nonisolated(unsafe) private static var next = 0
-    private static let lock = NSLock()
+    /// The throughputs recording (`record`), by their observation's id.
+    nonisolated(unsafe) static var throughputs: [(id: Int, Throughput)] = []
+    nonisolated(unsafe) static var next = 0
+    static let lock = NSLock()
 
     /// `observer` hears every stage from now until the observation is cancelled (or let go).
     public static func observe(_ observer: @escaping @Sendable (Event) -> Void) -> Observation {
