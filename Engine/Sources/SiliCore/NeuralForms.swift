@@ -6,14 +6,19 @@ import Foundation
 /// value, a LayerNorm without affine in f16, an update through a gate held as (ĝ, G), the exact GELU of a true value
 /// within f16's range. Each the very graph its clients wrote: the same values to the bit.
 extension Aicode.Block {
-    /// **t rotated under a product's target**: t under 2^`e0` (F₀), rotated, under the target (F₁) — (the unit, F₀ · F₁,
-    /// the unrotated t / (F₀ · F₁), what a low-rank path beside the product reads, `Aicode.Module.product`). Both factors
-    /// powers of two: the rotation of t / F is the rotation of t, over F. Before halves (`SharedWeights.half`), nothing to
-    /// rotate: t under the target alone, the unit what the path reads.
-    public func rotated16(_ t: Int, under e0: Double = 10, target: Int, of weights: SharedWeights) -> (unit: Int, factor: Int, input: Int) {
+    /// **t rotated under a product's target**: t under 2^`e0` (F₀; nil, t as it is, F₀ = 1), rotated, under the target
+    /// (F₁) — (the unit, F₀ · F₁, the unrotated t / (F₀ · F₁), what a low-rank path beside the product reads,
+    /// `Aicode.Module.product`). Both factors powers of two: the rotation of t / F is the rotation of t, over F. The
+    /// rotation sums 256 terms of ±2⁻⁴: its largest is 16 times t's at most, so t under 2¹⁰ leaves it under 2¹⁴. Before
+    /// halves (`SharedWeights.half`), nothing to rotate: t under the target alone, the unit what the path reads.
+    public func rotated16(_ t: Int, under e0: Double? = 10, target: Int, of weights: SharedWeights) -> (unit: Int, factor: Int, input: Int) {
         guard weights.isCodes else {
             let (u, f) = ranged16(t, target: target)
             return (u, f, u)
+        }
+        guard let e0 else {
+            let (r, f1) = ranged16(rotation(t), target: target)
+            return (r, f1, binary(.divide, t, f1))
         }
         let (u, f0) = ranged16(t, under: e0)
         let (r, f1) = ranged16(rotation(u), target: target)
