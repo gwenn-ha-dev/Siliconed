@@ -149,12 +149,11 @@ package enum AnimaRender {
     }
 }
 
-extension AnimaRender.Denoiser: RenderDenoiser {
+extension AnimaRender.Denoiser: BlockDenoiser {
     /// The velocity itself, at the told time (`AnimaRender.modelTime`): the step is `x += (σᵢ₊₁ − σᵢ) · v`.
     package func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) throws -> [Float] {
         try velocity(latent, time: AnimaRender.modelTime(sigma: sigma, solver: solver, first: first))
     }
 
-    /// One cycle of its block an evaluation.
-    package func expect(evaluations: Int) { dit.block.expect(cycles: evaluations) }
+    package var block: Block { dit.block }
 }

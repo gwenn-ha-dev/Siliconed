@@ -174,7 +174,7 @@ enum ZImageStages {
         let velocity: [Float] = try {
             let denoiser = try ZImageRender.Denoiser(map: path, latentHeight: h, latentWidth: w, capLength: capLength)
             print("\(model) dit: " + denoiser.described)
-            denoiser.caps = HostTensor([capLength, c.capDim], floats: Array(caps))
+            denoiser.text = HostTensor([capLength, c.capDim], floats: Array(caps))
             return try denoiser.velocity(Array(latent), time: sigma[0], taps: taps)
         }()
         let widths: [ZImageDiT.Tap: Int] = [.tEmbedder: c.adalnDim, .freqs: 2, .finalLayer: c.patch * c.patch * c.channels]
@@ -216,7 +216,7 @@ enum ZImageStages {
         return try Pace.run(invocation, title: "\(model) pace\(compact ? " compact" : "") \(invocation.size)") {
             let d = try ZImageRender.Denoiser(map: path, latentHeight: h, latentWidth: w, capLength: capLength)
             print("\(model) pace: " + d.described)
-            d.caps = caps
+            d.text = caps
             return d
         } evaluate: { d, e, time in
             try d.velocity(Pace.noise(config.channels * h * w, seed: UInt64(e + 2)), time: time)
@@ -252,7 +252,7 @@ enum ZImageStages {
         report.add(sigmas.map(Float.init).withUnsafeBufferPointer { Judge.schedule(schedule.sigmas, $0) })
         // Then each step from the reference's own latent: each velocity is computed on the input the reference saw.
         let denoiser = try ZImageRender.Denoiser(map: path, latentHeight: height, latentWidth: width, capLength: capsEntry.shape[0])
-        denoiser.caps = HostTensor(capsEntry.shape, floats: Array(caps))
+        denoiser.text = HostTensor(capsEntry.shape, floats: Array(caps))
         var seconds: [Double] = []
         // An evaluation's time, the first apart (it loads): worth reading only with nothing else running.
         defer { if seconds.count > 1 { print("evaluation · first \(String(format: "%.2f", seconds[0])) s · then median \(String(format: "%.3f", seconds.dropFirst().sorted()[(seconds.count - 1) / 2])) s (\(seconds.dropFirst().map { String(format: "%.3f", $0) }.joined(separator: " ")))") } }

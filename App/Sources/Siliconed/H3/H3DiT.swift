@@ -436,8 +436,7 @@ package final class H3Denoiser {
         return velocities
     }
 
-    /// One cycle of its block an evaluation.
-    package func expect(evaluations: Int) { session.block.expect(cycles: evaluations) }
+    package var block: Block { session.block }
 
     /// Everything let go.
     package func close() { session.close() }

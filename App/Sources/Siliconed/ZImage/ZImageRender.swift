@@ -25,11 +25,12 @@ import SiliCore
 package enum ZImageRender {
     /// **Z-Image's part of the render** (`RenderLoop`): the chat template and Qwen3-4B's states, Flux's encoder for an
     /// image to start from, the DiT told the inverted time and its velocity negated, Flux's decoder.
-    struct Parts: RenderParts {
+    struct Parts: TextParts {
         typealias Decoder = FluxVAEDecoder
         typealias Inputs = RenderInputs<ZImageTextModule, ZImageDenoisingModule, FluxEncodingModule, FluxDecodingModule>
         private let inputs: Inputs
-        private var ids: [Int] = [], caps: HostTensor?
+        private var ids: [Int] = []
+        private(set) var text: HostTensor?
 
         init(_ request: Request, _ admitted: Admission, model: Model) throws { inputs = try RenderInputs(request, admitted, model: model) }
 
@@ -51,12 +52,12 @@ package enum ZImageRender {
             var key = RenderCache.Key("ZImageRender.encode")
             try key.file(map)
             key.integers(ids)
-            let (caps, cached) = try RenderCache.conditioning(key, of: inputs.model) {
+            let (text, cached) = try RenderCache.conditioning(key, of: inputs.model) {
                 // Its one stage, the DiT opening beside it.
                 ahead?.next()
                 return try ZImageRender.encode(ids, map: map)
             }
-            self.caps = caps
+            self.text = text
             return cached
         }
 
@@ -64,11 +65,6 @@ package enum ZImageRender {
 
         func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
             try Denoiser(map: inputs.denoising.map, loras: inputs.loras, latentHeight: height, latentWidth: width, capLength: ids.count, pending: pending)
-        }
-
-        func give(_ dit: any RenderDenoiser) throws {
-            guard let dit = dit as? Denoiser else { preconditionFailure("Z-Image's DiT") }
-            dit.caps = caps
         }
 
         func prepare(height: Int, width: Int) throws -> [Preparation] {
@@ -99,7 +95,7 @@ package enum ZImageRender {
     /// caption refined at the first evaluation, the latent and the time's sinusoid given at each. The arithmetic is the
     /// map's and the Neural Engine switch's (`ZImageTransformer.arithmetic`). Let go with it (`Stage.close`).
     package final class Denoiser {
-        package var caps: HostTensor?
+        package var text: HostTensor?
         let dit: ZImageTransformer
         private var prompted = false
 
@@ -127,8 +123,8 @@ package enum ZImageRender {
         package func velocity(_ latent: [Float], time: Float, taps: Taps? = nil) throws -> [Float] {
             let dit = dit
             if !prompted {
-                guard let caps else { preconditionFailure("the caption before the first evaluation") }
-                try blocking { try await dit.prompt(caps.floats, taps: taps) }
+                guard let text else { preconditionFailure("the caption before the first evaluation") }
+                try blocking { try await dit.prompt(text.floats, taps: taps) }
                 prompted = true
             }
             return try blocking { try await dit.evaluate(latent, time: time, taps: taps) }
@@ -136,7 +132,7 @@ package enum ZImageRender {
     }
 }
 
-extension ZImageRender.Denoiser: RenderDenoiser {
+extension ZImageRender.Denoiser: BlockDenoiser, TextDenoiser {
     /// The pipeline's `noise_pred = −model_out`, at the told time (`ZImageRender.modelTime`).
     package func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) throws -> [Float] {
         var negated = try velocity(latent, time: ZImageRender.modelTime(sigma: sigma, solver: solver, first: first))
@@ -144,6 +140,5 @@ extension ZImageRender.Denoiser: RenderDenoiser {
         return negated
     }
 
-    /// One cycle of its block an evaluation.
-    package func expect(evaluations: Int) { dit.block.expect(cycles: evaluations) }
+    package var block: Block { dit.block }
 }
