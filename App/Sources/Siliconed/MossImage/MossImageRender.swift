@@ -21,11 +21,12 @@ import SiliCore
 package enum MossImageRender {
     /// **MOSS-Image's part of the render** (`RenderLoop`): the chat template and Qwen3.5-9B's states, Flux 2's encoder for
     /// an image to start from, the DiT with the recipe's LoRA told `σ·1000`, Flux 2's decoder in f32.
-    struct Parts: RenderParts {
+    struct Parts: TextParts {
         typealias Decoder = Flux2VAEDecoder
         typealias Inputs = RenderInputs<MossImageTextModule, MossImageDenoisingModule, Flux2EncodingModule, Flux2DecodingModule>
         private let inputs: Inputs
-        private var ids: [Int] = [], caps: HostTensor?
+        private var ids: [Int] = []
+        private(set) var text: HostTensor?
 
         init(_ request: Request, _ admitted: Admission, model: Model) throws { inputs = try RenderInputs(request, admitted, model: model) }
 
@@ -47,12 +48,12 @@ package enum MossImageRender {
             var key = RenderCache.Key("MossImageRender.encode")
             try key.file(map)
             key.integers(ids)
-            let (caps, cached) = try RenderCache.conditioning(key, of: inputs.model) {
+            let (text, cached) = try RenderCache.conditioning(key, of: inputs.model) {
                 // Its one stage, the DiT opening beside it.
                 ahead?.next()
                 return try MossImageRender.encode(ids, map: map)
             }
-            self.caps = caps
+            self.text = text
             return cached
         }
 
@@ -61,11 +62,6 @@ package enum MossImageRender {
         func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
             try Denoiser(map: inputs.denoising.map, loras: try MossImageRender.recipe(inputs.denoising.turbo, then: inputs.loras),
                          latentHeight: height, latentWidth: width, textLength: ids.count, pending: pending)
-        }
-
-        func give(_ dit: any RenderDenoiser) throws {
-            guard let dit = dit as? Denoiser else { preconditionFailure("MOSS-Image's DiT") }
-            dit.text = caps
         }
 
         func prepare(height: Int, width: Int) throws -> [Preparation] {
@@ -134,13 +130,12 @@ package enum MossImageRender {
     }
 }
 
-extension MossImageRender.Denoiser: RenderDenoiser {
+extension MossImageRender.Denoiser: BlockDenoiser, TextDenoiser {
     /// The velocity itself, at the told timestep `σ·1000` (`MossImageSchedule.timestep`): `scheduler.step` adds
     /// `(σ_next − σ) · v`. Euler alone, so neither the solver nor the first step changes it.
     package func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) throws -> [Float] {
         try velocity(latent, time: MossImageSchedule.timestep(sigma))
     }
 
-    /// One cycle of its block an evaluation.
-    package func expect(evaluations: Int) { dit.block.expect(cycles: evaluations) }
+    package var block: Block { dit.block }
 }

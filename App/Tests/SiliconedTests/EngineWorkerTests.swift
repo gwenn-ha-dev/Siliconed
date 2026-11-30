@@ -128,8 +128,25 @@ final class EngineWorkerTests: XCTestCase {
                 f.stages = [h]; f.neuralEngine = 0.25; return f }(),
             tokens: 12, typed: "a lighthouse", detail: .more, solver: .dpmpp2m, variations: [Variation(seed: 1, strength: 0.5)], modelName: "M",
             isImportedModel: true, loraOrigins: [.init(name: "x", sha256: "ab")])
-        var held = Engine.Held(stage: .text)
-        held.held = 1 << 30; held.ring = 2
+        // Every field of a stage's held filled: its cycles' occupancy, its work, its traces and their runs.
+        var held = Engine.Held(stage: .denoising)
+        (held.held, held.counted, held.budget, held.process, held.ring) = (1 << 30, 3 << 29, 12 << 30, 5 << 30, 2)
+        (held.groups, held.kept, held.compilation, held.compiling, held.neuralEngine) = (30, 12, 4.5, true, 0.375)
+        var occupancy = Engine.Occupancy(seconds: 2.25, ane: 1.5, gpu: 2)
+        (occupancy.aneIdle.acrossAlone, occupancy.aneIdle.atGroups, occupancy.aneIdle.between, occupancy.aneIdle.outside) = (0.25, 0.125, 0.0625, 0.5)
+        (occupancy.gpuIdle.between, occupancy.unread) = (0.03125, 3)
+        occupancy.steps = [.init(unit: "ane", name: "ffn", calls: 30, rows: 61_440, seconds: 1.25, tflops: 7.5),
+                           .init(unit: "alone", name: "heads", calls: 30, rows: 0, seconds: 0.5, tflops: 2.25)]
+        held.cycles = [Engine.Cycle(rows: 2560, shareable: 4096, unit: 512, seconds: 2.25, tflops: 6.1, neuralEngine: 3.4, gpu: 4.2,
+                                    end: 3.5, occupancy: occupancy),
+                       Engine.Cycle(rows: 0, shareable: 4096, unit: 512, zero: true, seconds: 2.5, tflops: 5.6, end: 6)]
+        held.work = [Engine.Work(tflops: 5.75, seconds: 4.75, end: 6, aneFraction: 0.25), Engine.Work(tflops: 1, seconds: 0.5)]
+        var trace = Engine.StageTrace(name: "dit")
+        (trace.opened, trace.closed) = (0.75, 6.25)
+        trace.opening = [.init(name: "arena", seconds: 0.01), .init(name: "functions", seconds: 0.125)]
+        trace.closing = [.init(name: "let go", seconds: 0.002)]
+        trace.runs = [occupancy]
+        held.traces = [trace, Engine.StageTrace(name: "decoder")]
         let events: [Engine.Event] = [
             .start(Engine.Plan(denoising: DenoisingPlan(startStep: 2, startSigma: 0.7, evaluations: 6), seeds: [42, 43], stages: [.text, .image, .denoising, .decoding])),
             .stage(.denoising, image: 1),
@@ -163,6 +180,7 @@ final class EngineWorkerTests: XCTestCase {
             guard case let .event(id, back) = reply else { return XCTFail("\(reply)") }
             XCTAssertEqual(id, 9)
             XCTAssertEqual("\(try back.event(blobs))", "\(event)", "event \(n)")
+            if case .held(let sent) = event, case .held(let came) = try back.event(blobs) { XCTAssertEqual(came, sent) }
             if case .image(_, let r) = try back.event(blobs) {
                 // Bit for bit: the app makes the PNG from these floats.
                 XCTAssertEqual(r.image, rendered.image)

@@ -252,14 +252,13 @@ package final class H3ImageDenoiser {
         return velocities
     }
 
-    /// One cycle of its block an evaluation.
-    package func expect(evaluations: Int) { session.block.expect(cycles: evaluations) }
+    package var block: Block { session.block }
 
     /// Everything let go.
     package func close() { session.close() }
 }
 
-extension H3ImageDenoiser: RenderDenoiser {
+extension H3ImageDenoiser: BlockDenoiser {
     /// **`−v`**, the step that σ is in the published schedule: the solver's `x += (σᵢ₊₁ − σᵢ) · d` is the scheduler's
     /// `x += (σᵢ − σᵢ₊₁) · v` to the bit. Its σ are the schedule's own: no Detail (`detailBell` nil), Euler alone.
     package func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) throws -> [Float] {

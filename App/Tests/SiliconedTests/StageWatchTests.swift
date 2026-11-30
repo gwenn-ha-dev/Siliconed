@@ -88,4 +88,77 @@ final class StageWatchTests: XCTestCase {
         XCTAssertNil(stages[2].neuralEngine)
         XCTAssertEqual(stages[2].counted, decoder.p - decoder.floor)
     }
+
+    // MARK: - The trace
+
+    private let second: UInt64 = 1_000_000_000
+
+    /// A run of `seconds` from `start`: a step of the ANE at 6 TFLOP/s (3 TFLOP in 0.5 s), a step whose calls were not
+    /// timed, idle seconds on each unit, two calls unread.
+    private func run(from start: UInt64, seconds: Double) -> SiliCore.Stages.Occupancy {
+        var ffn = SiliCore.Stages.Calls.Step(name: "ffn", unit: "ane")
+        ffn.add(rows: 2048, seconds: 0.5, flops: 3_000_000_000_000)
+        var aneIdle = SiliCore.Stages.Occupancy.Idle(), gpuIdle = SiliCore.Stages.Occupancy.Idle()
+        (aneIdle.acrossAlone, aneIdle.atGroups, aneIdle.between, aneIdle.outside) = (0.25, 0.125, 0.0625, 0.5)
+        gpuIdle.between = 0.03125
+        return .init(start: start, end: start + UInt64(seconds * 1e9), ane: 0.5, gpu: 0.75, aneIdle: aneIdle, gpuIdle: gpuIdle,
+                     steps: [ffn, .init(name: "heads", unit: "alone")], unread: 2)
+    }
+
+    private func cycle(_ stage: String, end: UInt64) -> SiliCore.Stages.Cycle {
+        .init(block: stage, stage: stage, unit: 512, rows: 1024, shareable: 4096, trying: false, seconds: 1, end: end,
+              moved: nil, climbed: nil, calls: nil, refused: false, flops: .init(gpu: 1_000_000_000_000))
+    }
+
+    /// **An occupancy as a render tells it**: its seconds and each unit's, the idle seconds where they stood, the unread
+    /// calls, and each step's TFLOP/s over its calls' seconds — none where they were not timed.
+    func testAnOccupancyIsToldWithEachStepsRate() {
+        let o = StageWatch.occupancy(run(from: 5 * second, seconds: 2.25))
+        XCTAssertEqual(o.seconds, 2.25, accuracy: 1e-9)
+        XCTAssertEqual([o.ane, o.gpu], [0.5, 0.75])
+        XCTAssertEqual([o.aneIdle.acrossAlone, o.aneIdle.atGroups, o.aneIdle.between, o.aneIdle.outside], [0.25, 0.125, 0.0625, 0.5])
+        XCTAssertEqual([o.gpuIdle.acrossAlone, o.gpuIdle.atGroups, o.gpuIdle.between, o.gpuIdle.outside], [0, 0, 0.03125, 0])
+        XCTAssertEqual(o.unread, 2)
+        XCTAssertEqual(o.steps, [.init(unit: "ane", name: "ffn", calls: 1, rows: 2048, seconds: 0.5, tflops: 6),
+                                 .init(unit: "alone", name: "heads", calls: 0, rows: 0, seconds: 0, tflops: 0)])
+    }
+
+    /// **What the trace recorded goes to its stage** (`Stages.Event.traced`): the opening and the close on the series'
+    /// clock, piece by piece; a cycle's calls on that cycle (by its ordinal), the runs outside the cycles apart. A stage
+    /// that traced nothing has no trace and its cycles no occupancy; a trace of a stage never opened is dropped.
+    func testTheTraceGoesToItsStageAndItsCycle() throws {
+        let ledger = StageWatch()
+        defer { ledger.stop() }
+        let tell = SiliCore.Stages.tell
+        let text = try plan("text", bytes: 64 << 20), dit = try plan("dit", bytes: 512 << 20)
+        let now = DispatchTime.now().uptimeNanoseconds
+
+        ledger.begin(.text)
+        tell(.opened(text)); tell(.calling(stage: "text")); tell(.cycle(cycle("text", end: now))); tell(.closed(text, seconds: 1))
+        ledger.begin(.denoising)
+        tell(.opened(dit)); tell(.calling(stage: "dit"))
+        tell(.traced(.opening(stage: "dit", start: now + second, pieces: [.init(name: "arena", seconds: 0.25)])))
+        tell(.traced(.calls(stage: "dit", cycle: nil, run(from: now + second, seconds: 0.5))))
+        tell(.cycle(cycle("dit", end: now + 2 * second)))
+        tell(.traced(.calls(stage: "dit", cycle: 1, run(from: now + 2 * second, seconds: 1))))
+        tell(.cycle(cycle("dit", end: now + 3 * second)))
+        tell(.traced(.calls(stage: "elsewhere", cycle: nil, run(from: now, seconds: 1))))
+        tell(.traced(.closing(stage: "dit", start: now + 3 * second, pieces: [.init(name: "let go", seconds: 0.125)])))
+        tell(.closed(dit, seconds: 3))
+
+        let (stages, _) = ledger.held()
+        XCTAssertEqual(stages.map(\.stage), [.text, .denoising])
+        XCTAssertEqual(stages[0].traces, [], "the text traced nothing")
+        XCTAssertEqual(stages[0].cycles.map { $0.occupancy == nil }, [true])
+        XCTAssertEqual(stages[1].cycles.map(\.occupancy), [nil, StageWatch.occupancy(run(from: now + 2 * second, seconds: 1))])
+        XCTAssertEqual(stages[1].traces.count, 1, "the stage never opened is nowhere")
+        let t = try XCTUnwrap(stages[1].traces.first)
+        XCTAssertEqual(t.name, "dit")
+        let opened = try XCTUnwrap(t.opened), closed = try XCTUnwrap(t.closed)
+        XCTAssertGreaterThanOrEqual(opened, 1, "on the series' clock, which began before")
+        XCTAssertEqual(closed - opened, 2, accuracy: 1e-6)
+        XCTAssertEqual(t.opening, [.init(name: "arena", seconds: 0.25)])
+        XCTAssertEqual(t.closing, [.init(name: "let go", seconds: 0.125)])
+        XCTAssertEqual(t.runs, [StageWatch.occupancy(run(from: now + second, seconds: 0.5))])
+    }
 }

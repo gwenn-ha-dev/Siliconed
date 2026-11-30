@@ -69,6 +69,32 @@ final class MachineSeriesTests: XCTestCase {
         XCTAssertNil(r.drain())
     }
 
+    // MARK: - What the stages hold
+
+    /// **A level travels once**, on the series' clock, with the next delta — a delta with nothing else is still sent;
+    /// `nil` where no stage is open.
+    func testALevelTravelsOnceWithTheNextDelta() {
+        let r = recorder()
+        r.level(floor: 900, weights: 4_000, at: origin + 250 * ms)
+        r.level(floor: nil, weights: 0, at: origin + 1_000 * ms)
+        XCTAssertEqual(r.drain()?.levels, [.init(at: 0.25, floor: 900, weights: 4_000), .init(at: 1, floor: nil, weights: 0)])
+        XCTAssertNil(r.drain(), "sent once")
+        XCTAssertNil(r.drain(final: true))
+    }
+
+    /// The app's series takes each delta's levels after the ones it holds; thinning keeps every one of them, and they
+    /// travel as JSON, `nil` floor and all.
+    func testTheLevelsAreKeptWholeAcrossDeltasThinningAndJSON() throws {
+        let first: [Engine.MemoryLevel] = [.init(at: 0.1, floor: 500, weights: 2_000), .init(at: 0.3, floor: 500, weights: 3_000)]
+        let then: [Engine.MemoryLevel] = [.init(at: 2.5, floor: nil, weights: 0)]
+        var s = Engine.MachineSeries()
+        s.append(Engine.MachineSeries(memory: (0..<10).map { .init(index: $0, low: 1, high: 1) }, levels: first))
+        s.append(Engine.MachineSeries(memory: (10..<1000).map { .init(index: $0, low: 1, high: 1) }, levels: then))
+        XCTAssertEqual(s.levels, first + then)
+        XCTAssertEqual(s.thinned(to: 100).levels, first + then)
+        XCTAssertEqual(try JSONDecoder().decode(Engine.MachineSeries.self, from: JSONEncoder().encode(s)), s)
+    }
+
     func testThinningKeepsTheTeeth() {
         let s = Engine.MachineSeries(memory: (0..<1000).map { .init(index: $0, low: $0 == 500 ? 1 : 100, high: $0 == 501 ? 9_000 : 100) })
         let t = s.thinned(to: 100)

@@ -152,6 +152,32 @@ package protocol RenderDenoiser: AnyObject {
     func expect(evaluations: Int)
 }
 
+/// **A DiT that runs one cycle of its block an evaluation**: the evaluations left are its block's cycles left.
+package protocol BlockDenoiser: RenderDenoiser {
+    var block: Block { get }
+}
+
+extension BlockDenoiser {
+    package func expect(evaluations: Int) { block.expect(cycles: evaluations) }
+}
+
+/// **A DiT that reads the encoded text alone**, given once before its first evaluation (`TextParts`).
+package protocol TextDenoiser: RenderDenoiser {
+    var text: HostTensor? { get set }
+}
+
+/// **A family whose DiT reads the encoded text alone** (`TextDenoiser`): its `give` hands it the text.
+package protocol TextParts: RenderParts {
+    var text: HostTensor? { get }
+}
+
+extension TextParts {
+    package func give(_ dit: any RenderDenoiser) throws {
+        guard let dit = dit as? any TextDenoiser else { preconditionFailure("a DiT that reads the text alone") }
+        dit.text = text
+    }
+}
+
 /// **The render every family runs**: the stages announced and timed, the text and the image stage once a batch, one
 /// DiT for the batch and an image a seed — its noise, its start, the solver's walk, a step's event and preview, the
 /// cancellation read at every one —, the DiT let go, one decoder for the batch, the pictures checked and handed back.

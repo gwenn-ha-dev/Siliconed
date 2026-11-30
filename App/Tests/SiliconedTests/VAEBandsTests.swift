@@ -131,6 +131,24 @@ final class CompilationsTests: XCTestCase {
         XCTAssertFalse(CoreAI.due(installed: "1.0 (1)", folder: functions))
     }
 
+    /// **The preparation's mark**: absent, every model is to be prepared; written, not until this app or this macOS
+    /// changes; stale, prepared again. Its own file beside the functions, apart from the compilations' mark.
+    func testThePreparationIsDueUntilMarkedForThisAppAndThisMacOS() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("prepared-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        let functions = root.appendingPathComponent("Siliconed/functions")
+        XCTAssertTrue(CoreAI.preparationDue(folder: functions), "no mark")
+        CoreAI.markCompiled(for: CoreAI.preparedFor, folder: functions)
+        XCTAssertTrue(CoreAI.preparationDue(folder: functions), "the compilations' mark is not the preparation's")
+        CoreAI.markPrepared(folder: functions)
+        XCTAssertFalse(CoreAI.preparationDue(folder: functions))
+        let mark = root.appendingPathComponent("Siliconed/prepared-for")
+        XCTAssertEqual(try String(contentsOf: mark, encoding: .utf8), CoreAI.preparedFor, "beside the functions, not in them")
+        try "0.34 (1) · Version 27.1 (Build 27B5)".write(to: mark, atomically: true, encoding: .utf8)
+        XCTAssertTrue(CoreAI.preparationDue(folder: functions), "another app or macOS")
+    }
+
     /// The mark names the engine's binary too: its UUID read from the Mach-O, this test's own process standing for it
     /// (universal or not); a file that is no binary has none.
     func testTheMarkReadsABinarysUUID() throws {

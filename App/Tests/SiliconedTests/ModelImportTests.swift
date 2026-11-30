@@ -178,6 +178,28 @@ final class ModelImportTests: XCTestCase {
         }
     }
 
+    /// **A shards' index is refused**, even one whose shards make a whole DiT: the import copies one file. A shard alone
+    /// lacks its family's tensors, and is refused as what it is not.
+    func testAModelInShardsIsRefused() throws {
+        let anima = ModelImport.tensors(of: .anima).sorted { $0.key < $1.key }
+        let half = anima.count / 2
+        let shards = ["dit-00001-of-00002.safetensors", "dit-00002-of-00002.safetensors"]
+        _ = try file(shards[0], Dictionary(uniqueKeysWithValues: anima[..<half].map { ($0.key, $0.value) }))
+        _ = try file(shards[1], Dictionary(uniqueKeysWithValues: anima[half...].map { ($0.key, $0.value) }))
+        let weightMap = Dictionary(uniqueKeysWithValues: anima.enumerated().map { ($1.key, shards[$0 < half ? 0 : 1]) })
+        let index = root.appendingPathComponent("dit.safetensors.index.json")
+        try JSONSerialization.data(withJSONObject: ["weight_map": weightMap]).write(to: index)
+        XCTAssertEqual(try MapWeights(dit: index.path).keys.count, anima.count, "its shards make the whole DiT")
+        XCTAssertThrowsError(try ModelImport.recognize(index.path)) { error in
+            XCTAssertEqual(error as? EngineError, .importRefused(file: "dit.safetensors.index.json",
+                                                                 detail: "an import takes one .safetensors file, not a model published in shards"))
+        }
+        XCTAssertThrowsError(try ModelImport.recognize(root.appendingPathComponent(shards[0]).path)) { error in
+            guard case EngineError.importRefused(_, let detail) = error else { return XCTFail("\(error)") }
+            XCTAssertTrue(detail.contains("are not in it"), detail)
+        }
+    }
+
     /// The library lists what its folders hold: a card of the family's, under the file's name, reading its file —
     /// and removed with it.
     func testTheLibraryListsItsImportedModels() throws {

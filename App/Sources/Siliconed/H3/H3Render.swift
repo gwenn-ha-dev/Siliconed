@@ -201,7 +201,7 @@ package enum H3Render {
     }
 }
 
-extension H3Denoiser: RenderDenoiser {
+extension H3Denoiser: BlockDenoiser {
     /// **`−v` on both streams**, the step that σ is in the video's published schedule (the audio's step is the same
     /// index): the solver's `x += (σᵢ₊₁ − σᵢ) · d` is the scheduler's blend (`H3Render`). No Detail, Euler alone.
     package func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) throws -> [Float] {
