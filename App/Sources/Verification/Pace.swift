@@ -13,8 +13,8 @@ enum Pace {
     /// `renders` DiTs opened by `session`, each evaluated `evaluations` times through `evaluate` (its index, the
     /// sampler's time for it, the velocity it returns); then the memory judged as `memory` judges a render: each engine
     /// stage opened against its P, the process against B, no swap.
-    static func run<Session>(_ invocation: Invocation, title: String, session: () throws -> Session,
-                             evaluate: (Session, Int, Float) throws -> [Float]) throws -> Report {
+    static func run<Session>(_ invocation: Invocation, title: String, session: () async throws -> Session,
+                             evaluate: (Session, Int, Float) async throws -> [Float]) async throws -> Report {
         let renders = try invocation.integer("--renders", 3)
         let evaluations = try invocation.integer("--evaluations", 8)
         guard renders >= 1, evaluations >= 1 else { throw UsageError("--renders and --evaluations: 1 or more") }
@@ -22,12 +22,12 @@ enum Pace {
         defer { watch.stop() }
         for r in 0..<renders {
             let planning = Date()
-            let s = try session()
+            let s = try await session()
             let planned = Date().timeIntervalSince(planning)
             var seconds: [Double] = [], digest = Insecure.MD5()
             for e in 0..<evaluations {
                 let start = Date()
-                let velocity = try evaluate(s, e, 1 - Float(e) / Float(evaluations))
+                let velocity = try await evaluate(s, e, 1 - Float(e) / Float(evaluations))
                 seconds.append(Date().timeIntervalSince(start))
                 velocity.withUnsafeBytes { digest.update(bufferPointer: $0) }
             }

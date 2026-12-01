@@ -94,11 +94,11 @@ package enum ModelImport {
 
     /// **Refuses a publisher's undistilled model** (`FamilyTraits.baseCheckpoints`): `importBaseModel` when `file` is
     /// one of them, byte for byte. The size first; the hash — seconds on a large file — only when a size agrees.
-    static func refuseBase(_ file: String, _ family: Family, hash: (String) throws -> String = Hashes.shared.sha256) throws {
+    static func refuseBase(_ file: String, _ family: Family, hash: (String) async throws -> String = Hashes.shared.sha256) async throws {
         guard let bytes = Library.fileSize(file) else { return }
         let sized = family.traits.baseCheckpoints.filter { $0.bytes == bytes }
         guard !sized.isEmpty else { return }
-        let digest = try hash(file)
+        let digest = try await hash(file)
         if sized.contains(where: { $0.sha256 == digest }) {
             throw EngineError.importBaseModel(file: (file as NSString).lastPathComponent, model: ModelCard.of(family).id)
         }
@@ -112,12 +112,12 @@ package enum ModelImport {
         private let lock = NSLock()
         private var known: [String: String] = [:]
 
-        func sha256(_ path: String) throws -> String {
+        func sha256(_ path: String) async throws -> String {
             var info = stat()
             let stamp = stat(path, &info) == 0 ? "\(info.st_size) \(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec) \(info.st_ino)" : "-"
             let key = "\(path)|\(stamp)"
             if let sha = lock.withLock({ known[key] }) { return sha }
-            let sha = try Downloader.sha256(path)
+            let sha = try await Downloader.sha256(path)
             lock.withLock {
                 if known.count >= 16 { known.removeAll() }
                 known[key] = sha
@@ -130,8 +130,8 @@ package enum ModelImport {
     /// name otherwise (`importRefused`, the closest family's missing tensors said; a LoRA's own refusals).
     /// `sha256`: the file's digest when its publisher already said it (`HubImport.examine`, on a file whose data is
     /// not there to hash).
-    package static func recognize(_ file: String, sha256: String? = nil) throws(EngineError) -> (Kind, Family) {
-        try EngineError.boundary {
+    package static func recognize(_ file: String, sha256: String? = nil) async throws(EngineError) -> (Kind, Family) {
+        try await EngineError.boundary {
             let name = (file as NSString).lastPathComponent
             guard FileManager.default.fileExists(atPath: file) else { throw EngineError.fileMissing(path: file) }
             // One file, the one copied: a shards' index would be read through its shards, then copied alone.
@@ -144,7 +144,8 @@ package enum ModelImport {
                 if let d = deeper(tensors(of: family), shape: map.shape) {
                     throw EngineError.importDeeperModel(file: name, model: ModelCard.of(family).id, holds: d.holds, reads: d.reads)
                 }
-                try refuseBase(file, family, hash: sha256.map { said in { _ in said } } ?? Hashes.shared.sha256)
+                let hash: (String) async throws -> String = sha256.map { said in { _ in said } } ?? Hashes.shared.sha256
+                try await refuseBase(file, family, hash: hash)
                 return (.model, family)
             }
             if map.keys.contains(where: { key in LoRAFile.downSuffixes.contains(where: key.hasSuffix) }) {
@@ -172,9 +173,9 @@ package enum ModelImport {
     /// replaced. A model whose family has no version installed is refused before a byte is copied. `cancellation`
     /// raised (« Stop »), the copy — a model's or a LoRA's — stops where it is and throws `cancelled`: the library is
     /// as it was before (`copyIn`).
-    package static func importFile(_ file: String, in b: Library, cancellation: Cancellation? = nil) throws(EngineError) -> Outcome {
+    package static func importFile(_ file: String, in b: Library, cancellation: Cancellation? = nil) async throws(EngineError) -> Outcome {
         try cancellation.check()
-        let (kind, family) = try recognize(file)
+        let (kind, family) = try await recognize(file)
         try cancellation.check()
         let name = (file as NSString).lastPathComponent, stem = (name as NSString).deletingPathExtension
         if kind == .lora {

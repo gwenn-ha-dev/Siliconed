@@ -14,7 +14,7 @@ extension RemoteControl {
     /// **`import <file.safetensors>…`**: the window's import (`AppState.perform`). Every file is recognized before
     /// anything is copied, so that a refusal — not a model nor a LoRA of a family, a model whose family is not
     /// installed — comes back as the command's failure and not as a sentence in a window nobody looks at.
-    func importing(_ arguments: [String], cwd: String) throws -> [String: Any] {
+    func importing(_ arguments: [String], cwd: String) async throws -> [String: Any] {
         // A file whose name begins with `--` goes after a lone `--`.
         let paths = try Self.flags(arguments).allWords
         guard !paths.isEmpty else {
@@ -24,14 +24,11 @@ extension RemoteControl {
         if let other = urls.first(where: { !AppState.importable($0) }) {
             throw Refusal("usage", String(localized: "not a .safetensors file: \(other.lastPathComponent)"), help: "silicontrol help import")
         }
-        guard app.managementPossible else {
-            throw Refusal("busy", String(localized: "a render or an installation is running"), help: "silicontrol wait, then retry")
-        }
         let installer = Installer(library: app.library)
         var files: [[String: Any]] = []
         for url in urls {
             do {
-                let (kind, family) = try ModelImport.recognize(url.path)
+                let (kind, family) = try await ModelImport.recognize(url.path)
                 if kind == .model, installer.installed(family).isEmpty {
                     throw EngineError.importNeedsFamily(file: url.lastPathComponent, model: family.rawValue)
                 }
@@ -40,6 +37,10 @@ extension RemoteControl {
                 let problem = Problem(error)
                 throw Refusal(problem.code ?? "import_refused", problem.text)
             }
+        }
+        // Judged after the files are recognized (their hash awaited): another gesture may have begun meanwhile.
+        guard app.managementPossible else {
+            throw Refusal("busy", String(localized: "a render or an installation is running"), help: "silicontrol wait, then retry")
         }
         app.perform(urls)
         return ["ok": true, "importing": files]

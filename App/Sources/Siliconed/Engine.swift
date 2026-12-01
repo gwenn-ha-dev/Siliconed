@@ -9,7 +9,7 @@ import Foundation
 /// 1. **It prints nothing and writes nothing.** It renders pixels and a trace; the PNG, an index of the outputs and the
 ///    on-screen timings remain the caller's business.
 /// 2. **Everything that varies from one request to the next is in `Request`**: two requests can differ within one process.
-/// 3. **One render at a time, and it is enforced, not recommended** (`Engine.file`).
+/// 3. **One render at a time, and it is enforced, not recommended** (`Engine.inTurn`).
 ///
 /// **The naming rule**: what the engine *emits* is nested in `Engine` (`Render`, `Event`, `Plan`, `Stage`, `Preview`,
 /// `Progress`, `Timings`, `Footprints`); what the caller *builds* is at the top level (`Request`, `Model`, `ImageRGB`,
@@ -175,7 +175,7 @@ package final class Engine: Sendable {
         package var movie: Movie.File? = nil
         /// The evaluations done.
         package let evaluations: Int
-        /// The img2img strength; `nil` in txt2img. Stamped as the render hands the image over (`renderBatchOnQueue`).
+        /// The img2img strength; `nil` in txt2img. Stamped as the render hands the image over (`renderBatchInTurn`).
         package var strength: Double? = nil
         /// The first step executed and its σ (0 and 1 in txt2img).
         package let startStep: Int
@@ -202,7 +202,7 @@ package final class Engine: Sendable {
         /// for the model (`Infotext.civitaiModelVersion`).
         package var isImportedModel = false
         /// Per LoRA of `loras`, in order: its name and the sha256 of its file (`LoRAOrigin(_:)`), stamped on each
-        /// image as the render hands it over (`renderBatchOnQueue`); empty for a `Render` made otherwise (a test's).
+        /// image as the render hands it over (`renderBatchInTurn`); empty for a `Render` made otherwise (a test's).
         package var loraOrigins: [LoRAOrigin] = []
 
         /// **The generation metadata**, as `png()` writes it (`iTXt` chunks). ASCII keys, readable
@@ -477,11 +477,37 @@ package final class Engine: Sendable {
 
     // ── the engine ─────────────────────────────────────────────────────────────────────────
 
-    /// **The queue that enforces "one render at a time"**: two renders would not share a machine, they would fight over
-    /// it, and the memory peak would double, which B forbids. Static: one queue for the whole process, however many
-    /// `Engine`s are created. **QoS `.userInitiated`**: without it, a render launched from a queue of lower QoS would inherit
-    /// it, and the system would treat it as background work.
-    static let file = DispatchQueue(label: "siliconed.engine", qos: .userInitiated)
+    /// **"One render at a time"**: two renders would not share a machine, they would fight over it, and the memory peak
+    /// would double, which B forbids. One turn for the whole process, however many `Engine`s are created: a render, a
+    /// preparation, a writing each takes it (`inTurn`), in the order asked, the others suspended meanwhile.
+    static let turns = Turns()
+
+    /// **Whether the current task holds the engine's turn**: what runs inside a render (its writing) runs in its turn, and
+    /// a turn asked from inside one would wait for itself for ever.
+    @TaskLocal static var holding = false
+
+    /// `work` alone in the process's engine, once every turn asked before it is done.
+    static func inTurn<T>(_ work: () async throws -> T) async rethrows -> T {
+        precondition(!holding, "the engine's turn asked from inside one: it would wait for itself")
+        await turns.take()
+        defer { Task { await turns.give() } }
+        return try await $holding.withValue(true) { try await work() }
+    }
+
+    /// The turn, given in the order asked.
+    actor Turns {
+        private var taken = false
+        private var waiting: [CheckedContinuation<Void, Never>] = []
+
+        func take() async {
+            guard taken else { taken = true; return }
+            await withCheckedContinuation { waiting.append($0) }
+        }
+
+        func give() {
+            if waiting.isEmpty { taken = false } else { waiting.removeFirst().resume() }
+        }
+    }
 
     package init() {}
 }

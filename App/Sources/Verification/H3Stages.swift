@@ -37,9 +37,9 @@ enum H3Stages {
         }
         let (count, h, w) = (entry.shape[1], entry.shape[2], entry.shape[3])
         let path = try component("video-vae.safetensors"), values = Array(latent)
-        let video = try blocking { () async throws -> [Float] in
+        let video = try await { () async throws -> [Float] in
             let decoder = try await H3VAEDecoder.open(path: path, latentHeight: h, latentWidth: w, budget: MemoryBudget.machineCeiling(), pending: 0)
-            defer { decoder.close() }
+            defer { await decoder.close() }
             print("h3 vae: " + decoder.described)
             // The frames laid as the golden's `[3, F, H, W]`.
             let frames = H3VAEDecoder.frames(latentFrames: count), plane = 256 * h * w
@@ -48,7 +48,7 @@ enum H3Stages {
                 for c in 0..<3 { for i in 0..<plane { out[(c * frames + f) * plane + i] = frame[c * plane + i] } }
             }
             return out
-        }
+        }()
         report.add(Judge.planes("video RGB", engine: video, oracle: expected, witness: witness.float32("video"),
                                 reference: half.float32("video").map(Array.init), planes: 3))
         if let m = Judge.orientation(video, expected, height: 16 * h, width: 16 * w) { report.add(m) }
@@ -83,9 +83,9 @@ enum H3Stages {
         let planes = MiniMaxH3VAEEncoder.planes(rgb: expected, height: height, width: width)
         report.add(Judge.identical("pixels", planes, goldens.float32("pixels")))
         let path = try component("video-vae.safetensors")
-        let z = try blocking { () async throws -> [Float] in
+        let z = try await { () async throws -> [Float] in
             try await MiniMaxH3VAEEncoder.moments([(planes, height, width)], path: path, budget: MemoryBudget.machineCeiling())[0]
-        }
+        }()
         var noise = TorchNoise(seed: MiniMaxH3VAEEncoder.keyframeSeed)
         report.add(Judge.planes("moments", engine: z, oracle: moments, witness: witness.float32("moments"), planes: MiniMaxH3VAEEncoder.momentChannels))
         report.add(Judge.planes("latent", engine: MiniMaxH3VAEEncoder.sampled(z, noise: &noise), oracle: latent, witness: witness.float32("latent"),
@@ -128,7 +128,7 @@ enum H3Stages {
         report.add(Judge.identity("tags", differing: zip(visual, tags).filter { $0 != $1 }.count + abs(visual.count - tags.count), of: tags.count, unit: "token"))
         let path = try MapCheck.use(Library.processWide.map(Family.h3.encoderMap(.compact)), golden: .eightBit)
         let layers = Array(0..<4)
-        let out = try MiniMaxH3Text.states(p, pictures: [pixels], map: path, taps: Set(layers), tower: true)
+        let out = try await MiniMaxH3Text.states(p, pictures: [pixels], map: path, taps: Set(layers), tower: true)
         let tower = Qwen3VLVision.Config.thirtyTwoB
         for name in ["merged"] + tower.deepstack.indices.map({ "deepstack\($0)" }) + layers.map({ "layer\($0)_out" }) {
             let key = name.hasSuffix("_out") ? String(name.dropLast(4)) : name
@@ -157,14 +157,14 @@ enum H3Stages {
             throw Skip("\(goldens.path): latent or audio missing")
         }
         let path = try component("audio-vae.safetensors"), values = Array(latent), latents = entry.shape[2]
-        let audio = try blocking { () async throws -> [Float] in
+        let audio = try await { () async throws -> [Float] in
             let decoder = try await H3AudioDecoder.open(path: path, latents: latents, budget: MemoryBudget.machineCeiling())
-            defer { decoder.close() }
+            defer { await decoder.close() }
             print("h3 audio: " + decoder.described)
             var out: [Float] = []
             try await decoder.waveforms(values) { out = Array($0) }
             return out
-        }
+        }()
         report.add(Judge.planes("waveforms", engine: audio, oracle: expected, witness: witness.float32("audio"), planes: H3AudioDecoder.channels))
         return report
     }
@@ -190,19 +190,19 @@ enum H3Stages {
         let videoPath = try component("video-vae.safetensors")
         let path = invocation.extras["--mp4"] ?? FileManager.default.temporaryDirectory.appendingPathComponent("h3-movie-\(invocation.size).mp4").path
         let (frames, values) = (H3VAEDecoder.frames(latentFrames: count), Array(latent))
-        try blocking { () async throws in
+        try await { () async throws in
             let decoder = try await H3VAEDecoder.open(path: videoPath, latentHeight: h, latentWidth: w, budget: MemoryBudget.machineCeiling(),
                                                       pending: Movie.held(width: 16 * w, height: 16 * h))
-            defer { decoder.close() }
+            defer { await decoder.close() }
             let movie = try Movie(path: path, width: 16 * w, height: 16 * h, framesPerSecond: 24, sound: nil)
             do {
                 try await decoder.frames(values, count: count) { _, frame in try await movie.append(frame) }
                 try await movie.finish()
             } catch { movie.cancel(); throw error }
-        }
+        }()
         print("h3 movie: " + path)
         let asset = AVURLAsset(url: URL(fileURLWithPath: path))
-        let read = try blocking { () async throws -> (frames: Int, size: CGSize, fps: Float, audio: Int) in
+        let read = try await { () async throws -> (frames: Int, size: CGSize, fps: Float, audio: Int) in
             let videoTrack = try await asset.loadTracks(withMediaType: .video).first!
             let audio = try await asset.loadTracks(withMediaType: .audio).count
             let (size, fps) = try await videoTrack.load(.naturalSize, .nominalFrameRate)
@@ -212,7 +212,7 @@ enum H3Stages {
             var n = 0
             while let buffer = try await output.next() { n += buffer.withUnsafeSampleBuffer { CMSampleBufferGetNumSamples($0) } }
             return (n, size, fps, audio)
-        }
+        }()
         report.add(Judge.holds("frames", read.frames == frames, note: "\(read.frames) of \(frames)"))
         report.add(Judge.holds("size and rate", read.size == CGSize(width: 16 * w, height: 16 * h) && abs(read.fps - 24) < 0.01,
                                note: "\(Int(read.size.width)) × \(Int(read.size.height)) at \(read.fps)"))
@@ -231,7 +231,7 @@ enum H3Stages {
         sizes: ["768x512"],
         oracle: "tools/oracle/h3-video.py dit --size {size}; dit-w8a8 --size {size}", weights: ["DiT"],
         rule: "the rule against diffusers in float32 on the dequantized int8 weights (the curve form's recipe, ComfyUI's), with the W8A8 run beside it; model_out per latent plane, audio_out per channel; the orientation counter-test"
-    ) { invocation in try evaluated(invocation) }
+    ) { invocation in try await evaluated(invocation) }
 
     /// **The same evaluation under a user's LoRA** (H3-Image's `dit-lora`): read in its published file (musubi-tuner's flat
     /// names), recognized by its base, beside each product of the blocks; the bar the W8A8 run under the same LoRA.
@@ -266,12 +266,12 @@ enum H3Stages {
         }
         let (frames, h, w, a) = (latentEntry.shape[1], latentEntry.shape[2], latentEntry.shape[3], audioEntry.shape[0] / 2)
         let path = try MapCheck.use(Library.processWide.map(Family.h3.ditMap(.compact)), golden: .eightBit)
-        let (velocity, refined): ((video: [Float], audio: [Float]), [Float]) = try {
-            let denoiser = try H3Denoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), frames: frames,
+        let (velocity, refined): ((video: [Float], audio: [Float]), [Float]) = try await {
+            let denoiser = try await H3Denoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), frames: frames,
                                           latentHeight: h, latentWidth: w, audio: a, loras: stack, boundaries: true)
-            defer { denoiser.close() }
+            defer { await denoiser.close() }
             print("h3 dit-lora: " + denoiser.described)
-            return (try denoiser.velocity(Array(latent), audio: Array(audio), step: step), denoiser.text!)
+            return await (try denoiser.velocity(Array(latent), audio: Array(audio), step: step), denoiser.text!)
         }()
         for (name, engine, columns) in [("text_in", refined, MiniMaxH3Refiner.width), ("model_out", velocity.video, h * w),
                                         ("audio_out", velocity.audio, 32)] {
@@ -306,7 +306,7 @@ enum H3Stages {
             return anchor
         }
         guard [[.first], [.last], [.first, .last]].contains(anchors) else { throw UsageError("--anchors \(text): first, last or first,last") }
-        return try evaluated(invocation, anchors: anchors)
+        return try await evaluated(invocation, anchors: anchors)
     }
 
     /// The goldens' name of a case with keyframes: the first frame's alone is the first case's, unsuffixed.
@@ -314,7 +314,7 @@ enum H3Stages {
         anchors == [.first] ? "dit-keyframe" : "dit-keyframe-" + anchors.map(\.rawValue).joined(separator: "-")
     }
 
-    static func evaluated(_ invocation: Invocation, anchors: [H3Anchor] = []) throws -> Report {
+    static func evaluated(_ invocation: Invocation, anchors: [H3Anchor] = []) async throws -> Report {
         let keyframe = !anchors.isEmpty, kind = keyframe ? keyframeKind(anchors) : "dit"
         let report = Report(title: "\(model) \(kind) compact \(invocation.size)", half: "W8A8")
         let name = "\(invocation.size)-22", stem = "h3/goldens-h3-\(kind)-compact-\(name)"
@@ -369,14 +369,14 @@ enum H3Stages {
             return b
         }
         defer { buffers.values.forEach { $0.deallocate() } }
-        let (velocity, refined): ((video: [Float], audio: [Float]), [Float]) = try {
-            let denoiser = try H3Denoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), frames: frames,
+        let (velocity, refined): ((video: [Float], audio: [Float]), [Float]) = try await {
+            let denoiser = try await H3Denoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), frames: frames,
                                           latentHeight: h, latentWidth: w, audio: a, anchors: anchors,
                                           pictures: pictures, boundaries: true)
-            defer { denoiser.close() }
-            if keyframe { try denoiser.hold(conditions) }
+            defer { await denoiser.close() }
+            if keyframe { try await denoiser.hold(conditions) }
             print("h3 \(kind): " + denoiser.described)
-            return (try denoiser.velocity(Array(latent), audio: Array(audio), step: step, taps: buffers), denoiser.text!)
+            return await (try denoiser.velocity(Array(latent), audio: Array(audio), step: step, taps: buffers), denoiser.text!)
         }()
         var out = Dictionary(uniqueKeysWithValues: buffers.map { ($0.key.rawValue, Array($0.value)) })
         out["text_in"] = refined
@@ -439,15 +439,15 @@ enum H3Stages {
             }
         }
         report.add(Judge.bound("update", worst, 1e-6, unit: "max |Δ|"))
-        let denoiser = try H3Denoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), frames: shape.latentFrames,
+        let denoiser = try await H3Denoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), frames: shape.latentFrames,
                                       latentHeight: h, latentWidth: w, audio: shape.audio)
-        defer { denoiser.close() }
+        defer { await denoiser.close() }
         print("h3 trajectory: " + denoiser.described)
         denoiser.expect(evaluations: steps)
         for i in 0..<steps {
             guard let latent = reference.float32(i == 0 ? "latent_init" : "latent_\(i)"),
                   let audio = reference.float32(i == 0 ? "audio_init" : "audio_\(i)") else { continue }
-            let v = try denoiser.velocity(Array(latent), audio: Array(audio), step: i)
+            let v = try await denoiser.velocity(Array(latent), audio: Array(audio), step: i)
             report.add(reference, "velocity_\(i)", v.video, half: half.float32("velocity_\(i)").map(Array.init), columns: h * w)
             report.add(reference, "audio_velocity_\(i)", v.audio, half: half.float32("audio_velocity_\(i)").map(Array.init), columns: 32)
         }
@@ -474,16 +474,16 @@ enum H3Stages {
         guard keyframed == 0 || keyframed >= pads + 8 else { throw Skip("--keyframe: at least \(pads + 8) rows, the picture's block has \(pads + 2)") }
         let rows = keyframed > 0 ? keyframed : 48
         let hidden = HostTensor([rows, 5120], floats: Pace.noise(rows * 5120, seed: 1))
-        return try Pace.run(invocation, title: "\(model) pace compact \(invocation.size)" + (keyframed > 0 ? " keyframe" : "")) {
-            let d = try H3Denoiser(map: path, hidden: hidden, frames: frames, latentHeight: h, latentWidth: w, audio: audio,
+        return try await Pace.run(invocation, title: "\(model) pace compact \(invocation.size)" + (keyframed > 0 ? " keyframe" : "")) {
+            let d = try await H3Denoiser(map: path, hidden: hidden, frames: frames, latentHeight: h, latentWidth: w, audio: audio,
                                    anchors: keyframed > 0 ? [.first] : [], pictures: keyframed > 0 ? [6..<(6 + pads)] : [])
-            if keyframed > 0 { try d.hold([Pace.noise(24 * h * w, seed: 3)]) }
+            if keyframed > 0 { try await d.hold([Pace.noise(24 * h * w, seed: 3)]) }
             print("h3 pace: " + d.described)
             return d
         } evaluate: { d, e, _ in
             // The render's own call: the joint latent read where it is, the velocities in their storage (`H3Denoiser.evaluate`).
             let joint = Pace.noise(24 * frames * h * w, seed: UInt64(e + 2)) + Pace.noise(2 * audio * 32, seed: UInt64(e + 100))
-            try joint.withUnsafeBufferPointer { try d.evaluate($0, step: e % 8, taps: nil) }
+            try await d.evaluate(joint, step: e % 8, taps: nil)
             return d.velocities
         }
     }
@@ -536,7 +536,7 @@ enum H3Stages {
             if psnr < frameWorst.psnr { frameWorst = (psnr, f) }
         }
         defer { H3Decoder.frames = nil }
-        let render = try Engine().render(Request(prompt, width: invocation.width, height: invocation.height, seed: seed.uint64Value), model: model)
+        let render = try await Engine().render(Request(prompt, width: invocation.width, height: invocation.height, seed: seed.uint64Value), model: model)
         if let mp4, let movie = render.movie {
             try movie.data.write(to: URL(fileURLWithPath: mp4))
             print("h3 render: " + mp4)

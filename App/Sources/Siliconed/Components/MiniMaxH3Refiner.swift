@@ -169,7 +169,7 @@ package enum MiniMaxH3Refiner {
         var rows = [Float](repeating: 0, count: n * width)
         let ranks = ranks(loras, on: family)
         let layers = try await Layers.open(device, declaration(rows: p, ranks: ranks), files: [file], budget: MemoryBudget.machineCeiling())
-        defer { layers.close() }
+        defer { await layers.close() }
         if let family {
             for i in blocks.indices {
                 try loras.write(loraProducts(i), on: family, ranks: ranks, element: .bfloat16, prefix: "refiner\(i).", into: layers.stage.pointer)

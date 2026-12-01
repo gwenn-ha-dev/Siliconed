@@ -84,6 +84,11 @@ extension EngineError {
     package static func boundary<T>(_ body: () throws -> T) throws(EngineError) -> T {
         do { return try body() } catch { throw EngineError(error) }
     }
+
+    /// `boundary`, for a body that suspends.
+    package static func boundary<T>(_ body: () async throws -> T) async throws(EngineError) -> T {
+        do { return try await body() } catch { throw EngineError(error) }
+    }
 }
 
 /// **A missing file — internal to the package**: a weights file from `store/`, a component

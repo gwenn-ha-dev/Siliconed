@@ -73,20 +73,18 @@ package enum QwenImageVAEEncoder {
 
     /// **The mean of a picture's latent**, `[16, H/8, W/8]`, not yet `normalized`: the encoder run once from the VAE at
     /// `path` under the machine's B, let go. `image` is `[3, H, W]` in [−1, 1].
-    package static func mean(of image: [Float], height: Int, width: Int, path: String) throws -> [Float] {
+    package static func mean(of image: [Float], height: Int, width: Int, path: String) async throws -> [Float] {
         let plans = try QwenImageVAERun.Plans("qwen-image-vae-encoder", file: try SafeTensors(path), budget: MemoryBudget.machineCeiling()) {
             plan(height: height, width: width, positions: $0)
         }
-        return try blocking {
-            let run = try await QwenImageVAERun.open(plans)
-            defer { run.stage.close() }
-            return try await run.run(image)
-        }
+        let run = try await QwenImageVAERun.open(plans)
+        defer { await run.stage.close() }
+        return try await run.run(image)
     }
 
     /// **A picture's latent as the denoiser reads it**, `[16, H/8, W/8]`: the encoder's mean, `normalized`. `image` is
     /// `[3, H, W]` in [−1, 1].
-    package static func latent(of image: ImageRGB, path: String) throws -> [Float] {
-        normalized(try mean(of: image.pixels, height: image.height, width: image.width, path: path))
+    package static func latent(of image: ImageRGB, path: String) async throws -> [Float] {
+        await normalized(try mean(of: image.pixels, height: image.height, width: image.width, path: path))
     }
 }

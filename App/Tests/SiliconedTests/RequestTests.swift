@@ -44,10 +44,10 @@ final class RequestTests: XCTestCase {
 
     /// B1: fewer than one step is refused before any computation, with a message about steps (no
     /// more `Range` crash at step < 0, nor a message about "strength" at step = 0).
-    func testFewerThanOneStepIsRefused() {
+    func testFewerThanOneStepIsRefused() async {
         for m in [zImage, anima, krea2] {
             for n in [0, -3] {
-                XCTAssertThrowsError(try Engine().render(Request("a 30 year old woman posing in a library", resolution: 512, steps: n), model: m)) {
+                await XCTAssertThrowsErrorAsync(try await Engine().render(Request("a 30 year old woman posing in a library", resolution: 512, steps: n), model: m)) {
                     XCTAssertEqual($0 as? EngineError, .invalidSteps(steps: n, allowed: []), "\(m.identifier) : \($0)")
                 }
             }
@@ -55,12 +55,12 @@ final class RequestTests: XCTestCase {
     }
 
     /// A reference (editing) is refused before any computation by a model that does not read any.
-    func testReferencesAreRefusedBeforeAnyComputation() {
+    func testReferencesAreRefusedBeforeAnyComputation() async {
         let image = ImageRGB(pixels: [Float](repeating: 0, count: 3 * 64 * 64), height: 64, width: 64)
         for (m, n, max) in [(zImage, 1, 0), (krea2, 1, 0)] {
             var r = Request("une bibliothèque", resolution: 512)
             r.references = Array(repeating: image, count: n)
-            XCTAssertThrowsError(try Engine().render(r, model: m)) {
+            await XCTAssertThrowsErrorAsync(try await Engine().render(r, model: m)) {
                 XCTAssertEqual($0 as? EngineError, .tooManyReferences(count: n, max: max), "\(m.identifier) : \($0)")
             }
         }
@@ -69,23 +69,23 @@ final class RequestTests: XCTestCase {
 
     /// A last image is refused before any computation by a model that does not hold its frames (an img2img's start is
     /// not a video's first frame), and fitted to the format as the start is.
-    func testALastImageIsRefusedByAModelThatEndsOnNone() {
+    func testALastImageIsRefusedByAModelThatEndsOnNone() async {
         let image = ImageRGB(pixels: [Float](repeating: 0, count: 3 * 64 * 64), height: 64, width: 64)
         for m in [zImage, krea2] {
             var r = Request("une bibliothèque", resolution: 512)
             r.lastImage = image
             XCTAssertEqual(r.lastImage?.width, 512)
-            XCTAssertThrowsError(try Engine().render(r, model: m)) {
+            await XCTAssertThrowsErrorAsync(try await Engine().render(r, model: m)) {
                 XCTAssertEqual($0 as? EngineError, .lastImageUnsupported(model: m.chain.denoising.model), "\(m.identifier) : \($0)")
             }
         }
     }
 
     /// An empty or blank prompt is refused by the three models, before any computation.
-    func testTheEmptyPromptIsRefusedByAllThree() {
+    func testTheEmptyPromptIsRefusedByAllThree() async {
         for m in [zImage, anima, krea2] {
             for prompt in ["", "  \n "] {
-                XCTAssertThrowsError(try Engine().render(Request(prompt, resolution: 512), model: m)) {
+                await XCTAssertThrowsErrorAsync(try await Engine().render(Request(prompt, resolution: 512), model: m)) {
                     XCTAssertEqual($0 as? EngineError, .emptyPrompt, "\(m.identifier) : \($0)")
                 }
             }
@@ -107,11 +107,11 @@ final class RequestTests: XCTestCase {
     }
 
     /// B10: a request cancelled before starting pays nothing and emits nothing, not even `start`.
-    func testAnAlreadyCancelledRequestEmitsNothing() {
+    func testAnAlreadyCancelledRequestEmitsNothing() async {
         let token = Cancellation()
         token.cancel()
         let receivedEvents = Box(0)
-        XCTAssertThrowsError(try Engine().render(Request("a 30 year old woman posing in a library", resolution: 512), model: zImage,
+        await XCTAssertThrowsErrorAsync(try await Engine().render(Request("a 30 year old woman posing in a library", resolution: 512), model: zImage,
                                                  cancellation: token) { _ in receivedEvents.increment() }) {
             XCTAssertEqual($0 as? EngineError, .cancelled, "\($0)")
         }

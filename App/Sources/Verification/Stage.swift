@@ -27,10 +27,10 @@ package struct Stage: Sendable {
     /// How the stage is judged, one line: `Judge` rule with its floor, bit-exact, a bound.
     package let rule: String
     /// The stage's run: it prints its measures and returns the report holding them.
-    package let run: @Sendable (Invocation) throws -> Report
+    package let run: @Sendable (Invocation) async throws -> Report
 
     package init(model: String, name: String, proves: String, sizes: [String] = ["512"], options: Set<String> = [],
-                 variants: [[String]] = [[]], oracle: String?, weights: [String], rule: String, run: @escaping @Sendable (Invocation) throws -> Report) {
+                 variants: [[String]] = [[]], oracle: String?, weights: [String], rule: String, run: @escaping @Sendable (Invocation) async throws -> Report) {
         self.model = model
         self.name = name
         self.proves = proves
@@ -50,14 +50,15 @@ package struct Stage: Sendable {
     package var command: String { "siliconed check \(model) \(name)" }
 
     /// Runs the stage on `arguments` and returns how it ended; the verdict line is the last printed.
-    package func execute(_ arguments: [String]) -> Outcome {
+    package func execute(_ arguments: [String]) async -> Outcome {
         let title = "\(model) \(name)"
         do {
             let invocation = try Invocation(arguments, accepted: options, defaultSize: sizes.first ?? "512")
             // The memory rule, on every stage: what each engine stage it opens holds against its P, and no swap. The
             // stages that judge memory themselves watch on their own.
             let watch = Self.judgesMemory.contains(name) ? nil : StageWatch()
-            let result = Result { try run(invocation) }
+            let result: Result<Report, any Error>
+            do { result = .success(try await run(invocation)) } catch { result = .failure(error) }
             watch?.stop()
             let report = try result.get()
             let heard = watch?.heard ?? []

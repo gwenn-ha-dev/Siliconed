@@ -219,7 +219,7 @@ package struct AnimaConditioner {
         }
         let stage = try await SiliCore.Stage.open(device, declaration, files: [file], budget: budget)
         say(stage.plan.line)
-        defer { stage.close() }
+        defer { await stage.close() }
         try fill(stage)
         try await call(stage.functions["conditioner"]!, stage)
         func rows(_ name: String) -> [Float] { Array(UnsafeBufferPointer(start: stage.pointer(name).assumingMemoryBound(to: Float.self), count: lt * d)) }

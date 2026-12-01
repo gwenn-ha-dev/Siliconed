@@ -72,15 +72,19 @@ extension Runs {
             if let products = Aicode.Flow.targeted(arg) {
                 // The products' target as the stage computes it: from their f16 weights `[in, out]`, or from the scales
                 // of their codes `[p, out, in / p]`.
-                let e0 = products.map { p -> Double in
+                var e0 = Double.infinity
+                for p in products {
                     guard case .weight(let shape, let element, _)? = context[p] else { preconditionFailure("\(name): no weight \(p)") }
                     if element == .si8 {
                         let s = inputs[p + "_scale"]!.map { Float16($0) }
-                        return s.withUnsafeBufferPointer { Weights.target16(scales: $0.baseAddress!, count: s.count, k: shape[0] * shape[2]) }
+                        e0 = min(e0, s.withUnsafeBufferPointer { Weights.target16(scales: $0.baseAddress!, count: s.count, k: shape[0] * shape[2]) })
+                        continue
                     }
-                    let w = inputs[p]!.map { Float16($0) }
-                    return w.withUnsafeBufferPointer { Weights.target16(weights: $0.baseAddress!, count: w.count, k: shape[0]) }
-                }.min()!
+                    let w = UnsafeMutableBufferPointer<Float16>.allocate(capacity: inputs[p]!.count)
+                    defer { w.deallocate() }
+                    _ = w.initialize(from: inputs[p]!.map { Float16($0) })
+                    e0 = min(e0, await Weights.target16(weights: w.baseAddress!, count: w.count, k: shape[0]))
+                }
                 store([Float(e0)], .f16, at: key)
             } else {
                 guard let v = given[arg] else { preconditionFailure("\(name): no input \(arg)") }

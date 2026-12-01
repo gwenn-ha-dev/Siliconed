@@ -134,12 +134,12 @@ import Testing
         measured.reserves = reserve.map { [Stage.key(d): $0] }
         let footprint = Footprint()
         let stage = try await Stage(device, plan: plan, files: [StagePlans.file], measured: measured) { footprint.bytes }
-        defer { stage.close() }
+        defer { await stage.close() }
         footprint.lock.withLock { (footprint.arena, footprint.start) = (stage.arena, stage.arena.allocated) }
         footprint.lock.withLock { footprint.base = budget - Stage.keepClear - room * Arena.allocation(bytes: StagePlans.group) }
         var firstKept: Int?
         for (m, g) in (["first"] + Array(repeating: d.cycle, count: 4).flatMap { $0 }).enumerated() {
-            let held = try stage.acquire(g)
+            let held = try await stage.acquire(g)
             if held.use == nil && firstKept == nil { firstKept = m }
             stage.release(held)
             if let climb, climb.use == m { #expect(stage.rekey("stage climbed", expects: climb.expects)) }
@@ -244,7 +244,7 @@ import Testing
         let allocated = stage.arena.allocated
         footprint.lock.withLock { (footprint.arena, footprint.start, footprint.base) = (stage.arena, allocated, StagePlans.floor + allocated + (10 << 20)) }
         #expect(stage.rekey("never called, climbed", expects: 0))
-        stage.close()
+        await stage.close()
         #expect(ThisMac.current.reading(Stage.key(d)) == nil && ThisMac.current.reading("never called, climbed") == nil)
         #expect(ThisMac.current.reserves?[Stage.key(d)] == nil)
     }
@@ -264,7 +264,7 @@ import Testing
         footprint.lock.withLock { (footprint.arena, footprint.start, footprint.base) = (stage.arena, allocated, StagePlans.floor + allocated + (10 << 20)) }
         Stage.call(on: stage.stream)
         #expect(stage.rekey("called, climbed", expects: 0))
-        stage.close()
+        await stage.close()
         #expect(ThisMac.current.reading(Stage.key(d)) == 10 << 20)
         #expect(ThisMac.current.reading("called, climbed") == nil)
     }
@@ -285,7 +285,7 @@ import Testing
             let allocated = stage.arena.allocated
             footprint.lock.withLock { (footprint.arena, footprint.start, footprint.base) = (stage.arena, allocated, StagePlans.floor + allocated + share) }
             Stage.call(on: stage.stream)
-            stage.close()
+            await stage.close()
         }
         try await run(share: 10 << 20)
         #expect(ThisMac.current.reading(Stage.key(d)) == nil)
@@ -620,7 +620,7 @@ import Testing
         let (socle, measured) = try Self.opened(inFlight: 73)
         let ahead = Stage.Ahead()
         ahead.resolve(.stage(Stage.WeakStage(running)))
-        let p = try Stage.$ahead.withValue(ahead) { try Stage.planned(measured: measured) { floor in ((), try socle.on(floor: floor)) } }
+        let p = try await Stage.$ahead.withValue(ahead) { try await Stage.planned(measured: measured) { floor in ((), try socle.on(floor: floor)) } }
         #expect(p.opening.beside != nil && p.opening.trailing)
         #expect(p.plan.floor == footprint.bytes + Self.reading - Self.share)
         #expect(running.lock.withLock { running.frozen && running.frozenShare == Self.share })
@@ -631,9 +631,9 @@ import Testing
         #expect(running.lock.withLock { running.largest } == Int.min)
         let beside = try await Stage(device, plan: p.plan, files: [StagePlans.file], measured: measured, opening: p.opening) { footprint.bytes }
         #expect(beside.lock.withLock { beside.frozen })
-        running.close()
+        await running.close()
         #expect(!beside.lock.withLock { beside.frozen })
-        beside.close()
+        await beside.close()
     }
 
     /// After it, as alone, where a set of functions was never read here, or where it may still keep a group in flight:
@@ -647,20 +647,20 @@ import Testing
             #expect(!running.lock.withLock { running.frozen })
             let ahead = Stage.Ahead()
             ahead.resolve(.stage(Stage.WeakStage(running)))
-            let closing = Task { try await Task.sleep(nanoseconds: 50_000_000); running.close() }
-            let p = try Stage.$ahead.withValue(ahead) { try Stage.planned(measured: measured) { floor in ((), try socle.on(floor: floor)) } }
+            let closing = Task { try await Task.sleep(nanoseconds: 50_000_000); await running.close() }
+            let p = try await Stage.$ahead.withValue(ahead) { try await Stage.planned(measured: measured) { floor in ((), try socle.on(floor: floor)) } }
             try await closing.value
             #expect(p.opening.beside == nil && p.opening.after >= 0.04)
         }
     }
 
     /// No stage comes: alone; the render fails meanwhile: the opening throws.
-    @Test func anOpeningAheadGoesAloneOrStops() throws {
+    @Test func anOpeningAheadGoesAloneOrStops() async throws {
         let alone = Stage.Ahead()
         alone.end()
-        guard case .alone = try alone.wait() else { Issue.record("not alone"); return }
+        guard case .alone = try await alone.wait() else { Issue.record("not alone"); return }
         let stopped = Stage.Ahead()
         stopped.end(cancelled: true)
-        #expect(throws: CancellationError.self) { try stopped.wait() }
+        await #expect(throws: CancellationError.self) { try await stopped.wait() }
     }
 }

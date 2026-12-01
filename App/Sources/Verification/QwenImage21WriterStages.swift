@@ -61,11 +61,11 @@ enum QwenImage21WriterStages {
         guard generator.writes else { throw Skip("\(file) holds no lm_head: nothing writes") }
         let report = Report(title: "\(QwenImage21Stages.model) writer\(compact ? " compact" : "")\(invocation.extras["--case"].map { " --case " + $0 } ?? "")")
         if compact {
-            try checkCompact(generator: generator, tokenizer: tokenizer, invocation: invocation, report: report)
+            try await checkCompact(generator: generator, tokenizer: tokenizer, invocation: invocation, report: report)
             return report
         }
         for name in invocation.extras["--case"].map({ [$0] }) ?? cases {
-            try check(name, generator: generator, tokenizer: tokenizer, invocation: invocation, report: report)
+            try await check(name, generator: generator, tokenizer: tokenizer, invocation: invocation, report: report)
             guard report.measures.allSatisfy(\.passed) else { break }
         }
         return report
@@ -73,7 +73,7 @@ enum QwenImage21WriterStages {
 
     /// The Compact on the system case: the prompt, the tokens its whole forward picks beside the oracle's (said), and
     /// the decoding against that forward.
-    static func checkCompact(generator: Qwen3VLGenerator, tokenizer: Tokenizer, invocation: Invocation, report: Report) throws {
+    static func checkCompact(generator: Qwen3VLGenerator, tokenizer: Tokenizer, invocation: Invocation, report: Report) async throws {
         let stem = "qwen21/goldens-qwen21-writer-system-compact"
         let goldens = try invocation.goldens.open(stem + ".safetensors")
         let info = try invocation.goldens.manifest(stem)
@@ -85,13 +85,13 @@ enum QwenImage21WriterStages {
         report.add(Judge.integers("system: ids", prepared.ids, goldens.int32("ids")))
         guard report.measures.allSatisfy(\.passed) else { return }
         let chat = Qwen3VLGenerator.Prompt(ids: prepared.ids, slots: prepared.slots, pictures: [])
-        let forced = try generator.continuation(chat, answer: tokens)
+        let forced = try await generator.continuation(chat, answer: tokens)
         let same = zip(forced.next, tokens).filter { $0 == $1 }.count
         report.add(Judge.holds("system: tokens", true, note: "\(same) of \(tokens.count) the fp32 run's on the dequantized weights, said and not judged"))
-        try decoding("system", chat: chat, steps: tokens.count, reference: tokens, generator: generator, tokenizer: tokenizer, report: report)
+        try await decoding("system", chat: chat, steps: tokens.count, reference: tokens, generator: generator, tokenizer: tokenizer, report: report)
     }
 
-    static func check(_ name: String, generator: Qwen3VLGenerator, tokenizer: Tokenizer, invocation: Invocation, report: Report) throws {
+    static func check(_ name: String, generator: Qwen3VLGenerator, tokenizer: Tokenizer, invocation: Invocation, report: Report) async throws {
         let stem = "qwen21/goldens-qwen21-writer-\(name)"
         let goldens = try invocation.goldens.open(stem + ".safetensors")
         let half = try invocation.goldens.half("qwen21/witness-bf16-qwen21-writer-\(name).safetensors",
@@ -127,7 +127,7 @@ enum QwenImage21WriterStages {
 
         // ── the logits and the picks, teacher-forced ──
         let started = Date()
-        let forced = try generator.continuation(chat, answer: tokens)
+        let forced = try await generator.continuation(chat, answer: tokens)
         print(String(format: "  %@: %d prompt + %d tokens, whole forward in %.1f s", name, prepared.ids.count, steps, Date().timeIntervalSince(started)))
         report.add(Judge.boundary("\(name): logits", engine: forced.logits, oracle: logits, half: Array(witness), columns: vocabulary))
         var others: [String] = [], faults: [String] = []
@@ -142,20 +142,20 @@ enum QwenImage21WriterStages {
                                + (others.isEmpty ? "" : "; the bf16 reference's: " + others.joined(separator: " | "))
                                + (faults.isEmpty ? "" : "; FAULTS: " + faults.joined(separator: " | "))))
 
-        try decoding(name, chat: chat, steps: steps, reference: tokens, generator: generator, tokenizer: tokenizer, report: report)
+        try await decoding(name, chat: chat, steps: steps, reference: tokens, generator: generator, tokenizer: tokenizer, report: report)
     }
 
     /// The decoding, free: `generate` writes the tokens its own whole forward picks.
     static func decoding(_ name: String, chat: Qwen3VLGenerator.Prompt, steps: Int, reference tokens: [Int], generator: Qwen3VLGenerator,
-                         tokenizer: Tokenizer, report: Report) throws {
+                         tokenizer: Tokenizer, report: Report) async throws {
         let started = Date()
-        let output = try generator.generate(chat, limit: steps, stops: Qwen3VLChat.stops(tokenizer))
+        let output = try await generator.generate(chat, limit: steps, stops: Qwen3VLChat.stops(tokenizer))
         let seconds = Date().timeIntervalSince(started), t = generator.timings
         print(String(format: "  %@: %d tokens decoded in %.1f s (vision %.1f, preparation %.1f, run %.1f)", name, output.tokens.count, seconds,
                      t.vision, t.preparation, t.run))
         print("    « \(Qwen3VLChat.text(output.tokens, tokenizer: tokenizer)) »")
         guard !output.tokens.isEmpty else { report.add(Judge.holds("\(name): decoding", false, note: "no token")); return }
-        let own = try generator.continuation(chat, answer: output.tokens)
+        let own = try await generator.continuation(chat, answer: output.tokens)
         let differing = zip(own.next, output.tokens).enumerated().filter { $0.element.0 != $0.element.1 }.map(\.offset)
         report.add(Judge.holds("\(name): decoding", differing.first != 0 && differing.count * 10 <= output.tokens.count,
                                note: "\(output.tokens.count - differing.count) of \(output.tokens.count) tokens the whole forward's"

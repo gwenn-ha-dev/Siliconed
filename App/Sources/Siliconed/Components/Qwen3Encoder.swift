@@ -85,8 +85,8 @@ package struct Qwen3Encoder {
     /// configuration says so), `layer<i>` for each layer of `taps` (its output, before a deepstack addition), and
     /// `layer<i>_in` for each of `entries` (what layer i reads: the embedding for 0, a deepstack addition included).
     /// The values are those of the arithmetic's own output: bf16 values on a bf16 file, f16 times a row's factor on codes.
-    package func states(_ ids: [Int], pictures: Pictures? = nil, taps: Set<Int> = [], entries: Set<Int> = []) throws -> [String: HostTensor] {
-        try blocking { try await self.run(ids, pictures: pictures, taps: taps, entries: entries) }
+    package func states(_ ids: [Int], pictures: Pictures? = nil, taps: Set<Int> = [], entries: Set<Int> = []) async throws -> [String: HostTensor] {
+        try await self.run(ids, pictures: pictures, taps: taps, entries: entries)
     }
 
     /// `states`, from an `async` caller. What the stage hands back is made before it is planned, so that its floor counts
@@ -101,7 +101,7 @@ package struct Qwen3Encoder {
         var made = Dictionary(uniqueKeysWithValues: names.map { ($0, [Float](repeating: 0, count: n * width)) })
         do {
             let layers = try await open(file, a, rows: try Qwen3Encoder.palier(n))
-            defer { layers.close() }
+            defer { await layers.close() }
             try await embed(layers, a, ids, pictures: pictures, table: table, file: file)
             try await layers.forward(before: { i in
                 if entries.contains(i) { await layers.values("x", rows: 0..<n, into: &made["layer\(i)_in"]!) }

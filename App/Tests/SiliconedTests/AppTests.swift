@@ -337,7 +337,7 @@ final class AppTests: XCTestCase {
 
 // ── the `async` facade, on a dummy chain ────────────────────────────────────────────────────
 //
-// Modules with no map: what is judged here is the plumbing — the engine's queue, the order of the refusals, the stream.
+// Modules with no map: what is judged here is the plumbing — the engine's turn, the order of the refusals, the stream.
 
 private struct FakeTextModule: TextModule {
     var output: TextFormat { TextFormat("factice") }
@@ -373,10 +373,10 @@ final class FacadeTests: XCTestCase {
     }
 
     /// The request's own refusals come first, then the model's: no family is translated for the engine yet.
-    func testTheFacadeRefusesWhatTheEngineDoesNotRunYet() throws {
-        do { _ = try Engine().render(Request("p", resolution: 512, seed: 7), model: try model()); XCTFail("rendered") }
+    func testTheFacadeRefusesWhatTheEngineDoesNotRunYet() async throws {
+        do { _ = try await Engine().render(Request("p", resolution: 512, seed: 7), model: try model()); XCTFail("rendered") }
         catch { XCTAssertEqual(error as? EngineError, .notOnEngine(model: "z-image"), "\(error)") }
-        do { _ = try Engine().render(Request(" ", resolution: 512), model: try model()); XCTFail("rendered") }
+        do { _ = try await Engine().render(Request(" ", resolution: 512), model: try model()); XCTFail("rendered") }
         catch { XCTAssertEqual(error as? EngineError, .emptyPrompt, "\(error)") }
     }
 }

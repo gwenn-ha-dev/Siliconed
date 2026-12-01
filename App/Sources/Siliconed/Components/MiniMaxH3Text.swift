@@ -11,8 +11,8 @@ import Foundation
 package enum MiniMaxH3Text {
     /// **The text alone**: Qwen3-VL-32B's hidden_states[50] (the output of layer 49, no final norm) over the prompt's
     /// tokens, `[T, 5120]` — the image's and the video's without a keyframe.
-    package static func hidden(_ ids: [Int], map path: String) throws -> HostTensor {
-        guard let hidden = try Qwen3Encoder(config: .miniMaxH3, path: path).states(ids)["hidden"] else {
+    package static func hidden(_ ids: [Int], map path: String) async throws -> HostTensor {
+        guard let hidden = try await Qwen3Encoder(config: .miniMaxH3, path: path).states(ids)["hidden"] else {
             throw ProgramError("MiniMax H3: the encoder gave no hidden state")
         }
         return hidden
@@ -86,10 +86,10 @@ extension MiniMaxH3Text {
     /// at the slots, the deepstack rows added there after layers 0, 1 and 2, the positions on three axes. `taps`: as
     /// `Qwen3Encoder.states`; `tower`: the tower's own outputs too (`merged`, `deepstack<j>`), a check's.
     package static func states(_ p: Presentation, pictures: [Qwen3VLImages.Pixels], map path: String, taps: Set<Int> = [],
-                               tower: Bool = false) throws -> [String: HostTensor] {
-        let rows = try Qwen3VLVision.rows(pictures, config: .thirtyTwoB, prefix: "visual.", map: path)
+                               tower: Bool = false) async throws -> [String: HostTensor] {
+        let rows = try await Qwen3VLVision.rows(pictures, config: .thirtyTwoB, prefix: "visual.", map: path)
         let read = try Qwen3VLGenerator.sequence(slots: p.slots, pictures: pictures, rows: rows, config: .miniMaxH3, tower: .thirtyTwoB)
-        var states = try Qwen3Encoder(config: .miniMaxH3, path: path).states(p.ids, pictures: read, taps: taps)
+        var states = try await Qwen3Encoder(config: .miniMaxH3, path: path).states(p.ids, pictures: read, taps: taps)
         if tower {
             let width = Qwen3VLVision.Config.thirtyTwoB.output
             for (name, values) in rows { states[name] = HostTensor([values.count / width, width], floats: values) }

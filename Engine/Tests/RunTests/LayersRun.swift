@@ -51,7 +51,7 @@ extension Runs {
         l.again = true
 
         let layers = try await Layers.open(bench.device, l, files: [file], budget: 1 << 40)
-        defer { layers.close() }
+        defer { await layers.close() }
         #expect(layers.stage.reserve == nil, "a reserve read: the test needs functions never met")
         let x = await layers.rows("x").bindMemory(to: UInt16.self, capacity: rows * d)
         for i in 0..<rows * d { x[i] = BFloat16Bits.rounded(Float(rng.next() * 2 - 1)) }

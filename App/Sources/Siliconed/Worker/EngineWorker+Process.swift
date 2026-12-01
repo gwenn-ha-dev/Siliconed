@@ -44,8 +44,8 @@ extension EngineWorker {
         process.standardInput = input
         process.standardOutput = output
         process.standardError = errors
-        let ended = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in ended.signal() }
+        let (ended, end) = AsyncStream<Void>.makeStream()
+        process.terminationHandler = { _ in end.finish() }
         do { try process.run() } catch {
             throw EngineError.engineStopped(budget: nil, detail: "silicore-worker could not start: \(error)")
         }
@@ -53,9 +53,9 @@ extension EngineWorker {
         live = worker
         worker.pipe.send(WorkerHello())
         // The engine's own words go where the app's go; the last ones say why it stopped. Read to their end on a thread
-        // of their own, which the worker's end waits for: read as they came (`readabilityHandler`), the fuse's last
+        // of their own, whose end the worker's end awaits: read as they came (`readabilityHandler`), the fuse's last
         // line could still be on its way when the calls were failed, and the stop said a crash.
-        let said = DispatchSemaphore(value: 0)
+        let (said, saying) = AsyncStream<Void>.makeStream()
         Thread.detachNewThread {
             let fd = errors.fileHandleForReading.fileDescriptor
             var buffer = [UInt8](repeating: 0, count: 64 << 10)
@@ -67,14 +67,21 @@ extension EngineWorker {
                 FileHandle.standardError.write(bytes)
                 worker.heard(bytes)
             }
-            said.signal()
+            saying.finish()
         }
         Thread.detachNewThread { [weak self] in
             self?.read(worker)
-            ended.wait()
-            // All it wrote is in the pipe once it ended; the bound is for a child still holding its standard error.
-            _ = said.wait(timeout: .now() + 2)
-            self?.died(worker)
+            Task { [weak self] in
+                for await _ in ended {}
+                // All it wrote is in the pipe once it ended; the bound is for a child still holding its standard error.
+                await withTaskGroup(of: Void.self) { first in
+                    first.addTask { for await _ in said {} }
+                    first.addTask { try? await Task.sleep(for: .seconds(2)) }
+                    await first.next()
+                    first.cancelAll()
+                }
+                self?.died(worker)
+            }
         }
         let tick = min(5, silence / 4)
         let watch = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))

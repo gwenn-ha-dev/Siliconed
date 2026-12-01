@@ -13,7 +13,7 @@ final class EngineWorkerTests: XCTestCase {
     /// guard armed — all of it is the worker's (`EngineWorker`). Comments may name them.
     func testTheAppRunsNoEngine() throws {
         let pattern = #"\bimport\s+SiliCore\b|\bSessionPlan\b|\bCoreAI\.(plan|once|under)\b|\bEngine\(\)|\bLedger\b|\bStageLedger\b"#
-            + #"|\bPromptWriter\(|\.renderBatch\(|\.renderBatchOnQueue\(|\.traits\.render\b|MemoryBudget\.machineCeiling|Engine\.measuringThisMac"#
+            + #"|\bPromptWriter\(|\.renderBatch\(|\.renderBatchInTurn\(|\.traits\.render\b|MemoryBudget\.machineCeiling|Engine\.measuringThisMac"#
             + #"|\bQwen3VLGenerator\b|\bRenderCache\b"#
         let regex = try NSRegularExpression(pattern: pattern)
         let root = Self.sources.appendingPathComponent("SiliconedApp")

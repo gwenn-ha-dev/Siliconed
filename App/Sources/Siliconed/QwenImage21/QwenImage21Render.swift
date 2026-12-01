@@ -85,7 +85,7 @@ package enum QwenImage21Render {
             return identified.prompt
         }
 
-        mutating func encode(ahead: Stage.Ahead?) throws -> Bool {
+        mutating func encode(ahead: Stage.Ahead?) async throws -> Bool {
             let (ids, rows, dropped, map) = (ids, self.rows, self.dropped, text.map)
             let slots = Array(rows.dropFirst(dropped))
             let pictures = try references.map { try Qwen3VLImages.pixels($0.rgb8) }
@@ -97,22 +97,22 @@ package enum QwenImage21Render {
                 key.integers([picture.gridHeight, picture.gridWidth])
                 key.floats(picture.values)
             }
-            let (states, cached) = try RenderCache.conditioning(key, of: model) {
+            let (states, cached) = try await RenderCache.conditioning(key, of: model) {
                 // Without pictures its one stage, the DiT opening beside it (with them the references' stage comes last).
                 ahead?.next()
-                return try QwenImage21Render.spoken(QwenImage21Render.encode(ids, dropped: dropped, pictures: pictures, slots: rows, map: map), slots: slots)
+                return try await QwenImage21Render.spoken(QwenImage21Render.encode(ids, dropped: dropped, pictures: pictures, slots: rows, map: map), slots: slots)
             }
             (self.slots, self.states) = (slots, states)
             return cached
         }
 
         /// Each reference's latent, its tokens row-major, kept for the DiT's sequence.
-        mutating func image(ahead: Stage.Ahead?) throws -> Latent? {
+        mutating func image(ahead: Stage.Ahead?) async throws -> Latent? {
             guard let encoding else { return nil }
             for (i, reference) in references.enumerated() {
                 // The last reference's encoder, the last stage before the DiT: the DiT opens beside it.
                 if i == references.count - 1 { ahead?.next() }
-                referenceTokens += try QwenImage21Render.tokens(planes: QwenImage21Render.latent(of: reference, path: encoding.path))
+                await referenceTokens += try QwenImage21Render.tokens(planes: QwenImage21Render.latent(of: reference, path: encoding.path))
             }
             return nil
         }
@@ -122,14 +122,14 @@ package enum QwenImage21Render {
             return try QwenImage21Loop.admit(map: denoising.map, sequence: sequence, loras: loras, pending: pending)
         }
 
-        func denoiser(_ judged: Arithmetic.Admitted, height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
+        func denoiser(_ judged: Arithmetic.Admitted, height: Int, width: Int, pending: Int) async throws -> any RenderDenoiser {
             let sequence = try QwenImage21DiT.Sequence(slots: Array(rows.dropFirst(dropped)), references: grids, height: height, width: width)
-            return try Denoiser(map: denoising.map, loras: loras, sequence: sequence, pending: pending, admitted: judged)
+            return try await Denoiser(map: denoising.map, loras: loras, sequence: sequence, pending: pending, admitted: judged)
         }
 
-        func give(_ dit: any RenderDenoiser) throws {
+        func give(_ dit: any RenderDenoiser) async throws {
             guard let states, let dit = dit as? Denoiser else { preconditionFailure("the text before Qwen-Image-2.1's DiT") }
-            try dit.prompt(text: states, references: referenceTokens.isEmpty ? nil
+            try await dit.prompt(text: states, references: referenceTokens.isEmpty ? nil
                            : HostTensor([dit.loop.g.sequence.referenceRows, denoising.space.channels], floats: referenceTokens))
         }
 
@@ -161,8 +161,8 @@ package enum QwenImage21Render {
     /// **The text**: Qwen3-VL-8B over the real tokens (template included) — the output of its last layer, before the
     /// model's final norm (the pipeline hooks that norm to hand back its input), `hidden` `[L, 4096]` bf16 values; and
     /// `layer<i>` for each layer of `taps`.
-    package static func states(_ ids: [Int], map path: String, taps: Set<Int> = []) throws -> [String: HostTensor] {
-        try Qwen3Encoder(config: .qwenImage21, path: path).states(ids, taps: taps)
+    package static func states(_ ids: [Int], map path: String, taps: Set<Int> = []) async throws -> [String: HostTensor] {
+        try await Qwen3Encoder(config: .qwenImage21, path: path).states(ids, taps: taps)
     }
 
     /// **The text with pictures**: each picture through the vision tower (`Qwen3VLVision`, its tables
@@ -171,17 +171,17 @@ package enum QwenImage21Render {
     /// positions on three axes (`Qwen3VLImages.rotaryPositions`, `Qwen3VLImages.rotaryTable`). `slots`: the rows of
     /// `ids` that are a picture's. Without a picture, `states(_:map:taps:)`. `entries`: `layer<i>_in`.
     package static func states(_ ids: [Int], pictures: [Qwen3VLImages.Pixels], slots: [Bool], map path: String, taps: Set<Int> = [],
-                               entries: Set<Int> = []) throws -> [String: HostTensor] {
-        guard !pictures.isEmpty else { return try states(ids, map: path, taps: taps) }
-        let rows = try Qwen3VLVision.rows(pictures, config: .eightB, map: path)
+                               entries: Set<Int> = []) async throws -> [String: HostTensor] {
+        guard !pictures.isEmpty else { return try await states(ids, map: path, taps: taps) }
+        let rows = try await Qwen3VLVision.rows(pictures, config: .eightB, map: path)
         let read = try Qwen3VLGenerator.sequence(slots: slots, pictures: pictures, rows: rows, config: .qwenImage21, tower: .eightB)
-        return try Qwen3Encoder(config: .qwenImage21, path: path).states(ids, pictures: read, taps: taps, entries: entries)
+        return try await Qwen3Encoder(config: .qwenImage21, path: path).states(ids, pictures: read, taps: taps, entries: entries)
     }
 
     /// `prompt_embeds`: the states without the system turn's rows (`_drop_idx`).
     package static func encode(_ ids: [Int], dropped: Int, pictures: [Qwen3VLImages.Pixels] = [], slots: [Bool] = [],
-                               map path: String) throws -> HostTensor {
-        guard let hidden = try states(ids, pictures: pictures, slots: slots, map: path)["hidden"] else { throw ProgramError("the encoder gave no states") }
+                               map path: String) async throws -> HostTensor {
+        guard let hidden = try await states(ids, pictures: pictures, slots: slots, map: path)["hidden"] else { throw ProgramError("the encoder gave no states") }
         let width = Qwen3Encoder.Config.qwenImage21.width
         return HostTensor([ids.count - dropped, width], floats: Array(hidden.floats[(dropped * width)...]))
     }
@@ -199,8 +199,8 @@ package enum QwenImage21Render {
 
     /// **One reference's latent**, `[64, h, w]`: the prepared picture as RGBA (`QwenImage21References.rgba`) through the
     /// VAE's encoder, the mean normalized in bf16 (`QwenImage21VAEEncoder.normalized`).
-    package static func latent(of reference: ImageRGB, path: String) throws -> [Float] {
-        QwenImage21VAEEncoder.normalized(try QwenImage21VAEEncoder.mean(of: QwenImage21References.rgba(reference), height: reference.height,
+    package static func latent(of reference: ImageRGB, path: String) async throws -> [Float] {
+        await QwenImage21VAEEncoder.normalized(try QwenImage21VAEEncoder.mean(of: QwenImage21References.rgba(reference), height: reference.height,
                                                                          width: reference.width, path: path))
     }
 
@@ -230,34 +230,31 @@ package enum QwenImage21Render {
     package final class Denoiser {
         let loop: QwenImage21Loop
 
-        package init(map path: String, loras: LoRAStack = .none, sequence: QwenImage21DiT.Sequence, pending: Int = 0, admitted: Arithmetic.Admitted? = nil) throws {
-            nonisolated(unsafe) let loras = loras
-            loop = try blocking { UncheckedSendable(try await QwenImage21Loop.open(map: path, sequence: sequence, loras: loras, pending: pending, admitted: admitted)) }.value
+        package init(map path: String, loras: LoRAStack = .none, sequence: QwenImage21DiT.Sequence, pending: Int = 0, admitted: Arithmetic.Admitted? = nil) async throws {
+            loop = try await QwenImage21Loop.open(map: path, sequence: sequence, loras: loras, pending: pending, admitted: admitted)
         }
 
         /// **What it reads once**: `text`, the encoder's text rows, in order (`spoken`); `references`: `[R, 64]`, each
         /// reference's tokens.
-        package func prompt(text: HostTensor, references: HostTensor?) throws {
+        package func prompt(text: HostTensor, references: HostTensor?) async throws {
             let (text, references) = (text.floats, references?.floats ?? [])
-            nonisolated(unsafe) let loop = loop
-            try blocking { try await loop.prompt(text: text, references: references) }
+            try await loop.prompt(text: text, references: references)
         }
 
         /// What the DiT is: its arithmetic and its plan under B.
         package var described: String { loop.described }
 
         /// `model_out` for the latent at the told time (`modelTime`), in f32.
-        package func velocity(_ latent: [Float], time: Float) throws -> [Float] {
-            nonisolated(unsafe) let loop = loop
-            return try blocking { try await loop.evaluate(latent, time: time) }
+        package func velocity(_ latent: [Float], time: Float) async throws -> [Float] {
+            return try await loop.evaluate(latent, time: time)
         }
     }
 }
 
 extension QwenImage21Render.Denoiser: BlockDenoiser {
     /// The velocity itself, at the told time (`QwenImage21Render.modelTime`): the step is `x += (σᵢ₊₁ − σᵢ) · v`.
-    package func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) throws -> [Float] {
-        try velocity(latent, time: QwenImage21Render.modelTime(sigma: sigma, solver: solver, first: first))
+    package func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) async throws -> [Float] {
+        try await velocity(latent, time: QwenImage21Render.modelTime(sigma: sigma, solver: solver, first: first))
     }
 
     package var block: Block { loop.block }

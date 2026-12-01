@@ -193,7 +193,7 @@ final class MossDiT {
     var described: String { "\(arithmetic), " + stage.plan.line }
 
     /// Everything let go, the footprint waited for.
-    @discardableResult func close() -> SiliCore.Stage.Settled { block.close() }
+    @discardableResult func close() async -> SiliCore.Stage.Settled { await block.close() }
 
     // MARK: - The loop
 

@@ -69,11 +69,11 @@ package final class Qwen3VLGenerator {
     /// run by answering `false` (a cancellation, a loop seen); a stop token ends it too. Computed exactly, whatever the
     /// Neural Engine switch: two tokens a rounding apart are two texts.
     package func generate(_ prompt: Prompt, limit: Int, stops: [Int], presence: Float = 0,
-                          each: @escaping (Int) -> Bool = { _ in true }) throws -> Output {
+                          each: @escaping (Int) -> Bool = { _ in true }) async throws -> Output {
         let started = Date()
-        let pictures = try towerRows(prompt)
+        let pictures = try await towerRows(prompt)
         timings.vision = Date().timeIntervalSince(started)
-        return try blocking { try await self.decoding(prompt, pictures: pictures, limit: limit, stops: stops, presence: presence, each: each) }
+        return try await self.decoding(prompt, pictures: pictures, limit: limit, stops: stops, presence: presence, each: each)
     }
 
     /// **The decoding**: every layer read at every token (the stage keeps all of them where B holds them, else reads
@@ -102,7 +102,7 @@ package final class Qwen3VLGenerator {
         let table = try encoder.table(file)
         let shape = Qwen3Head.Shape(rows: 1, input: false), model = encoder
         let layers = try await encoder.open(file, a, rows: rows, writing: .init(capacity: capacity), head: shape)
-        defer { layers.close() }
+        defer { await layers.close() }
         let head = try await Qwen3Head(shape, encoder, a, layers: layers, file: file)
         timings.preparation = Date().timeIntervalSince(started)
         started = Date()
@@ -140,9 +140,9 @@ package final class Qwen3VLGenerator {
     /// **The whole forward over `prompt` and `answer`, teacher-forced**: what follows each of the rows that precede
     /// `answer`'s tokens — `logits` `[answer.count, vocabulary]` and their argmax. What `generate` must write, and
     /// what a reference's logits are judged on.
-    package func continuation(_ prompt: Prompt, answer: [Int]) throws -> (logits: [Float], next: [Int]) {
-        let pictures = try towerRows(prompt)
-        return try blocking { try await self.forced(prompt, pictures: pictures, answer: answer) }
+    package func continuation(_ prompt: Prompt, answer: [Int]) async throws -> (logits: [Float], next: [Int]) {
+        let pictures = try await towerRows(prompt)
+        return try await self.forced(prompt, pictures: pictures, answer: answer)
     }
 
     func forced(_ prompt: Prompt, pictures: [String: [Float]], answer: [Int]) async throws -> (logits: [Float], next: [Int]) {
@@ -156,7 +156,7 @@ package final class Qwen3VLGenerator {
         let table = try encoder.table(file)
         let shape = Qwen3Head.Shape(rows: rows, input: true), model = encoder
         let layers = try await encoder.open(file, a, rows: try Qwen3Encoder.palier(ids.count), head: shape)
-        defer { layers.close() }
+        defer { await layers.close() }
         let head = try await Qwen3Head(shape, encoder, a, layers: layers, file: file)
         try await encoder.embed(layers, a, ids, pictures: read, table: table, file: file)
         try await layers.forward(after: { i in
@@ -173,8 +173,8 @@ package final class Qwen3VLGenerator {
 
     /// The vision tower's rows for the prompt's pictures, `merged` and `deepstack<j>`: its own stage, done before the
     /// language model's arena is taken.
-    private func towerRows(_ prompt: Prompt) throws -> [String: [Float]] {
-        try Qwen3VLVision.rows(prompt.pictures, config: tower, map: path)
+    private func towerRows(_ prompt: Prompt) async throws -> [String: [Float]] {
+        try await Qwen3VLVision.rows(prompt.pictures, config: tower, map: path)
     }
 
     /// **What the language model reads of a sequence's pictures**: each picture's rows, the tower's rows, the three-axis

@@ -5,7 +5,7 @@ import SiliCore
 /// and the time it is told, what its decoder reads and gives. Everything else is `RenderLoop`'s, the same for all.
 ///
 /// The stages are called in this order, each once a batch: `tokens`, `admitDenoiser`, `encode`, `image` (when
-/// `encodes`), `give`, then `decoderInput` and `picture` once an image; `denoiser` from the judgment on, on a thread of
+/// `encodes`), `give`, then `decoderInput` and `picture` once an image; `denoiser` from the judgment on, by a task of
 /// its own, beside the text where the family opens its DiT ahead (`opensAhead`), after it otherwise. What one stage makes for a later one (ids, a
 /// conditioning, an edit's references) the family keeps.
 package protocol RenderParts: SendableMetatype {
@@ -26,20 +26,20 @@ package protocol RenderParts: SendableMetatype {
     /// **The text encoded, or read from `RenderCache`**: whether it was. `ahead`: the DiT opening beside the family's
     /// last stage before it (`Stage.Ahead`) — the family says it comes (`next`) right before that stage, the last it
     /// opens before the DiT; nil where the image stage comes after the text, or the DiT does not open ahead.
-    mutating func encode(ahead: Stage.Ahead?) throws -> Bool
+    mutating func encode(ahead: Stage.Ahead?) async throws -> Bool
     /// The image stage (`encodes`): the latent to start from, or nil when what it encodes goes to the DiT instead.
     /// `ahead`, as `encode`'s: the family says it comes right before its last stage (its last reference's encoder).
-    mutating func image(ahead: Stage.Ahead?) throws -> Latent?
+    mutating func image(ahead: Stage.Ahead?) async throws -> Latent?
     /// **The DiT for the batch, judged under B from what the tokens say** — its shapes, its LoRAs —, nothing allocated nor
     /// read, on the floor the process comes back to (`Arithmetic.admit`): `OverBudget` before any computation of the
     /// render, the text's included. Its functions built and named once: what `denoiser` opens. `pending`: the bytes the
     /// loop will hold beside it once it runs (`RenderLoop.held`), counted on that floor.
     func admitDenoiser(height: Int, width: Int, pending: Int) throws -> Judged
-    /// **The DiT `judged`, opened under B**, the text not read yet (`give`): on a thread of its own, beside the family's
+    /// **The DiT `judged`, opened under B**, the text not read yet (`give`): by a task of its own, beside the family's
     /// last stage before it where B holds both (`opensAhead`); its plan judged again on the floor then, `pending` on it.
-    func denoiser(_ judged: Judged, height: Int, width: Int, pending: Int) throws -> any RenderDenoiser
+    func denoiser(_ judged: Judged, height: Int, width: Int, pending: Int) async throws -> any RenderDenoiser
     /// **What the DiT reads once, given once the text is encoded** and the image stage done: the text, an edit's references.
-    func give(_ dit: any RenderDenoiser) throws
+    func give(_ dit: any RenderDenoiser) async throws
     /// Whether its DiT opens from the tokens alone (`denoiser`), beside the text: not where the text is fused into it
     /// before it opens (Krea 2's fusion holds its stage before the DiT's).
     var opensAhead: Bool { get }
@@ -54,7 +54,7 @@ package protocol RenderParts: SendableMetatype {
     func noise(_ space: LatentSpace, height: Int, width: Int, seed: UInt64) -> [Float]
     /// **What the DiT reads once an image, from its seed**, before that image's first step: a held starting image's
     /// rows, noised by the seed's own draw (`DenoisingModule.holdsStartImage`). Nothing by default.
-    func begin(_ dit: any RenderDenoiser, seed: UInt64) throws
+    func begin(_ dit: any RenderDenoiser, seed: UInt64) async throws
     /// The VAE the decoder reads (a movie's: its pictures').
     var decoderPath: String { get }
     /// **The decoder of the render's latents judged under `budget`**, nothing allocated (`LatentDecoder.admit` of
@@ -82,7 +82,7 @@ extension RenderParts {
     package func streams(_ space: LatentSpace, height: Int, width: Int, schedule: [Float]) -> [LatentStream] {
         [LatentStream(count: space.channels * height * width, schedule: schedule)]
     }
-    package func begin(_ dit: any RenderDenoiser, seed: UInt64) throws {}
+    package func begin(_ dit: any RenderDenoiser, seed: UInt64) async throws {}
     package func noise(_ space: LatentSpace, height: Int, width: Int, seed: UInt64) -> [Float] {
         Latent.noise(space, height: height, width: width, seed: seed).values
     }
@@ -133,10 +133,10 @@ package struct RenderInputs<Text: TextModule, Denoising: DenoisingModule, Encodi
 
     /// The image stage: the latent of the image to start from as `encode` gives it (the image, its encoder's module),
     /// nil without one. Its encoder is the one stage before the DiT: `ahead` comes right before it.
-    package func image(ahead: Stage.Ahead?, _ encode: (ImageRGB, Encoding) throws -> [Float]) throws -> Latent? {
+    package func image(ahead: Stage.Ahead?, _ encode: (ImageRGB, Encoding) async throws -> [Float]) async throws -> Latent? {
         guard let start else { return nil }
         ahead?.next()
-        return Latent(space: denoising.space, height: admitted.height, width: admitted.width, values: try encode(start.image, start.encoding))
+        return Latent(space: denoising.space, height: admitted.height, width: admitted.width, values: try await encode(start.image, start.encoding))
     }
 }
 
@@ -148,11 +148,13 @@ package enum NoImageEncoding: ImageEncodingModule {
     package var space: LatentSpace { switch self {} }
 }
 
-/// **A family's DiT as the loop runs it**: let go when the loop drops it, behind the decoder (`Leaving`).
+/// **A family's DiT as the loop runs it**: closed by the loop once its last evaluation is done, beside the decoder.
 package protocol RenderDenoiser: AnyObject {
     /// The derivative the solver walks for `latent` at the told σ: the family's time (the solver's integer timestep
     /// at `first`, or its own), its sign.
-    func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) throws -> [Float]
+    func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) async throws -> [Float]
+    /// Everything it holds let go (`Stage.close`).
+    func close() async
     /// **The evaluations left**, told before each, that one included: this image's and the batch's after it — what its
     /// DiT weighs a move of the ANE's share against (`SiliCore.Block.expect`).
     func expect(evaluations: Int)
@@ -165,6 +167,7 @@ package protocol BlockDenoiser: RenderDenoiser {
 
 extension BlockDenoiser {
     package func expect(evaluations: Int) { block.expect(cycles: evaluations) }
+    package func close() async { await block.close() }
 }
 
 /// **A DiT that reads the encoded text alone**, given once before its first evaluation (`TextParts`).
@@ -178,7 +181,7 @@ package protocol TextParts: RenderParts {
 }
 
 extension TextParts {
-    package func give(_ dit: any RenderDenoiser) throws {
+    package func give(_ dit: any RenderDenoiser) async throws {
         guard let dit = dit as? any TextDenoiser else { preconditionFailure("a DiT that reads the text alone") }
         dit.text = text
     }
@@ -197,9 +200,9 @@ package enum RenderLoop {
     /// **A family's render** (`FamilyTraits.render`): its part made of the request (`RenderParts.init`), then `run`.
     package static func render<Parts: RenderParts>(
         _ parts: Parts.Type
-    ) -> @Sendable (Request, Admission, [UInt64], Model, Cancellation?, (Engine.Event) -> Void) throws -> [Engine.Render] {
+    ) -> @Sendable (Request, Admission, [UInt64], Model, Cancellation?, @escaping @Sendable (Engine.Event) -> Void) async throws -> [Engine.Render] {
         { request, admitted, seeds, model, cancellation, emit in
-            try run(Parts.self, request, admitted, seeds: seeds, model: model, cancellation: cancellation, emit: emit)
+            try await run(Parts.self, request, admitted, seeds: seeds, model: model, cancellation: cancellation, emit: emit)
         }
     }
 
@@ -223,7 +226,7 @@ package enum RenderLoop {
     }
 
     package static func run<Parts: RenderParts>(_: Parts.Type, _ request: Request, _ admitted: Admission, seeds: [UInt64], model: Model,
-                                                cancellation: Cancellation?, emit: (Engine.Event) -> Void) throws -> [Engine.Render] {
+                                                cancellation: Cancellation?, emit: (Engine.Event) -> Void) async throws -> [Engine.Render] {
         var parts = try Parts(request, admitted, model: model)
         let chain = model.chain, denoising = chain.denoising
         let plan = admitted.plan
@@ -233,8 +236,8 @@ package enum RenderLoop {
         // A decoding taken again (`keeping`): the latents its DiT left, decoded alone.
         if let kept = keeping.flatMap(KeptLatents.read) {
             let decoder = try parts.admitDecoder(height: height, width: width, budget: MemoryBudget.machineCeiling())
-            return try decode(parts, kept, request, admitted, seeds: seeds, model: model, cancellation: cancellation, emit: emit) {
-                try DecoderSession<Parts.Decoder>(decoder)
+            return try await decode(parts, kept, request, admitted, seeds: seeds, model: model, cancellation: cancellation, emit: emit) {
+                try await DecoderSession<Parts.Decoder>(decoder)
             }
         }
         emit(.start(Engine.Plan(denoising: plan, seeds: seeds, stages: parts.encodes ? [.text, .image, .denoising, .decoding] : [.text, .denoising, .decoding])))
@@ -253,7 +256,7 @@ package enum RenderLoop {
         let count = streams.reduce(0) { $0 + $1.count }
         let host = held(values: count, request: request, images: seeds.count, encodes: parts.encodes)
         // **The DiT and the decoder judged under B before any computation**, each on the floor the process comes back to:
-        // a render refused now, not after its text's minutes. The DiT on a thread of its own, its functions built and named
+        // a render refused now, not after its text's minutes. The DiT by a task of its own, its functions built and named
         // while the decoder is judged here: what its opening opens, nothing built twice.
         let judging = Beside<Parts.Judged>(nil) { [p = UncheckedSendable(parts)] in
             try p.value.admitDenoiser(height: height, width: width, pending: host)
@@ -262,25 +265,28 @@ package enum RenderLoop {
         do {
             decoder = try parts.admitDecoder(height: height, width: width, budget: MemoryBudget.machineCeiling())
         } catch {
-            judging.join()
+            await judging.join()
             throw error
         }
-        let judged = try judging.get()
-        // The DiT opened from its judgment on, on a thread of its own: its memory beside the family's last stage before it
+        let judged = try await judging.get()
+        // The DiT opened from its judgment on, by a task of its own: its memory beside the family's last stage before it
         // where B holds both (`Stage.Ahead`), after it otherwise. A render that fails meanwhile stops it and waits for it:
         // nothing of it outlives the render. The decoder's judgment opened beside the DiT's last step.
         let ahead = Stage.Ahead()
         let opening = parts.opensAhead ? Beside<any RenderDenoiser>(ahead) { [p = UncheckedSendable(parts), j = UncheckedSendable(judged)] in
-            try p.value.denoiser(j.value, height: height, width: width, pending: host)
+            try await p.value.denoiser(j.value, height: height, width: width, pending: host)
         } : nil
         var decoding: Beside<DecoderSession<Parts.Decoder>>?
+        // The DiT's close, by a task of its own once its last evaluation is done.
+        var leaving: Task<Void, Never>?
         defer {
             ahead.end(cancelled: true)
-            opening?.join()
-            decoding?.join()
+            await opening?.join()
+            await decoding?.join()
+            await leaving?.value
         }
         let encoderStart = Date()
-        let cached = try parts.encode(ahead: opening != nil && !parts.encodes ? ahead : nil)
+        let cached = try await parts.encode(ahead: opening != nil && !parts.encodes ? ahead : nil)
         timings.encoder = Date().timeIntervalSince(encoderStart)
         timings.text = timings.tokenizer + timings.encoder
         emit(.text(tokens: tokens, tokenizer: timings.tokenizer, encoder: timings.encoder, cached: cached))
@@ -291,7 +297,7 @@ package enum RenderLoop {
             try cancellation.check()
             emit(.stage(.image, image: 0))
             let encodingStart = Date()
-            origin = try parts.image(ahead: opening != nil ? ahead : nil)
+            origin = try await parts.image(ahead: opening != nil ? ahead : nil)
             timings.encoding = Date().timeIntervalSince(encodingStart)
             emit(.encoding(seconds: timings.encoding))
         }
@@ -302,8 +308,10 @@ package enum RenderLoop {
         try cancellation.check()
         emit(.stage(.denoising, image: 0))
         let ditStart = Date()
-        var dit: (any RenderDenoiser)? = try opening?.get() ?? parts.denoiser(judged, height: height, width: width, pending: host)
-        try parts.give(dit!)
+        var dit: (any RenderDenoiser)? = if let opening { try await opening.get() } else {
+            try await parts.denoiser(judged, height: height, width: width, pending: host)
+        }
+        try await parts.give(dit!)
         let told = request.detail.modelSigmas(schedule, start: start, bell: denoising.detailBell,
                                               scale: Detail.scale(width: request.width, height: request.height))
         var pending: [KeptLatents.Image] = []
@@ -311,7 +319,7 @@ package enum RenderLoop {
         for (n, seed) in seeds.enumerated() {
             try cancellation.check()
             if n > 0 { timings = Engine.Timings(); imageStart = Date() }
-            try parts.begin(dit!, seed: seed)
+            try await parts.begin(dit!, seed: seed)
             let noise = Variation.noise(seed: seed, request.variations) { parts.noise(space, height: height, width: width, seed: $0) }
             precondition(noise.count == count, "the noise: \(noise.count) values for streams of \(count)")
             // img2img: σ_s · ε + (1 − σ_s) · z₀ at the first step run, then the txt2img schedule from there, unchanged.
@@ -333,11 +341,11 @@ package enum RenderLoop {
                 if n == seeds.count - 1 && step == schedule.count - 2 && (!pending.isEmpty || FiniteImage.isFinite(latent)) {
                     let beside = Stage.Ahead()
                     beside.open()
-                    decoding = Beside(beside) { try DecoderSession<Parts.Decoder>(decoder) }
+                    decoding = Beside(beside) { try await DecoderSession<Parts.Decoder>(decoder) }
                 }
                 let stepStart = Date()
                 dit!.expect(evaluations: plan.evaluations - done + (seeds.count - n - 1) * plan.evaluations)
-                let derivative = try dit!.derivative(latent, sigma: told[step], solver: request.solver, first: step == start)
+                let derivative = try await dit!.derivative(latent, sigma: told[step], solver: request.solver, first: step == start)
                 precondition(derivative.count == count, "the derivative: \(derivative.count) values for streams of \(count)")
                 latent.withUnsafeMutableBufferPointer { x in
                     derivative.withUnsafeBufferPointer { m in
@@ -368,19 +376,18 @@ package enum RenderLoop {
             guard FiniteImage.isFinite(latent) else { emit(.unusable(image: n, stage: .denoising)); continue }
             pending.append(KeptLatents.Image(index: n, latent: latent, timings: timings, elapsed: Date().timeIntervalSince(imageStart)))
         }
-        // The DiT let go on a thread of its own while the decoder takes the latents (0.13 to 0.32 s, 26/11/2026, the M1
+        // The DiT closed by a task of its own while the decoder takes the latents (0.13 to 0.32 s, 26/11/2026, the M1
         // Pro): a decoder opened beside it calls beside its close, one opened after it waits for it.
-        let leaving = Leaving(dit)
+        if let held = dit.map(UncheckedSendable.init) { leaving = Task { await held.value.close() } }
         dit = nil
-        leaving.go()
         guard !pending.isEmpty else { throw EngineError.nonFiniteImage(stage: .denoising) }
         let kept = KeptLatents(tokens: tokens, images: pending)
         if let keeping { try kept.write(to: keeping) }
         // The decoder opened beside stays under the `defer`'s join: a cancellation before its session is taken waits for
         // its opening, which lets it go, rather than leaving it to open past the render.
         let session = decoding
-        return try decode(parts, kept, request, admitted, seeds: seeds, model: model, cancellation: cancellation, emit: emit) {
-            try session?.get() ?? DecoderSession<Parts.Decoder>(decoder)
+        return try await decode(parts, kept, request, admitted, seeds: seeds, model: model, cancellation: cancellation, emit: emit) {
+            if let session { try await session.get() } else { try await DecoderSession<Parts.Decoder>(decoder) }
         }
     }
 
@@ -410,7 +417,7 @@ package enum RenderLoop {
                                                    _ request: Request, _ admitted: Admission,
                                                    seeds: [UInt64], model: Model, cancellation: Cancellation?,
                                                    emit: (Engine.Event) -> Void,
-                                                   session: () throws -> DecoderSession<Parts.Decoder>) throws -> [Engine.Render] {
+                                                   session: () async throws -> DecoderSession<Parts.Decoder>) async throws -> [Engine.Render] {
         let denoising = model.chain.denoising, space = denoising.space, plan = admitted.plan
         let (height, width, steps, tokens) = (admitted.height, admitted.width, admitted.steps, kept.tokens)
         var left = kept
@@ -424,7 +431,7 @@ package enum RenderLoop {
         try cancellation.check()
         emit(.stage(.decoding, image: first.index))
         var decodingStart = Date()
-        let decoder = try session()
+        let decoder = try await session()
         if let warning = decoder.warning { emit(.warning(warning)) }
         var renders: [Engine.Render] = []
         for (k, image) in pending.enumerated() {
@@ -434,7 +441,7 @@ package enum RenderLoop {
                 emit(.stage(.decoding, image: n))
                 decodingStart = Date()
             }
-            let decoded = try decoder.decoded(parts.decoderInput(image.latent), cancellation: cancellation)
+            let decoded = try await decoder.decoded(parts.decoderInput(image.latent), cancellation: cancellation)
             let pixels = parts.picture(decoded.pixels)
             var t = image.timings
             t.decoding = Date().timeIntervalSince(decodingStart)
@@ -458,36 +465,29 @@ package enum RenderLoop {
     }
 }
 
-/// **A piece of the render on a thread of its own** (`RenderLoop`): the DiT judged beside the decoder's judgment, the DiT
-/// opened beside the text, the decoder beside the DiT's last evaluation, each opening under the opening ahead its thread
-/// binds (`Stage.ahead`; none for a judgment). Its result taken once (`get`), or waited for and let go (`join`, a render
-/// that fails meanwhile).
+/// **A piece of the render by a task of its own** (`RenderLoop`): the DiT judged beside the decoder's judgment, the DiT
+/// opened beside the text, the decoder beside the DiT's last evaluation, each opening under the opening ahead it binds
+/// (`Stage.ahead`; none for a judgment). Its result taken once (`get`), or waited for and let go (`join`, a render that
+/// fails meanwhile): nothing holds it past then, not even its task.
 final class Beside<T>: @unchecked Sendable {
-    private let done = DispatchSemaphore(value: 0)
+    private var task: Task<Void, Never>?
+    /// Written by the task, read once it is done.
     private var result: Result<T, Error>?
 
-    init(_ ahead: Stage.Ahead?, _ body: @escaping @Sendable () throws -> T) {
-        DispatchQueue.global(qos: .userInitiated).async { [self] in
-            result = Result { try Stage.$ahead.withValue(ahead) { try body() } }
-            done.signal()
+    init(_ ahead: Stage.Ahead?, _ body: @escaping @Sendable () async throws -> T) {
+        task = Task { [self] in
+            do { result = .success(try await Stage.$ahead.withValue(ahead) { try await body() }) } catch { result = .failure(error) }
         }
     }
 
-    func get() throws -> T {
-        done.wait(); done.signal()
+    func get() async throws -> T {
+        await task?.value
         defer { result = nil }
         return try result!.get()
     }
 
-    func join() {
-        done.wait(); done.signal()
+    func join() async {
+        await task?.value
         result = nil
     }
-}
-
-/// **The DiT let go on a thread of its own** (`go`): what holds it last, so that its close runs there.
-private final class Leaving: @unchecked Sendable {
-    private var held: (any RenderDenoiser)?
-    init(_ dit: (any RenderDenoiser)?) { held = dit }
-    func go() { DispatchQueue.global(qos: .userInitiated).async { [self] in held = nil } }
 }

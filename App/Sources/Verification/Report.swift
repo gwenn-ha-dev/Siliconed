@@ -102,10 +102,10 @@ package final class Report {
     /// gives one, a plane `columns` wide (`add`).
     package func trajectory(_ reference: Safetensors, steps: Int, half: Safetensors, columns: Int, name: (Int) -> String,
                             label: ((Int) -> String)? = nil, witness: (Int) -> UnsafeBufferPointer<Float>? = { _ in nil },
-                            velocity: (Int, [Float]) throws -> [Float]) rethrows {
+                            velocity: (Int, [Float]) async throws -> [Float]) async rethrows {
         for step in 0..<steps {
             guard let latent = reference.float32(step == 0 ? "latent_init" : "latent_\(step)") else { continue }
-            let v = try velocity(step, Array(latent)), key = name(step)
+            let v = try await velocity(step, Array(latent)), key = name(step)
             add(reference, label?(step) ?? key, v, name: key, witness: witness(step), half: half.float32(key).map(Array.init), columns: columns)
         }
     }

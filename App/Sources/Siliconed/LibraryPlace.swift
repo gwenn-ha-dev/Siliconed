@@ -218,7 +218,7 @@ package enum LibraryMove {
     /// bring it back to this Mac), verified file by file; returns the library there, recorded as this
     /// Mac's. The old place is emptied last — this Mac's own files stay.
     package static func move(_ source: Library, to destination: URL, cancellation: Cancellation? = nil,
-                             progress: (Progress) -> Void = { _ in }) throws(EngineError) -> Library {
+                             progress: (Progress) -> Void = { _ in }) async throws(EngineError) -> Library {
         let destination = Library.folder(destination)
         let fm = FileManager.default
         let plan = try plan(source, to: destination)
@@ -241,7 +241,7 @@ package enum LibraryMove {
                 let written = try FileCopy.copy(from, partial, hashed: true, cancellation: cancellation) { n in
                     done += n; progress(Progress(done: done, total: total, file: name))
                 }
-                let read = try Downloader.sha256(partial, cancellation: cancellation) { n in
+                let read = try await Downloader.sha256(partial, cancellation: cancellation) { n in
                     done += n; progress(Progress(done: done, total: total, file: name))
                 }
                 guard written == read else {

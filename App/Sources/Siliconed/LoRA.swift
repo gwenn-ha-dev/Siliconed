@@ -406,9 +406,13 @@ extension Engine.Render.LoRAOrigin {
     /// the file — the publisher's bytes, copied as they are at the import (`ModelImport.copyIn`), which Civitai keeps
     /// for every file it scanned. Hashed once while the file keeps its size, date and inode (`ModelImport.Hashes`);
     /// `nil` when it does not read.
-    package init(_ entry: LoRAEntry) {
-        self.init(name: ((entry.path as NSString).lastPathComponent as NSString).deletingPathExtension,
-                  sha256: try? ModelImport.Hashes.shared.sha256(entry.path))
+    package init(_ entry: LoRAEntry) async {
+        self.init(entry, sha256: try? await ModelImport.Hashes.shared.sha256(entry.path))
+    }
+
+    /// Its name, and `sha256` as its file's digest.
+    package init(_ entry: LoRAEntry, sha256: String?) {
+        self.init(name: ((entry.path as NSString).lastPathComponent as NSString).deletingPathExtension, sha256: sha256)
     }
 }
 

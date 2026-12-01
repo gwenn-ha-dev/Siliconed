@@ -144,7 +144,7 @@ final class H3Session {
 
     /// Everything let go, and the footprint waited for (`Stage.close`).
     @discardableResult
-    func close() -> SiliCore.Stage.Settled { block.close() }
+    func close() async -> SiliCore.Stage.Settled { await block.close() }
 
     // MARK: - The tables
 
@@ -284,23 +284,26 @@ final class H3Session {
 
     /// **One evaluation**: the video latent `[24, F, h, w]` and the audio's rows `[2A, 32]`, the video's and the text's
     /// rows at their point of the curve `curve`, the audio's at `audioCurve` (the step's `MiniMaxH3Curve.curve` of each
-    /// stream's t), to each stream's velocity toward the data (diffusers' sense), into `velocity` and `audioVelocity`.
+    /// stream's t), to each stream's velocity toward the data (diffusers' sense), into `velocities`: `joint` and
+    /// `velocities` the video's values, then the audio's rows, each read or written where it is.
     /// `taps`: the boundaries a check reads too (the session opened with `taps`).
-    func evaluate(_ latent: UnsafeBufferPointer<Float>, audio: UnsafeBufferPointer<Float>, curve: [Float], audioCurve: [Float],
-                  into velocity: UnsafeMutableBufferPointer<Float>, audioVelocity: UnsafeMutableBufferPointer<Float>, taps: Taps? = nil) async throws {
+    func evaluate(_ joint: [Float], curve: [Float], audioCurve: [Float], into velocities: inout [Float], taps: Taps? = nil) async throws {
         let (n, r, d, c) = (g.video, g.audioRows, Self.d, Self.channels)
         let (fr, hl, wl) = (g.frames, g.height, g.width)
-        precondition(latent.count == c * fr * hl * wl && velocity.count == latent.count && audio.count == r * Self.audioChannels
-                     && audioVelocity.count == audio.count && curve.count == streams.rank && audioCurve.count == streams.rank)
+        let (videoValues, audioValues) = (c * fr * hl * wl, r * Self.audioChannels)
+        precondition(joint.count == videoValues + audioValues && velocities.count == joint.count
+                     && curve.count == streams.rank && audioCurve.count == streams.rank)
         for (name, point) in [("curve", curve), ("curve_audio", audioCurve)] {
             let e = await block.pointer(name).assumingMemoryBound(to: Float.self)
             for i in 0..<point.count { e[i] = point[i] }
         }
         // The generated frames after the keyframes' rows (`setCondition`).
         let (h2, w2) = (hl / 2, wl / 2), patches = await block.pointer("patches").assumingMemoryBound(to: Float.self)
-        Self.patchify(latent, frames: fr, height: hl, width: wl, into: patches + g.condition * Self.patch)
         let sound = await block.pointer("audio_patches").assumingMemoryBound(to: Float.self)
-        for i in 0..<audio.count { sound[i] = audio[i] }
+        joint.withUnsafeBufferPointer { j in
+            Self.patchify(UnsafeBufferPointer(rebasing: j[..<videoValues]), frames: fr, height: hl, width: wl, into: patches + g.condition * Self.patch)
+            for i in 0..<audioValues { sound[i] = j[videoValues + i] }
+        }
         try await block.call("embed")
         try await block.call("embed-audio", from: n)
         if let taps {
@@ -331,11 +334,13 @@ final class H3Session {
         try await block.call("final-audio", from: n)
         // The video rows `[(t h w), (c p1 p2)]` back to `[c, t, h·2, w·2]`; the audio's as they are.
         let y = await block.pointer("velocity").assumingMemoryBound(to: Float.self) + g.condition * Self.patch
-        for t in 0..<fr { for i in 0..<h2 { for j in 0..<w2 { for ch in 0..<c { for p1 in 0..<2 { for p2 in 0..<2 {
-            velocity[((ch * fr + t) * hl + 2 * i + p1) * wl + 2 * j + p2] = y[((t * h2 + i) * w2 + j) * Self.patch + ch * 4 + p1 * 2 + p2]
-        } } } } } }
         let ya = await block.pointer("audio_velocity").assumingMemoryBound(to: Float.self)
-        for i in 0..<audioVelocity.count { audioVelocity[i] = ya[i] }
+        velocities.withUnsafeMutableBufferPointer { v in
+            for t in 0..<fr { for i in 0..<h2 { for j in 0..<w2 { for ch in 0..<c { for p1 in 0..<2 { for p2 in 0..<2 {
+                v[((ch * fr + t) * hl + 2 * i + p1) * wl + 2 * j + p2] = y[((t * h2 + i) * w2 + j) * Self.patch + ch * 4 + p1 * 2 + p2]
+            } } } } } }
+            for i in 0..<audioValues { v[videoValues + i] = ya[i] }
+        }
     }
 
     // MARK: - Reading back
@@ -379,31 +384,28 @@ package final class H3Denoiser {
     /// DiT's products. `boundaries`: the functions that write
     /// block 0's inner boundaries loaded too, and the refined text kept (a check's).
     package init(map path: String, hidden: HostTensor, frames: Int, latentHeight: Int, latentWidth: Int, audio: Int,
-                 anchors: [H3Anchor] = [], pictures: [Range<Int>] = [], loras: LoRAStack = .none, boundaries: Bool = false, pending: Int = 0, admitted: Arithmetic.Admitted? = nil) throws {
+                 anchors: [H3Anchor] = [], pictures: [Range<Int>] = [], loras: LoRAStack = .none, boundaries: Bool = false, pending: Int = 0, admitted: Arithmetic.Admitted? = nil) async throws {
         let file = try MapWeights.dit(path, marker: H3Session.marker)
         curve = try MiniMaxH3Curve.curve(file, times: MiniMaxH3Curve.times(H3DenoisingModule.schedule))
         audioCurve = try MiniMaxH3Curve.curve(file, times: MiniMaxH3Curve.times(H3DenoisingModule.audioSchedule))
         let budget = MemoryBudget.machineCeiling()
-        let rows = try blocking { try await MiniMaxH3Refiner.refine(hidden, file: file, loras: loras, on: .h3) }.rows
+        let rows = try await MiniMaxH3Refiner.refine(hidden, file: file, loras: loras, on: .h3).rows
         text = boundaries ? rows : nil
         videoValues = H3Session.channels * frames * latentHeight * latentWidth
         velocities = [Float](repeating: 0, count: videoValues + 2 * audio * H3Session.audioChannels)
         let geometry = H3Session.Geometry(frames: frames, latentHeight: latentHeight, latentWidth: latentWidth, audio: audio, text: hidden.shape[0],
                                           anchors: anchors, pictures: pictures)
         let curve = !anchors.isEmpty ? try MiniMaxH3Curve.curve(file, times: [MiniMaxH3Block.heldTime])[0] : nil
-        session = try blocking {
-            let session = try await H3Session.open(file: file, geometry: geometry, loras: loras, taps: boundaries, budget: budget, pending: pending, admitted: admitted)
-            await session.setText(rows)
-            if let curve { await session.setCurve(condition: curve) }
-            return session
-        }
+        let session = try await H3Session.open(file: file, geometry: geometry, loras: loras, taps: boundaries, budget: budget, pending: pending, admitted: admitted)
+        await session.setText(rows)
+        if let curve { await session.setCurve(condition: curve) }
+        self.session = session
     }
 
     /// **An image's keyframes**, each condition latent `[24, 1, h, w]` in packed order noised by that image's seed
     /// (`noised`): held for every evaluation until the next.
-    package func hold(_ conditions: [[Float]]) throws {
-        let s = UncheckedSendable(session)
-        try blocking { await s.value.setConditions(conditions) }
+    package func hold(_ conditions: [[Float]]) async throws {
+        await session.setConditions(conditions)
     }
 
     /// What the DiT is: its arithmetic and its plan under B.
@@ -420,23 +422,17 @@ package final class H3Denoiser {
 
     /// Step `step`'s velocities for the video latent `[24, F, h, w]` and the audio's rows `[2A, 32]`; `taps`, the
     /// boundaries a check reads too.
-    package func velocity(_ latent: [Float], audio: [Float], step: Int, taps: Taps? = nil) throws -> (video: [Float], audio: [Float]) {
+    package func velocity(_ latent: [Float], audio: [Float], step: Int, taps: Taps? = nil) async throws -> (video: [Float], audio: [Float]) {
         precondition(latent.count == videoValues && audio.count == velocities.count - videoValues)
-        try (latent + audio).withUnsafeBufferPointer { try evaluate($0, step: step, taps: taps) }
+        try await evaluate(latent + audio, step: step, taps: taps)
         return (Array(velocities[..<videoValues]), Array(velocities[videoValues...]))
     }
 
     /// **Step `step`'s velocities into `velocities`**, of the render's latent as it is, the video's values then the
     /// audio's rows: what `derivative` negates in place, and the memory check runs as the render does.
-    package func evaluate(_ joint: UnsafeBufferPointer<Float>, step: Int, taps: Taps?) throws {
+    package func evaluate(_ joint: [Float], step: Int, taps: Taps?) async throws {
         precondition(joint.count == velocities.count, "h3: \(joint.count) values for the video and its sound")
-        let s = UncheckedSendable(session), t = UncheckedSendable(taps), (e, ea) = (curve[step], audioCurve[step]), n = videoValues
-        let (latent, audio) = (UncheckedSendable(UnsafeBufferPointer(rebasing: joint[..<n])), UncheckedSendable(UnsafeBufferPointer(rebasing: joint[n...])))
-        try velocities.withUnsafeMutableBufferPointer { v in
-            let (out, outAudio) = (UncheckedSendable(UnsafeMutableBufferPointer(rebasing: v[..<n])), UncheckedSendable(UnsafeMutableBufferPointer(rebasing: v[n...])))
-            try blocking { try await s.value.evaluate(latent.value, audio: audio.value, curve: e, audioCurve: ea, into: out.value,
-                                                      audioVelocity: outAudio.value, taps: t.value) }
-        }
+        try await session.evaluate(joint, curve: curve[step], audioCurve: audioCurve[step], into: &velocities, taps: taps)
     }
 
     /// The velocities negated where they are: the render's derivative, held by its caller until the next step.
@@ -448,5 +444,5 @@ package final class H3Denoiser {
     package var block: Block { session.block }
 
     /// Everything let go.
-    package func close() { session.close() }
+    package func close() async { await session.close() }
 }

@@ -113,7 +113,7 @@ package enum H3Render {
             return (p.ids, p)
         }
 
-        mutating func encode(ahead: Stage.Ahead?) throws -> Bool {
+        mutating func encode(ahead: Stage.Ahead?) async throws -> Bool {
             let (ids, map, presentation) = (ids, inputs.text.map, presentation)
             let pictures = try keyframes.map { try Qwen3VLImages.pixels($0.image.rgb8) }
             var key = RenderCache.Key("H3Render.encode")
@@ -123,9 +123,9 @@ package enum H3Render {
                 key.integers([picture.gridHeight, picture.gridWidth])
                 key.floats(picture.values)
             }
-            let (hidden, cached) = try RenderCache.conditioning(key, of: inputs.model) {
-                guard let presentation else { return try MiniMaxH3Text.hidden(ids, map: map) }
-                guard let hidden = try MiniMaxH3Text.states(presentation, pictures: pictures, map: map)["hidden"] else {
+            let (hidden, cached) = try await RenderCache.conditioning(key, of: inputs.model) {
+                guard let presentation else { return try await MiniMaxH3Text.hidden(ids, map: map) }
+                guard let hidden = try await MiniMaxH3Text.states(presentation, pictures: pictures, map: map)["hidden"] else {
                     throw ProgramError("h3: the encoder gave no hidden state")
                 }
                 return hidden
@@ -135,21 +135,21 @@ package enum H3Render {
         }
 
         /// The keyframes' condition latents, kept for the DiT (`begin`): no latent to start from.
-        mutating func image(ahead: Stage.Ahead?) throws -> Latent? {
+        mutating func image(ahead: Stage.Ahead?) async throws -> Latent? {
             guard let path = keyframes.first?.encoding.path else { return nil }
             ahead?.next()
             let (rgb, height, width) = (keyframes.map(\.image.rgb8.bytes), inputs.request.height, inputs.request.width)
-            conditions = try blocking { try await MiniMaxH3VAEEncoder.conditions(rgb: rgb, height: height, width: width, path: path, budget: MemoryBudget.machineCeiling()) }
+            conditions = try await MiniMaxH3VAEEncoder.conditions(rgb: rgb, height: height, width: width, path: path, budget: MemoryBudget.machineCeiling())
             return nil
         }
 
         /// An image's keyframes noised by its seed's first draws, before the video's noise (`H3Render.noise`).
-        func begin(_ dit: any RenderDenoiser, seed: UInt64) throws {
+        func begin(_ dit: any RenderDenoiser, seed: UInt64) async throws {
             guard !conditions.isEmpty else { return }
             // The DiT `denoiser` opened: H3's own, never another's — its conditions would go unwritten without a word.
             guard let denoiser = dit as? H3Denoiser else { preconditionFailure("h3: the keyframes for another DiT") }
             let noise = H3Render.noise(seed: seed, shape, keyframes: conditions.count).conditions
-            try denoiser.hold(zip(conditions, noise).map { MiniMaxH3Block.noised($0, noise: $1) })
+            try await denoiser.hold(zip(conditions, noise).map { MiniMaxH3Block.noised($0, noise: $1) })
         }
 
         /// Its text refined before its DiT opens, their stages one after the other.
@@ -162,9 +162,9 @@ package enum H3Render {
                                        loras: inputs.loras, budget: MemoryBudget.machineCeiling(), pending: pending)
         }
 
-        func denoiser(_ judged: Arithmetic.Admitted, height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
+        func denoiser(_ judged: Arithmetic.Admitted, height: Int, width: Int, pending: Int) async throws -> any RenderDenoiser {
             guard let hidden else { preconditionFailure("the text before the DiT") }
-            return try H3Denoiser(map: inputs.denoising.map, hidden: hidden, frames: shape.latentFrames, latentHeight: shape.latentHeight,
+            return try await H3Denoiser(map: inputs.denoising.map, hidden: hidden, frames: shape.latentFrames, latentHeight: shape.latentHeight,
                                   latentWidth: shape.latentWidth, audio: shape.audio, anchors: anchors, pictures: presentation?.blocks ?? [],
                                   loras: inputs.loras, pending: pending, admitted: judged)
         }
@@ -211,12 +211,12 @@ package enum H3Render {
 extension H3Denoiser: BlockDenoiser {
     /// **`−v` on both streams**, the step that σ is in the video's published schedule (the audio's step is the same
     /// index): the solver's `x += (σᵢ₊₁ − σᵢ) · d` is the scheduler's blend (`H3Render`). No Detail, Euler alone.
-    package func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) throws -> [Float] {
+    package func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) async throws -> [Float] {
         guard let step = H3DenoisingModule.schedule.dropLast().firstIndex(of: sigma) else {
             throw ProgramError("h3: σ \(sigma) is not a step of the published schedule")
         }
         // The latent read where it is, the velocities negated in their own storage: no copy of a step's latent outside the plan.
-        try latent.withUnsafeBufferPointer { try evaluate($0, step: step, taps: nil) }
+        try await evaluate(latent, step: step, taps: nil)
         return negated()
     }
 }
@@ -242,7 +242,9 @@ package final class H3Decoder: RenderDecoder {
     private var audio: H3AudioDecoder?
 
     private init(_ admitted: Admitted, audio: H3AudioDecoder) { (self.admitted, self.audio) = (admitted, audio) }
-    deinit { audio?.close() }
+    /// The audio's decoder no movie took (the render failed or stopped before its decoding): closed all the same, by a
+    /// task of its own — a `deinit` does not wait.
+    deinit { if let audio { let held = UncheckedSendable(audio); Task { await held.value.close() } } }
 
     /// Whether both VAEs hold under `budget`, each alone over the floor the render gives back.
     static func admit(video: String, audio: String, shape: H3Render.Shape, format: Movie.Format, budget: Int) throws -> Admitted {
@@ -275,7 +277,7 @@ package final class H3Decoder: RenderDecoder {
         }
         var samples: [Float] = []
         do {
-            defer { decoder.close() }
+            defer { await decoder.close() }
             try await decoder.waveforms(rows) { samples = Array($0) }
         }
         let sound = Movie.Sound(samples: samples, channels: H3AudioDecoder.channels, rate: H3AudioDecoder.sampleRate)
@@ -292,7 +294,7 @@ package final class H3Decoder: RenderDecoder {
             // The movie made once the decoder's plan counted it whole (`Movie.held`), its buffers born as frames go in.
             let video = try await H3VAEDecoder.open(path: a.video, latentHeight: shape.latentHeight, latentWidth: shape.latentWidth, budget: a.budget,
                                                     pending: Movie.held(width: width, height: height))
-            defer { video.close() }
+            defer { await video.close() }
             let movie = try Movie(path: path, width: width, height: height, framesPerSecond: H3Render.framesPerSecond,
                                   format: a.format, sound: sound)
             do {

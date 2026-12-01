@@ -140,11 +140,11 @@ public final class Block: @unchecked Sendable {
     var held: (group: Group, weights: Stage.Held)?
     /// **The ANE's copies of the codes** (`copy`): the codes its functions read, by name, one copy each; the turn of the
     /// loop whose first codes are copied or under way, and which; what each run reads in each of its stretches of the
-    /// ANE (`stretches`, by form, pass and last step); the serial queue that makes them.
+    /// ANE (`stretches`, by form, pass and last step); the jobs that make them, in order.
     let copies: Set<String>
     var ahead: (turn: Int, names: Set<String>)?
     var stretches: [String: [Set<String>]] = [:]
-    let copier = DispatchQueue(label: "block.copies", qos: .userInitiated)
+    let copier = SerialJobs()
     /// The last call of each function on the stream, and the last of all: each a task done when it is.
     var marks: [String: Task<UInt64, Never>] = [:], last: Task<UInt64, Never>?
     /// **Core AI's value of each view a chained call reads** (`chain`), made once and given again at every call: a view of
@@ -336,7 +336,17 @@ public final class Block: @unchecked Sendable {
         for r in d.perRow where r.next != nil { current[r.name] = 0 }
     }
 
-    /// A block its owner lets go unclosed (an error past its opening: a low rank refused) is closed all the same; one
-    /// closed already lets nothing go twice (`Stage.close` gives what its first close left).
-    deinit { close() }
+    /// **A block its owner lets go unclosed** (one a client drops behind its next stage, an error past its opening) is
+    /// closed all the same, by a task of its own — a `deinit` does not wait: what it keeps and tells now, its stage
+    /// closed once the copies put on its copier are done. One closed already lets nothing go twice (`Stage.close` gives
+    /// what its first close left).
+    deinit {
+        stage.stopPeeking()
+        finish()
+        let (stage, copied) = (stage, copier.marker())
+        Task {
+            await copied.value
+            await stage.close()
+        }
+    }
 }

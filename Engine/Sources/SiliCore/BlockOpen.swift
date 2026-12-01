@@ -46,7 +46,7 @@ extension Block {
 
     private static func open(_ device: MTLDevice, _ a: Admitted, pending: Int, measured: ThisMac, began: UInt64) async throws -> Block {
         let (d, files, share, o, named) = (a.declaration, a.files, a.share, a.opening, a.named)
-        var p = try Stage.planned(measured: measured) { floor in
+        var p = try await Stage.planned(measured: measured) { floor in
             let j = try o.judged(on: floor + pending, measured: measured)
             return (j, j.plans[j.height])
         }

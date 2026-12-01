@@ -28,7 +28,7 @@ package enum Preflight {
     /// render runs unguarded when the system refuses it, and which shared file was removed. A hand-composed chain (no
     /// library) has neither registry nor lock: its files are checked by its own constructors.
     package static func run(_ model: Model, width: Int, height: Int, cancellation: Cancellation? = nil,
-                            warn: (String) -> Void) throws(EngineError) -> RenderLock? {
+                            warn: (String) -> Void) async throws(EngineError) -> RenderLock? {
         guard let library = model.library else {
             try check(card: model.card, width: width, height: height, licenseAccepted: true)
             return nil
@@ -40,7 +40,7 @@ package enum Preflight {
         installer.journal = { _ in }
         installer.cancellation = cancellation
         do {
-            try installer.checkShared(model.card.family)
+            try await installer.checkShared(model.card.family)
         } catch {
             if case .corruptMap(let file?) = error { warn("\(sharedFileRemovedNotice): \(file)") }
             throw error
@@ -104,8 +104,8 @@ extension Library {
 // ── 4 · one render on the machine ────────────────────────────────────────────────────────
 
 /// **One render on the machine, enforced across processes**: each plans under the whole budget, so two at once would
-/// overrun it. Within a process the engine
-/// queue already serializes renders (`Engine.file`); between processes — the app and the CLI, two
+/// overrun it. Within a process the engine's
+/// turn already serializes renders (`Engine.inTurn`); between processes — the app and the CLI, two
 /// libraries, two users — an advisory `flock` on `RenderLock.machine`, taken without waiting: the
 /// second one is refused (`renderAlreadyRunning`) instead of swapping both. The CLI also asks the
 /// app whether its queue is busy; this lock is what the engine itself holds.

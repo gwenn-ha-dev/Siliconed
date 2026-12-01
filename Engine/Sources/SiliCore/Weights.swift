@@ -119,7 +119,7 @@ public enum Weights {
     /// Each entry of `file` read into its place in `placed` (taken before, by `place` on the same layout or another
     /// block's of the same shapes), through `staging`.
     public static func read(_ entries: [Entry], from file: SafeTensors, into placed: [String: Placed], arena: Arena,
-                            staging: UnsafeMutableRawPointer) throws {
+                            staging: UnsafeMutableRawPointer) async throws {
         func place(_ name: String, _ shape: [Int]) -> UnsafeMutableRawPointer {
             guard let p = placed[name] else { preconditionFailure("no place for \(name)") }
             precondition(p.shape == shape, "\(name): \(shape) into a place of \(p.shape)")
@@ -137,7 +137,7 @@ public enum Weights {
                     if !int8 && t.dtype == "F32" {
                         // A fine-tune's f32s (or f16s, f8s: `narrow`) rounded to bf16 once, each part's after the one before.
                         let into = (to + column * inn * size).bindMemory(to: UInt16.self, capacity: out * inn)
-                        if try !narrow(t, of: file, transposed: false, into: into, staging: staging, BFloat16Bits.rounded) {
+                        if try await !narrow(t, of: file, transposed: false, into: into, staging: staging, BFloat16Bits.rounded) {
                             try file.read(t, into: staging)
                             let from = staging.assumingMemoryBound(to: Float.self)
                             for i in 0..<(out * inn) { into[i] = BFloat16Bits.rounded(from[i]) }
@@ -150,7 +150,7 @@ public enum Weights {
                         try file.read(t, into: staging)
                         nonisolated(unsafe) let (from, codes) = (UnsafeRawPointer(staging), to)
                         let rows = column
-                        DispatchQueue.concurrentPerform(iterations: count) { i in
+                        await everyCore(count) { i in
                             for o in 0..<out {
                                 (codes + (i * total + rows + o) * piece).copyMemory(from: from + o * inn + i * piece, byteCount: piece)
                             }
@@ -195,25 +195,29 @@ public enum Weights {
                     bf16(staging, n, into: to.bindMemory(to: Float.self, capacity: n)) { $0 }
                 }
             case .target(let products):
-                let e0 = products.map { name -> Double in
+                var e0 = Double.infinity
+                for name in products {
                     guard let w = placed[name] else { preconditionFailure("\(e.name): no \(name) read before") }
                     guard let scales = placed[name + "_scale"] else {
                         precondition(w.type == .float16 && w.shape.count == 2, "\(e.name): \(name) neither codes nor f16 [in, out]")
-                        return target16(weights: UnsafePointer(arena.pointer(w.offset).assumingMemoryBound(to: Float16.self)), count: w.shape.reduce(1, *), k: w.shape[0])
+                        e0 = min(e0, await target16(weights: UnsafePointer(arena.pointer(w.offset).assumingMemoryBound(to: Float16.self)),
+                                                    count: w.shape.reduce(1, *), k: w.shape[0]))
+                        continue
                     }
                     let s = UnsafePointer(arena.pointer(scales.offset).assumingMemoryBound(to: Float16.self))
-                    return target16(scales: s, count: scales.shape.reduce(1, *), k: w.shape[0] * w.shape[2])
-                }.min()!
+                    e0 = min(e0, target16(scales: s, count: scales.shape.reduce(1, *), k: w.shape[0] * w.shape[2]))
+                }
+                precondition(!products.isEmpty, "\(e.name): no product to take its target from")
                 place(e.name, [1, 1, 1]).assumingMemoryBound(to: Float16.self).pointee = Float16(e0)
             case .bfloatTransposed:
                 let t = try file.real(e.key)
                 let (out, inn) = (t.shape[0], t.shape[1])
                 let to = place(e.name, [inn, out]).assumingMemoryBound(to: UInt16.self)
-                if try narrow(t, of: file, transposed: true, into: to, staging: staging, BFloat16Bits.rounded) { continue }
+                if try await narrow(t, of: file, transposed: true, into: to, staging: staging, BFloat16Bits.rounded) { continue }
                 try file.read(t, into: staging)
                 if t.dtype == "BF16" {
                     let from = UnsafePointer(staging.assumingMemoryBound(to: UInt16.self))
-                    if out % 8 == 0 && inn % 8 == 0 { transposedHalves(from, out, inn, into: to, rounding: false) } else { transposed(from, out, inn, into: to) { $0 } }
+                    if out % 8 == 0 && inn % 8 == 0 { await transposedHalves(from, out, inn, into: to, rounding: false) } else { transposed(from, out, inn, into: to) { $0 } }
                 } else {
                     transposed(UnsafePointer(staging.assumingMemoryBound(to: Float.self)), out, inn, into: to) { BFloat16Bits.rounded($0) }
                 }
@@ -221,7 +225,7 @@ public enum Weights {
                 guard let p = placed[e.name] else { preconditionFailure("no place for \(e.name)") }
                 var at = arena.pointer(p.offset)
                 for key in [e.key] + joined {
-                    at += 2 * (try file.readBFloat16(key, into: at, staging: staging))
+                    at += 2 * (try await file.readBFloat16(key, into: at, staging: staging))
                 }
                 precondition(at == arena.pointer(p.offset) + 2 * p.shape.reduce(1, *), "\(e.name): read into a place of \(p.shape)")
             case .halfTransposed, .floatTransposed:
@@ -229,7 +233,7 @@ public enum Weights {
                 let (out, inn) = (t.shape[0], t.shape[1])
                 let to = place(e.name, [inn, out])
                 if e.recipe == .halfTransposed,
-                   try narrow(t, of: file, transposed: true, into: to.assumingMemoryBound(to: UInt16.self), staging: staging, { Float16($0).bitPattern }) { continue }
+                   try await narrow(t, of: file, transposed: true, into: to.assumingMemoryBound(to: UInt16.self), staging: staging, { Float16($0).bitPattern }) { continue }
                 try file.read(t, into: staging)
                 if t.dtype == "F32" {
                     let from = UnsafePointer(staging.assumingMemoryBound(to: Float.self))
@@ -240,10 +244,10 @@ public enum Weights {
                     func wide(_ b: UInt16) -> Float { Float(bitPattern: UInt32(b) << 16) }
                     if e.recipe == .halfTransposed {
                         let h = to.assumingMemoryBound(to: UInt16.self)
-                        if out % 8 == 0 && inn % 8 == 0 { transposedHalves(from, out, inn, into: h, rounding: true) }
+                        if out % 8 == 0 && inn % 8 == 0 { await transposedHalves(from, out, inn, into: h, rounding: true) }
                         else { transposed(from, out, inn, into: h) { Float16(wide($0)).bitPattern } }
                         // f16's largest finite magnitude is 0x7bff: a bf16 past 65 504 rounds to ∞ (or was NaN).
-                        guard largestMagnitude(UnsafePointer(h), count: out * inn) < 0x7c00 else {
+                        guard await largestMagnitude(UnsafePointer(h), count: out * inn) < 0x7c00 else {
                             throw Failure("\(e.key): values past f16's range (65 504), which the ANE's f16 cannot hold")
                         }
                     }
@@ -300,20 +304,20 @@ public enum Weights {
 
     /// `target16` of one product of f16 weights `[k, n]` on the CPU: the largest e₀ with k · max|w| · 2^e₀ ≤ 65 504 (the
     /// guard's `target(weights:)`, the product's sums its result), max|w| f16's smallest normal at least.
-    public static func target16(weights w: UnsafePointer<Float16>, count: Int, k: Int) -> Double {
-        let top = max(Double(Float16(bitPattern: largestMagnitude(UnsafeRawPointer(w).assumingMemoryBound(to: UInt16.self), count: count))), 0x1p-14)
+    public static func target16(weights w: UnsafePointer<Float16>, count: Int, k: Int) async -> Double {
+        let top = max(Double(Float16(bitPattern: await largestMagnitude(UnsafeRawPointer(w).assumingMemoryBound(to: UInt16.self), count: count))), 0x1p-14)
         return Foundation.log2(65504 / (Double(k) * top)).rounded(.down)
     }
 
     /// The largest of `count` f16 magnitudes, as bits (sign cleared; past 0x7bff, an ∞ or a NaN), on every core.
-    static func largestMagnitude(_ h: UnsafePointer<UInt16>, count: Int) -> UInt16 {
+    static func largestMagnitude(_ h: UnsafePointer<UInt16>, count: Int) async -> UInt16 {
         let chunk = 1 << 20, chunks = (count + chunk - 1) / chunk
         nonisolated(unsafe) let p = h
         let tops = UnsafeMutableBufferPointer<UInt16>.allocate(capacity: max(chunks, 1))
         defer { tops.deallocate() }
         tops.initialize(repeating: 0)
         nonisolated(unsafe) let t = tops
-        DispatchQueue.concurrentPerform(iterations: chunks) { c in
+        await everyCore(chunks) { c in
             let (i0, i1) = (c * chunk, min((c + 1) * chunk, count))
             var top = SIMD8<UInt16>(repeating: 0), i = i0
             while i + 8 <= i1 {

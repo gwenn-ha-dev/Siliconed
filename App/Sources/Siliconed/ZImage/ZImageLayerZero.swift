@@ -113,9 +113,8 @@ package enum ZImageLayerZero {
     /// `taps` (`tapCounts` values each: the caller's, made before the call, so that the stage's floor counts them), true
     /// values in f32, and what ran.
     package static func run(map path: String, x: [Float], adaln: [Float], latentHeight: Int, latentWidth: Int, capLength: Int,
-                            taps: [ZImageDiT.BlockTap: UnsafeMutableBufferPointer<Float>]) throws -> String {
-        nonisolated(unsafe) let taps = taps
-        return try blocking { try await layerZero(path, x, adaln, latentHeight, latentWidth, capLength, taps) }
+                            taps: [ZImageDiT.BlockTap: UnsafeMutableBufferPointer<Float>]) async throws -> String {
+        return try await layerZero(path, x, adaln, latentHeight, latentWidth, capLength, taps)
     }
 
     private static func layerZero(_ path: String, _ x: [Float], _ adaln: [Float], _ h: Int, _ w: Int, _ capLength: Int,
@@ -130,7 +129,7 @@ package enum ZImageLayerZero {
         precondition(x.count == rows * d && adaln.count == c.adalnDim, "x of \(x.count) values for \(rows) rows, adaln of \(adaln.count)")
         let block = try await Block.open(device, ZImageTransformer.declaration(g, arithmetic, part: .tapped), files: [file],
                                          budget: MemoryBudget.machineCeiling(), share: .gpu)
-        defer { block.close() }
+        defer { await block.close() }
         await give(block, g, form, x: x, adaln: adaln)
         try await run(block, form: form, tapped: true)
 

@@ -171,7 +171,7 @@ public final class Stage: @unchecked Sendable {
             self.staging = stagingKey
             for (file, entries) in try Self.byFile(d.residents, files) {
                 let placed = Weights.place(try Weights.layout(entries, in: file), in: arena, surfaces: surfaces)
-                try Weights.read(entries, from: file, into: placed, arena: arena, staging: arena.pointer(stagingKey!))
+                try await Weights.read(entries, from: file, into: placed, arena: arena, staging: arena.pointer(stagingKey!))
                 residents.merge(placed) { $1 }
             }
             piece("residents")
@@ -204,7 +204,7 @@ public final class Stage: @unchecked Sendable {
                 }, kept: { [weak self, fromStart = plan.kept.count, weights = plan.weights, name = plan.declaration.name] n in
                     Stages.tell(.kept(stage: name, fromStart + n, weights: weights + (self?.lock.withLock { self?.keptInFlight } ?? 0)))
                 }, fill: { g, place in
-                    try Weights.read(groups[g]!, from: uncached[fileOf[g]!], into: place, arena: arena, staging: arena.pointer(stagingKey!))
+                    try await Weights.read(groups[g]!, from: uncached[fileOf[g]!], into: place, arena: arena, staging: arena.pointer(stagingKey!))
                 })
             }
         } catch {
@@ -260,7 +260,9 @@ public final class Stage: @unchecked Sendable {
 
     /// A stage let go by its owner without `close` (a stage of bands', with its pass) keeps its readings all the same.
     deinit {
-        ring?.stop()
+        // Unwaited: a read under way ends first, then the reader lets the arena go — after the functions, where a
+        // stage with a ring is let go unclosed.
+        ring?.halt()
         watch?.stop()
         opened(nil)
         live(false)
@@ -346,19 +348,19 @@ public final class Stage: @unchecked Sendable {
 
     /// **The group's weights, once read**: kept, or the ring's next use, which must be the loop's next (the order
     /// declared: `once`, then `cycle` over and over). Released (`release`) once the last call that reads it is done.
-    public func acquire(_ group: String) throws -> Held {
+    public func acquire(_ group: String) async throws -> Held {
         guard let ring else { preconditionFailure("\(plan.declaration.name): \(group) neither kept nor in a ring") }
         let m = lock.withLock { () -> Int in defer { use += 1 }; return use }
         read()
-        let (weights, n) = try ring.acquire(m, group)
+        let (weights, n) = try await ring.acquire(m, group)
         return Held(group: group, weights: weights, use: n, turn: m)
     }
 
     /// **The loop's use `turn`, ahead of its acquisition**: its group and its weights once read (`Ring.peek`), the loop's
     /// own order untouched — what the CPU prepares for a unit while the group before computes. Nil past the loop, or
     /// once `stopPeeking`.
-    public func upcoming(_ turn: Int) -> (group: String, weights: [String: Placed])? {
-        guard let ring, let g = ring.group(turn), let w = ring.peek(turn) else { return nil }
+    public func upcoming(_ turn: Int) async -> (group: String, weights: [String: Placed])? {
+        guard let ring, let g = ring.group(turn), let w = await ring.peek(turn) else { return nil }
         return (g, w)
     }
 
@@ -393,14 +395,14 @@ public final class Stage: @unchecked Sendable {
     /// the process 12 to 36 s, before them 0.06 s (14–15/11 on the M1 Pro, the graphics ledger; the int8 trial's arena
     /// likewise). On the M5 Pro either order leaves within 2 s (21/11/2026).
     @discardableResult
-    public func close() -> Settled {
+    public func close() async -> Settled {
         // Closed again (its owner's `deinit`): what the first close left, nothing let go twice.
-        lock.lock(); let done = settled; lock.unlock()
+        let done = lock.withLock { settled }
         if let done { return done }
         let start = DispatchTime.now().uptimeNanoseconds
         let kept = self.kept.count
         lock.withLock { closing = true }
-        ring?.stop()
+        await ring?.stop()
         ring = nil
         opened(nil)
         live(false)
@@ -421,7 +423,7 @@ public final class Stage: @unchecked Sendable {
                                          pieces: [Stages.Piece(name: "let go", seconds: Double(t &- start) / 1e9)])))
         }
         Stages.tell(.closed(plan, seconds: Functions.seconds(since: began), kept: kept))
-        lock.lock(); self.settled = settled; lock.unlock()
+        lock.withLock { self.settled = settled }
         ended()
         return settled
     }

@@ -138,5 +138,5 @@ package final class H3VAEDecoder {
     }
 
     /// Everything let go.
-    package func close() { decoder.close() }
+    package func close() async { await decoder.close() }
 }

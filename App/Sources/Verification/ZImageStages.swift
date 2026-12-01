@@ -62,7 +62,7 @@ enum ZImageStages {
         options: ["--variant"], oracle: "tools/oracle/z-image.py text; text-bf16; with --variant compact, text and text-bf16 with --variant compact",
         weights: ["text encoder"], rule: "the rule against transformers in bf16 (a Compact's: on its SDNQ int8 dequantized)"
     ) { invocation in
-        try Qwen3TextStages.zImage(invocation)
+        try await Qwen3TextStages.zImage(invocation)
     }
 
     // MARK: - The DiT
@@ -104,7 +104,7 @@ enum ZImageStages {
             return b
         }
         defer { taps.values.forEach { $0.deallocate() } }
-        let described = try ZImageLayerZero.run(map: path, x: Array(x), adaln: Array(adaln), latentHeight: h, latentWidth: w,
+        let described = try await ZImageLayerZero.run(map: path, x: Array(x), adaln: Array(adaln), latentHeight: h, latentWidth: w,
                                                 capLength: caps.shape[0], taps: taps)
         print("\(model) block: " + described)
         for tap in ZImageDiT.BlockTap.allCases {
@@ -128,7 +128,7 @@ enum ZImageStages {
               let latent = goldens.entries["in_latent"] else {
             throw Skip("\(goldens.path): the block's inputs are missing")
         }
-        let (described, results) = try ZImageLowRankCheck.run(map: path, x: Array(x), adaln: Array(adaln), latentHeight: latent.shape[2],
+        let (described, results) = try await ZImageLowRankCheck.run(map: path, x: Array(x), adaln: Array(adaln), latentHeight: latent.shape[2],
                                                               latentWidth: latent.shape[3], capLength: caps.shape[0])
         print("\(model) block-lora: " + described)
         for r in results {
@@ -171,11 +171,11 @@ enum ZImageStages {
             return b
         }
         defer { taps.values.forEach { $0.deallocate() } }
-        let velocity: [Float] = try {
-            let denoiser = try ZImageRender.Denoiser(map: path, latentHeight: h, latentWidth: w, capLength: capLength)
+        let velocity: [Float] = try await {
+            let denoiser = try await ZImageRender.Denoiser(map: path, latentHeight: h, latentWidth: w, capLength: capLength)
             print("\(model) dit: " + denoiser.described)
             denoiser.text = HostTensor([capLength, c.capDim], floats: Array(caps))
-            return try denoiser.velocity(Array(latent), time: sigma[0], taps: taps)
+            return try await denoiser.velocity(Array(latent), time: sigma[0], taps: taps)
         }()
         let widths: [ZImageDiT.Tap: Int] = [.tEmbedder: c.adalnDim, .freqs: 2, .finalLayer: c.patch * c.patch * c.channels]
         for tap in ZImageDiT.Tap.allCases {
@@ -213,13 +213,13 @@ enum ZImageStages {
         let (h, w) = (invocation.height / LatentSpace.flux.factor, invocation.width / LatentSpace.flux.factor)
         let config = ZImageDiT.Config.published, capLength = 48
         let caps = HostTensor([capLength, config.capDim], floats: Pace.noise(capLength * config.capDim, seed: 1))
-        return try Pace.run(invocation, title: "\(model) pace\(compact ? " compact" : "") \(invocation.size)") {
-            let d = try ZImageRender.Denoiser(map: path, latentHeight: h, latentWidth: w, capLength: capLength)
+        return try await Pace.run(invocation, title: "\(model) pace\(compact ? " compact" : "") \(invocation.size)") {
+            let d = try await ZImageRender.Denoiser(map: path, latentHeight: h, latentWidth: w, capLength: capLength)
             print("\(model) pace: " + d.described)
             d.text = caps
             return d
         } evaluate: { d, e, time in
-            try d.velocity(Pace.noise(config.channels * h * w, seed: UInt64(e + 2)), time: time)
+            try await d.velocity(Pace.noise(config.channels * h * w, seed: UInt64(e + 2)), time: time)
         }
     }
 
@@ -251,19 +251,19 @@ enum ZImageStages {
         let schedule = FlowMatchSchedule(steps: sigmas.count - 1)
         report.add(sigmas.map(Float.init).withUnsafeBufferPointer { Judge.schedule(schedule.sigmas, $0) })
         // Then each step from the reference's own latent: each velocity is computed on the input the reference saw.
-        let denoiser = try ZImageRender.Denoiser(map: path, latentHeight: height, latentWidth: width, capLength: capsEntry.shape[0])
+        let denoiser = try await ZImageRender.Denoiser(map: path, latentHeight: height, latentWidth: width, capLength: capsEntry.shape[0])
         denoiser.text = HostTensor(capsEntry.shape, floats: Array(caps))
         var seconds: [Double] = []
         // An evaluation's time, the first apart (it loads): worth reading only with nothing else running.
         defer { if seconds.count > 1 { print("evaluation · first \(String(format: "%.2f", seconds[0])) s · then median \(String(format: "%.3f", seconds.dropFirst().sorted()[(seconds.count - 1) / 2])) s (\(seconds.dropFirst().map { String(format: "%.3f", $0) }.joined(separator: " ")))") } }
         // A step at its threshold is judged against its fp64 witness, where one was written (`trajectory-witness`).
-        try report.trajectory(reference, steps: sigmas.count - 1, half: half, columns: height * width, name: { "v_\($0)" }, witness: { step in
+        try await report.trajectory(reference, steps: sigmas.count - 1, half: half, columns: height * width, name: { "v_\($0)" }, witness: { step in
             invocation.goldens.optional("witness-f64-trajectory-\(invocation.size)-v\(step).safetensors")?.float32("v_\(step)")
         }) { step, latent in
             let start = Date()
             defer { seconds.append(Date().timeIntervalSince(start)) }
             // The render's own call (`RenderLoop`): its time and its sign, under the reference's Euler (the render's default).
-            return try denoiser.derivative(latent, sigma: schedule.sigmas[step], solver: .euler, first: step == 0)
+            return try await denoiser.derivative(latent, sigma: schedule.sigmas[step], solver: .euler, first: step == 0)
         }
         return report
     }
@@ -288,7 +288,7 @@ enum ZImageStages {
         }
         let (h, w) = (entry.shape[1], entry.shape[2])
         let path = try Library.processWide.component(.zImage, "vae.safetensors")
-        let image = try DecoderSession<FluxVAEDecoder>(path: path, latentHeight: h, latentWidth: w).pixels(Array(latent))
+        let image = try await DecoderSession<FluxVAEDecoder>(path: path, latentHeight: h, latentWidth: w).pixels(Array(latent))
         report.add(Judge.planes("image RGB", engine: image, oracle: expected, witness: witness?.float32("image"),
                                 reference: half.float32("image").map(Array.init), planes: 3))
         if let m = Judge.orientation(image, expected, height: 8 * h, width: 8 * w) { report.add(m) }
@@ -306,19 +306,19 @@ enum ZImageStages {
     ) { invocation in
         let report = Report(title: "\(model) img2img \(invocation.size)")
         let vae = try Library.processWide.component(.zImage, "vae.safetensors")
-        let reference = try StartImageReference(
+        let reference = try await StartImageReference(
             report, invocation, stem: "goldens-img2img-\(invocation.size)", witness: ("witness-bf16-img2img-\(invocation.size)", "tools/oracle/z-image.py img2img-bf16 --size \(invocation.size)"),
             space: .flux,
-            schedule: { FlowMatchSchedule(steps: $0).sigmas }, encode: { try FluxVAEEncoder.latent(of: $0, path: vae) })
+            schedule: { FlowMatchSchedule(steps: $0).sigmas }, encode: { try await FluxVAEEncoder.latent(of: $0, path: vae) })
         guard let prompt = try invocation.goldens.manifest("goldens-text")["prompt"] as? String else {
             throw Skip("goldens-text: the prompt is missing")
         }
         let model = try Model.zImage(in: Library.processWide, card: .zImage, dit: try invocation.ditMap(ditMap),
                                      encoder: Family.zImage.encoderMap(.standard))
-        let render = try Engine().render(reference.request(prompt), model: model)
+        let render = try await Engine().render(reference.request(prompt), model: model)
         if let png = invocation.extras["--png"] { try render.png().write(to: URL(fileURLWithPath: png)) }
         let (h, w) = (reference.latentHeight, reference.latentWidth)
-        let decoded = try DecoderSession<FluxVAEDecoder>(path: vae, latentHeight: h, latentWidth: w).pixels(reference.final)
+        let decoded = try await DecoderSession<FluxVAEDecoder>(path: vae, latentHeight: h, latentWidth: w).pixels(reference.final)
         reference.judge(report, render, decoded: decoded)
         return report
     }
@@ -348,7 +348,7 @@ enum ZImageStages {
         print("encoder \(Library.withoutHome((model.chain.text as? ZImageTextModule)?.map ?? "?"))")
         let started = Date()
         let steps = OSAllocatedUnfairLock(initialState: [Double]())
-        let render = try Engine().render(Request(prompt, width: invocation.width, height: invocation.height,
+        let render = try await Engine().render(Request(prompt, width: invocation.width, height: invocation.height,
                                                  seed: seed.uint64Value, steps: 8), model: model) { event in
             if case .step(_, _, _, _, let seconds, _, _) = event { steps.withLock { $0.append(seconds) } }
         }
@@ -380,10 +380,10 @@ enum ZImageStages {
         }
         let path = try invocation.ditMap(ditMap, compactMap, compact: compact)
         let model = try Model.zImage(in: Library.processWide, card: .zImage, dit: path, encoder: Family.zImage.encoderMap(compact ? .compact : .standard))
-        func render(_ loras: [LoRAEntry]) throws -> Engine.Render {
-            try Engine().render(Request(prompt, width: invocation.width, height: invocation.height, seed: seed.uint64Value, steps: 8, loras: loras), model: model)
+        func render(_ loras: [LoRAEntry]) async throws -> Engine.Render {
+            try await Engine().render(Request(prompt, width: invocation.width, height: invocation.height, seed: seed.uint64Value, steps: 8, loras: loras), model: model)
         }
-        let adapted = try render([LoRAEntry(lora)]), plain = try render([])
+        let adapted = try await render([LoRAEntry(lora)]), plain = try await render([])
         if let png = invocation.extras["--png"] { try adapted.png().write(to: URL(fileURLWithPath: png)) }
         let (psnr, _, _, notFinite) = plain.image.pixels.withUnsafeBufferPointer { imageError(adapted.image.pixels, $0) }
         report.add(Judge.holds("the picture finite", notFinite == 0, note: notFinite == 0 ? "" : "\(notFinite) non-finite values"))

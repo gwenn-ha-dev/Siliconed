@@ -95,25 +95,25 @@ enum Krea2Stages {
         // judge memory the stages do not declare.
         let zeroed = LoRAStack(entries: loras.entries.map { ($0.file, 0) })
         let hidden = HostTensor(tapsEntry.shape, floats: Array(taps))
-        func run(_ loras: LoRAStack, _ path: String) throws -> [String: [Float]] {
+        func run(_ loras: LoRAStack, _ path: String) async throws -> [String: [Float]] {
             let taps = boundaries(latentHeight: latentEntry.shape[1], latentWidth: latentEntry.shape[2], text: tapsEntry.shape[0])
             defer { taps.values.forEach { $0.deallocate() } }
-            let (velocity, fused): ([Float], [Float]) = try {
-                let d = try Krea2Render.Denoiser(map: path, loras: loras, taps: hidden, latentHeight: latentEntry.shape[1],
+            let (velocity, fused): ([Float], [Float]) = try await {
+                let d = try await Krea2Render.Denoiser(map: path, loras: loras, taps: hidden, latentHeight: latentEntry.shape[1],
                                                  latentWidth: latentEntry.shape[2], boundaries: true)
-                return (try d.velocity(Array(latent), time: told, taps: taps), d.text!.fused)
+                return (try await d.velocity(Array(latent), time: told, taps: taps), d.text!.fused)
             }()
             var out = Dictionary(uniqueKeysWithValues: taps.map { ($0.key.rawValue, Array($0.value)) })
             out["text_fused"] = fused
             out["model_out"] = velocity
             return out.filter { names.contains($0.key) }
         }
-        func change(_ path: String) throws -> [String: [Float]] {
-            let adapted = try run(loras, path)
-            let bare = try run(zeroed, path)
+        func change(_ path: String) async throws -> [String: [Float]] {
+            let adapted = try await run(loras, path)
+            let bare = try await run(zeroed, path)
             return Dictionary(uniqueKeysWithValues: names.map { n in (n, zip(adapted[n]!, bare[n]!).map { $0 - $1 }) })
         }
-        let standard = try change(standardPath), compact = try change(compactPath)
+        let standard = try await change(standardPath), compact = try await change(compactPath)
         for n in names {
             let (c, s) = (compact[n]!, standard[n]!)
             var e = 0.0, m = 0.0
@@ -153,12 +153,12 @@ enum Krea2Stages {
         let (h, w) = (invocation.height / space.factor, invocation.width / space.factor)
         let taps = HostTensor([rows, Krea2Text.sockets.count, Krea2Functions.textWidth],
                               floats: Pace.noise(rows * Krea2Text.sockets.count * Krea2Functions.textWidth, seed: 1))
-        return try Pace.run(invocation, title: "\(model) pace\(compact ? " compact" : "") \(invocation.size)") {
-            let d = try Krea2Render.Denoiser(map: path, taps: taps, latentHeight: h, latentWidth: w)
+        return try await Pace.run(invocation, title: "\(model) pace\(compact ? " compact" : "") \(invocation.size)") {
+            let d = try await Krea2Render.Denoiser(map: path, taps: taps, latentHeight: h, latentWidth: w)
             print("krea2 pace: " + d.described)
             return d
         } evaluate: { d, e, time in
-            try d.velocity(Pace.noise(space.channels * h * w, seed: UInt64(e + 2)), time: time)
+            try await d.velocity(Pace.noise(space.channels * h * w, seed: UInt64(e + 2)), time: time)
         }
     }
 
@@ -186,7 +186,7 @@ enum Krea2Stages {
         // The computation starts from the golden's identifiers: one thing judged at a time.
         let path = try MapCheck.use(Library.processWide.map(encoderMap))
         let sockets = Krea2Text.sockets, width = 2560, t = validEntry.shape[0]
-        let hidden = try Krea2Render.encode(valid.map(Int.init), map: path, sockets: sockets)
+        let hidden = try await Krea2Render.encode(valid.map(Int.init), map: path, sockets: sockets)
         report.add(goldens, "Qwen3-VL taps", hidden.floats, name: "hidden_valid", half: half.float32("hidden_valid").map(Array.init),
                    columns: width)
         // Each tap alone: a deviation that grows with depth shows here.
@@ -241,10 +241,10 @@ enum Krea2Stages {
         let told = Float(bitPattern: UInt32(BFloat16Bits.rounded(sigma[0])) << 16)
         let buffers = boundaries(latentHeight: h, latentWidth: w, text: tapsEntry.shape[0])
         defer { buffers.values.forEach { $0.deallocate() } }
-        let (velocity, fusion): ([Float], (fused: [Float], rows: [Float])) = try {
-            let denoiser = try Krea2Render.Denoiser(map: path, taps: HostTensor(tapsEntry.shape, floats: Array(taps)),
+        let (velocity, fusion): ([Float], (fused: [Float], rows: [Float])) = try await {
+            let denoiser = try await Krea2Render.Denoiser(map: path, taps: HostTensor(tapsEntry.shape, floats: Array(taps)),
                                                     latentHeight: h, latentWidth: w, boundaries: true)
-            return (try denoiser.velocity(Array(latent), time: told, taps: buffers), denoiser.text!)
+            return (try await denoiser.velocity(Array(latent), time: told, taps: buffers), denoiser.text!)
         }()
         var out = Dictionary(uniqueKeysWithValues: buffers.map { ($0.key.rawValue, Array($0.value)) })
         out["text_fused"] = fusion.fused
@@ -294,13 +294,13 @@ enum Krea2Stages {
         let steps = sigmas.count - 1
         let schedule = Krea2DiT.sigmas(steps: steps)
         report.add(Judge.schedule(schedule, sigmas))
-        let denoiser = try Krea2Render.Denoiser(map: path, taps: HostTensor(tapsEntry.shape, floats: Array(taps)),
+        let denoiser = try await Krea2Render.Denoiser(map: path, taps: HostTensor(tapsEntry.shape, floats: Array(taps)),
                                                 latentHeight: height, latentWidth: width)
-        try report.trajectory(reference, steps: steps, half: half, columns: height * width, name: { "velocity_\($0)" }, witness: { step in
+        try await report.trajectory(reference, steps: steps, half: half, columns: height * width, name: { "velocity_\($0)" }, witness: { step in
             invocation.goldens.optional("krea2/witness-krea2-f64-\(invocation.size)-step\(step).safetensors")?.float32("model_out")
         }) { step, latent in
             // The render's own call (`RenderLoop`), under the reference's Euler (the render's default): Krea 2's derivative is its velocity.
-            try denoiser.derivative(latent, sigma: schedule[step], solver: .euler, first: step == 0)
+            try await denoiser.derivative(latent, sigma: schedule[step], solver: .euler, first: step == 0)
         }
         return report
     }
@@ -324,7 +324,7 @@ enum Krea2Stages {
             throw Skip("\(goldens.path): latent_final or image missing")
         }
         let (h, w) = (entry.shape[1], entry.shape[2])
-        let image = try qwenImageDecoded(Array(latent), height: h, width: w, vae: try Library.processWide.component(.krea2, "vae.safetensors"))
+        let image = try await qwenImageDecoded(Array(latent), height: h, width: w, vae: try Library.processWide.component(.krea2, "vae.safetensors"))
         report.add(Judge.planes("image RGB", engine: image, oracle: expected, witness: witness?.float32("image"),
                                 reference: half.float32("image").map(Array.init), planes: 3))
         if let m = Judge.orientation(image, expected, height: 8 * h, width: 8 * w) { report.add(m) }
@@ -342,18 +342,18 @@ enum Krea2Stages {
     ) { invocation in
         let report = Report(title: "\(model) img2img \(invocation.size)")
         let vae = try Library.processWide.component(.krea2, "vae.safetensors")
-        let reference = try StartImageReference(
+        let reference = try await StartImageReference(
             report, invocation, stem: "krea2/goldens-krea2-img2img-\(invocation.size)",
             witness: ("krea2/witness-bf16-krea2-img2img-\(invocation.size)", "tools/oracle/krea2.py img2img-bf16 --size \(invocation.size)"),
-            space: .qwenImage, schedule: { Krea2DiT.sigmas(steps: $0) }, encode: { try QwenImageVAEEncoder.latent(of: $0, path: vae) })
+            space: .qwenImage, schedule: { Krea2DiT.sigmas(steps: $0) }, encode: { try await QwenImageVAEEncoder.latent(of: $0, path: vae) })
         guard let prompt = try invocation.goldens.manifest("krea2/goldens-krea2-text")["prompt"] as? String else {
             throw Skip("krea2/goldens-krea2-text: the prompt is missing")
         }
         let model = try Model.krea2(in: Library.processWide, card: .krea2, dit: try invocation.ditMap(ditMap),
                                     encoder: Library.processWide.map(Family.krea2.encoderMap(.standard)))
-        let render = try Engine().render(reference.request(prompt), model: model)
+        let render = try await Engine().render(reference.request(prompt), model: model)
         if let png = invocation.extras["--png"] { try render.png().write(to: URL(fileURLWithPath: png)) }
-        reference.judge(report, render, decoded: try qwenImageDecoded(reference.final, height: reference.latentHeight, width: reference.latentWidth, vae: vae))
+        await reference.judge(report, render, decoded: try qwenImageDecoded(reference.final, height: reference.latentHeight, width: reference.latentWidth, vae: vae))
         return report
     }
 
@@ -377,7 +377,7 @@ enum Krea2Stages {
         let encoder = Library.processWide.map(Family.krea2.encoderMap(compact ? .compact : .standard))
         let model = try Model.krea2(in: Library.processWide, card: .krea2, dit: path, encoder: encoder)
         let started = Date()
-        let render = try Engine().render(Request(prompt, width: invocation.width, height: invocation.height,
+        let render = try await Engine().render(Request(prompt, width: invocation.width, height: invocation.height,
                                                  seed: seed.uint64Value, steps: 8), model: model)
         try report.rendered(render, since: started, invocation)
         report.judgePicture(render.image.pixels, expected, compact: compact)

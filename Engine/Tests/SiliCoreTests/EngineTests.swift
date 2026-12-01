@@ -101,12 +101,11 @@ private func bf16(_ x: Float) -> UInt16 { UInt16(x.bitPattern >> 16) }
 extension Weights {
     /// `entries` read from `file` into `arena` as a stage reads them (`Weights.place`, then `Weights.read` through a
     /// staging), the staging in `Pages` of its own.
-    static func load(_ entries: [Entry], from file: SafeTensors, into arena: Arena) throws -> [String: Placed] {
+    static func load(_ entries: [Entry], from file: SafeTensors, into arena: Arena) async throws -> [String: Placed] {
         let placed = place(try layout(entries, in: file), in: arena)
         let staging = Pages(bytes: try Self.staging(entries, in: file))
-        try withExtendedLifetime(staging) {
-            try read(entries, from: file, into: placed, arena: arena, staging: staging.base)
-        }
+        defer { withExtendedLifetime(staging) {} }
+        try await read(entries, from: file, into: placed, arena: arena, staging: staging.base)
         return placed
     }
 }
@@ -139,7 +138,7 @@ extension Weights {
 /// **The codes by pieces of k**: k cut in equal pieces of at most 4096, a multiple of 64 each (one piece where k is no
 /// wider), every row's piece i after every row's piece i − 1, the parts of a joined product side by side in each; the
 /// ANE's copy of them, `[k, out]`, the transpose of the file's rows (`Weights.transposedPieces`).
-@Test func theCodesLieByPiecesOfK() throws {
+@Test func theCodesLieByPiecesOfK() async throws {
     #expect(try Weights.pieces(64) == (1, 64) && Weights.pieces(3) == (1, 3) && Weights.pieces(4096) == (1, 4096))
     #expect(try Weights.pieces(10240) == (4, 2560) && Weights.pieces(16384) == (4, 4096) && Weights.pieces(6912) == (2, 3456))
     let (a, b, inn) = (16, 32, 8192)
@@ -155,12 +154,12 @@ extension Weights {
     #expect(try Weights.layout(entries, in: file).map(\.shape) == [[2, out, 4096], [out]])
     guard let device = MTLCreateSystemDefaultDevice() else { return }
     let arena = try Arena(device, bytes: try Weights.size(entries, in: file))
-    let placed = try Weights.load(entries, from: file, into: arena)
+    let placed = try await Weights.load(entries, from: file, into: arena)
     let w = arena.pointer(placed["w"]!.offset).assumingMemoryBound(to: Int8.self)
     #expect((0..<2 * out * 4096).allSatisfy { j in let (p, o, i) = (j / (out * 4096), j / 4096 % out, j % 4096); return w[j] == code(o, p * 4096 + i) })
     let copy = UnsafeMutablePointer<Int8>.allocate(capacity: inn * out)
     defer { copy.deallocate() }
-    Weights.transposedPieces(w, count: 2, out: out, piece: 4096, into: copy)
+    await Weights.transposedPieces(w, count: 2, out: out, piece: 4096, into: copy)
     #expect((0..<inn * out).allSatisfy { j in copy[j] == code(j % out, j / out) })
 }
 
@@ -226,7 +225,7 @@ extension Weights {
 
 /// The weights read into the arena by their recipes: the codes as the file lays them (one piece), the reals rounded once, the target
 /// computed from the scales once read.
-@Test(.enabled(if: device != nil)) func recipesReadTheWeightsIntoTheArena() throws {
+@Test(.enabled(if: device != nil)) func recipesReadTheWeightsIntoTheArena() async throws {
     let (out, inn) = (48, 80)
     let codes = (0..<out * inn).map { Int8(truncatingIfNeeded: $0 * 7 % 255 - 127) }
     let scales = (0..<out).map { Float($0 + 1) * 0x1p-12 }
@@ -238,7 +237,7 @@ extension Weights {
     let file = try SafeTensors(path)
     let entries: [Weights.Entry] = [("a", "a", .codes), ("gain", "gain", .half), ("w", "w", .halfTransposed), ("e0", "", .target(["a"]))]
     let arena = try Arena(device!, bytes: try Weights.size(entries, in: file))
-    let placed = try Weights.load(entries, from: file, into: arena)
+    let placed = try await Weights.load(entries, from: file, into: arena)
     let q = arena.pointer(placed["a"]!.offset).assumingMemoryBound(to: Int8.self)
     let s = arena.pointer(placed["a_scale"]!.offset).assumingMemoryBound(to: Float16.self)
     let g = arena.pointer(placed["gain"]!.offset).assumingMemoryBound(to: Float16.self)
@@ -252,7 +251,7 @@ extension Weights {
 
 /// The transposed bf16 recipe: a bf16 file's weight `[out, in]` as `[in, out]` bit for bit (by tiles of 8 and by the
 /// loop past them), an f32 one rounded once to bf16 (nearest, ties to even).
-@Test(.enabled(if: device != nil)) func aBF16WeightIsTransposedBitForBit() throws {
+@Test(.enabled(if: device != nil)) func aBF16WeightIsTransposedBitForBit() async throws {
     for (out, inn) in [(48, 80), (12, 20)] {
         let w = (0..<out * inn).map { bf16(Float($0) / 7 - 100) }
         let f = (0..<out * inn).map { Float($0) * 1.001 + 0x1p-9 }
@@ -262,7 +261,7 @@ extension Weights {
         let slots = Dictionary(uniqueKeysWithValues: try Weights.layout(entries, in: file).map { ($0.name, $0) })
         #expect(slots["w"]!.shape == [inn, out] && slots["w"]!.type == .bfloat16 && slots["w"]!.bytes == 2 * out * inn)
         let arena = try Arena(device!, bytes: try Weights.size(entries, in: file))
-        let placed = try Weights.load(entries, from: file, into: arena)
+        let placed = try await Weights.load(entries, from: file, into: arena)
         func at(_ name: String) -> UnsafeMutablePointer<UInt16> { arena.pointer(placed[name]!.offset).assumingMemoryBound(to: UInt16.self) }
         for o in 0..<out {
             for i in 0..<inn {
@@ -283,49 +282,64 @@ extension Weights {
 }
 
 /// The codes transposed by NEON tiles are the byte loop's.
-@Test func transposedTilesAreTheByteLoop() {
+@Test func transposedTilesAreTheByteLoop() async {
     let (out, inn) = (48, 80)
     let codes = (0..<out * inn).map { Int8(truncatingIfNeeded: $0 * 31 % 251) }
-    var a = [Int8](repeating: 0, count: out * inn), b = a
-    codes.withUnsafeBufferPointer { c in
-        a.withUnsafeMutableBufferPointer { Weights.transposedTiles(c.baseAddress!, out, inn, into: $0.baseAddress!) }
-        b.withUnsafeMutableBufferPointer { Weights.transposedRows(c.baseAddress!, out, inn, into: $0.baseAddress!) }
-    }
-    #expect(a == b)
+    let c = copied(codes), (ta, tb) = (copied([Int8](repeating: 0, count: out * inn)), copied([Int8](repeating: 0, count: out * inn)))
+    defer { c.deallocate(); ta.deallocate(); tb.deallocate() }
+    await Weights.transposedTiles(c.baseAddress!, out, inn, into: ta.baseAddress!)
+    await Weights.transposedRows(c.baseAddress!, out, inn, into: tb.baseAddress!)
+    let a = Array(ta)
+    #expect(a == Array(tb))
     #expect((0..<out).allSatisfy { o in (0..<inn).allSatisfy { i in a[i * out + o] == codes[o * inn + i] } })
 }
 
 /// The 16-bit values transposed by NEON tiles are the plain loop's.
-@Test func transposedHalvesAreTheLoop() {
+@Test func transposedHalvesAreTheLoop() async {
     let (out, inn) = (40, 72)
     let values = (0..<out * inn).map { UInt16(truncatingIfNeeded: $0 &* 2654435761 >> 7) }
-    var a = [UInt16](repeating: 0, count: out * inn)
-    values.withUnsafeBufferPointer { v in a.withUnsafeMutableBufferPointer { Weights.transposedHalves(v.baseAddress!, out, inn, into: $0.baseAddress!, rounding: false) } }
+    let a = await halves(values, out, inn, rounding: false)
     #expect((0..<out).allSatisfy { o in (0..<inn).allSatisfy { i in a[i * out + o] == values[o * inn + i] } })
 }
 
 /// bf16 transposed and rounded to f16 in one pass is the plain loop's `Float16(Float(bf16))`, to the bit: normals,
 /// f16's subnormals, ±0, and the values past 65 504 (∞, which `largestMagnitude` reports).
-@Test func halvesFromBFloat16AreTheLoop() {
+@Test func halvesFromBFloat16AreTheLoop() async {
     let (out, inn) = (48, 64)
     let values = (0..<out * inn).map { i -> UInt16 in
         let special: [UInt16] = [0x0000, 0x8000, 0x3f80, 0xbf80, 0x3880, 0x3780, 0x3380, 0x477f, 0x4780, 0x7f80]
         return i < special.count ? special[i] : UInt16(truncatingIfNeeded: (i &* 2654435761) >> 9) & 0xbfff | 0x3000
     }
-    var a = [UInt16](repeating: 0, count: out * inn)
-    values.withUnsafeBufferPointer { v in a.withUnsafeMutableBufferPointer { Weights.transposedHalves(v.baseAddress!, out, inn, into: $0.baseAddress!, rounding: true) } }
+    let a = await halves(values, out, inn, rounding: true)
     #expect((0..<out).allSatisfy { o in (0..<inn).allSatisfy { i in
         a[i * out + o] == Float16(Float(bitPattern: UInt32(values[o * inn + i]) << 16)).bitPattern
     } })
-    #expect(a.withUnsafeBufferPointer { Weights.largestMagnitude($0.baseAddress!, count: a.count) } >= 0x7c00)
-    let finite = a.map { $0 & 0x7fff >= 0x7c00 ? 0x3c00 : $0 }
-    #expect(finite.withUnsafeBufferPointer { Weights.largestMagnitude($0.baseAddress!, count: finite.count) } < 0x7c00)
+    let all = copied(a), finite = copied(a.map { $0 & 0x7fff >= 0x7c00 ? 0x3c00 : $0 })
+    defer { all.deallocate(); finite.deallocate() }
+    #expect(await Weights.largestMagnitude(all.baseAddress!, count: all.count) >= 0x7c00)
+    #expect(await Weights.largestMagnitude(finite.baseAddress!, count: finite.count) < 0x7c00)
+}
+
+/// `values` `[out, in]` transposed by `transposedHalves`.
+private func halves(_ values: [UInt16], _ out: Int, _ inn: Int, rounding: Bool) async -> [UInt16] {
+    let v = copied(values), a = copied([UInt16](repeating: 0, count: out * inn))
+    defer { v.deallocate(); a.deallocate() }
+    await Weights.transposedHalves(v.baseAddress!, out, inn, into: a.baseAddress!, rounding: rounding)
+    return Array(a)
+}
+
+/// A copy of `values` in memory of its own, held across a suspension (an array's buffer is lent only within a closure).
+private func copied<T>(_ values: [T]) -> UnsafeMutableBufferPointer<T> {
+    let p = UnsafeMutableBufferPointer<T>.allocate(capacity: values.count)
+    _ = p.initialize(from: values)
+    return p
 }
 
 /// The target of f16 weights: the largest e₀ with k · max|w| · 2^e₀ ≤ 65 504.
-@Test func theTargetOfHalves() {
-    let w: [Float16] = [0.25, -3, 1.5, 0]
-    let e0 = w.withUnsafeBufferPointer { Weights.target16(weights: $0.baseAddress!, count: 4, k: 3840) }
+@Test func theTargetOfHalves() async {
+    let w = copied([Float16(0.25), -3, 1.5, 0])
+    defer { w.deallocate() }
+    let e0 = await Weights.target16(weights: w.baseAddress!, count: 4, k: 3840)
     #expect(e0 == (log2(65504.0 / (3840 * 3))).rounded(.down))
     #expect(Double(3840 * 3) * pow(2, e0) <= 65504 && Double(3840 * 3) * pow(2, e0 + 1) > 65504)
 }

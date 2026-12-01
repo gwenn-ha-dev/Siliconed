@@ -7,18 +7,18 @@ extension SafeTensors {
     /// The tensor `key` into `into` as bf16; its element count, checked against `count` when given.
     /// An F32 tensor passes through `staging` (its bytes at least), or pages of its own when none is given.
     @discardableResult
-    public func readBFloat16(_ key: String, count: Int? = nil, into: UnsafeMutableRawPointer, staging: UnsafeMutableRawPointer? = nil) throws -> Int {
+    public func readBFloat16(_ key: String, count: Int? = nil, into: UnsafeMutableRawPointer,
+                             staging: UnsafeMutableRawPointer? = nil) async throws -> Int {
         let t = try real(key), n = t.shape.reduce(1, *)
         if let count, count != n { throw Failure("\(key): \(t.shape), \(count) values expected") }
         guard t.dtype == "F32" else { try read(t, into: into); return n }
         let pages = staging == nil ? Pages(bytes: n * 4) : nil
-        try withExtendedLifetime(pages) {
-            let through = staging ?? pages!.base, to = into.bindMemory(to: UInt16.self, capacity: n)
-            if try Weights.narrow(t, of: self, transposed: false, into: to, staging: through, BFloat16Bits.rounded) { return }
-            try read(t, into: through)
-            let from = through.assumingMemoryBound(to: Float.self)
-            for i in 0..<n { to[i] = BFloat16Bits.rounded(from[i]) }
-        }
+        defer { withExtendedLifetime(pages) {} }
+        let through = staging ?? pages!.base, to = into.bindMemory(to: UInt16.self, capacity: n)
+        if try await Weights.narrow(t, of: self, transposed: false, into: to, staging: through, BFloat16Bits.rounded) { return n }
+        try read(t, into: through)
+        let from = through.assumingMemoryBound(to: Float.self)
+        for i in 0..<n { to[i] = BFloat16Bits.rounded(from[i]) }
         return n
     }
 }

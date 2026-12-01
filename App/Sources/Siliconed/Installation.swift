@@ -158,7 +158,7 @@ package struct Installer {
     /// first byte when the license is not accepted or the volume cannot take what is left to download.
     /// `replacing`: when the volume takes this version only in place of the family's others (`Plan.fitsReplacing`),
     /// they are removed first — the user was told, and the family renders nothing until this version is whole.
-    package func install(_ f: Family, variant v: Variant = .standard, replacing: Bool = false) throws(EngineError) {
+    package func install(_ f: Family, variant v: Variant = .standard, replacing: Bool = false) async throws(EngineError) {
         guard f.variants.contains(v) else { throw .unknownModel(model: "\(f.rawValue) \(v.rawValue)") }
         let card = f.traits.card
         guard Licenses.implicit || library.isLicenseAccepted(card) else { throw .licenseNotAccepted(model: card.id) }
@@ -175,11 +175,11 @@ package struct Installer {
         guard plan.fits else { throw .diskFull(needed: plan.needed, available: plan.free) }
         let files = plan.files, total = plan.bytes
         try use(f, variant: v)
-        try EngineError.boundary {
+        try await EngineError.boundary {
             var before = 0
             for (k, file) in files.enumerated() {
                 try cancellation.check()
-                try Downloader.fetch(file, to: path(file), cancellation: cancellation,
+                try await Downloader.fetch(file, to: path(file), cancellation: cancellation,
                                      received: told(file, index: k + 1, count: files.count, before: before, total: total),
                                      journal: journal)
                 before += file.bytes
@@ -200,13 +200,13 @@ package struct Installer {
     /// **Hashes what is installed**: the files of the version whose bytes are not the pinned ones (absent ones
     /// included). Reads every byte: minutes for a large family. A shared file found sound is recorded (`checkShared`
     /// does not hash it again).
-    package func verify(_ f: Family, _ v: Variant) throws(EngineError) -> [PublishedFile] {
+    package func verify(_ f: Family, _ v: Variant) async throws(EngineError) -> [PublishedFile] {
         var damaged: [PublishedFile] = []
         let sharedFiles = Set(shared(f))
         for file in f.files(v) {
             try cancellation.check()
             guard isPresent(file) else { journal("✗ \(file.place): \(Library.exists(path(file)) ? "wrong size" : "absent")"); damaged.append(file); continue }
-            let same = try EngineError.boundary { try file.digest(of: path(file)) == file.digest }
+            let same = try await EngineError.boundary { try await file.digest(of: path(file)) == file.digest }
             journal("\(same ? "✓" : "✗") \(file.place)")
             if !same { damaged.append(file) } else if sharedFiles.contains(file) { record(f, file) }
         }
@@ -244,12 +244,12 @@ package struct Installer {
     /// refused (`corruptMap`): the family is then not installed, and installing it again downloads that file alone.
     /// Under a second a family; afterwards, the read of a few lines. Issue 17: a Qwen whose renders all came out
     /// non-finite after the update from 0.21 was cured by removing its `composants/` folder, whose files are these.
-    package func checkShared(_ f: Family) throws(EngineError) {
+    package func checkShared(_ f: Family) async throws(EngineError) {
         let done = hashed(f)
         for file in shared(f) where !done.contains(line(file)) && isPresent(file) {
             try cancellation.check()
-            try EngineError.boundary {
-                guard try file.digest(of: path(file)) == file.digest else {
+            try await EngineError.boundary {
+                guard try await file.digest(of: path(file)) == file.digest else {
                     journal("✗ \(file.place): not the pinned bytes, removed")
                     try FileManager.default.removeItem(atPath: path(file))
                     throw EngineError.corruptMap(file: path(file))

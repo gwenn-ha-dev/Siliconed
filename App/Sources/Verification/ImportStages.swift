@@ -41,13 +41,13 @@ enum ImportStages {
             let folder = trial.importedFolder(family), file = folder + "/published_again.safetensors"
             try fm.createDirectory(atPath: folder, withIntermediateDirectories: true)
             try fm.createSymbolicLink(atPath: file, withDestinationPath: library.map(library.ditMap(family)))
-            let (kind, recognized) = try ModelImport.recognize(file)
+            let (kind, recognized) = try await ModelImport.recognize(file)
             report.add(Judge.holds("recognized", kind == .model && recognized == family, note: "\(kind.rawValue) of \(recognized.rawValue)"))
             let imported = try Model.named("\(family.rawValue)/published_again", in: trial)
             guard library.isLicenseAccepted(card) else { throw Skip("the license of \(card.id) is not accepted in this library") }
             try trial.acceptLicense(imported.card)
             let request = Request(MemoryStages.prompt, width: invocation.width, height: invocation.height)
-            let expected = try Engine().render(request, model: published), render = try Engine().render(request, model: imported)
+            let expected = try await Engine().render(request, model: published), render = try await Engine().render(request, model: imported)
             let (psnr, _, worst, notFinite) = expected.image.pixels.withUnsafeBufferPointer { imageError(render.image.pixels, $0) }
             report.add(Judge.bound("image PSNR against the published model's", psnr, 50, unit: "dB", above: true,
                                    note: notFinite > 0 ? "\(notFinite) non-finite values" : String(format: "worst pixel %.3g", worst)))

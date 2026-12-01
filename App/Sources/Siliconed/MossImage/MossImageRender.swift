@@ -43,21 +43,21 @@ package enum MossImageRender {
             return promptTokens
         }
 
-        mutating func encode(ahead: Stage.Ahead?) throws -> Bool {
+        mutating func encode(ahead: Stage.Ahead?) async throws -> Bool {
             let (ids, map) = (ids, inputs.text.map)
             var key = RenderCache.Key("MossImageRender.encode")
             try key.file(map)
             key.integers(ids)
-            let (text, cached) = try RenderCache.conditioning(key, of: inputs.model) {
+            let (text, cached) = try await RenderCache.conditioning(key, of: inputs.model) {
                 // Its one stage, the DiT opening beside it.
                 ahead?.next()
-                return try MossImageRender.encode(ids, map: map)
+                return try await MossImageRender.encode(ids, map: map)
             }
             self.text = text
             return cached
         }
 
-        func image(ahead: Stage.Ahead?) throws -> Latent? { try inputs.image(ahead: ahead) { try Flux2VAEEncoder.latent(of: $0, path: $1.path) } }
+        func image(ahead: Stage.Ahead?) async throws -> Latent? { try await inputs.image(ahead: ahead) { try await Flux2VAEEncoder.latent(of: $0, path: $1.path) } }
 
         func admitDenoiser(height: Int, width: Int, pending: Int) throws -> Arithmetic.Admitted {
             try MossDiT.admit(file: try MossDiT.file(inputs.denoising.map), geometry: MossDiT.Geometry(height: height, width: width, text: ids.count),
@@ -65,9 +65,9 @@ package enum MossImageRender {
                               loras: try MossImageRender.recipe(inputs.denoising.turbo, then: inputs.loras))
         }
 
-        func denoiser(_ judged: Arithmetic.Admitted, height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
-            try Denoiser(map: inputs.denoising.map, loras: try MossImageRender.recipe(inputs.denoising.turbo, then: inputs.loras),
-                         latentHeight: height, latentWidth: width, textLength: ids.count, pending: pending, admitted: judged)
+        func denoiser(_ judged: Arithmetic.Admitted, height: Int, width: Int, pending: Int) async throws -> any RenderDenoiser {
+            try await Denoiser(map: inputs.denoising.map, loras: try MossImageRender.recipe(inputs.denoising.turbo, then: inputs.loras),
+                               latentHeight: height, latentWidth: width, textLength: ids.count, pending: pending, admitted: judged)
         }
 
         func prepare(height: Int, width: Int) throws -> [Preparation] {
@@ -83,7 +83,7 @@ package enum MossImageRender {
 
     /// **The text**: Qwen3.5-9B over the real tokens, `last_hidden_state` back as bf16 values `[L, 4096]`; its rotary
     /// tables are `Qwen35Encoder.rotaryTables`.
-    static func encode(_ ids: [Int], map path: String) throws -> HostTensor { try Qwen35Encoder.encode(ids, map: path) }
+    static func encode(_ ids: [Int], map path: String) async throws -> HostTensor { try await Qwen35Encoder.encode(ids, map: path) }
 
     /// **The recipe's stack**: the DMD LoRA at strength 1, then the request's own.
     package static func recipe(_ turbo: String, then user: LoRAStack = .none) throws -> LoRAStack {
@@ -97,50 +97,47 @@ package enum MossImageRender {
         private let dit: MossDiT
         private var prompted = false
 
-        package init(map path: String, loras: LoRAStack, latentHeight: Int, latentWidth: Int, textLength: Int, pending: Int = 0, admitted: Arithmetic.Admitted? = nil) throws {
+        package init(map path: String, loras: LoRAStack, latentHeight: Int, latentWidth: Int, textLength: Int, pending: Int = 0, admitted: Arithmetic.Admitted? = nil) async throws {
             let file = try MossDiT.file(path)
             let g = MossDiT.Geometry(height: latentHeight, width: latentWidth, text: textLength)
-            dit = try blocking { try await MossDiT.open(file: file, geometry: g, budget: MemoryBudget.machineCeiling(), pending: pending, loras: loras, admitted: admitted) }
+            dit = try await MossDiT.open(file: file, geometry: g, budget: MemoryBudget.machineCeiling(), pending: pending, loras: loras, admitted: admitted)
         }
 
         /// What the DiT is: its arithmetic and its plan under B.
         package var described: String { dit.described }
 
         /// `model_out` for the latent at the told timestep (σ·1000), widened to f32.
-        package func velocity(_ latent: [Float], time: Float) throws -> [Float] {
+        package func velocity(_ latent: [Float], time: Float) async throws -> [Float] {
             guard let text else { preconditionFailure("the caption is given before the first evaluation") }
-            let dit = UncheckedSendable(dit)
             // Prompted once the caption is refined: a refinement that threw (a cancellation) is made again.
             if !prompted {
-                try blocking { try await dit.value.prompt(text.floats) }
+                try await dit.prompt(text.floats)
                 prompted = true
             }
-            return try blocking { try await dit.value.evaluate(latent, timestep: time) }
+            return try await dit.evaluate(latent, timestep: time)
         }
     }
 
     /// **One evaluation with every boundary of the reference read** (`check moss-image dit`): the DiT at `latent`
     /// `[128, h, w]`, the caption `text` `[T, 4096]`, the told timestep; the velocity and the boundaries by the oracle's names.
     package static func probe(map path: String, latent: [Float], latentHeight: Int, latentWidth: Int, text: [Float], textLength: Int,
-                              timestep: Float, loras: LoRAStack = .none) throws -> (velocity: [Float], boundaries: [String: [Float]]) {
+                              timestep: Float, loras: LoRAStack = .none) async throws -> (velocity: [Float], boundaries: [String: [Float]]) {
         let file = try MossDiT.file(path)
         let g = MossDiT.Geometry(height: latentHeight, width: latentWidth, text: textLength)
-        return try blocking {
-            let dit = try await MossDiT.open(file: file, geometry: g, budget: MemoryBudget.machineCeiling(), tapped: true, loras: loras)
-            try await dit.prompt(text)
-            let v = try await dit.evaluate(latent, timestep: timestep)
-            let boundaries = dit.boundaries
-            dit.close()
-            return (v, boundaries)
-        }
+        let dit = try await MossDiT.open(file: file, geometry: g, budget: MemoryBudget.machineCeiling(), tapped: true, loras: loras)
+        try await dit.prompt(text)
+        let v = try await dit.evaluate(latent, timestep: timestep)
+        let boundaries = dit.boundaries
+        await dit.close()
+        return (v, boundaries)
     }
 }
 
 extension MossImageRender.Denoiser: BlockDenoiser, TextDenoiser {
     /// The velocity itself, at the told timestep `σ·1000` (`MossImageSchedule.timestep`): `scheduler.step` adds
     /// `(σ_next − σ) · v`. Euler alone, so neither the solver nor the first step changes it.
-    package func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) throws -> [Float] {
-        try velocity(latent, time: MossImageSchedule.timestep(sigma))
+    package func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) async throws -> [Float] {
+        try await velocity(latent, time: MossImageSchedule.timestep(sigma))
     }
 
     package var block: Block { dit.block }

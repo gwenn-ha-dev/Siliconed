@@ -14,13 +14,13 @@ extension QwenImage21Stages {
         let c = QwenImage21DiT.Config.published, textRows = 48
         let sequence = try QwenImage21DiT.Sequence(slots: [Bool](repeating: false, count: textRows), references: [], height: h, width: w)
         let text = HostTensor([textRows, c.context], floats: Pace.noise(textRows * c.context, seed: 1))
-        return try Pace.run(invocation, title: "\(model) pace\(compact ? " compact" : "") \(invocation.size)") {
-            let d = try QwenImage21Render.Denoiser(map: map, sequence: sequence)
-            try d.prompt(text: text, references: nil)
+        return try await Pace.run(invocation, title: "\(model) pace\(compact ? " compact" : "") \(invocation.size)") {
+            let d = try await QwenImage21Render.Denoiser(map: map, sequence: sequence)
+            try await d.prompt(text: text, references: nil)
             print("\(model) pace: " + d.described)
             return d
         } evaluate: { d, e, time in
-            try d.velocity(Pace.noise(c.channels * h * w, seed: UInt64(e + 2)), time: time)
+            try await d.velocity(Pace.noise(c.channels * h * w, seed: UInt64(e + 2)), time: time)
         }
     }
 
@@ -71,7 +71,7 @@ extension QwenImage21Stages {
         // One evaluation, the stream read after each pass's embedding and its layers 0, 1 and 31.
         let d = c.dim, wanted = [-1, 0, 1, c.layers - 1]
         let picture = sequence.segments.flatMap { seg in (seg.start..<seg.end).map { _ in !seg.isText } }
-        let run = try blocking { () -> UncheckedSendable<(prefix: [Int: [Float]], target: [Int: [Float]], velocity: [Float], normed: [Float],
+        let run = try await { () -> UncheckedSendable<(prefix: [Int: [Float]], target: [Int: [Float]], velocity: [Float], normed: [Float],
                                                            temb: [Float], modulation: [Float])> in
             let loop = try await QwenImage21Loop.open(map: path, sequence: sequence, tapped: true)
             print("stage    \(loop.described)")
@@ -88,7 +88,7 @@ extension QwenImage21Stages {
             let modulation = await loop.floats("modulation", count: 4 * d) + (await loop.floats("modulation0", count: 4 * d))
             loop.observe = nil
             return UncheckedSendable((prefix, target, velocity, normed, temb, modulation))
-        }.value
+        }().value
 
         report.add(goldens, "temb", run.temb, witness: witness?.float32("temb"), half: half.float32("temb").map(Array.init), columns: d)
         report.add(goldens, "modulation", run.modulation, witness: witness?.float32("modulation"), half: half.float32("modulation").map(Array.init), columns: 4 * d)
@@ -200,12 +200,12 @@ extension QwenImage21Stages {
         let given = try Evaluation(goldens, info: info, text: try invocation.goldens.open("qwen21/goldens-qwen21-text.safetensors"))
         let path = try invocation.ditMap(ditMap, compactMap, compact: compact)
         let c = QwenImage21DiT.Config.published
-        let velocity = try blocking { () -> [Float] in
+        let velocity = try await { () -> [Float] in
             let loop = try await QwenImage21Loop.open(map: path, sequence: given.sequence, loras: stack)
             print("stage    \(loop.described)")
             try await loop.prompt(text: given.textRows, references: given.references)
             return try await loop.evaluate(given.latent, time: BFloat.round(given.timestep[0]))
-        }
+        }()
         let tokens = QwenImage21Render.tokens(planes: velocity)
         let reference = channelError(Array(halfAlone), alone, columns: c.channels).worst
         let moved = channelError(Array(alone), underLoRA, columns: c.channels).worst

@@ -75,40 +75,34 @@ package enum Probes {
 
     // MARK: Peak sampling
 
-    /// `phys_footprint` of `pid` and its children (`usageWithChildren`) every `interval` seconds on a thread of its own,
+    /// `phys_footprint` of `pid` and its children (`usageWithChildren`) every `interval` seconds on a timer of its own,
     /// the maximum kept — the way the published peaks were taken (100 ms).
     package final class PeakSampler: @unchecked Sendable {
         private let lock = NSLock()
-        private var peakValue: UInt64 = 0, running = true, diskReadValue: UInt64 = 0
+        private var peakValue: UInt64 = 0, diskReadValue: UInt64 = 0
         private let pid: pid_t, disk0: UInt64
+        private let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "measure.peak", qos: .utility))
         package init(pid: pid_t, interval: TimeInterval = 0.1) {
             self.pid = pid
             disk0 = Probes.usageWithChildren(of: pid)?.diskRead ?? 0
-            Thread.detachNewThread { [self] in
-                while true {
-                    lock.lock()
-                    let go = running
-                    lock.unlock()
-                    guard go, let u = Probes.usageWithChildren(of: pid) else { break }
-                    lock.lock()
-                    peakValue = max(peakValue, u.footprint)
-                    // A child that ended takes its reads with it: the count never goes back.
-                    if u.diskRead >= disk0 { diskReadValue = max(diskReadValue, u.diskRead - disk0) }
-                    lock.unlock()
-                    Thread.sleep(forTimeInterval: interval)
-                }
-            }
+            timer.schedule(deadline: .now(), repeating: interval)
+            timer.setEventHandler { [weak self] in self?.sample() }
+            timer.resume()
         }
-        /// Stops the thread; the maximum, and the bytes the processes read from disk since the start.
-        package func stop() -> (peak: UInt64, diskRead: UInt64) {
-            lock.lock(); running = false; lock.unlock()
-            // One last read, so a spike in the final tenth of a second is not missed.
-            let u = Probes.usageWithChildren(of: pid)
+        /// One reading of the processes' footprint and disk reads, kept where it passes what was read before.
+        private func sample() {
+            guard let u = Probes.usageWithChildren(of: pid) else { return }
             lock.lock(); defer { lock.unlock() }
-            if let u {
-                peakValue = max(peakValue, u.footprint)
-                if u.diskRead >= disk0 { diskReadValue = max(diskReadValue, u.diskRead - disk0) }
-            }
+            peakValue = max(peakValue, u.footprint)
+            // A child that ended takes its reads with it: the count never goes back.
+            if u.diskRead >= disk0 { diskReadValue = max(diskReadValue, u.diskRead - disk0) }
+        }
+        /// Stops the readings; the maximum, and the bytes the processes read from disk since the start.
+        package func stop() -> (peak: UInt64, diskRead: UInt64) {
+            timer.cancel()
+            // One last read, so a spike in the final tenth of a second is not missed.
+            sample()
+            lock.lock(); defer { lock.unlock() }
             return (peakValue, diskReadValue)
         }
     }

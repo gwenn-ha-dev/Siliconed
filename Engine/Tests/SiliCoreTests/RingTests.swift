@@ -36,10 +36,10 @@ import Testing
 
     /// The loop over `uses` uses: each acquired, checked, released; `after(m)` once use m is released.
     static func loop(_ ring: Ring, once: [String] = [], cycle: [String], uses: Int, after: (Int) -> Void = { _ in },
-                     check: (Int, String, [String: Placed], Int?) -> Void) throws {
+                     check: (Int, String, [String: Placed], Int?) -> Void) async throws {
         for m in 0..<uses {
             let g = m < once.count ? once[m] : cycle[(m - once.count) % cycle.count]
-            let (w, n) = try ring.acquire(m, g)
+            let (w, n) = try await ring.acquire(m, g)
             check(m, g, w, n)
             if let n { ring.release(n) }
             after(m)
@@ -47,11 +47,11 @@ import Testing
     }
 
     /// **Before the signal, every use rides the ring**, read once each, never more than the slots ahead of the loop.
-    @Test func beforeTheSignalEveryUseRidesTheRing() throws {
+    @Test func beforeTheSignalEveryUseRidesTheRing() async throws {
         let log = Log(), cycle = ["a", "b", "c"]
         let ring = Self.ring(depth: 2, once: ["first"], cycle: cycle, keeps: Set(cycle), log: log) { _, _ in true }
-        defer { ring.stop() }
-        try Self.loop(ring, once: ["first"], cycle: cycle, uses: 10) { m, g, w, n in
+        defer { await ring.stop() }
+        try await Self.loop(ring, once: ["first"], cycle: cycle, uses: 10) { m, g, w, n in
             #expect(n == m, "use \(m) is the ring's use \(n.map(String.init) ?? "none")")
             #expect(w["w"]!.offset == Self.slotsBase + m % 2)
             #expect(log.all.count <= m + 2, "use \(m): \(log.all.count) read")
@@ -62,11 +62,11 @@ import Testing
 
     /// **Past the signal, the cycle is kept**: each group read at most once more into its own place, then read never
     /// again; two cycles past the signal, no use is the ring's.
-    @Test func pastTheSignalTheCycleIsKept() throws {
+    @Test func pastTheSignalTheCycleIsKept() async throws {
         let log = Log(), cycle = ["a", "b", "c", "d"]
         let ring = Self.ring(depth: 2, cycle: cycle, keeps: Set(cycle), log: log) { _, _ in true }
-        defer { ring.stop() }
-        try Self.loop(ring, cycle: cycle, uses: 20, after: { m in if m == 3 { ring.signal() } }) { m, g, w, n in
+        defer { await ring.stop() }
+        try await Self.loop(ring, cycle: cycle, uses: 20, after: { m in if m == 3 { ring.signal() } }) { m, g, w, n in
             if m >= 12 {
                 #expect(n == nil, "use \(m) still the ring's")
                 #expect(w["w"]!.offset == Self.keptBase + cycle.firstIndex(of: g)!)
@@ -79,27 +79,27 @@ import Testing
     }
 
     /// **A policy that refuses keeps the ring**: past the signal, every use still a slot's, every use read.
-    @Test func aPolicyThatRefusesKeepsTheRing() throws {
+    @Test func aPolicyThatRefusesKeepsTheRing() async throws {
         let log = Log(), cycle = ["a", "b", "c"]
         let ring = Self.ring(depth: 2, cycle: cycle, keeps: Set(cycle), log: log) { _, _ in false }
-        defer { ring.stop() }
+        defer { await ring.stop() }
         ring.signal()
-        try Self.loop(ring, cycle: cycle, uses: 9) { m, _, _, n in #expect(n == m) }
+        try await Self.loop(ring, cycle: cycle, uses: 9) { m, _, _, n in #expect(n == m) }
         #expect(ring.keptGroups.isEmpty)
         #expect(log.all.count >= 9)
     }
 
     /// **A policy that holds two groups**: the first two asked kept, the others the ring's; a kept group never read again.
-    @Test func aPolicyThatHoldsTwoGroups() throws {
+    @Test func aPolicyThatHoldsTwoGroups() async throws {
         let log = Log(), cycle = ["a", "b", "c", "d"]
         final class Count: @unchecked Sendable { var n = 0; let lock = NSLock() }
         let count = Count()
         let ring = Self.ring(depth: 2, cycle: cycle, keeps: Set(cycle), log: log) { _, _ in
             count.lock.withLock { count.n += 1; return count.n <= 2 }
         }
-        defer { ring.stop() }
+        defer { await ring.stop() }
         ring.signal()
-        try Self.loop(ring, cycle: cycle, uses: 16) { _, _, _, _ in }
+        try await Self.loop(ring, cycle: cycle, uses: 16) { _, _, _, _ in }
         let kept = ring.keptGroups
         #expect(kept.count == 2)
         for g in kept { #expect(log.all.filter { $0.group == g && $0.place >= Self.keptBase }.count == 1) }
@@ -108,33 +108,26 @@ import Testing
 
     /// **A reader waiting for a slot keeps at the signal**: one slot, held by the loop; the next use waits for it until
     /// the signal, then is kept, and the loop has it without giving the slot back.
-    @Test func aReaderWaitingForASlotKeepsAtTheSignal() throws {
+    @Test(.timeLimit(.minutes(1))) func aReaderWaitingForASlotKeepsAtTheSignal() async throws {
         let log = Log(), cycle = ["a", "b"]
         let ring = Self.ring(depth: 1, cycle: cycle, keeps: Set(cycle), log: log) { _, _ in true }
-        defer { ring.stop() }
-        let (_, n) = try ring.acquire(0, "a")
+        defer { await ring.stop() }
+        let (_, n) = try await ring.acquire(0, "a")
         #expect(n == 0)
-        usleep(20_000)
+        try await Task.sleep(for: .milliseconds(20))
         #expect(log.all.count == 1, "the reader read past a slot held")
         ring.signal()
-        let done = DispatchSemaphore(value: 0)
-        final class Got: @unchecked Sendable { var use: Int?? = .none }
-        let got = Got()
-        Thread.detachNewThread {
-            got.use = try? ring.acquire(1, "b").use
-            done.signal()
-        }
-        #expect(done.wait(timeout: .now() + 2) == .success, "the loop waited on a slot it holds")
-        #expect(got.use == .some(nil))
+        // A loop that waits on a slot it holds never comes back: the time limit fails it.
+        #expect(try await ring.acquire(1, "b").use == nil)
         ring.release(0)
     }
 
     /// **Groups kept from the start are read once, at their first use**, in the loop's order among the ring's.
-    @Test func boundGroupsAreReadOnceInTheLoopsOrder() throws {
+    @Test func boundGroupsAreReadOnceInTheLoopsOrder() async throws {
         let log = Log(), once = ["first"], cycle = ["k", "a", "b"]
         let ring = Self.ring(depth: 2, once: once, cycle: cycle, bound: ["first", "k"], log: log)
-        defer { ring.stop() }
-        try Self.loop(ring, once: once, cycle: cycle, uses: 10) { _, g, w, n in
+        defer { await ring.stop() }
+        try await Self.loop(ring, once: once, cycle: cycle, uses: 10) { _, g, w, n in
             if g == "first" || g == "k" { #expect(n == nil && w["w"]!.offset >= Self.keptBase) } else { #expect(n != nil) }
         }
         #expect(log.all.prefix(4).map(\.group) == ["first", "k", "a", "b"])
@@ -143,31 +136,31 @@ import Testing
     }
 
     /// **Every group kept from the start**: no slot, each read once, the reader done once the cycle is read.
-    @Test func everyGroupBoundNeedsNoSlot() throws {
+    @Test func everyGroupBoundNeedsNoSlot() async throws {
         let log = Log(), cycle = ["a", "b"]
         let ring = Self.ring(depth: 0, once: ["o"], cycle: cycle, bound: ["o", "a", "b"], log: log)
-        defer { ring.stop() }
-        try Self.loop(ring, once: ["o"], cycle: cycle, uses: 9) { _, _, _, n in #expect(n == nil) }
+        defer { await ring.stop() }
+        try await Self.loop(ring, once: ["o"], cycle: cycle, uses: 9) { _, _, _, n in #expect(n == nil) }
         #expect(log.all.map(\.group) == ["o", "a", "b"])
     }
 
     /// **What is used once is never kept**: past the signal, `once` still rides the ring.
-    @Test func onceGroupsAreNeverKept() throws {
+    @Test func onceGroupsAreNeverKept() async throws {
         let log = Log(), once = ["o1", "o2"], cycle = ["a"]
         let ring = Self.ring(depth: 2, once: once, cycle: cycle, keeps: ["a"], log: log) { _, _ in true }
-        defer { ring.stop() }
+        defer { await ring.stop() }
         ring.signal()
-        try Self.loop(ring, once: once, cycle: cycle, uses: 5) { m, _, _, n in if m < 2 { #expect(n != nil) } }
+        try await Self.loop(ring, once: once, cycle: cycle, uses: 5) { m, _, _, n in if m < 2 { #expect(n != nil) } }
         #expect(ring.keptGroups == ["a"])
     }
 
     /// **A read that fails is the loop's**: thrown at the use that waits for it at the latest (at any use the loop asks
     /// once the reader has failed).
-    @Test func aFailedReadIsThrownToTheLoop() throws {
+    @Test func aFailedReadIsThrownToTheLoop() async throws {
         let log = Log(), cycle = ["a", "bad"]
         let ring = Self.ring(depth: 2, cycle: cycle, log: log, fail: "bad")
-        defer { ring.stop() }
-        _ = try? ring.acquire(0, "a")
-        #expect(throws: Failure.self) { try ring.acquire(1, "bad") }
+        defer { await ring.stop() }
+        _ = try? await ring.acquire(0, "a")
+        await #expect(throws: Failure.self) { try await ring.acquire(1, "bad") }
     }
 }

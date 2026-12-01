@@ -55,7 +55,7 @@ enum AnimaStages {
     ) { invocation in
         let report = Report(title: "\(model) text")
         // The tokenizers and Qwen3-0.6B, then the conditioner from the reference's own Qwen states: one thing judged at a time.
-        try Qwen3TextStages.anima(invocation, report: report)
+        try await Qwen3TextStages.anima(invocation, report: report)
         let goldens = try invocation.goldens.open("anima/goldens-anima-text.safetensors")
         let half = try invocation.goldens.half("anima/witness-bf16-anima-text.safetensors", script: "tools/oracle/anima.py text-bf16")
         guard let hiddenEntry = goldens.entries["qwen_last_hidden"], let hidden = goldens.float32("qwen_last_hidden"),
@@ -65,9 +65,9 @@ enum AnimaStages {
         let source = HostTensor(hiddenEntry.shape, floats: Array(hidden)), ids = (0..<t5.count).map { Int(t5[$0]) }
         // The conditioner's weights are the DiT file's (`llm_adapter`).
         let path = try invocation.ditMap(ditMap)
-        let (context, tapped) = try blocking {
+        let (context, tapped) = try await {
             try await AnimaConditioner.context(source: source, t5Ids: ids, path: path, taps: true, budget: MemoryBudget.machineCeiling()) { print($0) }
-        }
+        }()
         for name in ["cond_block0_out", "cond_block5_out"] {
             report.add(goldens, name, tapped[name], half: half.float32(name).map(Array.init), columns: AnimaConditioner.width)
         }
@@ -96,14 +96,14 @@ enum AnimaStages {
         }
         let rows = contextEntry.shape[0]
         let geometry = AnimaEvaluation.Geometry(height: latentEntry.shape[1], width: latentEntry.shape[2], context: rows)
-        let tapped = try blocking {
+        let tapped = try await {
             let dit = try await AnimaEvaluation.open(path, geometry: geometry, taps: true, budget: MemoryBudget.machineCeiling())
             print("\(model) block: " + dit.described)
-            defer { print("let go: \(dit.close().line)") }
+            defer { print("let go: \(await dit.close().line)") }
             try await dit.prompt(Array(context), rows: rows)
             try await dit.blockZero(x: Array(x), temb: Array(temb), embedded: Array(embedded))
             return dit.tapped
-        }
+        }()
         for name in AnimaCosmosDiT.BlockTap.allCases.map(\.rawValue) {
             report.add(goldens, name, tapped[name], half: half.float32(name).map(Array.init), columns: AnimaFunction.d)
         }
@@ -136,10 +136,10 @@ enum AnimaStages {
         }
         let (h, w, rows, d) = (latentEntry.shape[1], latentEntry.shape[2], contextEntry.shape[0], AnimaFunction.d)
         let geometry = AnimaEvaluation.Geometry(height: h, width: w, context: rows)
-        let (velocity, tapped) = try blocking {
+        let (velocity, tapped) = try await {
             let dit = try await AnimaEvaluation.open(path, geometry: geometry, taps: true, budget: MemoryBudget.machineCeiling())
             print("\(model) dit: " + dit.described)
-            defer { print("let go: \(dit.close().line)") }
+            defer { print("let go: \(await dit.close().line)") }
             try await dit.prompt(Array(context), rows: rows)
             // The bf16 reference is told its timestep in bf16 (`timestep.to(half)`).
             let v = try await dit.evaluate(Array(latent), time: BFloat.round(sigma[0]), taps: Set(AnimaCosmosDiT.Tap.blocks.keys))
@@ -147,7 +147,7 @@ enum AnimaStages {
             tapped["temb"] = await dit.read("temb", count: 3 * d, as: .float32)
             tapped["embedded_timestep"] = await dit.read("embedded", count: d, as: .float32)
             return (v, tapped)
-        }
+        }()
         let widths: [String: Int] = ["temb": 3 * d, "embedded_timestep": d]
         for name in AnimaCosmosDiT.Tap.allCases.map(\.rawValue) where goldens.entries[name] != nil {
             report.add(goldens, name, tapped[name], witness: witness?.float32(name), half: half.float32(name).map(Array.init),
@@ -177,13 +177,13 @@ enum AnimaStages {
         let path = try invocation.ditMap(ditMap, compactMap, compact: compact)
         let (h, w) = (invocation.height / LatentSpace.qwenImage.factor, invocation.width / LatentSpace.qwenImage.factor), rows = 512
         let context = HostTensor([rows, AnimaFunction.textDim], floats: Pace.noise(rows * AnimaFunction.textDim, seed: 1))
-        return try Pace.run(invocation, title: "\(model) pace\(compact ? " compact" : "") \(invocation.size)") {
-            let d = try AnimaRender.Denoiser(map: path, latentHeight: h, latentWidth: w, textLength: rows)
+        return try await Pace.run(invocation, title: "\(model) pace\(compact ? " compact" : "") \(invocation.size)") {
+            let d = try await AnimaRender.Denoiser(map: path, latentHeight: h, latentWidth: w, textLength: rows)
             print("\(model) pace: " + d.described)
-            try d.give(context)
+            try await d.give(context)
             return d
         } evaluate: { d, e, time in
-            try d.velocity(Pace.noise(AnimaFunction.channels * h * w, seed: UInt64(e + 2)), time: time)
+            try await d.velocity(Pace.noise(AnimaFunction.channels * h * w, seed: UInt64(e + 2)), time: time)
         }
     }
 
@@ -215,13 +215,13 @@ enum AnimaStages {
         let schedule = AnimaDiT.sigmas(steps: steps)
         report.add(Judge.schedule(schedule, sigmas))
         // Then each step from the reference's own latent: each velocity is computed on the input the reference saw.
-        let denoiser = try AnimaRender.Denoiser(map: path, latentHeight: height, latentWidth: width, textLength: contextEntry.shape[0])
-        try denoiser.give(HostTensor(contextEntry.shape, floats: Array(context)))
-        try report.trajectory(reference, steps: steps, half: half, columns: height * width, name: { "velocity_\($0)" }, witness: { step in
+        let denoiser = try await AnimaRender.Denoiser(map: path, latentHeight: height, latentWidth: width, textLength: contextEntry.shape[0])
+        try await denoiser.give(HostTensor(contextEntry.shape, floats: Array(context)))
+        try await report.trajectory(reference, steps: steps, half: half, columns: height * width, name: { "velocity_\($0)" }, witness: { step in
             invocation.goldens.optional("anima/witness-anima-f64-\(invocation.size)-step\(step).safetensors")?.float32("velocity")
         }) { step, latent in
             // The render's own call (`RenderLoop`), under the reference's Euler (the render's default): Anima's derivative is its velocity.
-            try denoiser.derivative(latent, sigma: schedule[step], solver: .euler, first: step == 0)
+            try await denoiser.derivative(latent, sigma: schedule[step], solver: .euler, first: step == 0)
         }
         return report
     }
@@ -237,16 +237,16 @@ enum AnimaStages {
     ) { invocation in
         let report = Report(title: "\(model) img2img \(invocation.size)")
         let vae = try Library.processWide.component(.anima, "vae.safetensors")
-        let reference = try StartImageReference(
+        let reference = try await StartImageReference(
             report, invocation, stem: "anima/goldens-anima-img2img-\(invocation.size)",
             witness: ("anima/witness-bf16-anima-img2img-\(invocation.size)", "tools/oracle/anima.py img2img-bf16 --size \(invocation.size)"),
-            space: .qwenImage, schedule: { AnimaDiT.sigmas(steps: $0) }, encode: { try QwenImageVAEEncoder.latent(of: $0, path: vae) })
+            space: .qwenImage, schedule: { AnimaDiT.sigmas(steps: $0) }, encode: { try await QwenImageVAEEncoder.latent(of: $0, path: vae) })
         guard let prompt = try invocation.goldens.manifest("anima/goldens-anima-text")["prompt"] as? String else {
             throw Skip("anima/goldens-anima-text: the prompt is missing")
         }
-        let render = try Engine().render(reference.request(prompt), model: try Model.anima(in: Library.processWide, dit: try invocation.ditMap(ditMap)))
+        let render = try await Engine().render(reference.request(prompt), model: try Model.anima(in: Library.processWide, dit: try invocation.ditMap(ditMap)))
         if let png = invocation.extras["--png"] { try render.png().write(to: URL(fileURLWithPath: png)) }
-        reference.judge(report, render, decoded: try qwenImageDecoded(reference.final, height: reference.latentHeight, width: reference.latentWidth, vae: vae))
+        await reference.judge(report, render, decoded: try qwenImageDecoded(reference.final, height: reference.latentHeight, width: reference.latentWidth, vae: vae))
         return report
     }
 
@@ -267,7 +267,7 @@ enum AnimaStages {
             throw Skip("\(goldens.path): latent_final or image missing")
         }
         let (h, w) = (entry.shape[1], entry.shape[2])
-        let image = try qwenImageDecoded(Array(latent), height: h, width: w, vae: try Library.processWide.component(.anima, "vae.safetensors"))
+        let image = try await qwenImageDecoded(Array(latent), height: h, width: w, vae: try Library.processWide.component(.anima, "vae.safetensors"))
         report.add(Judge.planes("image RGB", engine: image, oracle: expected, witness: witness?.float32("image"),
                                 reference: half.float32("image").map(Array.init), planes: 3))
         if let m = Judge.orientation(image, expected, height: 8 * h, width: 8 * w) { report.add(m) }
@@ -298,7 +298,7 @@ enum AnimaStages {
         let path = try invocation.ditMap(ditMap, compactMap, compact: compact)
         let model = try Model.anima(in: Library.processWide, dit: path)
         let started = Date()
-        let render = try Engine().render(Request(prompt, width: invocation.width, height: invocation.height,
+        let render = try await Engine().render(Request(prompt, width: invocation.width, height: invocation.height,
                                                  seed: seed.uint64Value, steps: 8), model: model)
         try report.rendered(render, since: started, invocation)
         report.judgePicture(render.image.pixels, expected, compact: compact, half: half?.float32("image").map(Array.init))
@@ -334,16 +334,16 @@ enum AnimaStages {
         let stack = LoRAStack(entries: [(lora, 1)])
         let path = try invocation.ditMap(ditMap)
         let (h, w, rows) = (latentEntry.shape[1], latentEntry.shape[2], contextEntry.shape[0])
-        let (velocity, tapped) = try blocking {
+        let (velocity, tapped) = try await {
             let dit = try await AnimaEvaluation.open(path, geometry: AnimaEvaluation.Geometry(height: h, width: w, context: rows), loras: stack,
                                                      budget: MemoryBudget.machineCeiling())
             print("\(model) dit-lora: " + dit.described)
-            defer { dit.close() }
+            defer { await dit.close() }
             try await dit.prompt(Array(context), rows: rows)
             // The bf16 reference is told its timestep in bf16 (`timestep.to(half)`).
             let v = try await dit.evaluate(Array(latent), time: BFloat.round(sigma[0]), taps: Set(AnimaCosmosDiT.Tap.blocks.keys))
             return (v, dit.tapped)
-        }
+        }()
         for name in AnimaCosmosDiT.Tap.blocks.sorted(by: { $0.key < $1.key }).map(\.value.rawValue) {
             report.add(goldens, name, tapped[name], half: half.float32(name).map(Array.init), columns: AnimaFunction.d)
         }

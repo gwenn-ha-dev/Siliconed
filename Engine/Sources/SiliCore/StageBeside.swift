@@ -63,10 +63,14 @@ extension Stage {
     /// (`open`: at its last call) — or none (`end`). The opening waits for it (`planned`).
     public final class Ahead: @unchecked Sendable {
         enum Beside { case stage(WeakStage), after([WeakStage]), alone }
-        private let condition = NSCondition()
+        private let lock: NSLock
+        private let waiters: Waiters
         private var beside: Beside?
         private var cancelled = false
-        public init() {}
+        public init() {
+            let lock = NSLock()
+            (self.lock, waiters) = (lock, Waiters(lock))
+        }
 
         /// **The next stage the process opens**, not one opened ahead: the one the opening goes beside.
         public func next() { Self.lock.withLock { Self.armed = self } }
@@ -80,25 +84,26 @@ extension Stage {
         /// **None comes**: an opening that waits goes alone — or, `cancelled`, throws.
         public func end(cancelled: Bool = false) {
             Self.lock.withLock { if Self.armed === self { Self.armed = nil } }
-            condition.lock()
-            self.cancelled = self.cancelled || cancelled
-            condition.broadcast()
-            condition.unlock()
+            lock.withLock {
+                self.cancelled = self.cancelled || cancelled
+                waiters.wake()
+            }
             resolve(.alone)
         }
 
         func resolve(_ b: Beside) {
-            condition.lock()
-            if beside == nil { beside = b }
-            condition.broadcast()
-            condition.unlock()
+            lock.withLock {
+                if beside == nil { beside = b }
+                waiters.wake()
+            }
         }
 
-        func wait() throws -> Beside {
-            condition.lock(); defer { condition.unlock() }
-            while beside == nil && !cancelled { condition.wait() }
-            if cancelled { throw CancellationError() }
-            return beside!
+        /// The stage the opening goes beside, once said (suspended until then).
+        func wait() async throws -> Beside {
+            try await waiters.until { [self] () throws -> Beside? in
+                if cancelled { throw CancellationError() }
+                return beside
+            }
         }
 
         nonisolated(unsafe) private static var armed: Ahead?
@@ -180,17 +185,16 @@ extension Stage {
             return self.besides
         }
         for b in besides { b.stage?.thaw() }
-        Self.closings.lock(); Self.closings.broadcast(); Self.closings.unlock()
+        Self.closings.withLock { Self.closed.wake() }
     }
 
-    private static let closings = NSCondition()
+    private static let closings = NSLock()
+    private static let closed = Waiters(closings)
 
-    /// **The wait for `stages`' close**, its seconds.
-    static func awaitClose(_ stages: [WeakStage]) -> Double {
+    /// **The wait for `stages`' close** (suspended), its seconds.
+    static func awaitClose(_ stages: [WeakStage]) async -> Double {
         let t = DispatchTime.now().uptimeNanoseconds
-        closings.lock()
-        while stages.contains(where: { !$0.life.closed }) { closings.wait() }
-        closings.unlock()
+        await closed.until { !stages.contains { !$0.life.closed } }
         return Functions.seconds(since: t)
     }
 }

@@ -126,7 +126,7 @@ enum QwenImage21Stages {
         }
         let path = try MapCheck.use(Library.processWide.map(encoderMap))
         let width = config.width, layers = n > 0 ? [0, 1, 2, 17, 35] : [0, 17, 35], entries = n > 0 ? [0, 1, 2, 3] : []
-        let states = try QwenImage21Render.states(golden, pictures: pictures, slots: slots, map: path, taps: Set(layers), entries: Set(entries))
+        let states = try await QwenImage21Render.states(golden, pictures: pictures, slots: slots, map: path, taps: Set(layers), entries: Set(entries))
         for i in entries {
             report.add(goldens, "layer\(i)_in", states["layer\(i)_in"]?.floats, half: half.float32("layer\(i)_in").map(Array.init), columns: width)
         }
@@ -145,7 +145,7 @@ enum QwenImage21Stages {
         proves: "Qwen3-VL-8B's vision tower on the oracle's two reference pictures, each alone: the first block (patch embedding, resampled positions, axial RoPE), the last hidden state, the merged rows the language model reads and the three deepstack rows",
         oracle: "tools/oracle/qwen-image-2.1.py vision; vision-bf16", weights: ["text encoder"],
         rule: "the rule against transformers in bf16"
-    ) { invocation in try Qwen3VLVisionCheck.judged(invocation, model: model, map: encoderMap) }
+    ) { invocation in try await Qwen3VLVisionCheck.judged(invocation, model: model, map: encoderMap) }
 
     // MARK: - The whole render
 
@@ -185,7 +185,7 @@ enum QwenImage21Stages {
         let started = Date()
         // The oracle's edit is under the app's floor (624×416 for 512 px a side at least): the family's render is called
         // as the engine calls it, past the format's preflight alone.
-        let render = n > 0
+        let render = await n > 0
             ? try Family.qwenImage21.traits.render(request, Admission.judge(request, chain: model.chain), [request.seed], model, nil) { _ in }[0]
             : try Engine().render(request, model: model)
         try report.rendered(render, since: started, invocation, references: true)

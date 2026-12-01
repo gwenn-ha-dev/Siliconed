@@ -83,7 +83,7 @@ enum Krea2Fusion {
         let declaration = declaration(palier: p, ranks: ranks)
         var textFused = [Float](repeating: 0, count: keeping ? t * width : 0), textRows = [Float](repeating: 0, count: t * Krea2Functions.d)
         let stage = try await SiliCore.Stage.open(device, declaration, files: [file], budget: budget)
-        defer { stage.close() }
+        defer { await stage.close() }
         for (kind, r) in ranks {
             for b in blocks(kind) { try loras.write(loraProducts(b), on: .krea2, ranks: r, element: .bfloat16, prefix: "lora." + b, into: stage.pointer) }
         }

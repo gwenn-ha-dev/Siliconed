@@ -60,7 +60,7 @@ enum MossImageEncoderStages {
         options: ["--variant"], variants: [[], ["--variant", "compact"]],
         oracle: "tools/oracle/moss-image.py text; text-witness; text-bf16; with --variant compact, text and text-w8a8 with --variant compact", weights: ["text encoder"],
         rule: "the rule against transformers in bf16, at the fp64 witness (with --variant compact, against the Compact's own reference on its dequantized codes, with ComfyUI's W8A8 run beside it)"
-    ) { invocation in try judged(invocation, title: "text", suffix: "") }
+    ) { invocation in try await judged(invocation, title: "text", suffix: "") }
 
     /// The same judgement past one chunk of the gated delta rule: the recurrent state carried from chunk to chunk,
     /// and a short last chunk.
@@ -70,10 +70,10 @@ enum MossImageEncoderStages {
         options: ["--variant"], variants: [[], ["--variant", "compact"]],
         oracle: "tools/oracle/moss-image.py text --long; text-witness --long; text-bf16 --long; with --variant compact, text --long and text-w8a8 --long with --variant compact", weights: ["text encoder"],
         rule: "the rule against transformers in bf16, at the fp64 witness (with --variant compact, as text)"
-    ) { invocation in try judged(invocation, title: "text-long", suffix: "-long") }
+    ) { invocation in try await judged(invocation, title: "text-long", suffix: "-long") }
 
     /// The encoder's layers 0, 3, 15 and 31 and its final state, on the golden's identifiers.
-    static func judged(_ invocation: Invocation, title: String, suffix: String) throws -> Report {
+    static func judged(_ invocation: Invocation, title: String, suffix: String) async throws -> Report {
         // `--variant compact`: the Compact's encoder (int8 convrot, W8A8 in f16), against the reference on its own codes
         // dequantized, ComfyUI's W8A8 run its bar; no fp64 witness of the Compact's.
         let compact = try invocation.compact()
@@ -90,7 +90,7 @@ enum MossImageEncoderStages {
         let encoder = Qwen35Encoder()
         let width = encoder.config.width
         let taps: Set<Int> = [0, 3, 15, 31]
-        let out = try encoder.states(ids.map(Int.init), map: path, taps: taps)
+        let out = try await encoder.states(ids.map(Int.init), map: path, taps: taps)
         for (name, key) in taps.sorted().map({ ("layer\($0)_out", "layer\($0)") }) + [("final", "hidden")] {
             guard let expected = goldens.float32(name), let got = out[key]?.floats else { report.add(Judge.missing(name)); continue }
             report.add(Judge.boundary(name, engine: got, oracle: expected, witness: witness?.float32(name),

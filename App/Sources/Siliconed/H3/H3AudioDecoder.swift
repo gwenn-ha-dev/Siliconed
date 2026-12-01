@@ -268,5 +268,5 @@ package final class H3AudioDecoder {
     }
 
     /// Everything let go.
-    package func close() { layers.close() }
+    package func close() async { await layers.close() }
 }

@@ -19,7 +19,7 @@ package enum Registry {
 /// `siliconed check …`: the dispatch. Returns the process's exit code. `stages`: the registry, or the
 /// registry and a maintainer's own stages beside it.
 package enum CheckCommand {
-    package static func run(_ arguments: [String], stages all: [Stage] = Registry.stages) -> Int32 {
+    package static func run(_ arguments: [String], stages all: [Stage] = Registry.stages) async -> Int32 {
         guard let first = arguments.first else { print(usage); return 64 }
         switch first {
         case "list":
@@ -31,12 +31,12 @@ package enum CheckCommand {
                 return unknown("model '\(first)'", among: all.reduce(into: []) { if !$0.contains($1.model) { $0.append($1.model) } })
             }
             guard let name = arguments.dropFirst().first, !name.hasPrefix("--") else {
-                return inTurn(everyStage(stages, Array(arguments.dropFirst())))
+                return await inTurn(everyStage(stages, Array(arguments.dropFirst())))
             }
             guard let stage = stages.first(where: { $0.name == name }) else {
                 return unknown("stage '\(name)' of \(first)", among: stages.map(\.name))
             }
-            return stage.execute(Array(arguments.dropFirst(2))).exitCode
+            return await stage.execute(Array(arguments.dropFirst(2))).exitCode
         }
     }
 
@@ -63,11 +63,11 @@ package enum CheckCommand {
     }
 
     /// Runs one after the other. A failure outranks a skip that comes after it: 64, then 1, then 2, then 0.
-    private static func inTurn(_ runs: [(title: String, stage: Stage, arguments: [String])]) -> Int32 {
+    private static func inTurn(_ runs: [(title: String, stage: Stage, arguments: [String])]) async -> Int32 {
         var codes: Set<Int32> = []
         for run in runs {
             print("\n── \(run.title)")
-            codes.insert(run.stage.execute(run.arguments).exitCode)
+            codes.insert(await run.stage.execute(run.arguments).exitCode)
         }
         return [64, 1, 2].first(where: codes.contains) ?? 0
     }

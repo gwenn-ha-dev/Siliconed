@@ -13,7 +13,7 @@ enum WriteCommand {
         --tokens   the most tokens the answer may take (default: the product's, \(PromptWriter.Limits().newTokens))
         """
 
-    static func run(_ arguments: [String]) -> Int32 {
+    static func run(_ arguments: [String]) async -> Int32 {
         var rest = arguments
         func option(_ name: String) -> String? {
             guard let i = rest.firstIndex(of: name), i + 1 < rest.count else { return nil }
@@ -55,7 +55,7 @@ enum WriteCommand {
                 let image = try PromptWriterImage.rgb8(from: Data(contentsOf: URL(fileURLWithPath: rest[1])))
                 request = .describe(image: image, instruction: instruction, ask: ask)
             }
-            let line = try Run(writer.write(request)).wait()
+            let line = try await read(writer.write(request))
             print(line)
             return 0
         } catch {
@@ -64,47 +64,29 @@ enum WriteCommand {
         }
     }
 
-    /// One run, read to its end from a command that has no run loop: the text printed as it grows, then the line that
-    /// times it.
-    private final class Run: @unchecked Sendable {
-        private let stream: AsyncThrowingStream<PromptWriter.Event, Error>
-        private var result: Result<String, Error> = .success("")
-
-        init(_ stream: AsyncThrowingStream<PromptWriter.Event, Error>) { self.stream = stream }
-
-        func wait() throws -> String {
-            let done = DispatchSemaphore(value: 0)
-            Task.detached { [self] in
-                do { result = .success(try await read()) } catch { result = .failure(error) }
-                done.signal()
-            }
-            done.wait()
-            return try result.get()
-        }
-
-        private func read() async throws -> String {
-            let started = Date()
-            var first: Date?, printed = "", tokens = 0
-            for try await event in stream {
-                switch event {
-                case .loading(let fraction):
-                    if fraction >= 1 { first = Date() }
-                case .text(let text):
-                    // Cumulative, and a loop cut shrinks it: only what extends the printed text is printed.
-                    if text.hasPrefix(printed) {
-                        print(text.dropFirst(printed.count), terminator: "")
-                        fflush(stdout)
-                        printed = text
-                    }
-                case .finished(_, let count): tokens = count
-                case .cancelled: break
+    /// One run, read to its end: the text printed as it grows, then the line that times it.
+    private static func read(_ stream: AsyncThrowingStream<PromptWriter.Event, Error>) async throws -> String {
+        let started = Date()
+        var first: Date?, printed = "", tokens = 0
+        for try await event in stream {
+            switch event {
+            case .loading(let fraction):
+                if fraction >= 1 { first = Date() }
+            case .text(let text):
+                // Cumulative, and a loop cut shrinks it: only what extends the printed text is printed.
+                if text.hasPrefix(printed) {
+                    print(text.dropFirst(printed.count), terminator: "")
+                    fflush(stdout)
+                    printed = text
                 }
+            case .finished(_, let count): tokens = count
+            case .cancelled: break
             }
-            print()
-            let end = Date(), wait = first.map { $0.timeIntervalSince(started) } ?? 0
-            let decoding = first.map { end.timeIntervalSince($0) } ?? 0
-            return String(format: "— %d tokens written in %.1f s: first token after %.1f, then %.1f tokens/s",
-                          tokens, end.timeIntervalSince(started), wait, decoding > 0 ? Double(max(tokens - 1, 0)) / decoding : 0)
         }
+        print()
+        let end = Date(), wait = first.map { $0.timeIntervalSince(started) } ?? 0
+        let decoding = first.map { end.timeIntervalSince($0) } ?? 0
+        return String(format: "— %d tokens written in %.1f s: first token after %.1f, then %.1f tokens/s",
+                      tokens, end.timeIntervalSince(started), wait, decoding > 0 ? Double(max(tokens - 1, 0)) / decoding : 0)
     }
 }

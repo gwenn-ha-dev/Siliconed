@@ -36,7 +36,7 @@ import Testing
         #expect(try again.floats("q.weight") == [7, 8, 9])
     }
 
-    @Test func aJoinedProductTakesItsPartsSideBySide() throws {
+    @Test func aJoinedProductTakesItsPartsSideBySide() async throws {
         let slots = try Weights.layout(Self.entries, in: Self.file)
         #expect(slots.map(\.name) == ["w", "w_scale", "v"])
         #expect(slots.map(\.shape) == [[1, 3, 3], [3], [3, 3]] && slots.map(\.bytes) == [9, 6, 18])
@@ -44,7 +44,7 @@ import Testing
         #expect(try Weights.staging(Self.entries, in: Self.file) == 4)
         guard let device = MTLCreateSystemDefaultDevice() else { return }
         let arena = try Arena(device, bytes: try Weights.size(Self.entries, in: Self.file))
-        let placed = try Weights.load(Self.entries, from: Self.file, into: arena)
+        let placed = try await Weights.load(Self.entries, from: Self.file, into: arena)
         let w = arena.pointer(placed["w"]!.offset).assumingMemoryBound(to: Int8.self)
         let s = arena.pointer(placed["w_scale"]!.offset).assumingMemoryBound(to: Float16.self)
         let v = arena.pointer(placed["v"]!.offset).assumingMemoryBound(to: UInt16.self)

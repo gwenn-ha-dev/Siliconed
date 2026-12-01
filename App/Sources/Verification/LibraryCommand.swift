@@ -19,7 +19,7 @@ package enum LibraryCommand {
         siliconed import <file.safetensors> …                      recognize a model or a LoRA and copy it into the library
         """
 
-    package static func run(_ verb: String, _ arguments: [String]) -> Int32 {
+    package static func run(_ verb: String, _ arguments: [String]) async -> Int32 {
         let library = Library.processWide
         let installer = Installer(library: library)
         var rest = arguments
@@ -63,7 +63,7 @@ package enum LibraryCommand {
                 var failed = false
                 for file in rest {
                     do {
-                        let done = try ModelImport.importFile(file, in: library)
+                        let done = try await ModelImport.importFile(file, in: library)
                         switch done.kind {
                         case .lora: print("✓ \(done.name) — a LoRA for \(done.family.rawValue)")
                         case .model: print("✓ \(done.name) — a model of \(done.family.rawValue): \(done.identifier ?? "")")
@@ -113,10 +113,10 @@ package enum LibraryCommand {
                               + (plan.resumed > 0 ? " (\(gigabytes(plan.resumed)) already there)" : "")
                               + (plan.free.map { " · \(gigabytes($0)) free" } ?? ""))
                     }
-                    try installer.install(family, variant: v)
+                    try await installer.install(family, variant: v)
                     return 0
                 case "verify":
-                    let damaged = try installer.verify(family, variant ?? library.variant(of: family))
+                    let damaged = try await installer.verify(family, variant ?? library.variant(of: family))
                     return damaged.isEmpty ? 0 : 1
                 default:
                     guard confirmed else {

@@ -246,7 +246,7 @@ package enum MiniMaxH3VAEEncoder {
     package static func moments(_ pictures: [(planes: [Float], height: Int, width: Int)], path: String, budget: Int) async throws -> [[Float]] {
         let (plan, c) = try candidates(path: path, budget: budget)
         let stage = try await BandStage.open(c)
-        defer { _ = stage.stage.close() }
+        defer { _ = await stage.stage.close() }
         var all: [[Float]] = []
         for p in pictures { all.append(try await moments(p.planes, height: p.height, width: p.width, stage: stage, plan: plan)) }
         return all

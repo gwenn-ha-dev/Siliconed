@@ -45,7 +45,7 @@ final class RemoteControl {
     func boot() {
         do {
             source = try Socket.startListening(path) { [weak self] argv, cwd, connection in
-                Task { @MainActor in self?.handle(argv, cwd: cwd, connection) }
+                Task { @MainActor in await self?.handle(argv, cwd: cwd, connection) }
             }
         } catch {
             failureMessage = "\(error)"
@@ -75,7 +75,7 @@ final class RemoteControl {
         init(_ code: String, _ message: String, help: String? = nil) { self.code = code; self.message = message; self.help = help }
     }
 
-    private func handle(_ argv: [String], cwd: String, _ c: Connection) {
+    private func handle(_ argv: [String], cwd: String, _ c: Connection) async {
         // `help`, `<command> --help`: the pages `silicontrol` also answers on its own, without touching the app.
         if let answer = RemoteControlHelp.answer(argv) { finish(c, answer); return }
         let command = argv.first ?? ""
@@ -90,7 +90,7 @@ final class RemoteControl {
             case "models": finish(c, app.mirror == nil ? models() : mirroredModels())
             case "install":
                 finish(c, arguments == ["stop"] ? stopInstallation() : try install(arguments))
-            case "import": finish(c, try importing(arguments, cwd: cwd))
+            case "import": finish(c, try await importing(arguments, cwd: cwd))
             case "rewrite": try writing(.rewrite, arguments, cwd: cwd, c)
             case "describe": try writing(.describe, arguments, cwd: cwd, c)
             case "instructions": finish(c, try instructions(arguments, cwd: cwd))

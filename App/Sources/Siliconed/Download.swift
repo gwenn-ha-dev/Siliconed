@@ -13,11 +13,10 @@ package enum Downloader {
     /// The bytes `[begin, end]` of a remote file (a header examined before anything is downloaded, `HubImport`). Only
     /// a `206` with exactly those bytes is taken (`rangeBody`): a server that ignores `Range` answers `200` with the
     /// whole file — gigabytes that are never read.
-    static func range(_ url: URL, _ begin: Int, _ end: Int) throws -> Data {
+    static func range(_ url: URL, _ begin: Int, _ end: Int) async throws -> Data {
         var r = URLRequest(url: url)
         r.setValue("bytes=\(begin)-\(end)", forHTTPHeaderField: "Range")
-        let frozen = r, file = url.lastPathComponent
-        return try blocking { try await fetchRange(frozen, begin, end, file: file) }
+        return try await fetchRange(r, begin, end, file: url.lastPathComponent)
     }
 
     /// One range's request: its answer's head judged before its body is read, the request let go once refused or read.
@@ -29,28 +28,26 @@ package enum Downloader {
 
     /// Several ranges of one file, `together` requests at a time, in the order asked: the small texts an examination
     /// reads through a file's data (`HubImport.contentRanges`).
-    static func ranges(_ url: URL, _ ranges: [Range<Int>], together: Int = 8) throws -> [Data] {
+    static func ranges(_ url: URL, _ ranges: [Range<Int>], together: Int = 8) async throws -> [Data] {
         let file = url.lastPathComponent
         let requests = ranges.map { r -> URLRequest in
             var q = URLRequest(url: url)
             q.setValue("bytes=\(r.lowerBound)-\(r.upperBound - 1)", forHTTPHeaderField: "Range")
             return q
         }
-        return try blocking {
-            try await withThrowingTaskGroup(of: (Int, Data).self) { group in
-                var out = [Data](repeating: Data(), count: requests.count), next = 0
-                func add() {
-                    let k = next, q = requests[k], r = ranges[k]
-                    next += 1
-                    group.addTask { (k, try await fetchRange(q, r.lowerBound, r.upperBound - 1, file: file)) }
-                }
-                while next < min(together, requests.count) { add() }
-                while let (k, data) = try await group.next() {
-                    out[k] = data
-                    if next < requests.count { add() }
-                }
-                return out
+        return try await withThrowingTaskGroup(of: (Int, Data).self) { group in
+            var out = [Data](repeating: Data(), count: requests.count), next = 0
+            func add() {
+                let k = next, q = requests[k], r = ranges[k]
+                next += 1
+                group.addTask { (k, try await fetchRange(q, r.lowerBound, r.upperBound - 1, file: file)) }
             }
+            while next < min(together, requests.count) { add() }
+            while let (k, data) = try await group.next() {
+                out[k] = data
+                if next < requests.count { add() }
+            }
+            return out
         }
     }
 
@@ -82,14 +79,14 @@ package enum Downloader {
     /// `received`: the file's bytes on disk so far, resumed ones included — every megabyte or so, then whole.
     package static func fetch(_ file: PublishedFile, to destination: String, cancellation: Cancellation? = nil,
                               received: (@Sendable (Int) -> Void)? = nil,
-                              journal: @escaping @Sendable (String) -> Void) throws {
+                              journal: @escaping @Sendable (String) -> Void) async throws {
         let fm = FileManager.default
         let label = file.label, u = file.repository.url(file.path)
         try fm.createDirectory(atPath: (destination as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         journal("↓ \(label)" + String(format: " (%.2f GB)", Double(file.bytes) / 1e9))
         let begin = Date()
         if file.bytes > chunkedFrom {
-            let fetched = try downloadInChunks(u, file: file, to: destination, cancellation: cancellation, received: received,
+            let fetched = try await downloadInChunks(u, file: file, to: destination, cancellation: cancellation, received: received,
                                                journal: journal)
             let s = Date().timeIntervalSince(begin)
             journal(String(format: "  ✓ %.0f s, %.0f MB/s, digest verified", s, Double(fetched) / s / 1e6))
@@ -103,7 +100,7 @@ package enum Downloader {
         defer { session.finishTasksAndInvalidate() }
         let temporary: URL, response: URLResponse
         do {
-            (temporary, response) = try blocking { try await session.download(for: URLRequest(url: u)) }
+            (temporary, response) = try await session.download(for: URLRequest(url: u))
         } catch let e as URLError where e.code == .cancelled && cancellation?.isCancelled == true {
             throw EngineError.cancelled
         } catch is URLError {
@@ -120,7 +117,7 @@ package enum Downloader {
             try? fm.removeItem(atPath: partial)
             throw EngineError.downloadInterrupted(file: label)
         }
-        guard try file.digest(of: partial) == file.digest else {
+        guard try await file.digest(of: partial) == file.digest else {
             try? fm.removeItem(atPath: partial)
             throw EngineError.downloadCorrupt(file: label)
         }

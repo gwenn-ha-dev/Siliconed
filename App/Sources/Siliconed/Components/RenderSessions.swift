@@ -52,31 +52,30 @@ extension LatentDecoder {
 /// **The decoder of a render**, opened once for a batch: beside the DiT's last evaluation where B holds both at their
 /// peaks (`Stage.beside`), after the DiT's close otherwise.
 package final class DecoderSession<Decoder: RenderDecoder> {
-    private let decoder: UncheckedSendable<Decoder>
+    private let decoder: Decoder
 
     /// What `admit` judged, opened.
-    package init(_ admitted: Decoder.Admitted) throws {
-        decoder = UncheckedSendable(try blocking { try await Decoder.open(admitted) })
+    package init(_ admitted: Decoder.Admitted) async throws {
+        decoder = try await Decoder.open(admitted)
     }
 
     /// What the render says of the decoding's cut: `bandDecodingNotice` when B made it finer than the decoder prefers.
-    package var warning: String? { decoder.value.narrowed ? bandDecodingNotice : nil }
+    package var warning: String? { decoder.narrowed ? bandDecodingNotice : nil }
 
     /// A latent, as the decoder reads it, to what the render hands back.
-    package func decoded(_ latent: [Float], cancellation: Cancellation? = nil) throws -> Decoded {
-        let decoder = decoder
-        return try blocking { try await decoder.value.decoded(latent, cancellation: cancellation) }
+    package func decoded(_ latent: [Float], cancellation: Cancellation? = nil) async throws -> Decoded {
+        try await decoder.decoded(latent, cancellation: cancellation)
     }
 }
 
 extension DecoderSession where Decoder: LatentDecoder {
     /// Judged under the machine's B (`admit`), then opened.
-    package convenience init(path: String, latentHeight: Int, latentWidth: Int) throws {
-        try self.init(try Decoder.admit(path: path, latentHeight: latentHeight, latentWidth: latentWidth, budget: MemoryBudget.machineCeiling()))
+    package convenience init(path: String, latentHeight: Int, latentWidth: Int) async throws {
+        try await self.init(try Decoder.admit(path: path, latentHeight: latentHeight, latentWidth: latentWidth, budget: MemoryBudget.machineCeiling()))
     }
 
     /// A latent, as the decoder reads it, to the picture's planes `[3, H, W]` in `[-1, 1]`.
-    package func pixels(_ latent: [Float]) throws -> [Float] { try decoded(latent).pixels }
+    package func pixels(_ latent: [Float]) async throws -> [Float] { try await decoded(latent).pixels }
 }
 
 /// **The latents a render's DiT left, its decoder's to decode** (`RenderLoop.keeping`): each image's latent, its

@@ -28,10 +28,10 @@ extension Runs {
         let entries: [Weights.Entry] = [("w", "w", .codes)]
         let (count, piece) = try Weights.pieces(k)
         let arena = try Arena(bench.device, bytes: try Weights.size(entries, in: file) + Arena.aligned(k * n) + Arena.aligned(rows * k * 2) + 2 * Arena.aligned(rows * n * 2))
-        let w = try Weights.load(entries, from: file, into: arena)
+        let w = try await Weights.load(entries, from: file, into: arena)
         #expect(w["w"]!.shape == [count, n, piece] && count == 2)
         let copy = arena.take(k * n), x = arena.take(rows * k * 2), y8 = arena.take(rows * n * 2), y16 = arena.take(rows * n * 2)
-        Weights.transposedPieces(arena.pointer(w["w"]!.offset).assumingMemoryBound(to: Int8.self), count: count, out: n, piece: piece,
+        await Weights.transposedPieces(arena.pointer(w["w"]!.offset).assumingMemoryBound(to: Int8.self), count: count, out: n, piece: piece,
                                  into: arena.pointer(copy).assumingMemoryBound(to: Int8.self))
         let xs = arena.write(rng.uniform(rows * k), at: x)
 

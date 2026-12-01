@@ -22,7 +22,7 @@ extension Block {
         // ahead, the call read it before the call before wrote it (measured 19/11 on the M5 Pro, a transformer's f16
         // outputs apart; the same bits once such a call waits for the stream).
         if (io.inputs.values.map { $0 } + io.outputs.map(\.1)).contains(where: { $0.offset % Arena.page != 0 }) { await settled() }
-        let left = try Run.encode(functions[f]!, stage.stream, inputs: io.inputs, outputs: io.outputs)
+        let left = try await Run.encode(functions[f]!, stage.stream, inputs: io.inputs, outputs: io.outputs)
         precondition(left.isEmpty, "\(f): outputs no view holds, \(left.keys.sorted())")
         let timing = counted(f, flops: flops)
         // And its result from off a page is copied back the same way, after the call: the next call reads it once it is, or
@@ -139,7 +139,7 @@ extension Block {
             zeroRefused = false
         }
         let t0 = DispatchTime.now().uptimeNanoseconds
-        let weights = try stage.acquire(group)
+        let weights = try await stage.acquire(group)
         waited += Functions.seconds(since: t0)
         held = (g, weights)
         defer { held = nil }
@@ -307,9 +307,9 @@ extension Block {
         guard !names.isEmpty, let up = stage.ring?.group(next), groups[up]?.form == groups[held.group]!.form else { return done }
         ahead = (next, names)
         let stage = self.stage
-        copier.async {
-            guard let up = stage.upcoming(next) else { return }
-            Self.write(stage, up.weights, names)
+        copier.add {
+            guard let up = await stage.upcoming(next) else { return }
+            await Self.write(stage, up.weights, names)
         }
         return done
     }
@@ -339,29 +339,24 @@ extension Block {
     }
 
     /// A task done once every copy put on the copier so far is.
-    private func marker() -> Task<Void, Never> {
-        let m = DispatchWorkItem {}
-        copier.async(execute: m)
-        return Task { await withCheckedContinuation { c in m.notify(queue: .global(qos: .userInitiated)) { c.resume() } } }
-    }
+    func marker() -> Task<Void, Never> { copier.marker() }
 
     /// The copy of `names` of `weights`, on the copier.
     private func enqueue(_ weights: [String: Placed], _ names: Set<String>) {
         guard !names.isEmpty else { return }
         let stage = self.stage
-        copier.async { Self.write(stage, weights, names) }
+        copier.add { await Self.write(stage, weights, names) }
     }
 
     /// Each code of `names`, `[p, out, in / p]`, written `[1, in, out]` into its copy. Of the stage, never of the
-    /// block: a copy on the copier holding the block's last reference would run its `deinit` there, whose `close`
-    /// waits for the copier (`copier.sync`) on the copier itself, and the process stops. The stage outlives every
-    /// copy put on the copier: the block's `close` waits for them before it closes the stage.
-    private static func write(_ stage: Stage, _ weights: [String: Placed], _ names: Set<String>) {
+    /// block: a copy on the copier would hold the block past its owner. The stage outlives every copy put on the
+    /// copier: the block's `close` waits for them before it closes the stage.
+    private static func write(_ stage: Stage, _ weights: [String: Placed], _ names: Set<String>) async {
         for name in names.sorted() {
             guard let p = weights[name] ?? stage.residents[name] else { preconditionFailure("\(name): no codes to copy") }
             precondition(p.type == .int8 && p.shape.count == 3, "\(name): \(p.shape) \(p.type), not codes by pieces")
             let from = UnsafePointer(stage.arena.pointer(p.offset).assumingMemoryBound(to: Int8.self))
-            Weights.transposedPieces(from, count: p.shape[0], out: p.shape[1], piece: p.shape[2],
+            await Weights.transposedPieces(from, count: p.shape[0], out: p.shape[1], piece: p.shape[2],
                                      into: stage.pointer(Self.copy(name)).assumingMemoryBound(to: Int8.self))
         }
     }

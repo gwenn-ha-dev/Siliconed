@@ -168,18 +168,16 @@ package struct Qwen35Encoder: Sendable {
 
     /// **The encoder over `ids`** (their template applied): `hidden` `[T, width]` (the final norm's output) and
     /// `layer<i>` (layer i's output, before it) for each of `taps`, as f32 values. The path is the file's (`path(of:)`).
-    package func states(_ ids: [Int], map mapPath: String, taps: Set<Int> = []) throws -> [String: HostTensor] {
+    package func states(_ ids: [Int], map mapPath: String, taps: Set<Int> = []) async throws -> [String: HostTensor] {
         precondition(!ids.isEmpty, "no token")
         let rows = try Self.palier(ids.count), e = self
-        return try blocking {
-            let file = try SafeTensors(mapPath)
-            let path = try Self.path(of: file)
-            guard let device = MTLCreateSystemDefaultDevice() else { throw Failure("no Metal device") }
-            let declaration = e.declaration(rows: rows, path: path)
-            let layers = try await Layers.open(device, declaration, files: [file], budget: MemoryBudget.machineCeiling())
-            defer { layers.close() }
-            return try await e.encode(ids, layers, file: file, rows: rows, path: path, taps: taps)
-        }
+        let file = try SafeTensors(mapPath)
+        let path = try Self.path(of: file)
+        guard let device = MTLCreateSystemDefaultDevice() else { throw Failure("no Metal device") }
+        let declaration = e.declaration(rows: rows, path: path)
+        let layers = try await Layers.open(device, declaration, files: [file], budget: MemoryBudget.machineCeiling())
+        defer { await layers.close() }
+        return try await e.encode(ids, layers, file: file, rows: rows, path: path, taps: taps)
     }
 
     /// **What `states` would specialize** over `tokens` identifiers (their template applied), nothing allocated: the
@@ -191,8 +189,8 @@ package struct Qwen35Encoder: Sendable {
     }
 
     /// `last_hidden_state`: what MOSS-Image's DiT reads.
-    package static func encode(_ ids: [Int], map path: String) throws -> HostTensor {
-        guard let hidden = try Qwen35Encoder().states(ids, map: path)["hidden"] else { throw ProgramError("the encoder gave no hidden states") }
+    package static func encode(_ ids: [Int], map path: String) async throws -> HostTensor {
+        guard let hidden = try await Qwen35Encoder().states(ids, map: path)["hidden"] else { throw ProgramError("the encoder gave no hidden states") }
         return hidden
     }
 

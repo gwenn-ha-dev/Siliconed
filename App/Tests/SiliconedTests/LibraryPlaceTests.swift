@@ -46,12 +46,12 @@ final class LibraryPlaceTests: XCTestCase {
 
     /// **The models go, this Mac's own files stay**, and the space follows the library there: same
     /// bytes, same dates, the old place emptied but for the licenses and the cache.
-    func testAMovedLibraryIsFollowedAndTheMachineFilesStay() throws {
+    func testAMovedLibraryIsFollowedAndTheMachineFilesStay() async throws {
         let b = try space()
         let original = try FileManager.default.attributesOfItem(atPath: b.map(Family.zImage.ditMap(.standard)))[.modificationDate] as? Date
         let destination = LibraryMove.destination(in: root.appendingPathComponent("disk"))
         XCTAssertEqual(destination.lastPathComponent, "Siliconed")
-        let moved = try LibraryMove.move(b, to: destination)
+        let moved = try await LibraryMove.move(b, to: destination)
 
         XCTAssertEqual(moved.root.path, destination.path)
         XCTAssertEqual(moved.local.path, b.local.path)
@@ -91,10 +91,10 @@ final class LibraryPlaceTests: XCTestCase {
     }
 
     /// **Back to this Mac**: the location file goes, and so does the emptied folder on the other disk.
-    func testALibraryMovedBackComesHome() throws {
+    func testALibraryMovedBackComesHome() async throws {
         let b = try space()
-        let away = try LibraryMove.move(b, to: LibraryMove.destination(in: root.appendingPathComponent("disk")))
-        let home = try LibraryMove.move(away, to: away.local)
+        let away = try await LibraryMove.move(b, to: LibraryMove.destination(in: root.appendingPathComponent("disk")))
+        let home = try await LibraryMove.move(away, to: away.local)
         XCTAssertEqual(home.root.path, b.local.path)
         XCTAssertFalse(home.isElsewhere)
         XCTAssertEqual(Library.placed(in: b.local).root.path, b.local.path)
@@ -105,21 +105,21 @@ final class LibraryPlaceTests: XCTestCase {
 
     /// **Refused before the first byte**: into the library itself, over another library's models, a
     /// folder that cannot be written to.
-    func testAMoveIsRefusedIntoItselfOverAnotherLibraryOrReadOnly() throws {
+    func testAMoveIsRefusedIntoItselfOverAnotherLibraryOrReadOnly() async throws {
         let b = try space()
-        XCTAssertThrowsError(try LibraryMove.move(b, to: b.root.appendingPathComponent("store/inside"))) {
+        await XCTAssertThrowsErrorAsync(try await LibraryMove.move(b, to: b.root.appendingPathComponent("store/inside"))) {
             XCTAssertEqual(($0 as? EngineError)?.code, "library_refused")
             guard case .libraryRefused(_, .sameLibrary) = $0 as? EngineError else { return XCTFail("\($0)") }
         }
         let other = root.appendingPathComponent("other/Siliconed")
         try write(other.appendingPathComponent("store/someone.safetensors"), "x")
-        XCTAssertThrowsError(try LibraryMove.move(b, to: other)) {
+        await XCTAssertThrowsErrorAsync(try await LibraryMove.move(b, to: other)) {
             guard case .libraryRefused(_, .alreadyALibrary) = $0 as? EngineError else { return XCTFail("\($0)") }
         }
         let locked = root.appendingPathComponent("locked")
         try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
-        XCTAssertThrowsError(try LibraryMove.move(b, to: locked.appendingPathComponent("Siliconed"))) {
+        await XCTAssertThrowsErrorAsync(try await LibraryMove.move(b, to: locked.appendingPathComponent("Siliconed"))) {
             guard case .libraryRefused(_, .readOnly) = $0 as? EngineError else { return XCTFail("\($0)") }
         }
         // Nothing moved, nothing switched.
@@ -129,12 +129,12 @@ final class LibraryPlaceTests: XCTestCase {
 
     /// **Stopped, the library is the old one, untouched**; started again in the same folder, the move
     /// is recognized as its own (`.moving`) and ends.
-    func testAStoppedMoveLeavesTheLibraryAndResumes() throws {
+    func testAStoppedMoveLeavesTheLibraryAndResumes() async throws {
         let b = try space()
         let destination = LibraryMove.destination(in: root.appendingPathComponent("disk"))
         let stop = Cancellation()
         stop.cancel()
-        XCTAssertThrowsError(try LibraryMove.move(b, to: destination, cancellation: stop)) {
+        await XCTAssertThrowsErrorAsync(try await LibraryMove.move(b, to: destination, cancellation: stop)) {
             XCTAssertEqual($0 as? EngineError, .cancelled)
         }
         XCTAssertEqual(Library.placed(in: b.local).root.path, b.local.path)
@@ -146,7 +146,7 @@ final class LibraryPlaceTests: XCTestCase {
                                                 withIntermediateDirectories: true)
         try FileCopy.copy(b.root.appendingPathComponent(first).path, destination.appendingPathComponent(first).path,
                           hashed: false, cancellation: nil) { _ in }
-        let moved = try LibraryMove.move(b, to: destination)
+        let moved = try await LibraryMove.move(b, to: destination)
         XCTAssertEqual(read(URL(fileURLWithPath: moved.map(Family.zImage.encoderMap(.standard)))), "encoder")
     }
 
@@ -163,7 +163,7 @@ final class LibraryPlaceTests: XCTestCase {
     /// **A library made of links moves what they reach and leaves the targets alone**: a `store/` that
     /// is a link, or one whose map and components are links, arrives as files; the old place loses its
     /// links, never the files they pointed to.
-    func testALibraryOfLinksMovesWhatTheLinksReach() throws {
+    func testALibraryOfLinksMovesWhatTheLinksReach() async throws {
         let fm = FileManager.default
         let b = try space()
         let targets = [b.map(Family.zImage.ditMap(.standard)), b.map(Family.zImage.encoderMap(.standard)),
@@ -184,7 +184,7 @@ final class LibraryPlaceTests: XCTestCase {
             XCTAssertEqual(LibraryMove.files(of: source).filter { !$0.contains("lora") }.count, 3, "\(LibraryMove.files(of: source))")
             let plan = try LibraryMove.plan(source, to: root.appendingPathComponent("disk-\(name)/Siliconed"))
             XCTAssertEqual(plan.bytes, LibraryMove.files(of: source).reduce(0) { $0 + Library.size(source.root.appendingPathComponent($1).path) })
-            let moved = try LibraryMove.move(source, to: root.appendingPathComponent("disk-\(name)/Siliconed"))
+            let moved = try await LibraryMove.move(source, to: root.appendingPathComponent("disk-\(name)/Siliconed"))
             XCTAssertEqual(read(URL(fileURLWithPath: moved.map(Family.zImage.ditMap(.standard)))), "dit")
             XCTAssertEqual(read(URL(fileURLWithPath: try moved.component(.zImage, "vae.safetensors"))), "vae")
             XCTAssertNil(try? fm.destinationOfSymbolicLink(atPath: moved.map(Family.zImage.ditMap(.standard))), "a file, not a link")

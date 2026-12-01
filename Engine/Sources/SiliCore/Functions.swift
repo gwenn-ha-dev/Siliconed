@@ -188,7 +188,7 @@ public enum Functions {
             if let witnessed { return witnessed }
             let t = Task {
                 try await call(device)
-                settle(device)
+                await settle(device)
             }
             witnessed = t
             return t
@@ -217,9 +217,11 @@ public enum Functions {
 
         /// The driver's memory for the witness's command buffers, which no allocation holds, given back before any floor
         /// is read: the graphics ledger within 16 MiB of what Metal still has allocated, 2 s at most.
-        @Sendable func settle(_ device: MTLDevice) {
+        @Sendable func settle(_ device: MTLDevice) async {
             let t = DispatchTime.now().uptimeNanoseconds
-            while Memory.graphics() > device.currentAllocatedSize + (16 << 20) && seconds(since: t) < 2 { usleep(2000) }
+            while Memory.graphics() > device.currentAllocatedSize + (16 << 20) && seconds(since: t) < 2 {
+                try? await Task.sleep(for: .milliseconds(2))
+            }
         }
     }
     nonisolated(unsafe) private static var witnessed: Task<Void, Error>?
