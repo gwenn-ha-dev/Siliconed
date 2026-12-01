@@ -3,27 +3,29 @@ import Metal
 import CoreAI
 import SiliCore
 
-/// **MOSS-Image's DiT entire, and its loop**: its functions at fixed shapes (`MossFunctions`, `MossShared`), declared to
-/// the engine as a block (`Block`: its stage under B, its calls bound and put ahead, the ANE's share), the loop in Swift.
+/// **MOSS-Image's DiT entire, and its loop**: its edges' functions at fixed shapes (`MossFunctions`), its 42 blocks and its
+/// two text blocks in Flow steps (`MossImageBlock`), declared to the engine as a block (`Block`: its stage under B, its calls
+/// bound and put ahead, the ANE's share), the loop in Swift.
 ///
 ///     once a prompt     embed-text · text block ×2 over the text's own rows (its RoPE rows, its keys masked past its
 ///                       length); the RoPE tables and the mask of its length
-///     an evaluation     time · embed-image · the text's rows after the image's · 42 blocks on the sequence (one
-///                       modulation for all) · final
+///     an evaluation     time · gains · embed-image · the text's rows after the image's · 42 blocks on the sequence
+///                       (one modulation for all) · final
 ///
 /// **The rows**: `[image | text | its padding]`, as the reference's sequence (image then text); the keys' length is the
 /// image's rows + a palier of the text's (`Geometry.palier`), so that no prompt up to it asks for a new shape, the keys
 /// past the text masked (−1e4; the reference has no mask: every real row sees every other). The text blocks' per-row
 /// tensors hold the palier's rows alone (`Geometry.textRows`).
 ///
-/// **The residual stream** `x` is two buffers in turn: a block reads one and writes the other (`y`). In bf16 the text's
-/// rows are copied after the image's at every evaluation (the blocks overwrite them). In the shared forms (the Compact's)
-/// the stream is f16 beside its rows' factors: the embedders' bf16 rows, `e` (the text's copied after the image's once a
-/// prompt), enter it by `enter`; the gains by `gains`, once the CPU has read the gates' factors off the modulation.
+/// **The residual stream** `x` is two buffers in turn: a block reads one and writes the other (`y`), as the text's
+/// (`text-x`); under the guard each beside its rows' factors (the engine's `x_factor`, `text-x_factor`). The text's rows
+/// are copied after the image's at every evaluation (the blocks overwrite them); under the guard embed-image's bf16 rows,
+/// `e`, enter the stream by `enter`.
 ///
-/// **The Compact** is the block in its shared forms (`MossShared`): on the GPU alone (the Neural Engine off), or with the ANE's share
-/// of the image's first rows (`Block.Share`: a control's rows, or found in flight); the Standard beside the ANE, the same
-/// forms on its weights in f16 (`SharedWeights.half`).
+/// **The block** is one form of Flow steps (`MossImageBlock`), the text blocks another, emitted by the engine in the GPU's
+/// format it fixed for the render (`Arithmetic.format`): the file's (the Standard's bf16, the Compact's codes under bf16 activations) or f16 under
+/// the guard; with the Neural Engine on, the ANE takes units of the image's first rows (`Block.Share`: a control's rows,
+/// or found in flight), f16 under the guard beside a GPU in either.
 final class MossDiT {
     struct Geometry: Sendable {
         /// The latent's cells, the image's rows, the text's tokens and its palier (rows of the text's functions, and of
@@ -56,7 +58,7 @@ final class MossDiT {
     let g: Geometry
     let arithmetic: Arithmetic
     let block: Block
-    /// Whether block 0 and the head are their tapped forms (the check's boundaries), on the GPU alone.
+    /// Whether block 0's steps and the head write the check's boundaries, block 0 run on the GPU alone.
     let tapped: Bool
     var stage: SiliCore.Stage { block.stage }
     /// The boundaries a tapped evaluation read, by the reference's names.
@@ -72,89 +74,61 @@ final class MossDiT {
 
     // MARK: - What the DiT declares
 
-    /// **The DiT's declaration**: its per-row tensors (the stream, q k v, the RoPE tables, the text blocks' own; in the
-    /// shared forms the steps' own and the embedders' rows; tapped, block 0's boundaries), its other tensors, the
-    /// weights read once, a group a block — the text blocks' used once a prompt, the 42 at every evaluation —, its forms
-    /// (block 0's tapped, the GPU's alone), its two passes and its edges.
+    /// **The DiT's declaration**: its per-row tensors (the steps' values, whose element and factors the engine tells from
+    /// the steps — the stream's `x_factor` the edges read and write under the guard —; the RoPE tables, the text blocks'
+    /// own; under the guard the embedders' rows; tapped, block 0's boundaries), its other tensors, the weights read once, a
+    /// group a block — the text blocks' used once a prompt, the 42 at every evaluation —, the text blocks' form and one
+    /// form of Flow steps (`MossImageBlock`) in the GPU's format the engine fixed (`Arithmetic.format`), its two passes and
+    /// its edges.
     static func declaration(_ g: Geometry, _ arithmetic: Arithmetic, tapped: Bool, ranks: [String: Int] = [:]) -> Block.Declaration {
-        let (d, hd, k, p, tp) = (Self.d, Self.hd, g.keys, g.palier, g.textRows), shared = arithmetic.shared, e = arithmetic.element
+        let (d, hd, k, p, tp) = (Self.d, Self.hd, g.keys, g.palier, g.textRows), guarded = arithmetic.shared
         let latent = MossFunctions.channels * g.image * 4
-        var n = Block.Declaration("MOSS-Image's DiT (\(shared ? "shared" : "bf16"), \(g.height)×\(g.width), \(k) keys)", rows: k)
-        n.perRow = [.init("x", width: d, e, next: "y", factor: shared ? "x_factor" : nil), .init("q", width: d, e), .init("k", width: d, e),
-                    .init("v", width: d, e), .init("cos", width: hd, .float32), .init("sin", width: hd, .float32),
-                    .init("text-x", width: d, .bfloat16, next: "text-y", rows: tp)]
-        n.perRow += ["text-q", "text-k", "text-v"].map { Block.Rows($0, width: d, .bfloat16, rows: tp) }
-            + ["text-cos", "text-sin"].map { Block.Rows($0, width: hd, .float32, rows: tp) }
-        if shared {
-            n.perRow += [.init("x_factor", width: 1, .float16, next: "y_factor"), .init("qkv", width: 3 * d, .float16, factor: "qkv_factor"),
-                         .init("qkv_factor", width: 1, .float16), .init("attended", width: d, .float16),
-                         .init("mid", width: d, .float16, factor: "mid_factor"), .init("mid_factor", width: 1, .float16), .init("e", width: d, .bfloat16)]
-        }
-        if tapped {
-            n.perRow += [("q_norm_out", d), ("o_out", d), ("up_gate_out", 2 * MossFunctions.hidden), ("down_out", d)].map { Block.Rows($0.0, width: $0.1, .bfloat16) }
-            if !shared { n.perRow.append(.init("qkv_out", width: 3 * d, .bfloat16)) }
-        }
-        var t: [(String, Int)] = [("latent", latent), ("t", MossFunctions.timeDim * 4), ("time", d * 2), ("modulation", 6 * MossFunctions.gainRow * 2),
+        var n = Block.Declaration("MOSS-Image's DiT (\(arithmetic), \(g.height)×\(g.width), \(k) keys)", rows: k)
+        n.emission = arithmetic.format.emission
+        n.perRow = [.values("x", width: d, next: "y"), .values("qkvh", width: 3 * d)] + ["q", "k", "v", "attended", "mid"].map { .values($0, width: d) }
+            + [.init("cos", width: hd / 2, .float32), .init("sin", width: hd / 2, .float32)]
+            + [("text-x", "text-y"), ("text-q", nil), ("text-k", nil), ("text-v", nil)].map { name, next in
+                var r = Block.Rows.values(name, width: d, next: next)
+                r.rows = tp
+                return r
+            }
+            + ["text-cos", "text-sin"].map { Block.Rows($0, width: hd / 2, .float32, rows: tp) }
+        if guarded { n.perRow.append(.init("e", width: d, .bfloat16)) }
+        if tapped { n.perRow += MossImageBlock.taps.map { Block.Rows($0.name, width: $0.width, .float32) } }
+        var t: [(String, Int)] = [("latent", latent), ("t", MossFunctions.timeDim * 4), ("time", d * 2), ("modulation", 6 * d * 2),
                                   ("head", 2 * d * 2), ("text", p * MossFunctions.textDim * 4), ("text-mask", p * 2), ("mask", k * 2)]
-        if shared { t += MossShared.gains.map { ($0, d * 2) } + MossShared.gateFactors.map { ($0, 2) } }
+        // The modulation's six rows, a tensor each (the ANE reads them so).
+        t += MossImageBlock.gains.map { ($0, d * 2) }
         if tapped { t.append(("final_norm_out", g.image * d * 2)) }
         n.tensors = t.map { SiliCore.Stage.Tensor($0.0, bytes: $0.1) } + [SiliCore.Stage.Tensor("velocity", bytes: latent, .apart)]
-            + (0..<layers).flatMap { LoRAStack.tensors(MossFunctions.loraProducts($0), ranks: ranks, element: e, prefix: "layers.\($0).") }
+            + (0..<layers).flatMap { LoRAStack.tensors(MossFunctions.loraProducts($0), ranks: ranks, element: arithmetic.element, prefix: "layers.\($0).") }
         n.residents = MossFunctions.others
-        let form = shared ? "shared" : "bf16"
         n.groups = (0..<2).map { Block.Group(textBlocks[$0], form: "text", weights: MossFunctions.textBlock($0)) }
-            + allBlocks.enumerated().map { i, b in
-                Block.Group(b, form: tapped && i == 0 ? form + "-tapped" : form, weights: shared ? MossShared.layer(i, weights: arithmetic.weights) : MossFunctions.layer(i))
-            }
+            + allBlocks.enumerated().map { i, b in Block.Group(b, form: "block", weights: MossFunctions.layer(i)) }
         (n.once, n.cycle) = (textBlocks, allBlocks)
+        n.tapped = tapped
 
         // The text blocks over their own rows; their keys and values read whole.
-        n.forms = [Block.Form("text", steps: [.init("text-pre", on: .gpu), .init("text-post", on: .gpu, bind: ["k": .whole("text-k"), "v": .whole("text-v")])],
+        n.forms = [Block.Form("text", steps: MossImageBlock.textSteps(keys: p),
                               bind: ["x": .rows("text-x"), "y": .next("text-x"), "q": .rows("text-q"), "k": .rows("text-k"), "v": .rows("text-v"),
-                                     "cos": .rows("text-cos"), "sin": .rows("text-sin"), "mask": .tensor("text-mask")]) { step, b in
-            MossFunctions.module(step, rows: b.rows, keys: p)
-        }]
-        for tap in [false, true] where !tap || tapped {
-            let name = form + (tap ? "-tapped" : "")
-            if shared {
-                // pre, out and ffn either unit's (the tapped form's the GPU's); heads (f32, the RoPE) and the attention the GPU's.
-                let unit: Block.Unit = tap ? .gpu : .either
-                n.forms.append(Block.Form(name, steps: [.init("pre", on: unit), .init("heads", on: .gpu, bind: ["qkv": .rows("qkv")]),
-                                                        .init("attention", on: .gpu, whole: ["k", "v"]),
-                                                        .init("out", on: unit, bind: ["y": .rows("mid"), "y_factor": .rows("mid_factor")]),
-                                                        .init("ffn", on: unit, bind: ["x": .rows("mid"), "x_factor": .rows("mid_factor")])]) { step, b in
-                    MossShared.module(step, rows: b.rows, keys: k, weights: arithmetic.weights, tapped: tap, ranks: ranks, neural: b.neural)
-                })
-            } else {
-                // The modulation's six rows, each on a page of its own.
-                let rows = ["shift", "scale", "gate_a", "shift_f", "scale_f", "gate_f"].enumerated().map { ($1, Block.Bind.row("modulation", $0)) }
-                n.forms.append(Block.Form(name, steps: [.init("pre", on: .gpu), .init("post", on: .gpu, whole: ["k", "v"])],
-                                          bind: Dictionary(uniqueKeysWithValues: rows)) { step, b in
-                    MossFunctions.module(step, rows: b.rows, keys: k, tapped: tap, ranks: ranks)
-                })
-            }
-        }
+                                     "cos": .rows("text-cos"), "sin": .rows("text-sin"), "mask": .tensor("text-mask")]),
+                   Block.Form("block", steps: MossImageBlock.steps(keys: k, taps: tapped))]
         n.passes = [Block.Pass("text", rows: 0..<p, forms: ["text"]),
-                    Block.Pass("sequence", rows: 0..<g.sequence, shareable: shared ? 0..<g.image : nil, forms: [form, form + "-tapped"])]
+                    Block.Pass("sequence", rows: 0..<g.sequence, shareable: 0..<g.image, forms: ["block"])]
         let (h, w) = (g.height, g.width)
         n.edges["time"] = { _ in MossFunctions.module("time", rows: 1, keys: 1) }
+        n.edges["gains"] = { _ in MossFunctions.module("gains", rows: 1, keys: 1, guarded: guarded) }
         n.edges["embed-image"] = { _ in MossFunctions.module("embed-image", rows: g.image, keys: 1, height: h, width: w) }
-        n.edges["embed-text"] = { _ in MossFunctions.module("embed-text", rows: p, keys: 1) }
-        n.edges["final"] = { _ in
-            shared ? MossShared.module("final", rows: g.image, keys: k, weights: arithmetic.weights, height: h, width: w, tapped: tapped)
-                : MossFunctions.module("final", rows: g.image, keys: k, height: h, width: w, tapped: tapped)
-        }
-        if shared {
-            n.edges["enter"] = { _ in MossShared.module("enter", rows: k, keys: k, weights: arithmetic.weights) }
-            n.edges["gains"] = { _ in MossShared.module("gains", rows: 1, keys: 1, weights: arithmetic.weights) }
-        }
+        n.edges["embed-text"] = { _ in MossFunctions.module("embed-text", rows: p, keys: 1, guarded: guarded) }
+        n.edges["final"] = { _ in MossFunctions.module("final", rows: g.image, keys: k, height: h, width: w, tapped: tapped, guarded: guarded) }
+        if guarded { n.edges["enter"] = { _ in MossFunctions.module("enter", rows: g.image, keys: 1, guarded: true) } }
         return n
     }
 
     // MARK: - The block
 
-    /// **The DiT of `file` under B** in the map's arithmetic under the Neural Engine switch (`Arithmetic.block`), opened
-    /// from what `admit` judged (judged here where nothing was); the low-rank factors written.
+    /// **The DiT of `file` under B** in the GPU's format the engine fixes for the map, the ANE's share under the Neural
+    /// Engine switch (`Arithmetic.block`), opened from what `admit` judged (judged here where nothing was); the low-rank factors written.
     static func open(file: SafeTensors, geometry g: Geometry, budget: Int, pending: Int = 0, tapped: Bool = false, loras: LoRAStack = .none,
                      admitted: Arithmetic.Admitted? = nil) async throws -> MossDiT {
         let ranks = Self.ranks(loras)
@@ -173,13 +147,13 @@ final class MossDiT {
     static func admit(file: SafeTensors, geometry g: Geometry, budget: Int, pending: Int = 0, tapped: Bool = false,
                       loras: LoRAStack = .none) throws -> Arithmetic.Admitted {
         let ranks = Self.ranks(loras)
-        return try Arithmetic.admit(file: file, codes: marker, budget: budget, pending: pending) { declaration(g, $0, tapped: tapped, ranks: ranks) }
+        return try Arithmetic.admit(file: file, codes: marker, flow: true, budget: budget, pending: pending) { declaration(g, $0, tapped: tapped, ranks: ranks) }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.
     static func prepare(file: SafeTensors, geometry g: Geometry, budget: Int, loras: LoRAStack = .none) throws -> [Preparation] {
         let ranks = Self.ranks(loras)
-        return try Arithmetic.prepare(file: file, codes: marker, budget: budget) { declaration(g, $0, tapped: false, ranks: ranks) }
+        return try Arithmetic.prepare(file: file, codes: marker, flow: true, budget: budget) { declaration(g, $0, tapped: false, ranks: ranks) }
     }
 
     /// The product whose element says the Compact (`Arithmetic.codes`).
@@ -198,15 +172,12 @@ final class MossDiT {
     // MARK: - The loop
 
     /// The tables of the reference's RoPE (`MossImageDiTProgram.rope`, `[sin | cos]` of 64 each) as the functions read
-    /// them: `[cos | cos]` and `[−sin | sin]`, rows `rows` of the table into `cos` and `sin` from their row 0.
+    /// them, `[rows, 64]` each, a pair's angle a column (the halves paired, `Aicode.Flow.Rotary.halves`): rows `rows` of
+    /// the table into `cos` and `sin` from their row 0.
     private func tables(_ table: [Float], rows: Range<Int>, into cos: UnsafeMutableRawPointer, _ sin: UnsafeMutableRawPointer) {
         let c = cos.assumingMemoryBound(to: Float.self), s = sin.assumingMemoryBound(to: Float.self), half = Self.hd / 2
         for (i, r) in rows.enumerated() {
-            for j in 0..<half {
-                let sn = table[r * Self.hd + j], cs = table[r * Self.hd + half + j]
-                c[i * Self.hd + j] = cs; c[i * Self.hd + half + j] = cs
-                s[i * Self.hd + j] = -sn; s[i * Self.hd + half + j] = sn
-            }
+            for j in 0..<half { (s[i * half + j], c[i * half + j]) = (table[r * Self.hd + j], table[r * Self.hd + half + j]) }
         }
     }
 
@@ -220,46 +191,42 @@ final class MossDiT {
         let table = MossImageDiTProgram(latentHeight: g.height, latentWidth: g.width, textLength: t).rope()
         tables(table, rows: 0..<g.sequence, into: await block.rows("cos"), await block.rows("sin"))
         tables(table, rows: g.image..<g.sequence, into: await block.rows("text-cos"), await block.rows("text-sin"))
-        // The masks in the element the attention reads: the text blocks' bf16, the sequence's the stream's.
+        // The masks in the element the attention reads, the stream's.
         let mask = await block.pointer("mask").assumingMemoryBound(to: UInt16.self), textMask = await block.pointer("text-mask").assumingMemoryBound(to: UInt16.self)
-        let masked = MossDiT.bf16(-1e4), sequenceMasked = arithmetic.shared ? Float16(-1e4).bitPattern : masked
-        for j in 0..<k { mask[j] = j < g.sequence ? 0 : sequenceMasked }
+        let masked = arithmetic.shared ? Float16(-1e4).bitPattern : MossDiT.bf16(-1e4)
+        for j in 0..<k { mask[j] = j < g.sequence ? 0 : masked }
         for j in 0..<p { textMask[j] = j < t ? 0 : masked }
-        try await block.call("embed-text", ["x": .rows("text-x")])
+        try await block.call("embed-text", arithmetic.shared ? ["x": .rows("text-x"), "x_factor": .rows("text-x_factor")] : ["x": .rows("text-x")])
         if tapped { boundaries["text_proj_out"] = await block.values("text-x", rows: 0..<t) }
         for (i, b) in Self.textBlocks.enumerated() {
             try await block.run(b, "text")
             if tapped { boundaries["text_block\(i)_out"] = await block.values("text-x", rows: 0..<t) }
         }
-        // The shared forms' embedded rows keep the text's: `enter` reads them at every evaluation.
-        if arithmetic.shared { await block.copy("text-x", rows: 0..<p, to: "e", at: g.image) }
     }
 
     /// **One evaluation**: the latent `[128, h, w]` at the told timestep (σ · 1000) to the velocity, `model_out` (not
     /// negated). Tapped, every boundary of the reference read into `boundaries`.
     func evaluate(_ latent: [Float], timestep: Float) async throws -> [Float] {
-        let (image, shared) = (g.image, arithmetic.shared)
+        let (image, guarded) = (g.image, arithmetic.shared)
         let s = MossImageDiTProgram.timeSinusoid(timestep), tp = await block.pointer("t").assumingMemoryBound(to: Float.self)
         for i in 0..<s.count { tp[i] = s[i] }
         let latentBytes = await block.pointer("latent")
         _ = latent.withUnsafeBytes { memcpy(latentBytes, $0.baseAddress!, $0.count) }
         // The text's rows after the image's, which the blocks overwrite in the stream.
-        if !shared { await block.copy("text-x", rows: 0..<g.palier, to: "x", at: image) }
+        await block.copy("text-x", rows: 0..<g.palier, to: "x", at: image)
+        if guarded { await block.copy("text-x_factor", rows: 0..<g.palier, to: "x_factor", at: image) }
         try await block.call("time")
-        try await block.call("embed-image", shared ? ["x": .rows("e")] : [:])
+        try await block.call("gains")
+        try await block.call("embed-image", guarded ? ["x": .rows("e")] : [:])
         if tapped {
             boundaries["time_embedding_out"] = await floats("time", count: Self.d)
-            let modulation = await floats("modulation", count: 6 * MossFunctions.gainRow)
-            boundaries["shared_modulation"] = (0..<6).flatMap { modulation[$0 * MossFunctions.gainRow ..< $0 * MossFunctions.gainRow + Self.d] }
+            boundaries["shared_modulation"] = await floats("modulation", count: 6 * Self.d)
             boundaries["head_modulation"] = await floats("head", count: 2 * Self.d)
-            boundaries["video_embed"] = await block.values(shared ? "e" : "x", rows: 0..<image)
+            boundaries["video_embed"] = await block.values(guarded ? "e" : "x", rows: 0..<image)
         }
-        if shared {
-            try await block.call("enter", ["x": .rows("e"), "y": .rows("x"), "y_factor": .rows("x_factor")])
-            try await gains()
-        }
+        if guarded { try await block.call("enter", ["x": .rows("e"), "y": .rows("x"), "y_factor": .rows("x_factor")]) }
         for (i, b) in Self.allBlocks.enumerated() {
-            try await block.run(b, "sequence")
+            try await block.run(b, "sequence", tapped: tapped && i == 0)
             if tapped {
                 if i == 0 { await tapBlock0() }
                 if [0, 1, 13, 27, 41].contains(i) { boundaries["block\(i)_out"] = await block.values("x", rows: 0..<g.sequence) }
@@ -271,22 +238,10 @@ final class MossDiT {
         return Array(UnsafeBufferPointer(start: await block.pointer("velocity").assumingMemoryBound(to: Float.self), count: latent.count))
     }
 
-    /// The modulation's rows as the shared forms read them (`MossShared.gains`): each gate over G, the least power of
-    /// two at or past its row's largest magnitude, read here off the modulation's bf16 row.
-    private func gains() async throws {
-        let d = Self.d, modulation = await block.pointer("modulation").assumingMemoryBound(to: UInt16.self)
-        for (row, name) in [(2, "gate1_factor"), (5, "gate2_factor")] {
-            let top = (0..<d).reduce(Float(0)) { max($0, abs(Float(bitPattern: UInt32(modulation[row * MossFunctions.gainRow + $1]) << 16))) }
-            await block.pointer(name).assumingMemoryBound(to: Float16.self)[0] = Float16(Gate.factor(largest: top))
-        }
-        try await block.call("gains")
-    }
-
-    /// Block 0's boundaries inside: its projections (the shared forms' `qkv` true values), q after its norm, the
-    /// attention's out product, the feed-forward's two.
+    /// Block 0's boundaries inside: its projections, q after its norm, the attention's out product, the feed-forward's two.
     private func tapBlock0() async {
         let (s, d) = (g.sequence, Self.d)
-        let qkv = await block.values(arithmetic.shared ? "qkv" : "qkv_out", rows: 0..<s)
+        let qkv = await block.values("qkv_out", rows: 0..<s)
         for (i, name) in ["block0_q_out", "block0_k_out", "block0_v_out"].enumerated() {
             boundaries[name] = (0..<s).flatMap { r in qkv[(r * 3 * d + i * d)..<(r * 3 * d + (i + 1) * d)] }
         }

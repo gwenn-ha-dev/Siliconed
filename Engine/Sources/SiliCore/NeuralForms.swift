@@ -3,7 +3,7 @@ import Foundation
 /// **The shared forms' pieces that several transformers write the same** (`Neural.swift`'s forms put together): a
 /// product's input rotated under its target, the product on codes (int8 × int8 on the GPU, q64 on the ANE) or on
 /// halves with its low-rank path, a head's RMS norm of a guarded
-/// value, a LayerNorm without affine in f16, an update through a gate held as (ĝ, G), the exact GELU of a true value
+/// value, a LayerNorm without affine in f16, the exact GELU of a true value
 /// within f16's range. Each the very graph its clients wrote: the same values to the bit.
 extension Aicode.Block {
     /// **t rotated under a product's target**: t under 2^`e0` (F₀; nil, t as it is, F₀ = 1), rotated, under the target
@@ -38,12 +38,6 @@ extension Aicode.Block {
     public func layerNorm16(_ x: Int, _ xf: Int, eps: Double) -> Int {
         let u = scale("mul", x, 0x1p-14)
         return norm(binary(.sub, u, meanLast(u)), eps: eps, factors: [xf, scalar(0x1p14, .f16)])
-    }
-
-    /// **An update through a gate held as (ĝ, G)** — ĝ = g / G within 1, G a power of two (`Gate.factor`) — into the
-    /// stream (x̂, X): the update p under `factors`, ĝ · p under them and G (`residual16(_:_:plus:factors:)`).
-    public func gated16(_ x: Int, _ xf: Int, plus p: Int, gate: Int, gateFactor: Int, factors: [Int]) -> (value: Int, factor: Int) {
-        residual16(x, xf, plus: binary(.mul, p, gate), factors: factors + [gateFactor])
     }
 
     /// **The exact GELU (erf) of a true value z in f16**: GELU(clip(z, ±16)) + max(z − 16, 0) — Φ is 1 or 0 in f16 past
@@ -85,14 +79,5 @@ extension Aicode.Module {
         let rows = shape.reduce(1, *) / out
         let low = b.lowRank(b.reshape(y, [rows, out]), b.reshape(input, [rows, inn]), down: argument(name + "_down"), up: part(argument(name + "_up")))
         return b.reshape(low, shape)
-    }
-}
-
-/// **A gate held as (ĝ, G)**: G the least power of two at or past the gate's largest magnitude, within f16's normal
-/// exponents (2⁻¹⁴ to 2¹⁵), 1 for a gate of zeros — so that ĝ = g / G is within 1 and exact past G's division.
-public enum Gate {
-    public static func factor(largest top: Float) -> Float {
-        let e = top > 0 ? min(max(Int(Foundation.log2(top).rounded(.up)), -14), 15) : 0
-        return Float(sign: .plus, exponent: e, significand: 1)
     }
 }
