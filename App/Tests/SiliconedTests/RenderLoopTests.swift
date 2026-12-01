@@ -169,6 +169,31 @@ final class RenderLoopTests: XCTestCase {
         XCTAssertEqual(Self.script.opened, [LoopParts.judged], "what was judged, opened")
     }
 
+    /// **The shared files are hashed once the render is judged** (`RenderLoop.judged`): not for a render B refuses or one
+    /// cancelled; for any other failure of the judgments, before it goes up — a damaged file found says so in its place.
+    func testTheSharedFilesAreHashedAfterTheJudgmentUnlessBRefuses() async throws {
+        var hashed = 0
+        /// The error `judged` throws, nil when it returns.
+        func failure(hash: () async throws -> Void, _ body: () async throws -> Int) async -> Error? {
+            do { _ = try await RenderLoop.judged(hash: hash, body); return nil } catch { return error }
+        }
+        let value = try await RenderLoop.judged(hash: { hashed += 1 }) { 3 }
+        XCTAssertEqual(value, 3)
+        XCTAssertEqual(hashed, 1, "judged: hashed")
+        for refusal in [EngineError.insufficientMemory(needed: 2 << 30, budget: 1 << 30), .cancelled] {
+            hashed = 0
+            let error = await failure(hash: { hashed += 1 }) { throw refusal }
+            XCTAssertNotNil(error)
+            XCTAssertEqual(hashed, 0, "\(refusal): nothing hashed")
+        }
+        hashed = 0
+        let other = await failure(hash: { hashed += 1 }) { throw DiTRefused() }
+        XCTAssertTrue(other is DiTRefused, "\(String(describing: other))")
+        XCTAssertEqual(hashed, 1, "another failure: hashed before it goes up")
+        let damaged = await failure(hash: { throw EngineError.corruptMap(file: "/vae") }) { throw DiTRefused() }
+        XCTAssertEqual(damaged as? EngineError, .corruptMap(file: "/vae"), "a damaged file said in its place")
+    }
+
     /// **What the loop holds beside its DiT is on the DiT's floor** (`RenderLoop.held`): a latent's bytes for the noise,
     /// the latent and a step's derivative, each page of the solver, each image of the batch already denoised, the image
     /// to start from, a variation's second draw.

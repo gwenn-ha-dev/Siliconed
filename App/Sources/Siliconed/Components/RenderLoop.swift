@@ -235,7 +235,9 @@ package enum RenderLoop {
         let totalStart = Date()
         // A decoding taken again (`keeping`): the latents its DiT left, decoded alone.
         if let kept = keeping.flatMap(KeptLatents.read) {
-            let decoder = try parts.admitDecoder(height: height, width: width, budget: MemoryBudget.machineCeiling())
+            let decoder = try await judged(hash: { try await Preflight.shared(model, cancellation: cancellation) { emit(.warning($0)) } }) {
+                try parts.admitDecoder(height: height, width: width, budget: MemoryBudget.machineCeiling())
+            }
             return try await decode(parts, kept, request, admitted, seeds: seeds, model: model, cancellation: cancellation, emit: emit) {
                 try await DecoderSession<Parts.Decoder>(decoder)
             }
@@ -246,29 +248,32 @@ package enum RenderLoop {
         try cancellation.check()
         emit(.stage(.text, image: 0))
         var timings = Engine.Timings()
-        let textStart = Date()
-        let tokens = try parts.tokens()
-        timings.tokenizer = Date().timeIntervalSince(textStart)
-        try cancellation.check()
         let schedule = denoising.sigmas(steps: steps)
         // A walk a stream, each over its own values of the latent and on its own σ.
         let streams = parts.streams(space, height: height, width: width, schedule: schedule)
         let count = streams.reduce(0) { $0 + $1.count }
         let host = held(values: count, request: request, images: seeds.count, encodes: parts.encodes)
-        // **The DiT and the decoder judged under B before any computation**, each on the floor the process comes back to:
-        // a render refused now, not after its text's minutes. The DiT by a task of its own, its functions built and named
-        // while the decoder is judged here: what its opening opens, nothing built twice.
-        let judging = Beside<Parts.Judged>(nil) { [p = UncheckedSendable(parts)] in
-            try p.value.admitDenoiser(height: height, width: width, pending: host)
+        // **The DiT and the decoder judged under B before any computation**, each on the floor the process comes back to,
+        // once the tokens give the DiT its shapes: a render refused now, not after its text's minutes. The DiT by a task
+        // of its own, its functions built and named while the decoder is judged here: what its opening opens, nothing
+        // built twice. Then the shared files hashed (`judged`).
+        let textStart = Date()
+        let (tokens, decoder, judged) = try await judged(hash: { try await Preflight.shared(model, cancellation: cancellation) { emit(.warning($0)) } }) {
+            let tokens = try parts.tokens()
+            timings.tokenizer = Date().timeIntervalSince(textStart)
+            try cancellation.check()
+            let judging = Beside<Parts.Judged>(nil) { [p = UncheckedSendable(parts)] in
+                try p.value.admitDenoiser(height: height, width: width, pending: host)
+            }
+            let decoder: Parts.Decoder.Admitted
+            do {
+                decoder = try parts.admitDecoder(height: height, width: width, budget: MemoryBudget.machineCeiling())
+            } catch {
+                await judging.join()
+                throw error
+            }
+            return (tokens, decoder, try await judging.get())
         }
-        let decoder: Parts.Decoder.Admitted
-        do {
-            decoder = try parts.admitDecoder(height: height, width: width, budget: MemoryBudget.machineCeiling())
-        } catch {
-            await judging.join()
-            throw error
-        }
-        let judged = try await judging.get()
         // The DiT opened from its judgment on, by a task of its own: its memory beside the family's last stage before it
         // where B holds both (`Stage.Ahead`), after it otherwise. A render that fails meanwhile stops it and waits for it:
         // nothing of it outlives the render. The decoder's judgment opened beside the DiT's last step.
@@ -389,6 +394,26 @@ package enum RenderLoop {
         return try await decode(parts, kept, request, admitted, seeds: seeds, model: model, cancellation: cancellation, emit: emit) {
             if let session { try await session.get() } else { try await DecoderSession<Parts.Decoder>(decoder) }
         }
+    }
+
+    /// **The render's judgments under B, then its shared files hashed once** (`hash`: `Preflight.shared`, up to 1.5 GB a
+    /// family): a render B refuses (`OverBudget`), or one cancelled, hashes nothing. Any other failure of the judgments —
+    /// a file they read, a tokenizer, a decoder's header — hashes them before it goes up, so that a damaged shared file
+    /// is removed and said (what `hash` throws) rather than failing every render at the same read.
+    static func judged<T>(hash: () async throws -> Void, _ body: () async throws -> T) async throws -> T {
+        let value: T
+        do {
+            value = try await body()
+        } catch {
+            switch EngineError(error) {
+            case .insufficientMemory, .cancelled: throw error
+            default:
+                try await hash()
+                throw error
+            }
+        }
+        try await hash()
+        return value
     }
 
     /// **What the loop holds beside its DiT, in bytes, that its footprint does not show when the DiT is planned**: latents
