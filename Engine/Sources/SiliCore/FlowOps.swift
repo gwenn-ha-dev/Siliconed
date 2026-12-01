@@ -247,7 +247,8 @@ extension Aicode.Flow {
     /// in the flow's element (`LowRank.write`): under the guard in f16, balanced so that `x · down` holds in f16, the
     /// path computed in f16; plain in bf16, the path computed in f32 (`Aicode.Block.lowRank`).
     private func lowRank(_ name: String, inn: Int, out: Int) -> (down: Int, up: Int)? {
-        guard case .tensor(let bytes)? = context.argument(name + "_down", .read) else { return nil }
+        guard case .tensor(let bytes, let lies)? = context.argument(name + "_down", .read) else { return nil }
+        precondition(lies == nil, "\(name): a low-rank path written in another format than the function's")
         let r = bytes / (inn * element.size)
         precondition(r > 0 && r * inn * element.size == bytes, "\(name)_down: \(bytes) bytes for \(inn) inputs")
         return (argument(name + "_down", Aicode.tensor([inn, r], element)), argument(name + "_up", Aicode.tensor([r, out], element)))

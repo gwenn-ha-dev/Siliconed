@@ -11,6 +11,7 @@ extension Block {
 
     /// The bytes of per-row tensor `name` from row `row` (a stream's current buffer, or its other), every call done.
     public func rows(_ name: String, from row: Int = 0, next: Bool = false) async -> UnsafeMutableRawPointer {
+        await plain(name)
         await settled()
         return stage.pointer(tensor(name, next: next)) + row * perRow[name]!.rowBytes
     }
@@ -22,6 +23,8 @@ extension Block {
     /// buffer each, `to`'s other under `next`), every call done: rows a pass computed set where another pass reads them.
     public func copy(_ name: String, rows range: Range<Int>, to: String, at row: Int, next: Bool = false) async {
         let (from, into) = Self.copied(perRow[name]!, rows: range, to: perRow[to]!, at: row, block: declaration.rows)
+        await plain(name)
+        await plain(to)
         await settled()
         memcpy(stage.pointer(tensor(to, next: next)) + into.lowerBound, stage.pointer(tensor(name, next: false)) + from.lowerBound, from.count)
     }

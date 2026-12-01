@@ -54,7 +54,9 @@ extension Aicode {
         public enum Argument: Sendable, Equatable {
             case rows(width: Int, element: Aicode.Element, count: Int, whole: Bool, factor: String?)
             case weight(shape: [Int], element: Aicode.Element, transposed: Bool)
-            case tensor(bytes: Int)
+            /// `lies`: the element a GPU beside the ANE in another format wrote it in (`Block.Declaration.beside`), read
+            /// by the ANE as its bytes (`Aicode.Block.rebuilt16`); nil, the emission's.
+            case tensor(bytes: Int, lies: Aicode.Element? = nil)
         }
 
         /// **How a step uses an argument**, as it asks after it: rows or a tensor read, or written (`kept`: a value under
@@ -69,9 +71,35 @@ extension Aicode {
         /// does not hold.
         public struct Context: @unchecked Sendable {
             public let argument: @Sendable (_ name: String, _ use: Use) -> Argument?
-            public init(_ argument: @escaping @Sendable (String, Use) -> Argument?) { self.argument = argument }
+            /// **A per-row tensor's rows the ANE holds**, in a GPU's function beside it in another format (`Beside`): nil,
+            /// none, or a function the ANE does not share.
+            public let beside: @Sendable (_ name: String) -> Beside?
+            public init(_ argument: @escaping @Sendable (String, Use) -> Argument?,
+                        beside: @escaping @Sendable (String) -> Beside? = { _ in nil }) {
+                self.argument = argument; self.beside = beside
+            }
             /// A table, for a step built by hand (a test's).
             public static func table(_ t: [String: Argument]) -> Context { Context { name, _ in t[name] } }
+        }
+
+        /// **The ANE's rows of a per-row tensor, in a GPU's function beside it** (`Block.Build.Beside`): its first `rows` of
+        /// the call (`whole`, of all its rows where the step reads it whole) in f16 under the guard — under their factor
+        /// where `factored`, its true value else —, the rest in the plain emission's element. Read and written as
+        /// `<name>@ane` and `<name>@ane.factor` beside `<name>`, its other rows: names the engine binds by `<name>`'s.
+        public struct Beside: Sendable, Equatable {
+            public let rows: Int, whole: Int
+            public let factored: Bool
+            public init(rows: Int, whole: Int, factored: Bool) { (self.rows, self.whole, self.factored) = (rows, whole, factored) }
+            static let mark = "@ane"
+            /// The name of the ANE's rows of `name`, and of their factor.
+            public static func neural(_ name: String) -> String { name + mark }
+            public static func factor(_ name: String) -> String { name + mark + ".factor" }
+            /// The name an argument of the ANE's rows is so named after, and whether it is their factor; nil, none.
+            public static func base(_ name: String) -> (name: String, factor: Bool)? {
+                if name.hasSuffix(mark) { return (String(name.dropLast(mark.count)), false) }
+                if name.hasSuffix(mark + ".factor") { return (String(name.dropLast(mark.count + 7)), true) }
+                return nil
+            }
         }
 
         public let emission: Emission
@@ -119,10 +147,15 @@ extension Aicode {
         func argument(_ local: String, _ type: Entry) -> Int {
             var name = local
             if let names {
-                guard let n = names[local] else { preconditionFailure("\(local): not met when its step was read alone") }
-                if let id = n.identity, let v = passed[id] { return conformed(v, to: type, local) }
-                precondition(n.argument != nil, "\(local): passed within, never written before it is read")
-                name = n.argument!
+                if let (base, factor) = Beside.base(local), names[local] == nil, let a = names[base]?.argument {
+                    // The ANE's rows of a name the function reads beside it (`Beside`): its argument's, so named.
+                    name = factor ? Beside.factor(a) : Beside.neural(a)
+                } else {
+                    guard let n = names[local] else { preconditionFailure("\(local): not met when its step was read alone") }
+                    if let id = n.identity, let v = passed[id] { return conformed(v, to: type, local) }
+                    precondition(n.argument != nil, "\(local): passed within, never written before it is read")
+                    name = n.argument!
+                }
             }
             if let v = read[name] {
                 precondition(block.types[v] == type, "\(name): read as \(Aicode.shape(type)), first as \(Aicode.shape(block.types[v]))")
@@ -177,6 +210,9 @@ extension Aicode {
             let n = whole ? count : rows
             let s = shape ?? [1, n, width]
             precondition(s.reduce(1, *) == n * width, "\(name): \(s) for \(n) rows of \(width)")
+            if let b = context.beside(name), (whole ? b.whole : b.rows) > 0, !isPassed(name) {
+                return Value(besideRows(name, b, rows: n, ane: whole ? b.whole : b.rows, width: width, element: element, shape: s))
+            }
             let u = argument(name, Aicode.tensor(s, element))
             guard let factor else { return Value(u) }
             precondition(emission.isGuarded, "\(name): a factor in the plain emission")
@@ -185,11 +221,42 @@ extension Aicode {
             return Value(u, factors: [castUnlessSame(argument(factor, Aicode.tensor([1, n, 1], fe)), to: .f16)])
         }
 
+        /// A name a fused function passes within: read as it was written, whatever the ANE holds.
+        private func isPassed(_ local: String) -> Bool {
+            guard let names, let id = names[local]?.identity else { return false }
+            return passed[id] != nil
+        }
+
+        /// **Rows read beside the ANE** (`Beside`): its `ane` first rows in f16, times their factor where they have one, in
+        /// f32, then in `element`; the GPU's after them in `element`; one value of `n` rows at `shape`, a true value.
+        private func besideRows(_ name: String, _ b: Beside, rows n: Int, ane: Int, width: Int, element: Aicode.Element, shape: [Int]) -> Int {
+            precondition(!emission.isGuarded, "\(name): the ANE's rows beside a GPU under the guard, its own format")
+            var t = castUnlessSame(argument(Beside.neural(name), Aicode.tensor([1, ane, width], .f16)), to: .f32)
+            if b.factored {
+                t = block.binary(.mul, t, castUnlessSame(argument(Beside.factor(name), Aicode.tensor([1, ane, 1], .f16)), to: .f32))
+            }
+            t = castUnlessSame(t, to: element)
+            if n > ane { t = block.concat([t, argument(name, Aicode.tensor([1, n - ane, width], element))], axis: 1) }
+            return Aicode.shape(block.types[t]).shape == shape ? t : block.reshape(t, shape)
+        }
+
         /// **Tensor `name`** at `shape`, in `element` (the emission's unless told: `element`). `wide`: f32 where the model
         /// computes it in f32 (plain; f16 under the guard, as ever). `bounded`: a true value bounded by construction, which
         /// the client knows and the flow cannot see (a `tanh` an edge computed): what the stream's update multiplies as it is.
         public func tensor(_ name: String, _ shape: [Int], _ element: Aicode.Element? = nil, wide: Bool = false, bounded: Bool = false) -> Value {
-            guard case .tensor(let bytes) = declared(name, .read) else { preconditionFailure("\(name): no tensor") }
+            guard case .tensor(let bytes, let lies) = declared(name, .read) else { preconditionFailure("\(name): no tensor") }
+            if let lies {
+                // Written by a plain GPU (its element, as it reads it), read by the ANE in f16.
+                let written = element ?? (wide ? .f32 : lies)
+                precondition(written.bytes(shape.reduce(1, *)) <= bytes, "\(name): \(shape) past its \(bytes) bytes")
+                switch written {
+                case .f16: return Value(argument(name, Aicode.tensor(shape, .f16)), bounded: bounded)
+                case .bf16:
+                    let raw = argument(name, Aicode.tensor(Array(shape.dropLast()) + [2 * shape.last!], .si8))
+                    return Value(block.rebuilt16(raw), bounded: bounded)
+                default: preconditionFailure("\(name): written in \(written), which the ANE reads not")
+                }
+            }
             let e = element ?? (wide && !emission.isGuarded ? .f32 : self.element)
             precondition(e.bytes(shape.reduce(1, *)) <= bytes, "\(name): \(shape) past its \(bytes) bytes")
             return Value(argument(name, Aicode.tensor(shape, e)), bounded: bounded)
@@ -214,7 +281,11 @@ extension Aicode {
         /// otherwise —, or a tensor.
         public func write(_ name: String, _ v: Value) {
             switch declared(name, .written(kept: !v.isTrue)) {
-            case .rows(_, let element, _, _, let factor):
+            case .rows(let width, let element, _, _, let factor):
+                if let b = context.beside(name), b.rows > 0 {
+                    writeBeside(name, real(v).unit, b, width: width, element: element)
+                    return
+                }
                 guard let factor else {
                     let u = castUnlessSame(real(v).unit, to: element)
                     output(name, u)
@@ -232,6 +303,26 @@ extension Aicode {
             case .weight:
                 preconditionFailure("\(name): a weight written")
             }
+        }
+
+        /// **Rows written beside the ANE** (`Beside`): its first rows brought under 2¹⁴ in f16 with their factor where the
+        /// tensor has one (its true value in f16 otherwise), the GPU's in `element`. A fused function passes the whole value.
+        /// What a GPU step writes for the ANE is f16's: an attention's output, a product of a norm's; the stream, which
+        /// passes 65 504, the engine converts itself (`Block.convert`).
+        private func writeBeside(_ name: String, _ u: Int, _ b: Beside, width: Int, element: Aicode.Element) {
+            precondition(!emission.isGuarded, "\(name): the ANE's rows beside a GPU under the guard, its own format")
+            if let names, let id = names[name]?.identity { passed[id] = u }
+            let all = Aicode.shape(block.types[u]).shape, n = all.reduce(1, *) / width
+            let flat = all == [1, n, width] ? u : block.reshape(u, [1, n, width])
+            let ane = block.slice(flat, axis: 1, start: 0, size: b.rows)
+            if b.factored {
+                let (unit, factor) = block.ranged16(castUnlessSame(ane, to: .f16), under: 14)
+                output(Beside.neural(name), castUnlessSame(unit, to: .f16))
+                output(Beside.factor(name), castUnlessSame(factor, to: .f16))
+            } else {
+                output(Beside.neural(name), castUnlessSame(ane, to: .f16))
+            }
+            if n > b.rows { output(name, castUnlessSame(block.slice(flat, axis: 1, start: b.rows, size: n - b.rows), to: element)) }
         }
 
         /// **What a check listens to** (`Block.Step.taps`): `v`'s true value into per-row tensor `name`, in its element —
@@ -253,6 +344,12 @@ extension Aicode {
                 if let w = written[local] { precondition(w == value, "\(local): written twice, two values"); return }
                 written[local] = value
                 outputs.append((local, value))
+                return
+            }
+            if let (base, factor) = Beside.base(local), names[local] == nil {
+                guard let a = names[base]?.argument else { return }
+                let name = factor ? Beside.factor(a) : Beside.neural(a)
+                if let i = outputs.firstIndex(where: { $0.0 == name }) { outputs[i].1 = value } else { outputs.append((name, value)) }
                 return
             }
             guard let n = names[local] else { preconditionFailure("\(local): not met when its step was read alone") }

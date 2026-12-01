@@ -20,6 +20,11 @@ extension Block {
         public var apart: Bool
         /// The steps' values (`values`): its element and its factor the engine's, told by the Flow steps (`Block.flowing`).
         public internal(set) var values = false
+        /// **Mixed** (`Declaration.beside`): an ANE's step reads or writes it, so that its ANE's rows are f16 under the
+        /// guard — under their factor `neuralFactor` where they have one — and its GPU's in the GPU's format: one buffer,
+        /// two bytes a value both ways.
+        public internal(set) var mixed = false
+        public internal(set) var neuralFactor: String?
         public init(_ name: String, width: Int, _ type: NDArray.ScalarType, next: String? = nil, factor: String? = nil, rows: Int? = nil,
                     apart: Bool = false) {
             self.name = name; self.width = width; self.type = type; self.next = next; self.factor = factor; self.rows = rows; self.apart = apart
@@ -73,8 +78,13 @@ extension Block {
         /// (`Declaration.neuralEdges`); false, the GPU's. The two differ on the Compact's codes: the GPU's products int8 ×
         /// int8 on the codes by pieces, the ANE's q64 on its copy `[in, out]` (`SharedWeights`).
         public let neural: Bool
-        public init(rows: Int, tapped: Bool = false, neural: Bool = false) {
-            self.rows = rows; self.tapped = tapped; self.neural = neural
+        /// **A GPU's function beside the ANE in another format** (`Declaration.beside`): the rows of its call the ANE holds
+        /// (`rows`), and of the pass (`whole`), each mixed tensor's first ones in f16 under the guard (`Aicode.Flow.Beside`).
+        /// Nil: none, or the same format.
+        public let beside: Beside?
+        public struct Beside: Sendable, Hashable { public let rows: Int, whole: Int }
+        public init(rows: Int, tapped: Bool = false, neural: Bool = false, beside: Beside? = nil) {
+            self.rows = rows; self.tapped = tapped; self.neural = neural; self.beside = beside
         }
     }
 
@@ -94,6 +104,8 @@ extension Block {
         }
         /// Each Flow step's context, by its name, the arguments as the block binds them (`Block.flowing`).
         var contexts: [String: Aicode.Flow.Context] = [:]
+        /// A Flow step's context in a GPU's function beside the ANE in another format (`Build.beside`).
+        var beside: (@Sendable (_ step: String, _ b: Build.Beside) -> Aicode.Flow.Context)?
         var shared: Bool { steps.contains { $0.unit == .either } }
         /// Its steps are written in Flow: the engine makes their modules.
         var flows: Bool { steps.contains { $0.body != nil } }
@@ -160,6 +172,17 @@ extension Block {
         /// the file's format, or under the guard; the ANE's always under the guard, on its copy of the codes. The client's
         /// word until the plan chooses it.
         public var emission: Aicode.Flow.Emission? = nil
+        /// **The ANE beside a GPU in another format** (`Block.flowing`): the GPU in the plain emission, the ANE under the
+        /// guard on its rows of the mixed tensors (`Rows.mixed`), its own weights where the GPU's differ (`ane.<name>`).
+        public internal(set) var beside = false
+        /// The per-row tensors a step of either unit reads or writes, and the weights it reads, as its trace tells them
+        /// (`Block.told`).
+        var touched: Set<String> = [], neuralWeights: Set<String> = []
+        /// **The float products the ANE reads from its own copy** beside a GPU in another format, by form (`copied`): bf16
+        /// `[in, out]` on the GPU, f16 in its copy, written a stretch at a time as the codes' are (`Block.copy`).
+        var neuralCopies: [String: Set<String>] = [:]
+        /// Whether form `form`'s weight `w` is a float product the ANE reads from its copy (a name may be codes in another).
+        func copied(_ form: String, _ w: String) -> Bool { neuralCopies[form]?.contains(w) ?? false }
         public init(_ name: String, rows: Int) { self.name = name; self.rows = rows }
 
         /// The forms its groups run, by name: the only ones built.
@@ -168,9 +191,9 @@ extension Block {
             return Set(groups.map(\.form)).sorted().map { byName[$0]! }
         }
         /// The rows the ANE may share: the tallest pass's shareable rows where a form used is shared, else 0 — and 0 where
-        /// the Flow forms are emitted plain: the ANE computes f16 alone.
+        /// the Flow forms are emitted plain and the ANE has no side of its own beside them (`beside`): it computes f16 alone.
         var shareable: Int {
-            if case .plain? = emission { return 0 }
+            if case .plain? = emission, !beside { return 0 }
             return used.contains(where: \.shared) ? passes.compactMap(\.shareable).map(\.count).max() ?? 0 : 0
         }
     }

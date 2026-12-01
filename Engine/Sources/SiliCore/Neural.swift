@@ -164,6 +164,30 @@ extension Aicode.Block {
         return (binary(.divide, t, f), f)
     }
 
+    /// **f16 values from the bytes of bf16 ones**, `[…, 2n]` read as int8 (low byte, high byte) to `[…, n]`, with no
+    /// `round`: what the ANE, which reads no bf16, makes of a tensor a GPU wrote in bf16. A byte b read as int8 is
+    /// b − 256 · [b ≥ 128], and [b ≥ 128] = min(max(−b, 0), 1), exact. Then the low byte's 7 bits m and its top bit (the
+    /// exponent's lowest), the high byte's sign and 7 exponent bits e₇; |w| = (128 + m) · (1 + top) / 512 · 2^(2 e₇ − 125),
+    /// the first factor in [¼, 1) with 9 significant bits, the power exact for 2 e₇ − 125 in [−14, 15] (`power16`), zero
+    /// under. Every f16 normal of |w| ≥ 2⁻¹⁴ comes out exact, one product of exact factors; under it, zero (the ANE
+    /// flushes subnormals); from 2¹⁵, wrong. Measured 01/12/2026 on the mini (`sonde-bf16-reconstruit-a-l-ane`): the 65 536
+    /// patterns at the bit of the f16 copy, the function whole on the ANE, ≈ 0.6 ns a value — dear on a matrix of
+    /// weights at every call, nothing on a row of a modulation.
+    public func rebuilt16(_ bytes: Int) -> Int {
+        let s = Aicode.shape(types[bytes]).shape, n = s.last! / 2, lead = Array(s.dropLast())
+        let pairs = reshape(cast(bytes, to: .f16), lead + [n, 2])
+        func byte(_ i: Int) -> Int { reshape(slice(pairs, axis: lead.count + 1, start: i, size: 1), lead + [n]) }
+        func top(_ v: Int) -> Int { scale("minimum", scale("maximum", scale("mul", v, -1), 0), 1) }
+        let (lo, hi) = (byte(0), byte(1)), (tl, th) = (top(lo), top(hi))
+        let m = binary(.add, lo, scale("mul", tl, 128)), e7 = binary(.add, hi, scale("mul", th, 128))
+        let q = scale("mul", binary(.mul, scale("add", m, 128), scale("add", tl, 1)), 1.0 / 512)
+        let e = scale("sub", scale("mul", e7, 2), 125)
+        let kept = scale("minimum", scale("maximum", scale("add", e, 15), 0), 1)
+        let p = binary(.mul, power16(scale("minimum", scale("maximum", e, -14), 15)), kept)
+        let sign = scale("add", scale("mul", th, -2), 1)
+        return binary(.mul, binary(.mul, q, p), sign)
+    }
+
     /// m for p in (2^m, 2^(m+1)], p in [2⁻¹⁴, 65 504] (a peak), an exact integer in f16, with no `round`: the powers
     /// 2^k, k in [−16, 15], that p exceeds, counted, less 17. A step is (p − 2^k) over 2^k's ulp, clipped to [0, 1]: 0 or 1
     /// exactly, p past 2^k being past it by that ulp at least; the 16 under 1 compare p · 2¹⁰ with 2^(k+10), so that no

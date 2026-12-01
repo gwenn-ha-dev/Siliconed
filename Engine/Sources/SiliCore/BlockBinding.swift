@@ -76,9 +76,17 @@ extension Block {
     /// The views of function `f`'s arguments and results over rows from `start` (the ANE's: surfaces), but those of `skip`;
     /// a fused function's (`fused`, of its form's steps), each bound as its step binds it (`Fusion.Bound`).
     func views(_ f: String, start: Int, group: Group?, pass: Pass?, step: Step?, fused: (Fusion.Fused, Form)? = nil, call: [String: Bind],
-               neural: Bool, skip: Set<String> = [], written: inout Set<String>) -> (inputs: [String: View], outputs: [(String, View)]) {
+               neural: Bool, beside: Build.Beside? = nil, skip: Set<String> = [], written: inout Set<String>) -> (inputs: [String: View], outputs: [(String, View)]) {
         let sig = signatures[f]!, outputs = Set(sig.outputs.map(\.0))
+        let all = Set((sig.inputs + sig.outputs).map(\.0))
         func target(_ arg: String, input: Bool) -> Target {
+            // The ANE's rows of a mixed tensor in a GPU's function beside it (`Aicode.Flow.Beside`): `<arg>`'s, or their factor.
+            if let (base, factor) = Aicode.Flow.Beside.base(arg) {
+                guard case .rows(let t, let next, let whole) = target(base, input: input) else { preconditionFailure("\(f).\(arg): not rows") }
+                guard factor else { return .rows(t, next: next, whole: whole) }
+                guard let n = perRow[t]?.neuralFactor else { preconditionFailure("\(f).\(arg): \(t) has no factor on the ANE's rows") }
+                return .rows(n, next: next, whole: whole)
+            }
             guard let (fused, form) = fused else {
                 return resolver.resolve(arg, input: input, shadowed: input && outputs.contains(arg), group: group, pass: pass, step: step, call: call)
             }
@@ -88,8 +96,11 @@ extension Block {
         func view(_ arg: String, _ shape: [Int], _ type: NDArray.ScalarType, input: Bool) -> View {
             switch target(arg, input: input) {
             case .weight(let w):
-                // Codes the ANE reads from its copy; a weight of the same name in f16 (another form's) as it lies.
-                if neural && type == .int8 && copies.contains(w) { return stage.neuralView(Self.copy(w), shape, type) }
+                // Codes the ANE reads from its copy, and a float product beside a GPU in another format; a weight of the same
+                // name in f16 (another form's) as it lies.
+                if neural && (type == .int8 || declaration.copied(group?.form ?? "", w)), case let c = Self.copied(w, half: type != .int8), copies.contains(c) {
+                    return stage.neuralView(Self.copy(c), shape, type)
+                }
                 guard let p = held?.weights.weights[w] ?? stage.residents[w] else { preconditionFailure("\(f): no weight \(w)") }
                 return stage.view(p, shape)
             case .tensor(let t, let row):
@@ -97,9 +108,13 @@ extension Block {
                 return neural ? stage.neuralView(t, shape, type, bytes: offset) : stage.view(t, shape, type, bytes: offset)
             case .rows(let t, let next, let whole):
                 guard let r = perRow[t] else { preconditionFailure("\(f).\(arg): no per-row tensor \(t)") }
-                precondition(r.type == type, "\(f).\(arg): \(t) is \(r.type), the function reads \(type)")
+                // A mixed tensor's ANE's rows, in f16 on its two bytes a value (the ANE's, or a GPU's beside it); its other rows
+                // past them where both are read.
+                let ane = Aicode.Flow.Beside.base(arg) != nil
+                precondition(r.type == type || ((ane || neural) && r.mixed && type == .float16), "\(f).\(arg): \(t) is \(r.type), the function reads \(type)")
                 if !input && current[t] != nil && next { written.insert(t) }
-                let name = tensor(t, next: next), offset = whole ? 0 : start * r.rowBytes
+                let past = !ane && all.contains(Aicode.Flow.Beside.neural(arg)) ? beside.map { whole ? $0.whole : $0.rows } ?? 0 : 0
+                let name = tensor(t, next: next), offset = (whole ? past : start + past) * r.rowBytes
                 precondition(offset + shape.reduce(1, *) * Layout.element(type) <= (r.rows ?? declaration.rows) * r.rowBytes,
                              "\(f).\(arg): past the rows of \(t)")
                 return neural ? stage.neuralView(name, shape, type, bytes: offset) : stage.view(name, shape, type, bytes: offset)

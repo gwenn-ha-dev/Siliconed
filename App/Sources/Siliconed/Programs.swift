@@ -126,20 +126,19 @@ package struct ProgramError: Error, CustomStringConvertible {
 }
 
 /// **What a DiT computes in**, the same rule for every family: its map's weights and the Neural Engine switch. The
-/// Standard's own bf16 functions on the GPU alone (the switch off); the shared forms — the functions the GPU and the ANE
-/// both take, f16 under the guard (`SharedWeights`) — on the Compact's codes whatever the switch, on the Standard's
-/// weights rounded to f16 with it on (the ANE takes no bf16 at its borders); beside the ANE or not (`Block.Share`).
+/// file's format — the Standard's bf16, the Compact's codes int8 × int8 under bf16 activations, no guard on the GPU —;
+/// the shared forms — the functions the GPU and the ANE both take, f16 under the guard (`SharedWeights`) —; beside the
+/// ANE or not (`Block.Share`): in the file's format, a DiT written in Flow alone, the ANE under the guard on its rows
+/// (`Block.Declaration.beside`).
 package enum Arithmetic: Equatable, Sendable, CustomStringConvertible {
-    case standard
+    case file(codes: Bool, Block.Share)
     case shared(SharedWeights, Block.Share)
-    /// The Compact in the file's format: its codes int8 × int8 under bf16 activations, no guard, the GPU alone (`planned`).
-    case compact
 
     /// A map's with the Neural Engine or not: its products int8 codes (the Compact) or not. With it, the ANE's rows a
     /// control says (`CoreAI.neuralEngineRows`, 0 the GPU alone), else found in flight.
     package static func of(codes: Bool, neuralEngine: Bool) -> Arithmetic {
         if codes { return .shared(.codes, share(neuralEngine: neuralEngine)) }
-        return neuralEngine ? .shared(.half, share(neuralEngine: neuralEngine)) : .standard
+        return neuralEngine ? .shared(.half, share(neuralEngine: neuralEngine)) : .file(codes: false, .gpu)
     }
 
     /// The ANE's share under the switch: none; the rows a control says; found in flight.
@@ -148,10 +147,10 @@ package enum Arithmetic: Equatable, Sendable, CustomStringConvertible {
     }
 
     /// **What a DiT written in Flow computes in**: `format`, the one the engine fixes for the render, whatever the switch;
-    /// the switch gives the ANE its share in f16 only (in the file's format, none yet: the ANE takes no bf16 at its borders).
+    /// the switch gives the ANE its share in either (in the file's format, beside the GPU: `Block.Declaration.beside`).
     package static func planned(codes: Bool, neuralEngine: Bool, format: Block.Format) -> Arithmetic {
         switch format {
-        case .file: return codes ? .compact : .standard
+        case .file: return .file(codes: codes, share(neuralEngine: neuralEngine))
         case .f16: return .shared(codes ? .codes : .half, share(neuralEngine: neuralEngine))
         }
     }
@@ -162,7 +161,7 @@ package enum Arithmetic: Equatable, Sendable, CustomStringConvertible {
     static func taken(file: SafeTensors, codes marker: String, flow: Bool, _ declaration: (Arithmetic) -> Block.Declaration) throws -> Arithmetic {
         let (codes, neuralEngine) = (Self.codes(file, marker: marker), CoreAI.neuralEngineInForce)
         guard flow else { return of(codes: codes, neuralEngine: neuralEngine) }
-        let format = try CoreAI.format ?? Block.Format.chosen(declaration(codes ? .compact : .standard), files: [file])
+        let format = try CoreAI.format ?? Block.Format.chosen(declaration(.file(codes: codes, .gpu)), files: [file])
         return planned(codes: codes, neuralEngine: neuralEngine, format: format)
     }
 
@@ -223,7 +222,9 @@ package enum Arithmetic: Equatable, Sendable, CustomStringConvertible {
         if case .shared(let w, _) = self { w } else { .codes }
     }
     package var share: Block.Share {
-        if case .shared(_, let s) = self { s } else { .gpu }
+        switch self {
+        case .file(_, let s), .shared(_, let s): s
+        }
     }
     /// The residual stream's element, and the low-rank factors': f16 in the shared forms, bf16 in the file's format.
     package var element: NDArray.ScalarType { shared ? .float16 : .bfloat16 }
@@ -231,12 +232,11 @@ package enum Arithmetic: Equatable, Sendable, CustomStringConvertible {
     package var format: Block.Format { shared ? .f16 : .file }
 
     package var description: String {
-        switch self {
-        case .standard: "standard"
-        case .compact: "compact in the file's format"
-        case .shared(let w, let s):
-            (w == .codes ? "compact" : "standard in f16") + (s == .gpu ? "" : s == .inFlight ? ", the ANE in flight" : ", the ANE told")
+        let (name, s) = switch self {
+        case .file(let codes, let s): (codes ? "compact in the file's format" : "standard", s)
+        case .shared(let w, let s): (w == .codes ? "compact" : "standard in f16", s)
         }
+        return name + (s == .gpu ? "" : s == .inFlight ? ", the ANE in flight" : ", the ANE told")
     }
 }
 

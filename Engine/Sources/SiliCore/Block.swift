@@ -93,6 +93,9 @@ public final class Block: @unchecked Sendable {
     var warmRates: Stages.Rates?
     /// Every warm cycle's own seconds, in turn (`Block.Format.measured`: a block timed in each format).
     var warmSeconds: [Double] = []
+    /// The mixed streams' first rows in the ANE's format (`convert`): beside a GPU in another format, what the last pass
+    /// shared.
+    var besideRows = 0
     /// **What the block executed since its opening, over its span** (`Stages.Work`, told at its close): its calls' FLOP,
     /// its first call put on the stream, its last one's end as a wait read it (`settled`, an ANE call's own end).
     var worked = Stages.Flops(), firstCall: UInt64?, lastEnd: UInt64 = 0
@@ -189,17 +192,32 @@ public final class Block: @unchecked Sendable {
 
     /// The names of the stage's functions: the GPU's of a form's steps (`Fusion`), joined, at a call's rows; the ANE's
     /// at its unit, an edge.
-    static func gpu(_ form: String, _ steps: [String], _ rows: Int, tapped: Bool = false) -> String {
-        "\(form).\(steps.joined(separator: "+"))\(tapped ? "+taps" : "")-\(rows)"
+    static func gpu(_ form: String, _ steps: [String], _ rows: Int, tapped: Bool = false, beside: Build.Beside? = nil) -> String {
+        let b = beside.map { "~ane\($0.rows).\($0.whole)" } ?? ""
+        return "\(form).\(steps.joined(separator: "+"))\(tapped ? "+taps" : "")\(b)-\(rows)"
     }
     /// An ANE function at its unit.
     static func neural(_ form: String, _ step: String, _ unit: Int) -> String { "ane-\(form).\(step)@\(unit)" }
     static func edge(_ name: String) -> String { "edge-\(name)" }
-    /// A function's name less its rows: a step's at every height one name (`gpu`), an ANE's or an edge's as it is.
+    /// A function's name less its rows: a step's at every height one name (`gpu`) — beside the ANE in another format,
+    /// one name at every share —, an ANE's or an edge's as it is.
     static func unsized(_ name: String) -> String {
         guard !name.hasPrefix("edge-") && !name.hasPrefix("ane-"), let dash = name.lastIndex(of: "-"),
               name[name.index(after: dash)...].allSatisfy(\.isNumber) else { return name }
-        return String(name[..<dash])
+        let base = name[..<dash]
+        guard let mark = base.range(of: "~ane", options: .backwards) else { return String(base) }
+        return String(base[..<mark.upperBound])
+    }
+
+    /// **The ANE's rows a GPU call holds beside it in another format** (`Declaration.beside`, `Build.Beside`): those of
+    /// tile `t` under the pass's first `neural` rows, and the pass's (a step reading a tensor whole); nil where none — the
+    /// GPU's either function past them, a block whose ANE computes in the GPU's format, the ANE at no share.
+    static func beside(_ d: Declaration, _ f: Form, _ s: Range<Int>, _ p: Pass, neural: Int, tile t: Tile) -> Build.Beside? {
+        guard d.beside, neural > 0, f.shared, p.shareable != nil else { return nil }
+        let rows = min(max(p.rows.lowerBound + neural - t.start, 0), t.rows)
+        guard rows > 0 || unit(f, s) == .gpu else { return nil }
+        precondition(p.rows.lowerBound == 0, "\(p.name): the ANE's rows beside another format from the tensors' first")
+        return Build.Beside(rows: rows, whole: neural)
     }
 
     // MARK: - The calls' rows
@@ -263,6 +281,7 @@ public final class Block: @unchecked Sendable {
         let tapped: Bool
         let fused: Fusion.Fused?
         let emission: Aicode.Flow.Emission?
+        let beside: Build.Beside?
         var names: [String] { form.steps[steps].map(\.name) }
     }
 
@@ -277,8 +296,9 @@ public final class Block: @unchecked Sendable {
                 let beside = neural > 0 && f.shared && p.shareable != nil
                 func add(_ s: Range<Int>, neural: Int, tapped: Bool) {
                     for t in calls(d, f, s, p, neural: neural, unit: unit, cut: cut) {
-                        let spec = Spec(form: f, steps: s, rows: t.rows, tapped: tapped, fused: fusion.fused[s], emission: fusion.emission)
-                        all[gpu(f.name, spec.names, t.rows, tapped: tapped)] = spec
+                        let b = Self.beside(d, f, s, p, neural: neural, tile: t)
+                        let spec = Spec(form: f, steps: s, rows: t.rows, tapped: tapped, fused: fusion.fused[s], emission: fusion.emission, beside: b)
+                        all[gpu(f.name, spec.names, t.rows, tapped: tapped, beside: b)] = spec
                     }
                 }
                 for s in fusion.segments(beside: beside) { add(s, neural: neural, tapped: false) }
@@ -293,7 +313,7 @@ public final class Block: @unchecked Sendable {
 
     /// The module of a GPU call's function: its steps fused (a Flow form's), or its step's own (`Form.module`).
     static func module(_ spec: Spec) throws -> Aicode.Module {
-        let build = Build(rows: spec.rows, tapped: spec.tapped)
+        let build = Build(rows: spec.rows, tapped: spec.tapped, beside: spec.beside)
         if let fused = spec.fused { return try fusedModule(spec.form, spec.steps, fused, emission: spec.emission!, build: build) }
         precondition(spec.steps.count == 1, "\(spec.form.name): steps fused in a form a module a step")
         return try spec.form.module(spec.form.steps[spec.steps.lowerBound].name, build)

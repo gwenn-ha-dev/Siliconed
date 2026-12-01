@@ -59,7 +59,7 @@ package final class QwenImage21Loop {
 
     /// **The path of a DiT's arithmetic** (`Arithmetic`): the Standard's bf16; the shared forms otherwise, on the
     /// Compact's codes (beside the ANE or on the GPU alone) or the Standard's weights in f16.
-    static func path(_ a: Arithmetic) -> Path { a == .standard ? .bfloat : .shared }
+    static func path(_ a: Arithmetic) -> Path { a.shared ? .shared : .bfloat }
 
     static let layers = QwenImage21DiT.Config.published.layers
     static let d = QwenImage21Functions.d, hd = QwenImage21Functions.hd, heads = QwenImage21Functions.heads

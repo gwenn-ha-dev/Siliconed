@@ -7,7 +7,7 @@ import Metal
 extension Block {
     /// One GPU call put on the stream once the function's last is done: the task done when this one is, and its time;
     /// what it executes (`flops`) told at its end (`Stages.Throughput`).
-    private func encode(_ f: String, _ io: (inputs: [String: View], outputs: [(String, View)]), flops: Int) async throws -> Timing {
+    func encode(_ f: String, _ io: (inputs: [String: View], outputs: [(String, View)]), flops: Int) async throws -> Timing {
         if let m = marks[f] { _ = await m.value }
         // A buffer Core AI sees for the first time (a part of a surface made for this call, `Arena.part`) is read out of
         // the stream's order: the first pass of a block shared with the ANE read its GPU rows of a stream an edge had just
@@ -90,6 +90,7 @@ extension Block {
         let f = Self.edge(name), g = group.map { groups[$0]! } ?? held?.group
         let n = signatures[f]?.flops ?? 0, ordinal = groupRunning ?? traceGroup
         if declaration.neuralEdges.contains(name) {
+            precondition(!declaration.beside, "\(name): an edge of the ANE's beside a GPU in another format")
             executed(ane: n)
             await settled()
             let io = views(f, start: row, group: g, pass: nil, step: nil, call: bind, neural: true, written: &written)
@@ -102,6 +103,8 @@ extension Block {
             if traced { trace(.neuralEdge, name, group: ordinal, place: ordinal * Self.places - 1, rows: 0, flops: n, start: start, end: end) }
             return
         }
+        // The client's edges read and write a stream in the GPU's format.
+        if touchesStream(f, group: g, call: bind) { try await convert(to: 0) }
         executed(gpu: n)
         let timing = try await encode(f, views(f, start: row, group: g, pass: nil, step: nil, call: bind, neural: false, written: &written), flops: n)
         if traced { trace(.edge, name, group: ordinal, place: ordinal * Self.places - 1, rows: 0, flops: n, timing) }
@@ -208,6 +211,8 @@ extension Block {
         }
         do {
             try await before?()
+            // Beside a GPU in another format, the streams' rows as this pass shares them.
+            try await convert(to: neural)
             var afterGPU = true
             // The first call of the `gpu` function just put on, where it is two (`first`): its rows the ANE's first unit's.
             var firstDone: Task<UInt64, Never>? = nil, led = false
@@ -238,10 +243,11 @@ extension Block {
                 let taps = tapped && form.steps[seg].contains(where: \.taps), fused = fusions[form.name]!.fused[seg].map { ($0, form) }
                 let step = seg.count == 1 ? form.steps[seg.lowerBound] : nil, label = names.joined(separator: "+")
                 for (c, t) in Self.calls(declaration, form, seg, p, neural: neural, unit: ane, cut: cut).enumerated() {
-                    let f = Self.gpu(g.form, names, t.rows, tapped: taps)
+                    let b = taps ? nil : Self.beside(declaration, form, seg, p, neural: neural, tile: t)
+                    let f = Self.gpu(g.form, names, t.rows, tapped: taps, beside: b)
                     let n = signatures[f]?.flops ?? 0
                     executed(gpu: n)
-                    let io = views(f, start: t.start, group: g, pass: p, step: step, fused: fused, call: [:], neural: false, written: &written)
+                    let io = views(f, start: t.start, group: g, pass: p, step: step, fused: fused, call: [:], neural: false, beside: b, written: &written)
                     let timing = try await encode(f, io, flops: n)
                     if split && c == 0 { firstDone = timing.done }
                     if shared, case .inFlight = share {
@@ -290,6 +296,9 @@ extension Block {
 
     /// The name of the ANE's copy of the codes `w` (`places`).
     static func copy(_ w: String) -> String { "ane.\(w)" }
+    /// What a copy is known by (`copies`, a stretch's): the codes `w`'s, or the float product `w`'s in f16 (`half`), its
+    /// name another form may give codes.
+    static func copied(_ w: String, half: Bool) -> String { half ? w + ".f16" : w }
 
     /// **The ANE's copy of the codes, one each, written while the ANE is idle**: the ANE reads codes `[in, out]` only
     /// (`[out, in]` transposed at every call, a fixed cost, 0.54 to 0.87 × the rate on the M1 Pro), the GPU's int8 × int8
@@ -346,9 +355,11 @@ extension Block {
             let sig = signatures[Self.neural(g.form, s.name, unit)]!, outputs = Set(sig.outputs.map(\.0))
             // A weight read as codes (int8): a name may be codes in one form and f16 in another (a transformer whose file
             // leaves some blocks' products in bf16).
-            for (n, _, type) in sig.inputs where type == .int8 {
+            for (n, _, type) in sig.inputs where type == .int8 || type == .float16 {
                 if case .weight(let w) = resolver.resolve(n, input: true, shadowed: outputs.contains(n), group: g, pass: p, step: s, call: [:]),
-                   copies.contains(w) { all[all.count - 1].insert(w) }
+                   type == .int8 || declaration.copied(g.form, w), copies.contains(Self.copied(w, half: type != .int8)) {
+                    all[all.count - 1].insert(Self.copied(w, half: type != .int8))
+                }
             }
         }
         stretches[key] = all
@@ -365,12 +376,20 @@ extension Block {
         copier.add { await Self.write(stage, weights, names) }
     }
 
-    /// Each code of `names`, `[p, out, in / p]`, written `[1, in, out]` into its copy. Of the stage, never of the
-    /// block: a copy on the copier would hold the block past its owner. The stage outlives every copy put on the
-    /// copier: the block's `close` waits for them before it closes the stage.
+    /// Each code of `names`, `[p, out, in / p]`, written `[1, in, out]` into its copy; each float product, bf16 `[in, out]`,
+    /// rounded to f16 into its (`Weights.halves`: ≈ 1.9 ms a block of 117 MB at the codes' copy's rate on the mini, on paper).
+    /// Of the stage, never of the block: a copy on the copier would hold the block past its owner. The stage outlives every
+    /// copy put on the copier: the block's `close` waits for them before it closes the stage.
     private static func write(_ stage: Stage, _ weights: [String: Placed], _ names: Set<String>) async {
         for name in names.sorted() {
-            guard let p = weights[name] ?? stage.residents[name] else { preconditionFailure("\(name): no codes to copy") }
+            let w = name.hasSuffix(".f16") ? String(name.dropLast(4)) : name
+            guard let p = weights[w] ?? stage.residents[w] else { preconditionFailure("\(w): no codes to copy") }
+            if p.type == .bfloat16 {
+                precondition(p.shape.count == 2, "\(name): \(p.shape), not a product's [in, out]")
+                await Weights.halves(UnsafePointer(stage.arena.pointer(p.offset).assumingMemoryBound(to: UInt16.self)), count: p.shape.reduce(1, *),
+                                     into: stage.pointer(Self.copy(name)).assumingMemoryBound(to: UInt16.self))
+                continue
+            }
             precondition(p.type == .int8 && p.shape.count == 3, "\(name): \(p.shape) \(p.type), not codes by pieces")
             let from = UnsafePointer(stage.arena.pointer(p.offset).assumingMemoryBound(to: Int8.self))
             await Weights.transposedPieces(from, count: p.shape[0], out: p.shape[1], piece: p.shape[2],

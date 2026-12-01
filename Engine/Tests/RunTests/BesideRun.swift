@@ -1,0 +1,152 @@
+import CoreAI
+import Foundation
+@testable import SiliCore
+import Testing
+
+/// **The ANE beside a GPU in the file's format** (`Block.Declaration.beside`): a block of two groups, the Compact's way —
+/// one's product int8 codes, the other's of the same name bf16, two forms of the same steps —, its Flow steps plain in
+/// bf16 on the GPU (int8 × int8 under bf16 activations; bf16), under the guard on the ANE's rows: the ANE's product on
+/// its copy of the codes, or on its copy of the bf16 weight in f16 (`Block.copy`). Three steps: n = RMS(x) · s and
+/// y = x + g ⊙ (a · W) of either unit (a rotated before the codes, ConvRot), a = n / 2 the GPU's alone between them — it
+/// reads the ANE's rows of n in f16 under the guard and writes its rows of a so, the others in bf16
+/// (`Aicode.Flow.Beside`). Against the CPU in f64 from the same inputs, and the GPU alone in the same format. The bar,
+/// set before it ran: the int8 activations' and bf16's rounding through four products, 2 · 10⁻² of the CPU's, beside the
+/// ANE as alone.
+private struct Beside {
+    let rows: Int, d = 256
+    let x: [Float], gate: [Float], scale: [Float], codes: [Int8], scales: [Float], w: [Float]
+    let file: SafeTensors
+    var declaration: Block.Declaration
+
+    init(rows: Int) throws {
+        self.rows = rows
+        var rng = Seeded(state: 53)
+        let d = 256
+        x = rng.uniform(rows * d, -2...2)
+        gate = rng.uniform(d, -1...1)
+        scale = rng.uniform(d, 0.5...1.5)
+        codes = (0..<d * d).map { _ in Int8(Int(rng.next() * 255) - 127) }
+        scales = rng.uniform(d, 1e-3...4e-3)
+        w = rng.uniform(d * d, -0.1...0.1)
+        file = try SafeTensors(try weightsFile("beside-block-\(rows).safetensors", [
+            ("L.w.weight", "I8", [d, d], codes.map { UInt8(bitPattern: $0) }),
+            ("L.w.weight_scale", "F32", [d], scales.flatMap { v in withUnsafeBytes(of: v.bitPattern.littleEndian) { Array($0) } }),
+            ("B.w.weight", "BF16", [d, d], w.flatMap { v -> [UInt8] in let b = BFloat16Bits.rounded(v); return [UInt8(b & 0xFF), UInt8(b >> 8)] }),
+        ]))
+        var b = Block.Declaration("run-beside-block", rows: rows)
+        b.emission = .plain(.bf16)
+        b.perRow = [.values("x", width: d, next: "y"), .values("n", width: d), .values("a", width: d)]
+        b.tensors = [Stage.Tensor("gate", bytes: d * 2), Stage.Tensor("scale", bytes: d * 2)]
+        b.groups = [Block.Group("L", form: "codes", weights: [("w", "L.w.weight", .used)]), Block.Group("B", form: "float", weights: [("w", "B.w.weight", .used)])]
+        b.cycle = ["L", "B"]
+        b.passes = [Block.Pass("p", rows: 0..<rows, shareable: 0..<rows)]
+        b.forms = ["codes", "float"].map { Block.Form($0, steps: [
+            .init("norm") { f in f.write("n", f.modulate(f.rmsNorm(f.rows("x"), eps: 1e-6), scale: f.tensor("scale", [1, 1, d]), shift: nil)) },
+            .init("half", on: .gpu) { f in f.write("a", f.scaled(f.rows("n"), by: 0.5)) },
+            .init("mix") { f in f.write("y", f.update(f.rows("x"), plus: f.product(f.rows("a"), "w"), gate: f.tensor("gate", [1, 1, d]))) },
+        ]) }
+        declaration = b
+    }
+
+    /// The block opened at `share`, its inputs written.
+    func open(_ bench: Bench, _ share: Block.Share) async throws -> Block {
+        let block = try await Block.open(bench.device, declaration, files: [file], budget: 1 << 40, share: share)
+        for (name, values) in [("gate", gate), ("scale", scale)] {
+            let t = await block.pointer(name)
+            for c in 0..<d { t.assumingMemoryBound(to: UInt16.self)[c] = BFloat16Bits.rounded(values[c]) }
+        }
+        let p = await block.rows("x")
+        for i in 0..<rows * d { p.assumingMemoryBound(to: UInt16.self)[i] = BFloat16Bits.rounded(x[i]) }
+        return block
+    }
+
+    /// The CPU's after `turns` turns of both groups, in f64 from the inputs rounded to bf16: W the codes times their
+    /// scales, its input rotated (ConvRot); W the file's bf16.
+    func reference(turns: Int) -> [Float] {
+        func bf16(_ v: Float) -> Double { Double(BFloat16Bits.widened(BFloat16Bits.rounded(v))) }
+        var want = x.map(bf16)
+        let (g, s, wb) = (gate.map(bf16), scale.map(bf16), w.map(bf16))
+        for turn in 0..<2 * turns {
+            var next = want
+            for r in 0..<rows {
+                let row = Array(want[(r * d)..<((r + 1) * d)])
+                let rms = (row.reduce(0) { $0 + $1 * $1 } / Double(d) + 1e-6).squareRoot()
+                let a = (0..<d).map { row[$0] / rms * s[$0] / 2 }
+                let rotated = Runs.rotated(a.map { Float($0) }, n: d).map(Double.init)
+                for o in 0..<d {
+                    let p = turn % 2 == 0 ? (0..<d).reduce(0.0) { $0 + rotated[$1] * Double(codes[o * d + $1]) } * Double(scales[o])
+                        : (0..<d).reduce(0.0) { $0 + a[$1] * wb[o * d + $1] }
+                    next[r * d + o] = row[o] + g[o] * p
+                }
+            }
+            want = next
+        }
+        return want.map { Float($0) }
+    }
+}
+
+extension Runs {
+    /// The block told 512 of 1024 rows: two turns, the stream's ANE's rows converted where the pass begins, and back
+    /// where the CPU reads it (`Block.convert`).
+    @Test(.enabled(if: metalEnabled))
+    func theANEBesideTheFilesFormatIsTheGPUAlones() async throws {
+        let bench = try await Bench()
+        let measured = FileManager.default.temporaryDirectory.appendingPathComponent("this-mac-beside-\(UUID().uuidString).json")
+        let before = ThisMac.file
+        ThisMac.file = measured
+        defer { ThisMac.file = before; try? FileManager.default.removeItem(at: measured) }
+
+        let fixture = try Beside(rows: 1024)
+        func run(_ share: Block.Share) async throws -> (values: [Float], beside: Bool) {
+            let block = try await fixture.open(bench, share)
+            defer { await block.close() }
+            for _ in 0..<2 { for group in ["L", "B"] { try await block.run(group, "p") } }
+            return (await block.values("x", rows: 0..<fixture.rows), block.declaration.beside)
+        }
+        let reference = fixture.reference(turns: 2)
+        let alone = try await run(.gpu), beside = try await run(.told(512))
+        let (e0, e1, e2) = (relative(alone.values, reference), relative(beside.values, reference), relative(beside.values, alone.values))
+        print(String(format: "beside the file's format: the GPU alone %.2e, beside the ANE %.2e, one against the other %.2e", e0, e1, e2))
+        #expect(beside.beside, "the ANE's side told beside the GPU's plain emission")
+        #expect(e0 < 2e-2 && e1 < 2e-2, "alone \(e0), beside \(e1)")
+    }
+
+    /// **Every share bounded from the one read** (`Block.shared`), beside a GPU in the file's format, where the forms of
+    /// two shares are not kin (at none the steps group otherwise; a call wholly the ANE's or wholly the GPU's computes
+    /// otherwise than one across both): the block told one unit of 512 of 2048 rows, a turn run, then every count of
+    /// units admitted under an unbounded B — one left out is one with no estimate —, the share of none taken, its ANE's
+    /// functions let go, a turn run, one unit taken back, the ANE's loaded again, a turn run. The values against the
+    /// CPU's, under the same bar.
+    @Test(.enabled(if: metalEnabled))
+    func everyShareBesideTheFilesFormatIsBoundedByTheShareRead() async throws {
+        let bench = try await Bench()
+        let measured = FileManager.default.temporaryDirectory.appendingPathComponent("this-mac-shares-\(UUID().uuidString).json")
+        let before = ThisMac.file
+        ThisMac.file = measured
+        defer { ThisMac.file = before; try? FileManager.default.removeItem(at: measured) }
+
+        let fixture = try Beside(rows: 2048)
+        let block = try await fixture.open(bench, .told(512))
+        func turn() async throws { for group in ["L", "B"] { try await block.run(group, "p") } }
+        try await turn()
+        try await block.admit()
+        let (admitted, admissible) = await (block.admitted, block.admissible)
+        #expect(admissible == [1, 2, 3] && admitted == Set(admissible), "admitted \(String(describing: admitted)) of \(admissible)")
+
+        #expect(try await block.move(units: 0, keep: false) != nil, "the share of none refused")
+        let neural0 = await block.functions.keys.filter { $0.hasPrefix("ane-") }
+        #expect(await block.units == 0 && neural0.isEmpty, "at none, the ANE's functions held: \(neural0)")
+        try await turn()
+
+        #expect(try await block.move(units: 1, keep: false) != nil, "one unit refused, back from none")
+        let neural1 = await block.functions.keys.filter { $0.hasPrefix("ane-") }
+        #expect(await block.units == 1 && !neural1.isEmpty, "back at one unit, the ANE's functions not loaded")
+        try await turn()
+
+        let values = await block.values("x", rows: 0..<fixture.rows)
+        await block.close()
+        let e = relative(values, fixture.reference(turns: 3))
+        print(String(format: "beside the file's format, from one unit to none and back: %.2e", e))
+        #expect(e < 2e-2, "\(e)")
+    }
+}
