@@ -257,7 +257,10 @@ extension Aicode.Flow {
         let (shape, e, transposed) = weightArgument(name)
         if e == .si8 { return plainCodes(x, name, shape: shape, columns: columns) }
         let (inn, out) = transposed ? (shape[1], shape[0]) : (shape[0], shape[1])
-        let w = argument(name, Aicode.tensor([1] + shape, e))
+        // The weight read as it lies, `[in, out]` (or `[out, in]`): read `[1, in, out]` and reshaped inside the function,
+        // every product of a transformer's block at 4096 rows of 2048 lost 3.0 % (643 ms a step of 28 blocks against 624,
+        // `benchASecondFunctionByItsWeightsRead`, 01/12/2026 on the M5 Pro).
+        let w = argument(name, Aicode.tensor(shape, e))
         let xe = Aicode.shape(block.types[x]).element, xs = Aicode.shape(block.types[x]).shape
         // The product of the rows read as a matrix `[rows, in]`, its low-rank path on the same, the product straight into
         // the path's sum: one product, with a path or without, and Core AI adds the change to the product's f32 result,
@@ -265,7 +268,7 @@ extension Aicode.Flow {
         // products followed by a norm and a SwiGLU, every factor zero against no factor: 31 808 and 342 250 values of
         // bf16 in 4 million, 28/11 on the M5 Pro); a reshape between the product and the sum rounds the product first (a
         // client's check under a low-rank path at 512², 28/11: its output 2.03e-2 of the fp32 reference against 1.72e-2).
-        let rows = xs.dropLast().reduce(1, *), x2 = block.reshape(x, [rows, inn]), wx = castUnlessSame(block.reshape(w, shape), to: xe)
+        let rows = xs.dropLast().reduce(1, *), x2 = block.reshape(x, [rows, inn]), wx = castUnlessSame(w, to: xe)
         let n = columns?.count ?? out
         var y = transposed ? block.linear(x2, part(wx, columns, axis: 0))
             : block.matmul(x2, part(wx, columns), result: Aicode.tensor([rows, n], xe))

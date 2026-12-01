@@ -37,11 +37,11 @@ import Testing
         Dictionary(uniqueKeysWithValues: zip(m.argumentNames, m.body.arguments).map { ($0, Aicode.shape($1).shape) })
     }
 
-    /// Plain: the stream, the weights, the gate; no factor, no target; the outputs as written.
+    /// Plain: the stream, the weights as they lie (`[in, out]`), the gate; no factor, no target; the outputs as written.
     @Test func thePlainEmissionReadsWhatTheStepNames() {
         let m = Aicode.Flow.module(rows: 64, emission: .plain(.bf16), context: Self.context(.plain(.bf16)), Self.body)
         #expect(Set(m.argumentNames) == ["x", "p", "q", "gate"])
-        #expect(Self.arguments(m)["p"] == [1, 256, 256])
+        #expect(Self.arguments(m)["p"] == [256, 256])
         #expect(m.outputs.map(\.name) == ["a", "b", "y"])
         #expect(Aicode.shape(m.body.types[m.argumentNames.firstIndex(of: "x")!]).element == .bf16)
     }
