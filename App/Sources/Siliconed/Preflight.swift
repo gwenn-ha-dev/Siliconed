@@ -9,12 +9,11 @@ import Synchronization
 //     3. the format                      side ≥ 512, multiple of 16, and the family's own rules (its traits'
 //                                        multiple and longest side, `Format.check(…, family:)`)
 //     4. no other render                 `RenderLock.machine`, one for the machine, held for the whole render
-//     5. its shared files hashed once    those an older app left (`Installer.checkShared`): after the refusals that cost
-//                                        nothing, under the lock; one that is not the pinned bytes is removed, said
-//                                        (`sharedFileRemovedNotice`) and refused (`corruptMap`)
 //
-// The first that fails throws its `EngineError`. The memory is not among them: the engine plans the render under B before
-// its first computation, and refuses it there when no plan fits.
+// The first that fails throws its `EngineError`. The memory is not among them: the render loop judges its DiT and its
+// decoder under B before its first computation, and refuses it there when no plan fits (`RenderLoop.run`). **Its shared
+// files are hashed once after that judgment** (`shared`): those an older app left (`Installer.checkShared`), under the
+// lock; one that is not the pinned bytes is removed, said (`sharedFileRemovedNotice`) and refused (`corruptMap`).
 
 package enum Preflight {
 
@@ -24,18 +23,24 @@ package enum Preflight {
         try Format.check(width: width, height: height, family: card.family)
     }
 
-    /// **All five, for a model about to render**: the lock comes back held, released when dropped; `warn` hears why the
-    /// render runs unguarded when the system refuses it, and which shared file was removed. A hand-composed chain (no
-    /// library) has neither registry nor lock: its files are checked by its own constructors.
-    package static func run(_ model: Model, width: Int, height: Int, cancellation: Cancellation? = nil,
-                            warn: (String) -> Void) async throws(EngineError) -> RenderLock? {
+    /// **All four, for a model about to render**: the lock comes back held, released when dropped; `warn` hears why the
+    /// render runs unguarded when the system refuses it. A hand-composed chain (no library) has neither registry nor
+    /// lock: its files are checked by its own constructors.
+    package static func run(_ model: Model, width: Int, height: Int, warn: (String) -> Void) throws(EngineError) -> RenderLock? {
         guard let library = model.library else {
             try check(card: model.card, width: width, height: height, licenseAccepted: true)
             return nil
         }
         try check(card: model.card, width: width, height: height,
                   licenseAccepted: Licenses.implicit || library.isLicenseAccepted(model.card))
-        let lock = try RenderLock.acquire(RenderLock.machine, warn: warn)
+        return try RenderLock.acquire(RenderLock.machine, warn: warn)
+    }
+
+    /// **The shared files of `model`'s family hashed once** (`Installer.checkShared`), once B has judged the render
+    /// (`RenderLoop.judged`): one that is not the pinned bytes is removed, said to `warn` and refused (`corruptMap`).
+    /// A hand-composed chain (no library) has none.
+    package static func shared(_ model: Model, cancellation: Cancellation?, warn: (String) -> Void) async throws(EngineError) {
+        guard let library = model.library else { return }
         var installer = Installer(library: library)
         installer.journal = { _ in }
         installer.cancellation = cancellation
@@ -45,12 +50,11 @@ package enum Preflight {
             if case .corruptMap(let file?) = error { warn("\(sharedFileRemovedNotice): \(file)") }
             throw error
         }
-        return lock
     }
 }
 
 
-/// What a render says of a shared file removed before it (`Preflight.run`), followed by the file's path: the app says it
+/// What a render says of a shared file removed before it (`Preflight.shared`), followed by the file's path: the app says it
 /// in its own words (`AppState.journalLine`).
 package let sharedFileRemovedNotice = "A shared file of the model was not the published bytes: it was removed, and installing the model again downloads it alone"
 

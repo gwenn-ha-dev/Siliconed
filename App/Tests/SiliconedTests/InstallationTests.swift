@@ -451,7 +451,7 @@ final class InstallationTests: XCTestCase {
         XCTAssertEqual(told.withLock { $0 }.last, size)
     }
 
-    /// The shared files an older app left are taken on their size: hashed once before a render (`checkShared`), one
+    /// The shared files an older app left are taken on their size: hashed once a render is judged (`checkShared`), one
     /// that is not the pinned bytes is removed and refused, and the family is no longer installed. A version's own DiT
     /// and encoder are never among them (Z-Image's text encoder, 8 GB, is the Standard's).
     func testASharedFileOfTheRightSizeButWrongBytesIsRemoved() async throws {
