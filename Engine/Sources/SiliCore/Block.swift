@@ -10,7 +10,8 @@ import Metal
 /// calls on the stream ahead of the GPU, and shares the passes with the ANE.
 ///
 ///     a group      weights a form computes with (a layer), kept or read through the ring (`Stage`)
-///     a form       steps, each a function over rows (`either` unit, or the GPU's)
+///     a form       steps over rows (`either` unit, or the GPU's), grouped by the engine into the GPU's functions
+///                  (`Fusion`), the ANE's a step each
 ///     a pass       the rows a group's steps cover, the part the ANE may take (`shareable`, from the pass's first row)
 ///     an edge      a function called once (an embedding, a head), its rows from a given one; the GPU's or the ANE's
 ///
@@ -19,7 +20,7 @@ import Metal
 /// rows; a stream's current buffer, its `next` name the other); the group's own per-row tensor or tensor (`<group>.<name>`);
 /// a tensor.
 ///
-/// **Tall calls** (`calls`): a step of the GPU's is one call over the pass, a step of either unit one call over the rows
+/// **Tall calls** (`calls`): a function of the GPU's is one call over the pass, one of either unit one call over the rows
 /// past the ANE's; a call's height is its rows rounded up to 64, the rows past the pass computed and never read, so that
 /// no remainder takes a call of its own (measured 19/11 on the M5 Pro, a transformer of 6 billion bf16 weights on the
 /// GPU alone at 4128 rows: the 64-row remainder +0.13 s a cycle, tiles of 1024 beside the ANE +5 to +8 % on the GPU
@@ -133,6 +134,8 @@ public final class Block: @unchecked Sendable {
     var ratio: Double?
     var functions: [String: InferenceFunction]
     var signatures: [String: Signature]
+    /// Each form's functions of the GPU's rows (`Fusion`).
+    let fusions: [String: Fusion]
     let groups: [String: Group]
     let forms: [String: Form], passes: [String: Pass], perRow: [String: Rows]
     let resolver: Resolver
@@ -182,8 +185,11 @@ public final class Block: @unchecked Sendable {
         }
     }
 
-    /// The names of the stage's functions: a step's at a GPU call's rows, the ANE's at its unit, an edge.
-    static func gpu(_ form: String, _ step: String, _ rows: Int, tapped: Bool = false) -> String { "\(form).\(step)\(tapped ? "+taps" : "")-\(rows)" }
+    /// The names of the stage's functions: the GPU's of a form's steps (`Fusion`), joined, at a call's rows; the ANE's
+    /// at its unit, an edge.
+    static func gpu(_ form: String, _ steps: [String], _ rows: Int, tapped: Bool = false) -> String {
+        "\(form).\(steps.joined(separator: "+"))\(tapped ? "+taps" : "")-\(rows)"
+    }
     /// An ANE function at its unit.
     static func neural(_ form: String, _ step: String, _ unit: Int) -> String { "ane-\(form).\(step)@\(unit)" }
     static func edge(_ name: String) -> String { "edge-\(name)" }
@@ -215,28 +221,31 @@ public final class Block: @unchecked Sendable {
         }.filter { $0.start < rows.upperBound }
     }
 
-    /// **The GPU's calls of step `i` of form `f` over pass `p`, the ANE's first `neural` rows aside**: an `either` step's
-    /// past them, a `gpu` step's over the pass — in two where the ANE's next step reads it (`first`): the ANE's first
-    /// unit, then the rest.
-    static func calls(_ d: Declaration, _ f: Form, _ i: Int, _ p: Pass, neural: Int, unit: Int, cut: Int?) -> [Tile] {
-        let s = f.steps[i], limit = p.limit ?? d.rows
-        let from = s.unit == .either && f.shared && p.shareable != nil ? p.rows.lowerBound + neural : p.rows.lowerBound
-        guard let first = first(d, f, i, p, neural: neural, unit: unit) else { return calls(from..<p.rows.upperBound, cut: cut, limit: limit) }
+    /// The unit of a GPU function's steps: the GPU's where one of them is (alone, a function may hold both).
+    static func unit(_ f: Form, _ steps: Range<Int>) -> Unit { f.steps[steps].contains { $0.unit == .gpu } ? .gpu : .either }
+
+    /// **The GPU's calls of the function of steps `s` of form `f` over pass `p`, the ANE's first `neural` rows aside**:
+    /// an `either` function's past them, a `gpu` function's over the pass — in two where the ANE's next step reads it
+    /// (`first`): the ANE's first unit, then the rest.
+    static func calls(_ d: Declaration, _ f: Form, _ s: Range<Int>, _ p: Pass, neural: Int, unit: Int, cut: Int?) -> [Tile] {
+        let limit = p.limit ?? d.rows
+        let from = Self.unit(f, s) == .either && f.shared && p.shareable != nil ? p.rows.lowerBound + neural : p.rows.lowerBound
+        guard let first = first(d, f, s, p, neural: neural, unit: unit) else { return calls(from..<p.rows.upperBound, cut: cut, limit: limit) }
         return [Tile(start: from, rows: first)] + calls(from + first..<p.rows.upperBound, cut: cut, limit: limit)
     }
 
-    /// **The rows of the first call of a `gpu` step that leads to a step the ANE shares**, the `gpu` steps between them
-    /// included: its first unit's, so that the ANE runs its phase on that unit while the GPU computes the rest (`run`).
-    /// The `gpu` steps in a row are called alike, as a cut calls every step alike: a row's value one writes and the next
-    /// reads lies as the writer's call lays it (a transformer's queries heads first, `[1, heads, rows, hd]`: the attention
-    /// in two calls on queries written in one read another unit's rows — its output wrong, 26/11 on the M1 Pro). Nil where
-    /// the step is one call: the GPU alone, a pass that is not cut (a function computing across the rows it writes), no
-    /// shared step after the `gpu` steps. (Tried 19/11 on the mini, the ANE's rows first in one call and the rest in
-    /// another, under the marks that covered the calls after theirs (`SerialStream`): the ANE's next step waited for both,
-    /// 2.37 s a cycle at the best share against 2.31.)
-    static func first(_ d: Declaration, _ f: Form, _ i: Int, _ p: Pass, neural: Int, unit: Int) -> Int? {
-        guard neural > 0, d.cuts, f.shared, p.shareable != nil, f.steps[i].unit == .gpu, p.rows.count > unit,
-              f.steps[i...].first(where: { $0.unit != .gpu })?.unit == .either else { return nil }
+    /// **The rows of the first call of a `gpu` function that leads to a step the ANE shares**, the `gpu` functions between
+    /// them included: its first unit's, so that the ANE runs its phase on that unit while the GPU computes the rest (`run`).
+    /// The `gpu` functions in a row are called alike, as a cut calls every function alike: a row's value one writes and
+    /// the next reads lies as the writer's call lays it (a transformer's queries heads first, `[1, heads, rows, hd]`: the
+    /// attention in two calls on queries written in one read another unit's rows — its output wrong, 26/11 on the M1
+    /// Pro). Nil where the function is one call: the GPU alone, a pass that is not cut (a function computing across the
+    /// rows it writes), no shared step after the `gpu` ones. (Tried 19/11 on the mini, the ANE's rows first in one call
+    /// and the rest in another, under the marks that covered the calls after theirs (`SerialStream`): the ANE's next step
+    /// waited for both, 2.37 s a cycle at the best share against 2.31.)
+    static func first(_ d: Declaration, _ f: Form, _ s: Range<Int>, _ p: Pass, neural: Int, unit: Int) -> Int? {
+        guard neural > 0, d.cuts, f.shared, p.shareable != nil, Self.unit(f, s) == .gpu, p.rows.count > unit,
+              f.steps[s.lowerBound...].first(where: { $0.unit != .gpu })?.unit == .either else { return nil }
         return unit
     }
 
@@ -244,30 +253,48 @@ public final class Block: @unchecked Sendable {
     /// it. A `gpu` step waits for both units.
     static func phase(_ f: Form, _ i: Int) -> Int { f.steps[..<i].filter { $0.unit == .gpu }.count }
 
-    /// A GPU call's function: its form's step at its rows, tapped or not.
-    typealias Spec = (form: Form, step: String, rows: Int, tapped: Bool)
+    /// **A GPU call's function**: its form's steps `steps` at its rows, tapped or not; fused, its names (`Fusion`).
+    struct Spec: @unchecked Sendable {
+        let form: Form
+        let steps: Range<Int>
+        let rows: Int
+        let tapped: Bool
+        let fused: Fusion.Fused?
+        let emission: Aicode.Flow.Emission?
+        var names: [String] { form.steps[steps].map(\.name) }
+    }
 
-    /// **The GPU's functions of the steps at `neural` rows of the ANE's** (units of `unit`): every form used over every
-    /// pass, by name.
-    static func steps(_ d: Declaration, _ used: [Form], neural: Int, unit: Int, cut: Int?) -> [String: Spec] {
+    /// **The GPU's functions at `neural` rows of the ANE's** (units of `unit`): every function of every form used over
+    /// every pass — its steps grouped alone, or beside the ANE where it shares that pass (`Fusion`) —, by name; a block
+    /// declared tapped, in its tapped forms too (the GPU alone over every row).
+    static func steps(_ d: Declaration, _ used: [Form], fusions: [String: Fusion], neural: Int, unit: Int, cut: Int?) -> [String: Spec] {
         var all: [String: Spec] = [:]
         for f in used {
+            let fusion = fusions[f.name]!
             for p in d.passes where p.serves(f) {
-                for (i, s) in f.steps.enumerated() {
-                    for t in calls(d, f, i, p, neural: neural, unit: unit, cut: cut) { all[gpu(f.name, s.name, t.rows)] = (f, s.name, t.rows, false) }
-                    // A tapped run leaves the ANE: every row of the pass the GPU's, a step that taps in its tapped form.
-                    if d.tapped {
-                        for t in calls(d, f, i, p, neural: 0, unit: unit, cut: cut) { all[gpu(f.name, s.name, t.rows, tapped: s.taps)] = (f, s.name, t.rows, s.taps) }
+                let beside = neural > 0 && f.shared && p.shareable != nil
+                func add(_ s: Range<Int>, neural: Int, tapped: Bool) {
+                    for t in calls(d, f, s, p, neural: neural, unit: unit, cut: cut) {
+                        let spec = Spec(form: f, steps: s, rows: t.rows, tapped: tapped, fused: fusion.fused[s], emission: fusion.emission)
+                        all[gpu(f.name, spec.names, t.rows, tapped: tapped)] = spec
                     }
+                }
+                for s in fusion.segments(beside: beside) { add(s, neural: neural, tapped: false) }
+                // A tapped run leaves the ANE: every row of the pass the GPU's, a function whose steps tap in its tapped form.
+                if d.tapped {
+                    for s in fusion.alone { add(s, neural: 0, tapped: f.steps[s].contains(where: \.taps)) }
                 }
             }
         }
         return all
     }
 
-    /// The module of a GPU call's function.
+    /// The module of a GPU call's function: its steps fused (a Flow form's), or its step's own (`Form.module`).
     static func module(_ spec: Spec) throws -> Aicode.Module {
-        try spec.form.module(spec.step, Build(rows: spec.rows, tapped: spec.tapped))
+        let build = Build(rows: spec.rows, tapped: spec.tapped)
+        if let fused = spec.fused { return try fusedModule(spec.form, spec.steps, fused, emission: spec.emission!, build: build) }
+        precondition(spec.steps.count == 1, "\(spec.form.name): steps fused in a form a module a step")
+        return try spec.form.module(spec.form.steps[spec.steps.lowerBound].name, build)
     }
 
     /// The names of per-row tensor `r`'s buffers: its own, or a stream's two.
@@ -324,11 +351,12 @@ public final class Block: @unchecked Sendable {
 
     init(_ d: Declaration, stage: Stage, heights: [Height], height: Int, unit: Int, total: Int, units: Int, share: Share, key: String,
                  arithmetic: String, alone: Double?, shareable: Int, neuralRows: Set<String>, copies: Set<String>, named: Double,
-                 signatures: [String: Signature], forms: [String: Form], groups: [String: Group], resolver: Resolver) {
+                 signatures: [String: Signature], forms: [String: Form], fusions: [String: Fusion], groups: [String: Group], resolver: Resolver) {
         (declaration, self.stage, self.heights, self.height, self.unit, self.total, self.units, self.share) = (d, stage, heights, height, unit, total, units, share)
         (self.key, self.arithmetic, self.shareable, self.neuralRows) = (key, arithmetic, shareable, neuralRows)
         self.alone = alone
         (self.copies, self.named, self.signatures, self.forms, self.groups, self.resolver) = (copies, named, signatures, forms, groups, resolver)
+        self.fusions = fusions
         functions = stage.functions
         traced = stage.traced
         passes = Dictionary(uniqueKeysWithValues: d.passes.map { ($0.name, $0) })

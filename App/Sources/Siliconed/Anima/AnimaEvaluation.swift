@@ -3,7 +3,8 @@ import Foundation
 import Metal
 import SiliCore
 
-/// **Anima's DiT and its loop**: its functions at fixed shapes (`AnimaFunction`, `AnimaShared`), declared to the engine
+/// **Anima's DiT and its loop**: its edges' functions at fixed shapes (`AnimaFunction`), its block in Flow steps
+/// (`AnimaBlock`), declared to the engine
 /// as a block (`Block`: its stage under B, its calls bound and put ahead, the ANE's share), the loop in Swift.
 ///
 ///     once a prompt      context ×28: each block's cross keys and values, on its weights held (`Block.Group.held`)
@@ -14,15 +15,14 @@ import SiliCore
 /// masked (the reference's 512 rows, zeros past the prompt, are all attended: a context of 512 rows has no padding).
 ///
 /// **The residual stream** `x` is two buffers in turn; under the guard of f16 beside its row factors, in f32 at the
-/// edges (`f`: the embedder writes it, the final layer reads it), in f16 for the shared forms (`x_factor`): a block
-/// reads one buffer and writes the other. The padding's rows are held under a factor of 1: x̂ = 0 normalizes to 0, never to a NaN its keys would spread.
+/// edges (`f`: the embedder writes it, the final layer reads it), in f16 for the blocks (`x_factor`): a block reads one
+/// buffer and writes the other. The padding's rows are held under a factor of 1: x̂ = 0 normalizes to 0, never to a NaN its keys would spread.
 ///
-/// **The forms**: the Standard on the GPU alone, its blocks' bf16 in guarded forms, each `pre` then `post`; every other
-/// block in the shared forms (`AnimaShared`), a form a set of products on codes (the Compact's blocks 0 and 27 none, 1
-/// to 3 all but the MLP, the others all; the Standard beside the ANE none): **with the Neural Engine on**, the ANE pre,
-/// out, crossout and ffn on units of the image's first rows (`Block.Share`: a control's rows, or found in flight), the
-/// GPU the rest. The stream's factors pass from f32 to f16 entering block 0 and back before the final layer, every
-/// factor a power of two (exact), on the CPU, as the gates' factors are.
+/// **The blocks**: one form of Flow steps a set of products on codes (`AnimaBlock`; the Compact's blocks 0 and 27 none,
+/// 1 to 3 all but the MLP, the others all), emitted plain in bf16 for the Standard on the GPU alone, else under the
+/// guard: **with the Neural Engine on**, the ANE pre, out, crossout and ffn on units of the image's first rows
+/// (`Block.Share`: a control's rows, or found in flight), the GPU the rest. Under the guard the stream's factors pass
+/// from f32 to f16 entering block 0 and back before the final layer, every factor a power of two (exact), on the CPU.
 package final class AnimaEvaluation {
     typealias Path = AnimaFunction.Path
 
@@ -49,26 +49,18 @@ package final class AnimaEvaluation {
     static func block(_ i: Int) -> String { "blocks.\(i)" }
     static let blocks = (0..<layers).map(block)
 
-    /// The guarded forms' path: the Standard's bf16, f16 otherwise.
+    /// The edges' path: the Standard's bf16, f16 wherever the blocks are under the guard.
     static func path(_ a: Arithmetic) -> Path { a == .standard ? .bf16 : .f16 }
-
-    /// **The blocks the shared forms take**: every block but the Standard's on the GPU alone (bf16, the guarded forms) —
-    /// the Compact's beside the ANE or on the GPU alone, each product on its codes or its f16 weight (`AnimaShared`), the
-    /// Standard's beside the ANE in f16. On the GPU alone the Compact's blocks of codes went 10 % faster in the shared
-    /// forms than in the guarded ones, for 112 MiB more of arena (the M5 Pro at 1024², 22/11/2026).
-    static func sharedBlocks(_ a: Arithmetic) -> Set<Int> { a == .standard ? [] : Set(blocks.indices) }
 
     let g: Geometry
     let arithmetic: Arithmetic
     let path: Path
     let block: Block
-    /// Each block's products on codes, by their arguments' names; the blocks in the shared forms (none: the guarded
-    /// forms alone).
+    /// Each block's products on codes, by their arguments' names.
     let quantized: [Set<String>]
-    let sharedBlocks: Set<Int>
-    /// Block 0's branches written by its post (the oracle's boundaries; a check's alone).
+    /// Block 0's branches written by its steps out, crossout and ffn in a tapped run (the oracle's boundaries; a check's alone).
     let taps: Bool
-    /// Whether the stream's factors are the shared forms' (f16 `x_factor`), else the guarded forms' (f32 `f`).
+    /// Whether the stream's factors are the blocks' (f16 `x_factor`), else the edges' (f32 `f`).
     private var half = false
     /// What `evaluate` kept of its boundaries, by the oracle's names.
     package var tapped: [String: [Float]] = [:]
@@ -80,10 +72,9 @@ package final class AnimaEvaluation {
 
     private init(_ block: Block, _ g: Geometry, _ arithmetic: Arithmetic, quantized: [Set<String>], taps: Bool) async {
         (self.block, self.g, self.arithmetic, self.quantized, self.taps) = (block, g, arithmetic, quantized, taps)
-        (path, sharedBlocks) = (Self.path(arithmetic), Self.sharedBlocks(arithmetic))
-        let shared = sharedBlocks
+        path = Self.path(arithmetic)
         // The padding's rows under a factor of 1, in both buffers of each stream of factors.
-        for (name, f16) in [("f", false), ("x_factor", true)] where guarded && (!f16 || !shared.isEmpty) {
+        for (name, f16) in [("f", false), ("x_factor", true)] where guarded {
             for next in [false, true] {
                 let p = await block.rows(name, next: next)
                 for r in 0..<g.keys {
@@ -94,8 +85,8 @@ package final class AnimaEvaluation {
     }
 
     /// **The DiT of the file at `path` under B** (`budget`), in the work's arithmetic (`Arithmetic.block`): the Standard's
-    /// bf16; the Compact's shared forms (`sharedBlocks`), with the ANE's share when the Neural Engine is on. Opened from
-    /// what `admit` judged (judged here where nothing was).
+    /// bf16 on the GPU alone; else under the guard, with the ANE's share when the Neural Engine is on. Opened from what
+    /// `admit` judged (judged here where nothing was).
     package static func open(_ path: String, geometry: Geometry, taps: Bool = false, loras: LoRAStack = .none, budget: Int, pending: Int = 0,
                              admitted: Arithmetic.Admitted? = nil) async throws -> AnimaEvaluation {
         let file = try Self.file(path)
@@ -158,9 +149,10 @@ package final class AnimaEvaluation {
         }
     }
 
-    /// The stream's true value on the image's rows `[tokens, d]` (`Block.values`: x, or x̂ · X under the guard).
-    func streamValues() async -> [Float] {
-        await wide()
+    /// The stream's true value on the image's rows `[tokens, d]` (`Block.values`: x, or x̂ · X under the guard, X the
+    /// blocks' factors in f16, `x_factor`, brought from the edges' where they lie there).
+    func streamValues() async throws -> [Float] {
+        if guarded { try await halve() }
         return await block.values("x", rows: 0..<g.tokens)
     }
 
@@ -211,29 +203,23 @@ package final class AnimaEvaluation {
         write(latent, to: await block.pointer("latent"), as: .float32)
         half = false
         try await block.call("embed", factors)
-        if !taps.isEmpty { tapped["patch_embed_out"] = await streamValues() }
+        if !taps.isEmpty { tapped["patch_embed_out"] = try await streamValues() }
         for i in Self.blocks.indices {
             try await run(i)
-            if taps.contains(i) { tapped["block\(i)_out"] = await streamValues() }
+            if taps.contains(i) { tapped["block\(i)_out"] = try await streamValues() }
         }
         await wide()
         try await block.call("final", factors.merging(["shift": .row("final", 0), "scale": .row("final", 1)]) { a, _ in a })
         return await read("velocity", count: latent.count, as: .float32)
     }
 
-    /// **One block** over the image's rows: its weights (kept, or the ring's next use), its modulation, then — the
-    /// stream's factors and the gates' in the form's writing — its form's steps; the stream from one buffer to the other.
+    /// **One block** over the image's rows: its weights (kept, or the ring's next use), its modulation, then — under the
+    /// guard the stream's factors in f16 — its form's steps; the stream from one buffer to the other.
     func run(_ i: Int) async throws {
-        let shared = sharedBlocks.contains(i)
         try await block.run(Self.block(i), "image", before: {
             try await self.block.call("modulation")
-            if shared {
-                await self.gains()
-                try await self.halve()
-            } else {
-                await self.wide()
-            }
-        }, tapped: taps && i == 0 && shared)
+            if self.guarded { try await self.halve() }
+        }, tapped: taps && i == 0)
         if taps && i == 0 {
             for (name, tap) in [("attn1", "block0_attn1_out"), ("attn2", "block0_attn2_out"), ("ff", "block0_ff_out")] {
                 tapped[tap] = await block.values(name, rows: 0..<g.tokens)
@@ -248,12 +234,12 @@ package final class AnimaEvaluation {
         write(embedded, to: await block.pointer("embedded"), as: .float32)
         await setStream(x)
         try await run(0)
-        tapped["block0_out"] = await streamValues()
+        tapped["block0_out"] = try await streamValues()
     }
 
-    // MARK: - The shared forms' borders
+    // MARK: - The blocks' borders
 
-    /// The stream's factors as the edges read them (f32 `f`), from the shared forms' (f16): powers of two, exact.
+    /// The stream's factors as the edges read them (f32 `f`), from the blocks' (f16): powers of two, exact.
     private func wide() async {
         guard half else { return }
         let from = await block.rows("x_factor").assumingMemoryBound(to: Float16.self), to = await block.rows("f").assumingMemoryBound(to: Float.self)
@@ -261,8 +247,8 @@ package final class AnimaEvaluation {
         half = false
     }
 
-    /// The stream's factors as the shared forms read them (f16), from the edges' (f32). A factor under f16's
-    /// smallest normal — the embedded stream straight into a shared block 0, the Standard's beside the ANE: 2⁻¹⁵ at 512²
+    /// The stream's factors as the blocks read them (f16), from the edges' (f32). A factor under f16's smallest normal —
+    /// the embedded stream straight into block 0, the Standard's beside the ANE: 2⁻¹⁵ at 512²
     /// — is brought to 2⁻¹⁴, the power of two it lacks moved into its row of x̂ (exact while x̂ stays among f16's normals:
     /// x̂ lies within [2¹³, 2¹⁴]); a factor past 2¹⁵ (a stream past 2²⁹) is refused. Never a factor rounded.
     private func halve() async throws {
@@ -278,21 +264,5 @@ package final class AnimaEvaluation {
             to[r] = Float16(max(from[r], 0x1p-14))
         }
         half = true
-    }
-
-    /// The modulation's rows (`self`, `cross`, `mlp`: shift, 1 + scale, gate, f16) as the shared forms read them: each gate
-    /// over G, the least power of two at or past its row's largest magnitude (`AnimaShared.gains`).
-    private func gains() async {
-        let (d, w) = (Self.d, AnimaFunction.gainRow)
-        func at(_ name: String) async -> UnsafeMutablePointer<Float16> { await block.pointer(name).assumingMemoryBound(to: Float16.self) }
-        for (k, sublayer) in ["self", "cross", "mlp"].enumerated() {
-            let rows = await at(sublayer)
-            let top = (0..<d).reduce(Float(0)) { max($0, abs(Float(rows[2 * w + $1]))) }
-            let factor = Gate.factor(largest: top)
-            let gateFactor = await at("gate\(k + 1)_factor")
-            gateFactor[0] = Float16(factor)
-            let (shift, scale, gate) = (await at("shift\(k + 1)"), await at("scale\(k + 1)"), await at("gate\(k + 1)"))
-            for c in 0..<d { shift[c] = rows[c]; scale[c] = rows[w + c]; gate[c] = Float16(Float(rows[2 * w + c]) / factor) }
-        }
     }
 }

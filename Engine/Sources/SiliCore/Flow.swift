@@ -69,10 +69,14 @@ extension Aicode {
         public let emission: Emission
         /// The call's rows.
         public let rows: Int
-        /// A tapped run's function: `tap` writes.
-        public let tapped: Bool
-        /// The step's context.
-        let context: Context
+        /// A tapped run's function: `tap` writes (in a fused function, the step's own: `Part.tapped`).
+        public private(set) var tapped: Bool
+        /// The step's context (in a fused function, the step's own: `Part.context`).
+        private(set) var context: Context
+        /// **In a fused function** (`fused`), how the step under way meets each of its names (`Part.names`); the values its
+        /// steps wrote that a later one reads, by what they are in every call (`Name.identity`).
+        private var names: [String: Name]?
+        private var passed: [String: Int] = [:]
         public private(set) var module: Module
         /// The graph, for what the vocabulary does not say (an op of one client's alone): its values are `Value.unit`s.
         public var block: Aicode.Block { module.body }
@@ -102,8 +106,16 @@ extension Aicode {
 
         // MARK: - Arguments
 
-        /// The argument `name` of `type`: made at its first read (the first run), the module's after.
-        func argument(_ name: String, _ type: Entry) -> Int {
+        /// The argument `name` of `type`: made at its first read (the first run), the module's after. In a fused function,
+        /// a value an earlier step wrote is passed as it was written (`passed`), the rest read by its argument's name.
+        func argument(_ local: String, _ type: Entry) -> Int {
+            var name = local
+            if let names {
+                guard let n = names[local] else { preconditionFailure("\(local): not met when its step was read alone") }
+                if let id = n.identity, let v = passed[id] { return conformed(v, to: type, local) }
+                precondition(n.argument != nil, "\(local): passed within, never written before it is read")
+                name = n.argument!
+            }
             if let v = read[name] {
                 precondition(block.types[v] == type, "\(name): read as \(Aicode.shape(type)), first as \(Aicode.shape(block.types[v]))")
                 return v
@@ -224,11 +236,70 @@ extension Aicode {
             output(name, castUnlessSame(t, to: element))
         }
 
-        /// An output once: the same value written twice under one name (a factor three products share) is written once.
-        private func output(_ name: String, _ value: Int) {
-            if let w = written[name] { precondition(w == value, "\(name): written twice, two values"); return }
-            written[name] = value
-            outputs.append((name, value))
+        /// An output once: the same value written twice under one name (a factor three products share) is written once. In
+        /// a fused function, a value a later step reads is kept for it (`passed`), and written out only where a function
+        /// outside reads it (`Name.argument`): the last step's that writes it, what the arena held after the steps apart.
+        private func output(_ local: String, _ value: Int) {
+            guard let names else {
+                if let w = written[local] { precondition(w == value, "\(local): written twice, two values"); return }
+                written[local] = value
+                outputs.append((local, value))
+                return
+            }
+            guard let n = names[local] else { preconditionFailure("\(local): not met when its step was read alone") }
+            if let id = n.identity { passed[id] = value }
+            guard let name = n.argument else { return }
+            if let i = outputs.firstIndex(where: { $0.0 == name }) { outputs[i].1 = value } else { outputs.append((name, value)) }
+        }
+
+        /// A value passed within a fused function, read at `type`: the same elements, reshaped where the reader reads
+        /// them otherwise (a row's heads apart, `[1, rows, heads, hd]`, read `[1, rows, d]`).
+        private func conformed(_ v: Int, to type: Entry, _ local: String) -> Int {
+            guard block.types[v] != type else { return v }
+            let (have, want) = (Aicode.shape(block.types[v]), Aicode.shape(type))
+            precondition(have.element == want.element && have.shape.reduce(1, *) == want.shape.reduce(1, *),
+                         "\(local): passed as \(have), read as \(want)")
+            return block.reshape(v, want.shape)
+        }
+
+        // MARK: - Fused
+
+        /// **How a step of a fused function meets one of its names** (`Block.fusing`): `argument`, the function's argument
+        /// or output it is read from or written to (nil, an output no function outside reads, or a read always passed);
+        /// `identity`, what it is in every call of its form where a value is passed within (nil, never).
+        public struct Name: Sendable, Equatable {
+            public let argument: String?
+            public let identity: String?
+            public init(argument: String?, identity: String? = nil) { self.argument = argument; self.identity = identity }
+        }
+
+        /// A step of a fused function: its body over its own context, tapped or not, its names (`Name`).
+        public struct Part {
+            public let context: Context
+            public let tapped: Bool
+            public let names: [String: Name]
+            public let body: (Flow) throws -> Void
+            public init(context: Context, tapped: Bool, names: [String: Name], body: @escaping (Flow) throws -> Void) {
+                self.context = context; self.tapped = tapped; self.names = names; self.body = body
+            }
+        }
+
+        /// **One module of several steps' bodies** at `rows` in `emission`, run in order as one graph: what a step writes
+        /// that a later one reads passed as a value, never through an argument (`Name`).
+        public static func fused(rows: Int, emission: Emission, parts: [Part]) throws -> Module {
+            precondition(!parts.isEmpty, "no step to fuse")
+            func run(_ flow: Flow) throws {
+                for p in parts {
+                    (flow.context, flow.tapped, flow.names) = (p.context, p.tapped, p.names)
+                    try p.body(flow)
+                }
+            }
+            let probe = Flow(rows: rows, emission: emission, tapped: false, context: parts[0].context, arguments: nil)
+            try run(probe)
+            let flow = Flow(rows: rows, emission: emission, tapped: false, context: parts[0].context, arguments: probe.recording!)
+            try run(flow)
+            flow.module.outputs = flow.outputs.map { (name: $0.0, value: $0.1) }
+            return flow.module
         }
 
         // MARK: - The guard's factors

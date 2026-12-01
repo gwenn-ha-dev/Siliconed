@@ -20,11 +20,10 @@ extension AnimaEvaluation {
                            "m1": "mlp.layer1", "m2": "mlp.layer2"]
 
     /// Block i's function of `kind`: its own products on codes.
-    static func function(_ kind: AnimaFunction.Kind, _ path: Path, block q: Set<String>, rows: Int = 1, keys: Int = 0,
-                         context: Int = 0, taps: Bool = false, ranks: [String: Int] = [:]) -> AnimaFunction {
+    static func function(_ kind: AnimaFunction.Kind, _ path: Path, block q: Set<String>, context: Int = 0,
+                         ranks: [String: Int] = [:]) -> AnimaFunction {
         let own = q.intersection(AnimaFunction.products(kind)), adapted = AnimaFunction.adapted(kind)
-        return AnimaFunction(kind: kind, path: path, quantized: own, rows: rows, keys: keys, context: context, taps: taps,
-                             ranks: ranks.filter { adapted.contains($0.key) })
+        return AnimaFunction(kind: kind, path: path, quantized: own, context: context, ranks: ranks.filter { adapted.contains($0.key) })
     }
 
     // MARK: - The LoRAs
@@ -61,14 +60,25 @@ extension AnimaEvaluation {
         (name, key, path == .bf16 ? .bfloat16(joined: []) : .half)
     }
 
-    /// Block i's group in the guarded forms (the Standard's): its modulation, its self-attention, its cross-attention's
-    /// query and output, its MLP.
-    static func entries(block i: Int, _ path: Path) -> [Weights.Entry] {
-        func product(_ name: String) -> Weights.Entry { Self.product(name, "blocks.\(i)." + products[name]!, path, quantized: false) }
+    /// What product `name` reads under the guard: its codes where the block's file holds codes (`codes`), else its weight
+    /// in f16.
+    static func weights(_ name: String, codes: Set<String>) -> SharedWeights { codes.contains(name) ? .codes : .half }
+
+    /// **Block i's weights**: its modulation's, each product's in the arithmetic's form — the Standard's bf16 `[in, out]`;
+    /// under the guard its codes where the file holds codes (`codes`), else its weight rounded to f16 (`SharedWeights`),
+    /// and the target of the products of one input after them (`Recipe.target`, computed as the weights are read) —, the
+    /// heads' gains.
+    static func entries(block i: Int, _ arithmetic: Arithmetic, codes: Set<String>) -> [Weights.Entry] {
         let p = "blocks.\(i)."
-        return modulationEntries(block: i) + ["q", "k", "v", "o", "cq", "co", "m1", "m2"].map(product)
-            + [gain("q_norm", p + "self_attn.q_norm.weight", path), gain("k_norm", p + "self_attn.k_norm.weight", path),
-               gain("cq_norm", p + "cross_attn.q_norm.weight", path)]
+        var all = modulationEntries(block: i)
+        for name in ["q", "k", "v", "o", "cq", "co", "m1", "m2"] {
+            let key = p + products[name]!
+            all.append(arithmetic.shared ? weights(name, codes: codes).entry(name, key: key) : (name, key + ".weight", .bfloatTransposed))
+        }
+        if arithmetic.shared { all += AnimaBlock.products.map { (Aicode.Flow.target($0), "", .target($0)) } }
+        let path = Self.path(arithmetic)
+        return all + [gain("q_norm", p + "self_attn.q_norm.weight", path), gain("k_norm", p + "self_attn.k_norm.weight", path),
+                      gain("cq_norm", p + "cross_attn.q_norm.weight", path)]
     }
 
     /// Block i's modulation, bf16 on both paths: the one-row function widens it.
@@ -99,14 +109,10 @@ extension AnimaEvaluation {
 
     // MARK: - The declaration
 
-    /// The guarded form of a block (the Standard's, on the GPU alone: no product on codes; block 0's under taps, its
-    /// branches besides).
-    static func guardedForm(taps: Bool) -> String { "guarded" + (taps ? "-taps" : "") }
-
-    /// The shared form of a block whose products on codes are `q` (the cross keys' and values' apart: the context's edge).
-    static func sharedForm(_ q: Set<String>) -> String {
+    /// The form of a block whose products on codes are `q` (the cross keys' and values' apart: the context's edge).
+    static func form(_ q: Set<String>) -> String {
         let own = q.subtracting(["ck", "cv"]).sorted()
-        return "shared" + (own.isEmpty ? "" : "-" + own.joined(separator: "+"))
+        return "block" + (own.isEmpty ? "" : "-" + own.joined(separator: "+"))
     }
 
     /// The context's edge of a block whose products on codes are `q`.
@@ -115,74 +121,49 @@ extension AnimaEvaluation {
         return "context" + (own.isEmpty ? "" : "-" + own.joined(separator: "+"))
     }
 
-    /// The modulation's rows (`self`, `cross`, `mlp`: shift, 1 + scale, gate) as the guarded forms read them, a row each.
-    static let rows: [String: Block.Bind] = {
-        var all: [String: Block.Bind] = [:]
-        for (k, sublayer) in ["self", "cross", "mlp"].enumerated() {
-            for (j, gain) in ["shift", "scale", "gate"].enumerated() { all["\(gain)\(k + 1)"] = .row(sublayer, j) }
-        }
-        return all
-    }()
-
-    /// **The DiT's declaration**: its per-row tensors (the stream and its factors, q k v, the RoPE tables; in the shared
-    /// forms the steps' own; block 0's branches under taps), its other tensors (each block's cross keys and values its
-    /// own), the edges' weights read once, a group a block (its context products held), its forms, the image's pass.
+    /// **The DiT's declaration**: its per-row tensors (the stream, q k v, the RoPE tables, the steps' own; under the guard
+    /// each with its factor, and the edges' f32 factors `f`; block 0's branches under taps), its other tensors (each
+    /// block's cross keys and values its own), the edges' weights read once, a group a block (its context products
+    /// held), a form of Flow steps (`AnimaBlock`) a set of products on codes, the image's pass. The Standard's bf16 on the
+    /// GPU alone, emitted plain; every other arithmetic under the guard.
     static func declaration(_ g: Geometry, _ arithmetic: Arithmetic, quantized: [Set<String>], taps: Bool, ranks: [String: Int]) -> Block.Declaration {
-        let path = Self.path(arithmetic), shared = sharedBlocks(arithmetic)
+        let path = Self.path(arithmetic), guarded = arithmetic.shared
         let (k, c, e) = (g.keys, g.context, factorElement(path)), (bytes, gainRow) = (Layout.element(e), AnimaFunction.gainRow)
-        var n = Block.Declaration("Anima's DiT (\(path)\(shared.isEmpty ? "" : ", shared"), \(g.height)×\(g.width), \(k) keys)", rows: k)
-        n.perRow = [.init("x", width: d, e, next: "y", factor: path == .f16 ? "f" : nil), .init("q", width: d, e), .init("k", width: d, e),
-                    .init("v", width: d, e), .init("cos", width: hd / 2, .float32), .init("sin", width: hd / 2, .float32)]
-        if path == .f16 { n.perRow.append(.init("f", width: 1, .float32, next: "f_next")) }
-        if !shared.isEmpty {
-            n.perRow += [.init("x_factor", width: 1, .float16, next: "y_factor"), .init("qkv_factor", width: 1, .float16),
-                         .init("attended", width: d, .float16), .init("mid", width: d, .float16, factor: "mid_factor"), .init("mid_factor", width: 1, .float16),
-                         .init("mid2", width: d, .float16, factor: "mid2_factor"), .init("mid2_factor", width: 1, .float16),
-                         .init("cqh", width: d, .float16), .init("cq_factor", width: 1, .float16)]
-                + ["qh", "kh", "vh"].map { .init($0, width: d, .float16) }
+        var n = Block.Declaration("Anima's DiT (\(arithmetic), \(g.height)×\(g.width), \(k) keys)", rows: k)
+        n.emission = guarded ? .guarded(neural: false) : .plain(.bf16)
+        /// A per-row tensor of the steps' values, its factor under the guard; a factor's, one column of f16.
+        func values(_ name: String, factor: String? = nil, next: String? = nil) -> Block.Rows {
+            .init(name, width: d, e, next: next, factor: guarded ? factor : nil)
         }
-        // Block 0's branches: f32 from its guarded form, f16 from the shared forms (`AnimaShared`'s taps, a run tapped).
-        let listening = taps && shared.contains(0)
-        if taps { n.perRow += ["attn1", "attn2", "ff"].map { .init($0, width: d, listening ? .float16 : .float32) } }
-        n.tapped = listening
+        func factor(_ name: String, next: String? = nil) -> Block.Rows { .init(name, width: 1, .float16, next: next) }
+        n.perRow = [values("x", factor: "x_factor", next: "y"), values("q"), values("k"), values("v"),
+                    .init("cos", width: hd / 2, .float32), .init("sin", width: hd / 2, .float32),
+                    values("qh", factor: "qkv_factor"), values("kh", factor: "qkv_factor"),
+                    values("attended"), values("mid", factor: "mid_factor"), values("mid2", factor: "mid2_factor"), values("cqh", factor: "cq_factor")]
+        // Under the guard, the steps' factors, and the edges' stream of factors in f32 (`AnimaEvaluation.halve`).
+        if guarded {
+            n.perRow += [factor("x_factor", next: "y_factor"), factor("qkv_factor"), factor("mid_factor"), factor("mid2_factor"),
+                         factor("cq_factor"), .init("f", width: 1, .float32, next: "f_next")]
+        }
+        if taps { n.perRow += ["attn1", "attn2", "ff"].map { .init($0, width: d, .float32) } }
+        n.tapped = taps
         let latent = AnimaFunction.channels * g.height * g.width * 4
         var t: [(String, Int)] = [("latent", latent), ("t_freq", d * 4), ("temb", 3 * d * 4), ("embedded", d * 4), ("final", 2 * gainRow * bytes),
                                   ("mask", k * bytes), ("context", c * AnimaFunction.textDim * bytes), ("ctx_mask", c * bytes)]
-        t += ["self", "cross", "mlp"].map { ($0, 3 * gainRow * bytes) }
+        t += (1...3).flatMap { k in ["shift", "scale", "gate"].map { ("\($0)\(k)", d * bytes) } }
         t += blocks.flatMap { b in ["ctx_k", "ctx_v"].map { ("\(b).\($0)", c * d * bytes) } }
-        if !shared.isEmpty { t += AnimaShared.gains.map { ($0, d * 2) } + AnimaShared.gateFactors.map { ($0, 2) } }
         n.tensors = t.map { SiliCore.Stage.Tensor($0.0, bytes: $0.1) } + [SiliCore.Stage.Tensor("velocity", bytes: latent, .apart)]
             + blocks.indices.flatMap { LoRAStack.tensors(loraProducts(block: $0), ranks: ranks, element: e, prefix: "\(block($0)).") }
         n.residents = others(path)
-        func form(_ i: Int) -> String { shared.contains(i) ? sharedForm(quantized[i]) : guardedForm(taps: taps && i == 0) }
         n.groups = blocks.indices.map { i in
-            Block.Group(block(i), form: form(i), weights: shared.contains(i) ? AnimaShared.layer(i, codes: quantized[i]) : entries(block: i, path),
+            Block.Group(block(i), form: form(quantized[i]), weights: entries(block: i, arithmetic, codes: quantized[i]),
                         held: contextEntries(block: i, path, quantized: quantized[i]))
         }
         n.cycle = blocks
-        // The activations' q beside the product's weight q.
-        var made = Set<String>()
-        for i in blocks.indices where !shared.contains(i) && made.insert(form(i)).inserted {
-            let tapping = taps && i == 0
-            n.forms.append(Block.Form(form(i), steps: [.init("pre", on: .gpu), .init("post", on: .gpu, whole: ["k", "v"], bind: ["q": .rows("q")])],
-                                      bind: rows) { step, b in
-                step == "pre" ? function(.pre, path, block: [], rows: b.rows, ranks: ranks).module()
-                    : function(.post, path, block: [], rows: b.rows, keys: k, context: c, taps: tapping, ranks: ranks).module()
-            })
-        }
-        // A shared form a set of products on codes: the steps without products (heads, attention, cross) the same module in
+        // A form a set of products on codes: the steps without products (heads, attention, cross) the same module in
         // each, so the same compiled function (`Functions.name`: the module's digest).
-        for i in blocks.indices where shared.contains(i) && made.insert(form(i)).inserted {
-            let q = quantized[i]
-            n.forms.append(Block.Form(form(i), steps: [
-                .init("pre"), .init("heads", on: .gpu), .init("attention", on: .gpu, whole: ["k", "v"], bind: ["q": .rows("q"), "o": .rows("attended")]),
-                .init("out", bind: ["y": .rows("mid"), "y_factor": .rows("mid_factor")], taps: listening),
-                .init("cross", on: .gpu, bind: ["o": .rows("attended")]),
-                .init("crossout", bind: ["x": .rows("mid"), "x_factor": .rows("mid_factor"), "y": .rows("mid2"), "y_factor": .rows("mid2_factor")],
-                      taps: listening),
-                .init("ffn", bind: ["x": .rows("mid2"), "x_factor": .rows("mid2_factor")], taps: listening)]) { step, b in
-                AnimaShared.module(step + (b.tapped ? "-taps" : ""), rows: b.rows, keys: k, context: c, codes: q, ranks: ranks, neural: b.neural)
-            })
+        for name in Set(n.groups.map(\.form)).sorted() {
+            n.forms.append(Block.Form(name, steps: AnimaBlock.steps(keys: k, context: c, taps: taps)))
         }
         n.passes = [Block.Pass("image", rows: 0..<g.tokens, shareable: 0..<g.tokens)]
         n.edges["time"] = { _ in AnimaFunction(kind: .time, path: path).module() }

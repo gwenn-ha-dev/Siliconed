@@ -24,6 +24,9 @@ import Testing
     }
 
     /// The ANE's step: the stream and its factors in, the next out; `g` and the weight `w` read.
+    /// Each form a function a step (`Block.Fusion.apart`).
+    static func apart(_ forms: [Block.Form]) -> [String: Block.Fusion] { Dictionary(uniqueKeysWithValues: forms.map { ($0.name, .apart($0)) }) }
+
     static func module(rows: Int) -> Aicode.Module {
         var m = Aicode.Module(arguments: [("x", Aicode.tensor([1, rows, 4], .f16)), ("x_factor", Aicode.tensor([1, rows, 1], .f16)),
                                           ("g", Aicode.tensor([1, 1, 4], .f16)), ("w", Aicode.tensor([4, 4], .si8)), ("w_down", Aicode.tensor([4, 2], .f16))])
@@ -156,9 +159,9 @@ import Testing
         var d = Block.Declaration("two passes", rows: 256)
         d.forms = Self.declaration.forms
         d.passes = [Block.Pass("long", rows: 0..<256), Block.Pass("short", rows: 0..<64, forms: ["another"])]
-        #expect(Set(Block.steps(d, d.forms, neural: 0, unit: 64, cut: nil).keys) == Set(["pre", "heads", "attention"].map { Block.gpu("s", $0, 256) }))
+        #expect(Set(Block.steps(d, d.forms, fusions: Self.apart(d.forms), neural: 0, unit: 64, cut: nil).keys) == Set(["pre", "heads", "attention"].map { Block.gpu("s", [$0], 256) }))
         d.passes[1].forms = nil
-        #expect(Block.steps(d, d.forms, neural: 0, unit: 64, cut: nil).count == 6)
+        #expect(Block.steps(d, d.forms, fusions: Self.apart(d.forms), neural: 0, unit: 64, cut: nil).count == 6)
     }
 
     /// **The best share is on its unit's grid**: the cycle ran at 3072 rows; 1024's grid has 3.0 s at best, 512's 2.5 s
@@ -251,14 +254,14 @@ import Testing
         var d = Self.declaration
         d.forms[0].steps.append(.init("out"))
         let f = d.forms[0], p = d.passes[0]
-        #expect(Block.calls(d, f, 2, p, neural: 8, unit: 8, cut: nil) == [T(start: 0, rows: 8), T(start: 8, rows: 8)])
+        #expect(Block.calls(d, f, 2..<3, p, neural: 8, unit: 8, cut: nil) == [T(start: 0, rows: 8), T(start: 8, rows: 8)])
         // The `gpu` steps in a row called alike: a row's value lies as its writer's call lays it.
-        #expect(Block.calls(d, f, 1, p, neural: 8, unit: 8, cut: nil) == [T(start: 0, rows: 8), T(start: 8, rows: 8)])
-        #expect(Block.calls(d, f, 0, p, neural: 8, unit: 8, cut: nil) == [T(start: 8, rows: 8)])
-        #expect(Block.calls(d, f, 2, p, neural: 0, unit: 8, cut: nil) == [T(start: 0, rows: 16)])
-        #expect(Block.calls(d, f, 3, p, neural: 8, unit: 8, cut: nil) == [T(start: 8, rows: 8)])
+        #expect(Block.calls(d, f, 1..<2, p, neural: 8, unit: 8, cut: nil) == [T(start: 0, rows: 8), T(start: 8, rows: 8)])
+        #expect(Block.calls(d, f, 0..<1, p, neural: 8, unit: 8, cut: nil) == [T(start: 8, rows: 8)])
+        #expect(Block.calls(d, f, 2..<3, p, neural: 0, unit: 8, cut: nil) == [T(start: 0, rows: 16)])
+        #expect(Block.calls(d, f, 3..<4, p, neural: 8, unit: 8, cut: nil) == [T(start: 8, rows: 8)])
         d.cuts = false
-        #expect(Block.first(d, f, 2, p, neural: 8, unit: 8) == nil)
+        #expect(Block.first(d, f, 2..<3, p, neural: 8, unit: 8) == nil)
         // Two units of 256: the GPU's step 0.1 s on the first unit's rows, 0.4 on the rest; the GPU 0.5 + 0.3, the ANE
         // 0.1, then its first unit (0.25) beside the rest (0.4), then its second (0.25).
         let pass: [C] = [C(kind: .fixed, step: "attention", phase: 0, rows: 256, seconds: 0.1, first: true),
@@ -340,13 +343,13 @@ import Testing
         d.forms[0].steps[1].taps = true
         d.passes = [d.passes[0]]
         let used = [d.forms[0]]
-        let plain = Block.steps(d, used, neural: 8, unit: 8, cut: nil)
+        let plain = Block.steps(d, used, fusions: Self.apart(used), neural: 8, unit: 8, cut: nil)
         #expect(plain.keys.sorted() == ["s.attention-16", "s.heads-16", "s.pre-8"] && plain.values.allSatisfy { !$0.tapped })
         d.tapped = true
-        let tapped = Block.steps(d, used, neural: 8, unit: 8, cut: nil)
+        let tapped = Block.steps(d, used, fusions: Self.apart(used), neural: 8, unit: 8, cut: nil)
         #expect(tapped.keys.sorted() == ["s.attention-16", "s.heads+taps-16", "s.heads-16", "s.pre-16", "s.pre-8"])
         #expect(tapped["s.heads+taps-16"]?.tapped == true && tapped["s.heads-16"]?.tapped == false && tapped["s.pre-16"]?.tapped == false)
-        #expect(Block.gpu("s", "heads", 16, tapped: true) == "s.heads+taps-16" && Block.gpu("s", "heads", 16) == "s.heads-16")
+        #expect(Block.gpu("s", ["heads"], 16, tapped: true) == "s.heads+taps-16" && Block.gpu("s", ["heads"], 16) == "s.heads-16")
         #expect(Block.Build(rows: 16).tapped == false)
     }
 
@@ -368,7 +371,7 @@ import Testing
     }
 
     /// A per-row tensor of each group, of its own rows: `<group>.<name>`, named or bound by its name, off the ANE's surfaces; a pass's calls stop at its
-    /// limit; a run's steps stop at `until`.
+    /// limit; a run's functions stop at `until`.
     @Test func aTensorOfEachGroupAndAPassOfItsOwnLimit() {
         var d = Self.declaration
         d.groups.append(Block.Group("M", form: "s", weights: []))
@@ -382,11 +385,11 @@ import Testing
         #expect(placed["L.kp"]?.bytes == 6 * 4 * 2 && placed["M.kp"]?.place == .heap && placed["kp"] == nil)
         #expect(r.resolve("kp", input: true, group: d.groups[1], pass: d.passes[1], step: d.forms[0].steps[2], call: [:]) == .rows("M.kp", next: false, whole: false))
         #expect(r.resolve("k", input: true, group: d.groups[1], pass: d.passes[1], step: nil, call: ["k": .rows("kp")]) == .rows("M.kp", next: false, whole: false))
-        let called = Block.steps(d, [d.forms[0]], neural: 0, unit: 64, cut: nil)
-        #expect(called[Block.gpu("s", "heads", 16)] != nil && called[Block.gpu("s", "heads", 12)] != nil)
+        let called = Block.steps(d, [d.forms[0]], fusions: Self.apart([d.forms[0]]), neural: 0, unit: 64, cut: nil)
+        #expect(called[Block.gpu("s", ["heads"], 16)] != nil && called[Block.gpu("s", ["heads"], 12)] != nil)
         #expect(Block.calls(0..<10, cut: nil, limit: 12) == [Block.Tile(start: 0, rows: 12)] && Block.calls(0..<10, cut: nil, limit: 10) == [Block.Tile(start: 0, rows: 10)])
-        #expect(Block.steps(of: d.forms[0], until: "heads").map(\.element.name) == ["pre", "heads"])
-        #expect(Block.steps(of: d.forms[0], until: nil).count == 3)
+        let apart = Block.Fusion.apart(d.forms[0]).alone
+        #expect(Block.segments(apart, of: d.forms[0], until: "heads") == [0..<1, 1..<2] && Block.segments(apart, of: d.forms[0], until: nil).count == 3)
     }
 }
 

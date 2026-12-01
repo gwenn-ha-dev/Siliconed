@@ -33,13 +33,6 @@ extension Block {
         return nil
     }
 
-    /// The steps `run` takes, with their places in the form: all, or up to the one named `until`.
-    static func steps(of form: Form, until: String?) -> [(offset: Int, element: Step)] {
-        let all = Array(form.steps.enumerated())
-        guard let until, let last = form.steps.firstIndex(where: { $0.name == until }) else { return all }
-        return Array(all[...last])
-    }
-
     /// **A call of a pass beside the ANE, timed**: the ANE's (a unit); the GPU's past the ANE's rows, in a phase beside
     /// it (`phase`); the GPU's of a `gpu` step.
     struct Timed {
@@ -206,10 +199,10 @@ extension Block {
     /// of, copied: nothing of the block is read while it runs.
     func weigh() {
         guard admitted == nil, weighing == nil else { return }
-        let (d, base, unit, cut, range) = (declaration, base, unit, cut, admissible)
+        let (d, fusions, base, unit, cut, range) = (declaration, fusions, base, unit, cut, admissible)
         let inFlight = stage.plan.declaration.inFlight
         let forms = Task.detached(priority: .userInitiated) {
-            try? range.map { try Self.form(d, base: base, units: $0, unit: unit, cut: cut, inFlight: inFlight) }
+            try? range.map { try Self.form(d, fusions: fusions, base: base, units: $0, unit: unit, cut: cut, inFlight: inFlight) }
         }
         weighing = (cut, Set(base.keys), forms)
     }
@@ -476,7 +469,7 @@ extension Block {
     /// (`Stage.key`) and what they hold (`Block.extent`) — the edges' and the ANE's as the stage loaded them, the steps'
     /// built and named (not written).
     private func form(units: Int, cut: Int?) throws -> (key: String, extent: Stage.Extent) {
-        try Self.form(declaration, base: base, units: units, unit: unit, cut: cut, inFlight: stage.plan.declaration.inFlight)
+        try Self.form(declaration, fusions: fusions, base: base, units: units, unit: unit, cut: cut, inFlight: stage.plan.declaration.inFlight)
     }
 
     /// The edges' and the ANE's functions as the stage loaded them: what every form shares.
@@ -484,10 +477,10 @@ extension Block {
         stage.plan.declaration.functions.filter { functions[$0.key] != nil && ($0.key.hasPrefix("edge-") || $0.key.hasPrefix("ane-")) }
     }
 
-    private static func form(_ d: Declaration, base: [String: Stage.Function], units: Int, unit: Int, cut: Int?,
+    private static func form(_ d: Declaration, fusions: [String: Fusion], base: [String: Stage.Function], units: Int, unit: Int, cut: Int?,
                              inFlight: Int) throws -> (key: String, extent: Stage.Extent) {
         var loaded = base
-        for (name, spec) in steps(d, d.used, neural: units * unit, unit: unit, cut: cut) {
+        for (name, spec) in steps(d, d.used, fusions: fusions, neural: units * unit, unit: unit, cut: cut) {
             nonisolated(unsafe) let m = try module(spec)
             loaded[name] = Stage.Function(Functions.name(m, prefix: "block"), unit: .gpu) { m }
         }
@@ -507,7 +500,7 @@ extension Block {
     /// **The GPU's functions of the share now**, each built, named and loaded where it is not, the others let go once
     /// their calls are done. Their shares are no larger than those P counts, at the tallest calls. Whether one compiled.
     private func load() async throws -> Bool {
-        let need = Self.steps(declaration, declaration.used, neural: units * unit, unit: unit, cut: cut)
+        let need = Self.steps(declaration, declaration.used, fusions: fusions, neural: units * unit, unit: unit, cut: cut)
         var compiled = false
         for (name, spec) in need.sorted(by: { $0.key < $1.key }) where functions[name] == nil {
             let m = try Self.module(spec)

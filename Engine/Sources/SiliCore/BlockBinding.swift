@@ -29,14 +29,22 @@ extension Block {
         /// bindings are the output's. A per-row tensor named — by the argument, a binding or `whole` — is the group's own
         /// (`<group>.<name>`) where the group has one: a layer's cache, a layer's keys.
         func resolve(_ arg: String, input: Bool, shadowed: Bool = false, group: Group?, pass: Pass?, step: Step?, call: [String: Bind]) -> Target {
+            guard let target = resolved(arg, input: input, shadowed: shadowed, group: group, pass: pass, step: step, call: call) else {
+                preconditionFailure("no binding for \(arg)\(group.map { " in \($0.name)" } ?? "")\(step.map { ", step \($0.name)" } ?? "")")
+            }
+            return target
+        }
+
+        /// `resolve`'s target, or nil for a name nothing binds (an argument a Flow step asks after: a product's low-rank path).
+        func resolved(_ arg: String, input: Bool, shadowed: Bool = false, group: Group?, pass: Pass?, step: Step?, call: [String: Bind]) -> Target? {
             let target = named(arg, input: input, shadowed: shadowed, group: group, pass: pass, step: step, call: call)
-            if case .rows(let t, let next, let whole) = target, let g = group, perRow["\(g.name).\(t)"] != nil {
+            if case .rows(let t, let next, let whole)? = target, let g = group, perRow["\(g.name).\(t)"] != nil {
                 return .rows("\(g.name).\(t)", next: next, whole: whole)
             }
             return target
         }
 
-        private func named(_ arg: String, input: Bool, shadowed: Bool, group: Group?, pass: Pass?, step: Step?, call: [String: Bind]) -> Target {
+        private func named(_ arg: String, input: Bool, shadowed: Bool, group: Group?, pass: Pass?, step: Step?, call: [String: Bind]) -> Target? {
             let form = group.map { forms[$0.form]! }
             if !shadowed, let b = call[arg] ?? step?.bind[arg] ?? pass?.bind[arg] ?? form?.bind[arg] {
                 switch b {
@@ -55,7 +63,7 @@ extension Block {
             if let s = nextOf[arg] { return .rows(s, next: true, whole: false) }
             if let g = group, tensorNames.contains("\(g.name).\(arg)") { return .tensor("\(g.name).\(arg)", row: nil) }
             if tensorNames.contains(arg) { return .tensor(arg, row: nil) }
-            preconditionFailure("no binding for \(arg)\(group.map { " in \($0.name)" } ?? "")\(step.map { ", step \($0.name)" } ?? "")")
+            return nil
         }
     }
 
@@ -65,12 +73,20 @@ extension Block {
         return "\(name)#\(next ? 1 - c : c)"
     }
 
-    /// The views of function `f`'s arguments and results over rows from `start` (the ANE's: surfaces), but those of `skip`.
-    func views(_ f: String, start: Int, group: Group?, pass: Pass?, step: Step?, call: [String: Bind], neural: Bool,
-               skip: Set<String> = [], written: inout Set<String>) -> (inputs: [String: View], outputs: [(String, View)]) {
+    /// The views of function `f`'s arguments and results over rows from `start` (the ANE's: surfaces), but those of `skip`;
+    /// a fused function's (`fused`, of its form's steps), each bound as its step binds it (`Fusion.Bound`).
+    func views(_ f: String, start: Int, group: Group?, pass: Pass?, step: Step?, fused: (Fusion.Fused, Form)? = nil, call: [String: Bind],
+               neural: Bool, skip: Set<String> = [], written: inout Set<String>) -> (inputs: [String: View], outputs: [(String, View)]) {
         let sig = signatures[f]!, outputs = Set(sig.outputs.map(\.0))
+        func target(_ arg: String, input: Bool) -> Target {
+            guard let (fused, form) = fused else {
+                return resolver.resolve(arg, input: input, shadowed: input && outputs.contains(arg), group: group, pass: pass, step: step, call: call)
+            }
+            guard let b = (input ? fused.inputs : fused.outputs)[arg] else { preconditionFailure("\(f).\(arg): bound by no step") }
+            return resolver.resolve(b.local, input: input, shadowed: b.shadowed, group: group, pass: pass, step: form.steps[b.step], call: call)
+        }
         func view(_ arg: String, _ shape: [Int], _ type: NDArray.ScalarType, input: Bool) -> View {
-            switch resolver.resolve(arg, input: input, shadowed: input && outputs.contains(arg), group: group, pass: pass, step: step, call: call) {
+            switch target(arg, input: input) {
             case .weight(let w):
                 // Codes the ANE reads from its copy; a weight of the same name in f16 (another form's) as it lies.
                 if neural && type == .int8 && copies.contains(w) { return stage.neuralView(Self.copy(w), shape, type) }
