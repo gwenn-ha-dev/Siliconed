@@ -153,13 +153,13 @@ final class MossDiT {
 
     // MARK: - The block
 
-    /// **The DiT of `file` under B** in the map's arithmetic under the Neural Engine switch (`Arithmetic.block`); the
-    /// low-rank factors written.
-    static func open(file: SafeTensors, geometry g: Geometry, budget: Int, pending: Int = 0, tapped: Bool = false, loras: LoRAStack = .none) async throws -> MossDiT {
+    /// **The DiT of `file` under B** in the map's arithmetic under the Neural Engine switch (`Arithmetic.block`), opened
+    /// from what `admit` judged (judged here where nothing was); the low-rank factors written.
+    static func open(file: SafeTensors, geometry g: Geometry, budget: Int, pending: Int = 0, tapped: Bool = false, loras: LoRAStack = .none,
+                     admitted: Arithmetic.Admitted? = nil) async throws -> MossDiT {
         let ranks = Self.ranks(loras)
-        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: "layers.0.proj.qkv.weight", budget: budget, pending: pending) {
-            declaration(g, $0, tapped: tapped, ranks: ranks)
-        }
+        let (block, arithmetic) = try await Arithmetic.block(admitted ?? admit(file: file, geometry: g, budget: budget, pending: pending, tapped: tapped, loras: loras),
+                                                             pending: pending)
         for i in 0..<layers where !ranks.isEmpty {
             try loras.write(MossFunctions.loraProducts(i), on: .mossImage, ranks: ranks, element: arithmetic.element, prefix: "layers.\(i).") {
                 block.stage.pointer($0)
@@ -168,11 +168,22 @@ final class MossDiT {
         return MossDiT(block, g, arithmetic, tapped: tapped)
     }
 
+    /// **Whether `open` would hold** (`Arithmetic.admit`): the same declaration judged under `budget`, `pending` on the
+    /// floor the process comes back to, nothing allocated nor read; what `open` opens.
+    static func admit(file: SafeTensors, geometry g: Geometry, budget: Int, pending: Int = 0, tapped: Bool = false,
+                      loras: LoRAStack = .none) throws -> Arithmetic.Admitted {
+        let ranks = Self.ranks(loras)
+        return try Arithmetic.admit(file: file, codes: marker, budget: budget, pending: pending) { declaration(g, $0, tapped: tapped, ranks: ranks) }
+    }
+
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.
     static func prepare(file: SafeTensors, geometry g: Geometry, budget: Int, loras: LoRAStack = .none) throws -> [Preparation] {
         let ranks = Self.ranks(loras)
-        return try Arithmetic.prepare(file: file, codes: "layers.0.proj.qkv.weight", budget: budget) { declaration(g, $0, tapped: false, ranks: ranks) }
+        return try Arithmetic.prepare(file: file, codes: marker, budget: budget) { declaration(g, $0, tapped: false, ranks: ranks) }
     }
+
+    /// The product whose element says the Compact (`Arithmetic.codes`).
+    private static let marker = "layers.0.proj.qkv.weight"
 
     private init(_ block: Block, _ g: Geometry, _ arithmetic: Arithmetic, tapped: Bool) {
         (self.block, self.g, self.arithmetic, self.tapped) = (block, g, arithmetic, tapped)

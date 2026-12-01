@@ -152,17 +152,25 @@ final class Krea2Session {
     static let marker = "blocks.0.attn.wq.weight"
 
     /// **The DiT of `file` at `geometry` under `budget`**, in the map's arithmetic under the Neural Engine switch
-    /// (`Arithmetic.block`), the LoRAs' factors and the tables written.
+    /// (`Arithmetic.block`), opened from what `admit` judged (judged here where nothing was), the LoRAs' factors and the
+    /// tables written.
     static func open(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false,
-                     budget: Int, pending: Int = 0) async throws -> Krea2Session {
+                     budget: Int, pending: Int = 0, admitted: Arithmetic.Admitted? = nil) async throws -> Krea2Session {
         let ranks = Self.ranks(loras)
-        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: marker, budget: budget, pending: pending) {
-            declaration(geometry, $0, ranks: ranks, taps: taps)
-        }
+        let (block, arithmetic) = try await Arithmetic.block(admitted ?? admit(file: file, geometry: geometry, loras: loras, taps: taps, budget: budget, pending: pending),
+                                                             pending: pending)
         let session = Krea2Session(block, geometry: geometry, arithmetic: arithmetic, ranks: ranks)
         try session.writeLowRank(loras)
         await session.writeTables()
         return session
+    }
+
+    /// **Whether `open` would hold** (`Arithmetic.admit`): the same declaration judged under `budget`, `pending` on the
+    /// floor the process comes back to, nothing allocated nor read; what `open` opens.
+    static func admit(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false, budget: Int,
+                      pending: Int = 0) throws -> Arithmetic.Admitted {
+        let ranks = Self.ranks(loras)
+        return try Arithmetic.admit(file: file, codes: marker, budget: budget, pending: pending) { declaration(geometry, $0, ranks: ranks, taps: taps) }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.

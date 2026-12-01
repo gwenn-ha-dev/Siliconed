@@ -33,7 +33,19 @@ extension Block {
                             pending: Int = 0, measured: ThisMac = .current) async throws -> Block {
         let began = DispatchTime.now().uptimeNanoseconds
         let o = try opening(d, files: files, budget: budget, share: share, measured: measured)
-        let named = Functions.seconds(since: began)
+        return try await open(device, Admitted(declaration: d, files: files, share: share, opening: o, named: Functions.seconds(since: began)),
+                              pending: pending, measured: measured, began: began)
+    }
+
+    /// **The block `admit` judged, opened**: its opening as `admit` built it — its functions built and named once —, its
+    /// plan judged again on the floor now, `pending` on it. The trace's plan from this judgment on, as a stage of bands'
+    /// (`BandStage.open`).
+    public static func open(_ device: MTLDevice, _ admitted: Admitted, pending: Int = 0, measured: ThisMac = .current) async throws -> Block {
+        try await open(device, admitted, pending: pending, measured: measured, began: DispatchTime.now().uptimeNanoseconds)
+    }
+
+    private static func open(_ device: MTLDevice, _ a: Admitted, pending: Int, measured: ThisMac, began: UInt64) async throws -> Block {
+        let (d, files, share, o, named) = (a.declaration, a.files, a.share, a.opening, a.named)
         var p = try Stage.planned(measured: measured) { floor in
             let j = try o.judged(on: floor + pending, measured: measured)
             return (j, j.plans[j.height])
@@ -81,15 +93,32 @@ extension Block {
     /// to disk where absent (`Functions.named`), as `open` would: a height whose plan holds under B, or the
     /// last refusal (`OverBudget`) — what a client judges before the computation whose result the block reads.
     /// `floor`: the footprint it will open over, where the process comes back to once the stages before it gave back
-    /// what they took (`Stage.restingFloor`), as `BandStage.admit`'s.
+    /// what they took (`Stage.restingFloor`), as `BandStage.admit`'s. What it judged comes back (`Admitted`): what
+    /// `open` opens without building its functions again.
+    @discardableResult
     public static func admit(_ d: Declaration, files: [SafeTensors], budget: Int, share: Share, floor: Int = Stage.restingFloor(),
-                             measured: ThisMac = .current) throws {
-        _ = try opening(d, files: files, budget: budget, share: share, measured: measured).judged(on: floor, measured: measured)
+                             measured: ThisMac = .current) throws -> Admitted {
+        let began = DispatchTime.now().uptimeNanoseconds
+        let o = try opening(d, files: files, budget: budget, share: share, measured: measured)
+        let named = Functions.seconds(since: began)
+        _ = try o.judged(on: floor, measured: measured)
+        return Admitted(declaration: d, files: files, share: share, opening: o, named: named)
+    }
+
+    /// **A block judged, nothing allocated** (`admit`): its declaration, its files, its share, and its opening — the
+    /// unit, its functions built and named, every height's socle —, what `open` opens; the seconds building and naming
+    /// took (`Block.named`).
+    public struct Admitted: @unchecked Sendable {
+        let declaration: Declaration
+        let files: [SafeTensors]
+        let share: Share
+        fileprivate let opening: Opening
+        let named: Double
     }
 
     /// **`open`'s choices, before anything is allocated**: the unit and the share, the functions built and named, every
     /// height's socle (the floor apart: `judged`); the edges' and the ANE's assets written.
-    private struct Opening {
+    fileprivate struct Opening {
         let forms: [String: Form], groups: [String: Group]
         let key: String, arithmetic: String
         let unit: Int, units: Int, total: Int, inFlight: Bool

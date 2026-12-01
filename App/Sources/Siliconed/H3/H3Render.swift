@@ -155,11 +155,18 @@ package enum H3Render {
         /// Its text refined before its DiT opens, their stages one after the other.
         var opensAhead: Bool { false }
 
-        func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
+        func admitDenoiser(height: Int, width: Int, pending: Int) throws -> Arithmetic.Admitted {
+            let geometry = H3Session.Geometry(frames: shape.latentFrames, latentHeight: shape.latentHeight, latentWidth: shape.latentWidth,
+                                              audio: shape.audio, text: ids.count, anchors: anchors, pictures: presentation?.blocks ?? [])
+            return try H3Session.admit(file: try MapWeights.dit(inputs.denoising.map, marker: H3Session.marker), geometry: geometry,
+                                       loras: inputs.loras, budget: MemoryBudget.machineCeiling(), pending: pending)
+        }
+
+        func denoiser(_ judged: Arithmetic.Admitted, height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
             guard let hidden else { preconditionFailure("the text before the DiT") }
             return try H3Denoiser(map: inputs.denoising.map, hidden: hidden, frames: shape.latentFrames, latentHeight: shape.latentHeight,
                                   latentWidth: shape.latentWidth, audio: shape.audio, anchors: anchors, pictures: presentation?.blocks ?? [],
-                                  loras: inputs.loras, pending: pending)
+                                  loras: inputs.loras, pending: pending, admitted: judged)
         }
 
         /// The refined text given as the DiT opened (`H3Denoiser`).

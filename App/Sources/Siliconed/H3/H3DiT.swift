@@ -106,21 +106,30 @@ final class H3Session {
     static let marker = MiniMaxH3Block.marker
 
     /// **The DiT of `file` at `geometry` under `budget`**, in the shared forms under the Neural Engine switch
-    /// (`Arithmetic.block`), the LoRAs' factors and its tables written.
-    static func open(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false, budget: Int, pending: Int = 0) async throws -> H3Session {
-        guard Arithmetic.codes(file, marker: marker) else { throw ProgramError("h3: \(marker) is not int8: the Compact alone") }
+    /// (`Arithmetic.block`), opened from what `admit` judged (judged here where nothing was), the LoRAs' factors and its
+    /// tables written.
+    static func open(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false, budget: Int, pending: Int = 0,
+                     admitted: Arithmetic.Admitted? = nil) async throws -> H3Session {
         let rank = try MiniMaxH3Curve.rank(file)
         for (key, rows) in [("final_layer.video_out.weight", patch), ("final_layer.audio_out.weight", audioChannels)] where file.tensors[key]?.shape != [rows, d] {
             throw ProgramError("h3: \(key) is not one head [\(rows), \(d)]")
         }
         let ranks = MiniMaxH3Block.ranks(loras, on: .h3)
-        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: marker, budget: budget, pending: pending) {
-            declaration(geometry, $0, rank: rank, ranks: ranks, taps: taps)
-        }
+        let (block, arithmetic) = try await Arithmetic.block(admitted ?? admit(file: file, geometry: geometry, loras: loras, taps: taps, budget: budget, pending: pending),
+                                                             pending: pending)
         let session = H3Session(block, geometry: geometry, streams: streams(rank, geometry), arithmetic: arithmetic)
         try MiniMaxH3Block.writeLowRank(loras, on: .h3, ranks: ranks, into: block.stage)
         await session.writeTables()
         return session
+    }
+
+    /// **Whether `open` would hold** (`Arithmetic.admit`): the same declaration judged under `budget`, `pending` on the
+    /// floor the process comes back to, nothing allocated nor read; what `open` opens. The Compact alone.
+    static func admit(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false, budget: Int,
+                      pending: Int = 0) throws -> Arithmetic.Admitted {
+        guard Arithmetic.codes(file, marker: marker) else { throw ProgramError("h3: \(marker) is not int8: the Compact alone") }
+        let rank = try MiniMaxH3Curve.rank(file), ranks = MiniMaxH3Block.ranks(loras, on: .h3)
+        return try Arithmetic.admit(file: file, codes: marker, budget: budget, pending: pending) { declaration(geometry, $0, rank: rank, ranks: ranks, taps: taps) }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.
@@ -370,7 +379,7 @@ package final class H3Denoiser {
     /// DiT's products. `boundaries`: the functions that write
     /// block 0's inner boundaries loaded too, and the refined text kept (a check's).
     package init(map path: String, hidden: HostTensor, frames: Int, latentHeight: Int, latentWidth: Int, audio: Int,
-                 anchors: [H3Anchor] = [], pictures: [Range<Int>] = [], loras: LoRAStack = .none, boundaries: Bool = false, pending: Int = 0) throws {
+                 anchors: [H3Anchor] = [], pictures: [Range<Int>] = [], loras: LoRAStack = .none, boundaries: Bool = false, pending: Int = 0, admitted: Arithmetic.Admitted? = nil) throws {
         let file = try MapWeights.dit(path, marker: H3Session.marker)
         curve = try MiniMaxH3Curve.curve(file, times: MiniMaxH3Curve.times(H3DenoisingModule.schedule))
         audioCurve = try MiniMaxH3Curve.curve(file, times: MiniMaxH3Curve.times(H3DenoisingModule.audioSchedule))
@@ -383,7 +392,7 @@ package final class H3Denoiser {
                                           anchors: anchors, pictures: pictures)
         let curve = !anchors.isEmpty ? try MiniMaxH3Curve.curve(file, times: [MiniMaxH3Block.heldTime])[0] : nil
         session = try blocking {
-            let session = try await H3Session.open(file: file, geometry: geometry, loras: loras, taps: boundaries, budget: budget, pending: pending)
+            let session = try await H3Session.open(file: file, geometry: geometry, loras: loras, taps: boundaries, budget: budget, pending: pending, admitted: admitted)
             await session.setText(rows)
             if let curve { await session.setCurve(condition: curve) }
             return session
