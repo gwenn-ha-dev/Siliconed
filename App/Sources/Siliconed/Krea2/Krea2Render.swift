@@ -126,9 +126,9 @@ package enum Krea2Render {
     // MARK: - The DiT
 
     /// **The DiT, opened once for a batch** (`Krea2Session`): the text fused once (`Krea2Fusion`, its arena let go before
-    /// the DiT's comes), then one evaluation a step. The file says the path: `convrot` codes are the Compact's, its shared
-    /// forms (`Krea2Shared`) on the GPU, the ANE taking its share with the Neural Engine on (a control's rows, else found in
-    /// flight: `Block`); bf16 weights the Standard's, bf16 end to end. A LoRA lands on the fusion's blocks and the DiT's (`LoRA.swift`).
+    /// the DiT's comes), then one evaluation a step. The file says the products (`convrot` codes the Compact's, bf16 weights the
+    /// Standard's), the engine the GPU's format of the block (`Krea2Session`), the ANE taking its share with the Neural Engine
+    /// on (a control's rows, else found in flight: `Block`). A LoRA lands on the fusion's blocks and the DiT's (`LoRA.swift`).
     package final class Denoiser {
         let session: Krea2Session
         let file: SafeTensors

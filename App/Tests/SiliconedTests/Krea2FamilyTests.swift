@@ -2,9 +2,10 @@ import SiliCore
 import XCTest
 @testable import Siliconed
 
-/// **Krea 2's functions, without a byte of weights**: every function the DiT and its text fusion load, written on each
-/// path (bf16; the Compact's shared forms), with and without a LoRA's low rank, reads only arguments it declares and writes
-/// outputs of the shapes its callers' views take; what a file is recognized against and what a LoRA adapts, from the config.
+/// **Krea 2's functions, without a byte of weights**: every edge the DiT and its text fusion load, written in each format
+/// (the file's; under the guard of f16), with and without a LoRA's low rank, reads only arguments it declares and writes
+/// outputs of the shapes its callers' views take; the block declared in Flow steps; what a file is recognized against and
+/// what a LoRA adapts, from the config.
 final class Krea2FamilyTests: XCTestCase {
     let d = Krea2Functions.d
 
@@ -12,34 +13,20 @@ final class Krea2FamilyTests: XCTestCase {
         Dictionary(uniqueKeysWithValues: m.outputs.map { ($0.0, Aicode.shape(m.body.types[$0.1]).shape) })
     }
 
-    /// The Standard's functions at 512² (1024 image rows, a palier of 512), at the loop's tile sizes, bare and under a LoRA.
-    func testTheStandardsFunctionsAreWritten() {
+    /// The edges at 512² (1024 image rows, a palier of 512), in either format, bare and under a LoRA: the timestep bf16 in
+    /// both; embed and final as the stream lies, (x̂, X) under the guard; the modulation's six rows `[1, 1, d]`.
+    func testTheEdgesAreWritten() {
         let (n, keys) = (1024, 1536)
-        for ranks in [[:], ["wq": 32, "wv": 64, "gate": 32, "down": 32]] as [[String: Int]] {
-            XCTAssertEqual(outputs(Krea2Functions.module("timestep", rows: n, keys: keys)), ["temb": [1, d], "temb_mod": [6, d]])
-            XCTAssertEqual(outputs(Krea2Functions.module("embed", rows: n, keys: keys)), ["x": [n, d]])
-            XCTAssertEqual(outputs(Krea2Functions.module("final", rows: n, keys: keys)), ["velocity": [n, 64]])
-            for rows in [1024, 64] {
-                XCTAssertEqual(outputs(Krea2Functions.module("pre", rows: rows, keys: keys, ranks: Krea2Session.ranks("pre", ranks))),
-                               ["q": [1, 48, rows, 128], "k": [1, rows, 12, 128], "v": [1, rows, 12, 128]])
-                XCTAssertEqual(outputs(Krea2Functions.module("post", rows: rows, keys: keys, ranks: Krea2Session.ranks("post", ranks))), ["y": [rows, d]])
-                XCTAssertEqual(outputs(Krea2Functions.module("post-taps", rows: rows, keys: keys, ranks: Krea2Session.ranks("post", ranks))),
-                               ["y": [rows, d], "attention": [rows, d], "feed": [rows, d]])
-            }
-        }
-    }
-
-    /// The shared forms at 512 rows, on codes and on halves, bare and under a LoRA: what the GPU and the ANE call.
-    func testTheSharedFormsAreWritten() {
-        let (r, keys, kv) = (512, 1536, 1536)
-        for weights in [SharedWeights.codes, .half] {
-            for ranks in [[:], ["wq": 32, "wk": 32, "wo": 64, "mgate": 32, "up": 32, "down": 32]] as [[String: Int]] {
-                XCTAssertEqual(outputs(Krea2Shared.module("pre", rows: r, keys: keys, weights: weights, ranks: Krea2Session.ranks("pre", ranks))),
-                               ["qh": [1, r, d], "kh": [1, r, kv], "vh": [1, r, kv], "gh": [1, r, d], "pre_factor": [1, r, 1]])
-                XCTAssertEqual(outputs(Krea2Shared.module("out", rows: r, keys: keys, weights: weights, ranks: Krea2Session.ranks("out", ranks))),
-                               ["y": [1, r, d], "y_factor": [1, r, 1]])
-                XCTAssertEqual(outputs(Krea2Shared.module("ffn", rows: r, keys: keys, weights: weights, ranks: Krea2Session.ranks("ffn", ranks))),
-                               ["y": [1, r, d], "y_factor": [1, r, 1]])
+        let rows = Dictionary(uniqueKeysWithValues: Krea2Block.gains.map { ($0, [1, 1, d]) })
+        for ranks in [[:], ["tmlp0": 32, "tproj": 16, "last_linear": 32]] as [[String: Int]] {
+            XCTAssertEqual(outputs(Krea2Functions.module("timestep", rows: n, keys: keys, ranks: Krea2Functions.edgeRanks("timestep", ranks))),
+                           ["temb": [1, d], "temb_mod": [6, d]])
+            for guarded in [false, true] {
+                let final = Krea2Functions.edgeRanks("final", ranks)
+                XCTAssertEqual(outputs(Krea2Functions.module("embed", rows: n, keys: keys, guarded: guarded)),
+                               guarded ? ["x": [1, n, d], "x_factor": [1, n, 1]] : ["x": [n, d]])
+                XCTAssertEqual(outputs(Krea2Functions.module("final", rows: n, keys: keys, ranks: final, guarded: guarded)), ["velocity": [n, 64]])
+                XCTAssertEqual(outputs(Krea2Functions.module("modulation", rows: 1, keys: keys, guarded: guarded)), rows)
             }
         }
     }
@@ -55,11 +42,10 @@ final class Krea2FamilyTests: XCTestCase {
         XCTAssertEqual(outputs(Krea2Functions.module("txtmlp", rows: p, keys: p)), ["y": [p, d]])
     }
 
-    /// An asset's name says its LoRA's ranks, in one order.
-    /// **Each form reads its weights by the recipe its functions are written for**: the Standard's and the fusion's
-    /// products `bfloat16`, as the file lays them `[out, in]` (the function transposes); the shared forms' the Compact's
-    /// codes (`Recipe.codes`, by pieces of k) or the Standard's rounded to f16 `[in, out]`.
-    func testEachFormReadsItsWeightsByItsRecipe() {
+    /// **Each weight read by the recipe its reader is written for**: the edges' and the fusion's as the file lays them
+    /// (`bfloat16`, `float`: the functions transpose), a block's table `bfloat16` (its modulation's edge reads it); the
+    /// block's products and norms by their use (`Recipe.used`), which its Flow steps tell the engine in the GPU's format.
+    func testEachWeightIsReadByItsRecipe() {
         let g = Krea2Session.Geometry(latentHeight: 64, latentWidth: 64, text: 512)
         func free(_ r: Recipe) -> Bool {
             switch r {
@@ -68,49 +54,49 @@ final class Krea2FamilyTests: XCTestCase {
             }
         }
         for ranks in [[:], ["wq": 32, "down": 32]] as [[String: Int]] {
-            let standard = Krea2Session.declaration(g, .file(codes: false, .gpu), ranks: ranks, taps: true)
-            XCTAssertFalse(standard.forms.contains { $0.steps.contains { $0.unit == .either } })
-            for e in standard.residents + standard.groups.flatMap({ $0.weights }) { XCTAssertTrue(free(e.recipe), "the Standard's \(e.name): \(e.recipe)") }
-            let fusion = Krea2Fusion.declaration(palier: 512, ranks: ["layerwise": ranks, "refiner": ranks])
-            for e in fusion.residents + fusion.groups.values.flatMap({ $0 }) { XCTAssertTrue(free(e.recipe), "the fusion's \(e.name): \(e.recipe)") }
-            // The shared forms' products: the codes by pieces of k, or the Standard's rounded to f16 [in, out].
-            for arithmetic in [Arithmetic.shared(.codes, .gpu), .shared(.codes, .told(512)), .shared(.codes, .inFlight), .shared(.half, .inFlight)] {
-                let shared = Krea2Session.declaration(g, arithmetic, ranks: ranks, taps: false)
-                XCTAssertTrue(shared.forms.contains { $0.steps.contains { $0.unit == .either } }, "\(arithmetic): the shared forms")
-                for e in shared.residents + shared.groups.flatMap({ $0.weights }) where !free(e.recipe) {
-                    XCTAssertEqual(e.recipe, arithmetic.weights == .codes ? .codes : .halfTransposed, "\(arithmetic): \(e.name): \(e.recipe)")
+            for arithmetic in [Arithmetic.file(codes: false, .gpu), .file(codes: true, .inFlight), .shared(.codes, .gpu), .shared(.half, .told(512))] {
+                let d = Krea2Session.declaration(g, arithmetic, ranks: ranks, taps: false)
+                for e in d.residents { XCTAssertTrue(free(e.recipe), "\(arithmetic): \(e.name): \(e.recipe)") }
+                for e in d.groups.flatMap(\.weights) {
+                    XCTAssertEqual(e.recipe, e.name == "mod" ? .bfloat16(joined: []) : .used, "\(arithmetic): \(e.name): \(e.recipe)")
                 }
             }
+            let fusion = Krea2Fusion.declaration(palier: 512, ranks: ["layerwise": ranks, "refiner": ranks])
+            for e in fusion.residents + fusion.groups.values.flatMap({ $0 }) { XCTAssertTrue(free(e.recipe), "the fusion's \(e.name): \(e.recipe)") }
         }
     }
 
-    /// **The declaration is whole**: every group a block of the form it names, its passes inside the keys, the stream and
-    /// its factors, the tapped functions only where a step taps; each step's function is written at the rows a call takes.
-    func testTheDeclarationIsWritten() throws {
+    /// **The declaration is whole**: every group a block of its one form of Flow steps, its passes inside the keys, the
+    /// steps' values told by the engine (none declared with an element or a factor), the GPU's format the arithmetic's, the
+    /// taps only where a check listens, the LoRA's factors in the stream's element.
+    func testTheDeclarationIsWritten() {
         let g = Krea2Session.Geometry(latentHeight: 64, latentWidth: 64, text: 37)
         XCTAssertEqual(g.keys, 1024 + 512)
         for arithmetic in [Arithmetic.file(codes: false, .gpu), .shared(.codes, .gpu), .shared(.half, .inFlight)] {
-            let ranks = ["wq": 32, "down": 32]
-            let d = Krea2Session.declaration(g, arithmetic, ranks: ranks, taps: true)
-            XCTAssertTrue(d.tapped)
-            XCTAssertEqual(d.groups.map(\.name), Krea2Session.blocks)
-            XCTAssertEqual(d.cycle, Krea2Session.blocks)
-            XCTAssertEqual(d.passes.map(\.rows), [0..<(1024 + 37)])
-            XCTAssertEqual(d.perRow.first { $0.name == "x" }?.factor, arithmetic.shared ? "x_factor" : nil)
-            let form = d.forms[0]
-            XCTAssertEqual(form.steps.filter(\.taps).map(\.name), arithmetic.shared ? ["out", "ffn"] : ["post"])
-            for step in form.steps {
-                for tapped in [false, true] {
-                    let m = try form.module(step.name, Block.Build(rows: 1088, tapped: tapped && step.taps))
-                    let names = Set(m.outputs.map(\.0))
-                    XCTAssertEqual(names.contains("attention") || names.contains("feed"), tapped && step.taps, "\(step.name) tapped \(tapped)")
-                }
+            for taps in [false, true] {
+                let ranks = ["wq": 32, "down": 32]
+                let d = Krea2Session.declaration(g, arithmetic, ranks: ranks, taps: taps)
+                XCTAssertEqual(d.tapped, taps)
+                XCTAssertEqual(d.emission, arithmetic.format.emission)
+                XCTAssertEqual(d.groups.map(\.name), Krea2Session.blocks)
+                XCTAssertEqual(Set(d.groups.map(\.form)), ["block"])
+                XCTAssertEqual(d.cycle, Krea2Session.blocks)
+                XCTAssertEqual(d.passes.map(\.rows), [0..<(1024 + 37)])
+                XCTAssertEqual(Set(d.edges.keys), ["timestep", "embed", "modulation", "final"])
+                XCTAssertTrue(d.perRow.allSatisfy { $0.factor == nil }, "\(arithmetic): a factor declared, not told")
+                XCTAssertEqual(Set(d.perRow.map(\.name)).isSuperset(of: Krea2Block.taps), taps)
+                let form = d.forms[0]
+                XCTAssertEqual(form.steps.map(\.name), ["pre", "heads", "attention", "out", "ffn"])
+                XCTAssertEqual(form.steps.filter { $0.unit == .either }.map(\.name), ["pre", "out", "ffn"])
+                XCTAssertEqual(form.steps.filter(\.taps).map(\.name), taps ? ["out", "ffn"] : [])
+                let low = d.tensors.first { $0.name == "blocks.27.wq_down" }
+                XCTAssertEqual(low?.bytes, 6144 * 32 * 2)
+                XCTAssertNil(d.tensors.first { $0.name == "blocks.27.wk_down" })
             }
-            XCTAssertNotNil(d.tensors.first { $0.name == "blocks.27.wq_down" })
-            XCTAssertNil(d.tensors.first { $0.name == "blocks.27.wk_down" })
         }
     }
 
+    /// An asset's name says its LoRA's ranks, in one order.
     func testAnAssetNamesItsRanks() {
         XCTAssertEqual(Krea2Functions.named([:]), "")
         XCTAssertEqual(Krea2Functions.named(["wq": 32, "down": 64]), "-lora-down64-wq32")

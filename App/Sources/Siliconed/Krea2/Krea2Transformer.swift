@@ -93,7 +93,7 @@ package enum Krea2Transformer {
     /// **Every module a LoRA may adapt**: the products of the DiT's 28 blocks and of the text fusion's four, the
     /// timestep's three and the final layer's (`edges`), by their published names and by diffusers' (landing on the
     /// product of the published name) — what the trainers adapt, and what the functions add a low rank beside
-    /// (`Krea2Functions`, `Krea2Shared`). Read 21/11: a distillation LoRA (lvladikov's 4-step, rank 64) adapts the 224
+    /// (`Krea2Functions`, `Krea2Block`). Read 21/11: a distillation LoRA (lvladikov's 4-step, rank 64) adapts the 224
     /// products of the blocks and the four edges, in either naming; two style LoRAs read 19/11, the 288 products of the
     /// blocks and of the fusion. A file naming the projector, `txtmlp` or `first` is refused by name, never computed
     /// without it.
