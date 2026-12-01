@@ -50,35 +50,22 @@ extension AnimaEvaluation {
 
     /// A product's entry: the codes (`<key>.weight`, `.weight_scale`), or the float weight transposed in the path's element.
     private static func product(_ name: String, _ key: String, _ path: Path, quantized: Bool) -> Weights.Entry {
-        switch path {
-        case .bf16: (name, key + ".weight", .bfloatTransposed)
-        case .f16: quantized ? (name, key, .codes) : (name, key + ".weight", .halfTransposed)
-        }
+        if quantized { return (name, key, .codes) }
+        return path == .bf16 ? (name, key + ".weight", .bfloatTransposed) : (name, key + ".weight", .halfTransposed)
     }
 
     private static func gain(_ name: String, _ key: String, _ path: Path) -> Weights.Entry {
         (name, key, path == .bf16 ? .bfloat16(joined: []) : .half)
     }
 
-    /// What product `name` reads under the guard: its codes where the block's file holds codes (`codes`), else its weight
-    /// in f16.
-    static func weights(_ name: String, codes: Set<String>) -> SharedWeights { codes.contains(name) ? .codes : .half }
-
-    /// **Block i's weights**: its modulation's, each product's in the arithmetic's form — the Standard's bf16 `[in, out]`;
-    /// under the guard its codes where the file holds codes (`codes`), else its weight rounded to f16 (`SharedWeights`),
-    /// and the target of the products of one input after them (`Recipe.target`, computed as the weights are read) —, the
-    /// heads' gains.
-    static func entries(block i: Int, _ arithmetic: Arithmetic, codes: Set<String>) -> [Weights.Entry] {
+    /// **Block i's weights**: its modulation's, which its edge reads; its products' and its heads' gains by their file's
+    /// keys, whose recipes the steps tell the engine by their use (`Recipe.used`): a product's on the file's codes or in
+    /// the GPU's format, a gain's in it, the targets of the products of one input under the guard.
+    static func entries(block i: Int) -> [Weights.Entry] {
         let p = "blocks.\(i)."
-        var all = modulationEntries(block: i)
-        for name in ["q", "k", "v", "o", "cq", "co", "m1", "m2"] {
-            let key = p + products[name]!
-            all.append(arithmetic.shared ? weights(name, codes: codes).entry(name, key: key) : (name, key + ".weight", .bfloatTransposed))
-        }
-        if arithmetic.shared { all += AnimaBlock.products.map { (Aicode.Flow.target($0), "", .target($0)) } }
-        let path = Self.path(arithmetic)
-        return all + [gain("q_norm", p + "self_attn.q_norm.weight", path), gain("k_norm", p + "self_attn.k_norm.weight", path),
-                      gain("cq_norm", p + "cross_attn.q_norm.weight", path)]
+        return modulationEntries(block: i) + ["q", "k", "v", "o", "cq", "co", "m1", "m2"].map { ($0, p + products[$0]! + ".weight", .used) }
+            + [("q_norm", p + "self_attn.q_norm.weight", .used), ("k_norm", p + "self_attn.k_norm.weight", .used),
+               ("cq_norm", p + "cross_attn.q_norm.weight", .used)]
     }
 
     /// Block i's modulation, bf16 on both paths: the one-row function widens it.
@@ -121,30 +108,20 @@ extension AnimaEvaluation {
         return "context" + (own.isEmpty ? "" : "-" + own.joined(separator: "+"))
     }
 
-    /// **The DiT's declaration**: its per-row tensors (the stream, q k v, the RoPE tables, the steps' own; under the guard
-    /// each with its factor, and the edges' f32 factors `f`; block 0's branches under taps), its other tensors (each
-    /// block's cross keys and values its own), the edges' weights read once, a group a block (its context products
-    /// held), a form of Flow steps (`AnimaBlock`) a set of products on codes, the image's pass. The Standard's bf16 on the
-    /// GPU alone, emitted plain; every other arithmetic under the guard.
+    /// **The DiT's declaration**: its per-row tensors (the steps' values, whose element and factors the engine tells from
+    /// the steps — the stream's `x_factor` the edges read under the guard —; the RoPE tables; under the guard the edges'
+    /// f32 factors `f`; block 0's branches under taps), its other tensors (each block's cross keys and values its own), the
+    /// edges' weights read once, a group a block (its context products held), a form of Flow steps (`AnimaBlock`) a set of
+    /// products on codes, the image's pass; its Flow steps in the GPU's format the engine fixed (`Arithmetic.format`).
     static func declaration(_ g: Geometry, _ arithmetic: Arithmetic, quantized: [Set<String>], taps: Bool, ranks: [String: Int]) -> Block.Declaration {
-        let path = Self.path(arithmetic), guarded = arithmetic.shared
+        let path = Self.path(arithmetic)
         let (k, c, e) = (g.keys, g.context, factorElement(path)), (bytes, gainRow) = (Layout.element(e), AnimaFunction.gainRow)
         var n = Block.Declaration("Anima's DiT (\(arithmetic), \(g.height)×\(g.width), \(k) keys)", rows: k)
-        n.emission = guarded ? .guarded(neural: false) : .plain(.bf16)
-        /// A per-row tensor of the steps' values, its factor under the guard; a factor's, one column of f16.
-        func values(_ name: String, factor: String? = nil, next: String? = nil) -> Block.Rows {
-            .init(name, width: d, e, next: next, factor: guarded ? factor : nil)
-        }
-        func factor(_ name: String, next: String? = nil) -> Block.Rows { .init(name, width: 1, .float16, next: next) }
-        n.perRow = [values("x", factor: "x_factor", next: "y"), values("q"), values("k"), values("v"),
-                    .init("cos", width: hd / 2, .float32), .init("sin", width: hd / 2, .float32),
-                    values("qh", factor: "qkv_factor"), values("kh", factor: "qkv_factor"),
-                    values("attended"), values("mid", factor: "mid_factor"), values("mid2", factor: "mid2_factor"), values("cqh", factor: "cq_factor")]
-        // Under the guard, the steps' factors, and the edges' stream of factors in f32 (`AnimaEvaluation.halve`).
-        if guarded {
-            n.perRow += [factor("x_factor", next: "y_factor"), factor("qkv_factor"), factor("mid_factor"), factor("mid2_factor"),
-                         factor("cq_factor"), .init("f", width: 1, .float32, next: "f_next")]
-        }
+        n.emission = arithmetic.format.emission
+        n.perRow = [.values("x", width: d, next: "y")] + ["q", "k", "v", "qh", "kh", "attended", "mid", "mid2", "cqh"].map { .values($0, width: d) }
+            + [.init("cos", width: hd / 2, .float32), .init("sin", width: hd / 2, .float32)]
+        // The edges' stream of factors in f32 under the guard (`AnimaEvaluation.halve`).
+        if path == .f16 { n.perRow.append(.init("f", width: 1, .float32, next: "f_next")) }
         if taps { n.perRow += ["attn1", "attn2", "ff"].map { .init($0, width: d, .float32) } }
         n.tapped = taps
         let latent = AnimaFunction.channels * g.height * g.width * 4
@@ -156,7 +133,7 @@ extension AnimaEvaluation {
             + blocks.indices.flatMap { LoRAStack.tensors(loraProducts(block: $0), ranks: ranks, element: e, prefix: "\(block($0)).") }
         n.residents = others(path)
         n.groups = blocks.indices.map { i in
-            Block.Group(block(i), form: form(quantized[i]), weights: entries(block: i, arithmetic, codes: quantized[i]),
+            Block.Group(block(i), form: form(quantized[i]), weights: entries(block: i),
                         held: contextEntries(block: i, path, quantized: quantized[i]))
         }
         n.cycle = blocks

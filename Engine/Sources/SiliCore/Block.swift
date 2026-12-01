@@ -91,6 +91,8 @@ public final class Block: @unchecked Sendable {
     var flops = Stages.Flops()
     /// The last warm cycle's rates, kept on this Mac at the block's close (`keepMeasured`).
     var warmRates: Stages.Rates?
+    /// Every warm cycle's own seconds, in turn (`Block.Format.measured`: a block timed in each format).
+    var warmSeconds: [Double] = []
     /// **What the block executed since its opening, over its span** (`Stages.Work`, told at its close): its calls' FLOP,
     /// its first call put on the stream, its last one's end as a wait read it (`settled`, an ANE call's own end).
     var worked = Stages.Flops(), firstCall: UInt64?, lastEnd: UInt64 = 0

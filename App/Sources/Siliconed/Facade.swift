@@ -31,8 +31,9 @@ extension Engine {
 
     /// **What a render of `request` on `model` would specialize**, its assets written (`FamilyTraits.prepare`): the
     /// request's own refusals first (`Admission`), then the family's stages at the shapes its render opens them, nothing
-    /// allocated, nothing computed; the ANE's functions first, the longest to compile, each stage's order kept. In the
-    /// engine's turn, as a render: no asset is written while a render loads it.
+    /// allocated, nothing computed; a DiT's format to measure first, then the ANE's functions, the longest to compile,
+    /// each stage's order kept (`Preparation.ordered`). In the engine's turn, as a render: no asset is written while a
+    /// render loads it.
     package func prepare(_ request: Request, model: Model) async throws(EngineError) -> [Preparation] {
         let all = try await EngineError.boundary {
             try await Engine.inTurn {
@@ -40,7 +41,7 @@ extension Engine {
                 return try await CoreAI.under { try model.card.family.traits.prepare(request, admitted, model) }
             }
         }
-        return all.filter { $0.unit == .neuralEngine } + all.filter { $0.unit != .neuralEngine }
+        return Preparation.ordered(all)
     }
 
     /// **The render, in the engine's turn**, in this order: the request's own refusals (`Admission`, pure: a request the model

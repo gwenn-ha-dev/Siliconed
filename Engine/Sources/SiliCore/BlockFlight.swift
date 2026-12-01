@@ -356,8 +356,9 @@ extension Block {
                                  calls: lastCalls, refused: b.refused, flops: flops)
         Stages.tell(.cycle(cycle))
         // The last cycle beside the ANE has no calls timed (`rebalance` times them at the next cycle's start): the one before kept.
-        guard !key.isEmpty, b.moved == nil, b.climbed == nil, !b.first, !b.trying, b.rows == 0 || lastCalls != nil else { return }
-        warmRates = cycle.rates
+        guard b.moved == nil, b.climbed == nil, !b.first, !b.trying, b.rows == 0 || lastCalls != nil else { return }
+        warmSeconds.append(cycle.seconds)
+        if !key.isEmpty { warmRates = cycle.rates }
     }
 
     /// **The trace's calls told** (`Stages.Trace.calls`): those recorded since the cycle under way began, the cycle's

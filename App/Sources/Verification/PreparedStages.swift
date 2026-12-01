@@ -11,7 +11,8 @@ import SiliCore
 // share move, a palier, a decoder's band. Each engine stage of the render said: its name (a decoder's bands), its
 // footprint at its most, its P, its seconds.
 //
-//     the preparation   its specializations, the ANE's first, its readings, and their seconds
+//     the preparation   a DiT's format measured where this Mac has none (its ratio, the format prepared alone), its
+//                       specializations, the ANE's first, its readings, and their seconds
 //     each stage        0 s compiled at the render                       its function was prepared
 enum PreparedStages {
     static let all: [Stage] = ModelCard.allCards.map(stage)
@@ -28,10 +29,22 @@ enum PreparedStages {
             let request = Request(MemoryStages.prompt, width: invocation.width, height: invocation.height)
             Functions.eraseSpecializations(of: [ProcessInfo.processInfo.processName])
             let began = Date()
-            let all = try await Engine().prepare(request, model: model)
+            var queue = try await Engine().prepare(request, model: model), all: [Preparation] = []
             let planned = Date().timeIntervalSince(began)
-            let units = all.map { $0.unit == .neuralEngine ? "ane" : $0.unit == nil ? "read" : "gpu" }
-            for s in all { try await s.run() }
+            // A format measured gives its block's pieces, run next.
+            while !queue.isEmpty {
+                let s = queue.removeFirst()
+                all.append(s)
+                queue = Preparation.ordered(try await s.run() + queue)
+                if case .format(let m) = s, let r = m.ratio {
+                    print(String(format: "%@: the ratio f16 / the file's format %.3f, %@ prepared alone", m.name, r,
+                                 Block.Format.chosen(ratio: r).description))
+                }
+            }
+            let units = all.compactMap { s -> String? in
+                if case .format = s { return nil }
+                return s.unit == .neuralEngine ? "ane" : s.unit == nil ? "read" : "gpu"
+            }
             let specialized = Date().timeIntervalSince(began) - planned
             print(String(format: "prepared: %d of the ANE's, %d of the GPU's, %d stage(s) of bands read; planned in %.1f s, specialized and read in %.1f s",
                          units.filter { $0 == "ane" }.count, units.filter { $0 == "gpu" }.count, units.filter { $0 == "read" }.count,

@@ -41,6 +41,8 @@ public enum Weights {
             case .bfloatTransposed:
                 let t = try file.real(e.key)
                 return [(e.name, [t.shape[1], t.shape[0]], .bfloat16, t.shape[0] * t.shape[1] * 2)]
+            case .used:
+                preconditionFailure("\(e.name): a weight laid out before its use told its recipe (`Block.flowing`)")
             }
         }
     }
@@ -99,6 +101,7 @@ public enum Weights {
                 }.max()!
             case .float: let t = try file.real(e.key); return t.dtype == "F32" ? 0 : t.end - t.start
             case .target: return 0
+            case .used: preconditionFailure("\(e.name): a weight staged before its use told its recipe (`Block.flowing`)")
             case .bfloat16(let joined):
                 return try ([e.key] + joined).map { k in let t = try file.real(k); return t.dtype == "F32" ? t.end - t.start : 0 }.max()!
             default: let t = try file.real(e.key); return t.end - t.start
@@ -253,6 +256,8 @@ public enum Weights {
                     }
                     else { transposed(from, out, inn, into: to.assumingMemoryBound(to: Float.self)) { wide($0) } }
                 }
+            case .used:
+                preconditionFailure("\(e.name): a weight read before its use told its recipe (`Block.flowing`)")
             }
         }
     }

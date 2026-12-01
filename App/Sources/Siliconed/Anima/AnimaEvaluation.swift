@@ -49,8 +49,8 @@ package final class AnimaEvaluation {
     static func block(_ i: Int) -> String { "blocks.\(i)" }
     static let blocks = (0..<layers).map(block)
 
-    /// The edges' path: the Standard's bf16, f16 wherever the blocks are under the guard.
-    static func path(_ a: Arithmetic) -> Path { a == .standard ? .bf16 : .f16 }
+    /// The edges' path: the file's format in bf16 (the Compact's codes under bf16), f16 wherever the blocks are under the guard.
+    static func path(_ a: Arithmetic) -> Path { a.shared ? .f16 : .bf16 }
 
     let g: Geometry
     let arithmetic: Arithmetic
@@ -84,9 +84,9 @@ package final class AnimaEvaluation {
         }
     }
 
-    /// **The DiT of the file at `path` under B** (`budget`), in the work's arithmetic (`Arithmetic.block`): the Standard's
-    /// bf16 on the GPU alone; else under the guard, with the ANE's share when the Neural Engine is on. Opened from what
-    /// `admit` judged (judged here where nothing was).
+    /// **The DiT of the file at `path` under B** (`budget`), in the arithmetic the engine plans for it (`Arithmetic.planned`):
+    /// the file's format on the GPU alone, or f16 under the guard with the ANE's share when the Neural Engine is on. Opened
+    /// from what `admit` judged (judged here where nothing was).
     package static func open(_ path: String, geometry: Geometry, taps: Bool = false, loras: LoRAStack = .none, budget: Int, pending: Int = 0,
                              admitted: Arithmetic.Admitted? = nil) async throws -> AnimaEvaluation {
         let file = try Self.file(path)
@@ -108,7 +108,7 @@ package final class AnimaEvaluation {
                               pending: Int = 0) throws -> Arithmetic.Admitted {
         let file = try Self.file(path)
         let quantized = blocks.indices.map { Self.quantized($0, in: file) }, ranks = ranks(loras)
-        return try Arithmetic.admit(file: file, codes: codesMarker, budget: budget, pending: pending) {
+        return try Arithmetic.admit(file: file, codes: codesMarker, flow: true, budget: budget, pending: pending) {
             declaration(geometry, $0, quantized: quantized, taps: taps, ranks: ranks)
         }
     }
@@ -117,7 +117,7 @@ package final class AnimaEvaluation {
     package static func prepare(_ path: String, geometry: Geometry, loras: LoRAStack = .none, budget: Int) throws -> [Preparation] {
         let file = try Self.file(path)
         let quantized = blocks.indices.map { Self.quantized($0, in: file) }, ranks = ranks(loras)
-        return try Arithmetic.prepare(file: file, codes: codesMarker, budget: budget) {
+        return try Arithmetic.prepare(file: file, codes: codesMarker, flow: true, budget: budget) {
             declaration(geometry, $0, quantized: quantized, taps: false, ranks: ranks)
         }
     }

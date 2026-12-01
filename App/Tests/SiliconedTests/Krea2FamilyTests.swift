@@ -64,7 +64,7 @@ final class Krea2FamilyTests: XCTestCase {
         func free(_ r: Recipe) -> Bool {
             switch r {
             case .bfloat16, .float, .half, .halfLast, .floatLast, .target: true
-            case .codes, .product, .halfTransposed, .floatTransposed, .bfloatTransposed: false
+            case .codes, .product, .halfTransposed, .floatTransposed, .bfloatTransposed, .used: false
             }
         }
         for ranks in [[:], ["wq": 32, "down": 32]] as [[String: Int]] {

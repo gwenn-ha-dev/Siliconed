@@ -80,7 +80,8 @@ extension Runs {
     }
 
     /// Two steps of either unit, `norm` and `mix`, the stream x (two buffers; under the guard with its factor's), n, the
-    /// tensors g and s, W `[in, out]` as the group's recipe lays it (bf16 plain, f16 under the guard with its target).
+    /// tensors g and s, W `[in, out]` as the group's recipe lays it (bf16 plain, f16 under the guard: its target the
+    /// engine's, told by the step that reads it).
     static func flowDeclaration(rows: Int, d: Int, guarded: Bool) -> Block.Declaration {
         let e: NDArray.ScalarType = guarded ? .float16 : .bfloat16
         var b = Block.Declaration("run-flow-block", rows: rows)
@@ -89,9 +90,7 @@ extension Runs {
         b.perRow.append(.init("n", width: d, e))
         if guarded { b.perRow.append(.init("x_factor", width: 1, .float16, next: "y_factor")) }
         b.tensors = [Stage.Tensor("gate", bytes: d * Layout.element(e)), Stage.Tensor("scale", bytes: d * Layout.element(e))]
-        var weights: [Weights.Entry] = [("w", "L.w", guarded ? .halfTransposed : .bfloatTransposed)]
-        if guarded { weights.append((Aicode.Flow.target(["w"]), "", .target(["w"]))) }
-        b.groups = [Block.Group("L", form: "mix", weights: weights)]
+        b.groups = [Block.Group("L", form: "mix", weights: [("w", "L.w", guarded ? .halfTransposed : .bfloatTransposed)])]
         b.cycle = ["L"]
         b.passes = [Block.Pass("p", rows: 0..<rows, shareable: 0..<rows)]
         b.forms = [Block.Form("mix", steps: [

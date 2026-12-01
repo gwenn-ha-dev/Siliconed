@@ -57,4 +57,9 @@ public enum Recipe: Equatable, Sendable {
     /// the tensors of `joined` after `key`'s, side by side along the first axis — a fused product's parts `[out, in]`
     /// laid one after the other as the file lays each: one read after the other, no staging.
     case bfloat16(joined: [String])
+    /// **A weight a Flow step reads, its recipe told by its use and the stage's format** (`Block.flowing`), `key` the
+    /// file's tensor: a product's on the file's codes (`codes`, the key's module) or its float weight in the GPU's format
+    /// (`bfloatTransposed`, `halfTransposed`, `floatTransposed`); a gain's or a bias's as it is placed in it (`bfloat16`,
+    /// `half`, `float`). Resolved before anything is laid out: no loader reads it.
+    case used
 }
