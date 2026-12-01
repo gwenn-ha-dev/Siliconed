@@ -7,6 +7,8 @@ import Foundation
 ///     flight    a block's ANE share in flight, in rows (`flight`: `Block`), where the next block of the same key starts
 ///     capacities  by arithmetic (the ANE reads codes or f16): the ANE's rate against the GPU's beside it, the GPU's
 ///               alone against its own beside the ANE (`Capacity`)
+///     formats   by the file's format (bf16, codes): the GPU's rate in f16 under the guard against its rate in it
+///               (`Block.Format`)
 ///     rates     a block's TFLOP/s over a warm cycle, and each unit's over its calls (`Stages.Rates`: `Block`), by key
 ///     reserves  what a stage's functions took past its first signal, at its largest reading (`Stage.signal`)
 ///     readings  Core AI's share under a stage's functions, its largest reading — the hint a height is chosen on
@@ -25,6 +27,9 @@ public struct ThisMac: Codable, Sendable, Equatable {
     /// **What this Mac's ANE does beside its GPU, by arithmetic** (`Block.arithmetic`: the ANE reads codes, or f16): the
     /// same for every block of that arithmetic, whatever its model or size. Nil in a file written before.
     public var capacities: [String: Capacity]? = nil
+    /// **The GPU's rate in f16 under the guard over its rate in the file's format**, by that format (`Block.Format.key`):
+    /// what fixes a block's format while it is open (`Block.Format.chosen`). Nil, or no entry: never measured here.
+    public var formats: [String: Double]? = nil
     /// A block's rates, TFLOP/s — over a warm cycle at its kept share, and each unit's over its calls (`Stages.Rates`) —
     /// its last block's, by its key; nil in a file written before.
     public var rates: [String: Stages.Rates]? = nil

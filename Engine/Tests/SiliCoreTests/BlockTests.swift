@@ -35,6 +35,21 @@ import Testing
         return m
     }
 
+    /// **The GPU's format for a render** (`Block.Format`): f16 under the guard where this Mac's GPU runs it faster than the
+    /// file's format, the file's elsewhere and where nothing was measured; a ratio by the file's format. In the file's
+    /// format the ANE shares no row of the Flow forms, whatever the switch; in f16, the pass's.
+    @Test func aFormatIsTheFasterOnThisMac() {
+        #expect(Block.Format.chosen(ratio: nil) == .file)
+        #expect(Block.Format.chosen(ratio: 0.95) == .file && Block.Format.chosen(ratio: 1) == .file)
+        #expect(Block.Format.chosen(ratio: 1.8) == .f16)
+        #expect(Block.Format.key(codes: true) != Block.Format.key(codes: false))
+        var d = Self.declaration
+        d.emission = Block.Format.file.emission
+        #expect(d.shareable == 0)
+        d.emission = Block.Format.f16.emission
+        #expect(d.shareable == 16)
+    }
+
     /// **A block's arithmetic** (`ThisMac.capacities`): the codes where a group reads them, f16 otherwise.
     @Test func anArithmeticIsWhatTheANEReads() {
         var d = Self.declaration

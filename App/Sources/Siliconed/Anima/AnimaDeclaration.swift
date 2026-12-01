@@ -50,10 +50,8 @@ extension AnimaEvaluation {
 
     /// A product's entry: the codes (`<key>.weight`, `.weight_scale`), or the float weight transposed in the path's element.
     private static func product(_ name: String, _ key: String, _ path: Path, quantized: Bool) -> Weights.Entry {
-        switch path {
-        case .bf16: (name, key + ".weight", .bfloatTransposed)
-        case .f16: quantized ? (name, key, .codes) : (name, key + ".weight", .halfTransposed)
-        }
+        if quantized { return (name, key, .codes) }
+        return path == .bf16 ? (name, key + ".weight", .bfloatTransposed) : (name, key + ".weight", .halfTransposed)
     }
 
     private static func gain(_ name: String, _ key: String, _ path: Path) -> Weights.Entry {
@@ -64,16 +62,16 @@ extension AnimaEvaluation {
     /// in f16.
     static func weights(_ name: String, codes: Set<String>) -> SharedWeights { codes.contains(name) ? .codes : .half }
 
-    /// **Block i's weights**: its modulation's, each product's in the arithmetic's form — the Standard's bf16 `[in, out]`;
-    /// under the guard its codes where the file holds codes (`codes`), else its weight rounded to f16 (`SharedWeights`),
-    /// and the target of the products of one input after them (`Recipe.target`, computed as the weights are read) —, the
-    /// heads' gains.
+    /// **Block i's weights**: its modulation's, each product's in the arithmetic's form — its codes where the file holds
+    /// codes (`codes`), by pieces in both formats; else in the file's format its bf16 `[in, out]`, under the guard its
+    /// weight rounded to f16 (`SharedWeights`), and the target of the products of one input after them (`Recipe.target`,
+    /// computed as the weights are read) —, the heads' gains.
     static func entries(block i: Int, _ arithmetic: Arithmetic, codes: Set<String>) -> [Weights.Entry] {
         let p = "blocks.\(i)."
         var all = modulationEntries(block: i)
         for name in ["q", "k", "v", "o", "cq", "co", "m1", "m2"] {
             let key = p + products[name]!
-            all.append(arithmetic.shared ? weights(name, codes: codes).entry(name, key: key) : (name, key + ".weight", .bfloatTransposed))
+            all.append(arithmetic.shared || codes.contains(name) ? weights(name, codes: codes).entry(name, key: key) : (name, key + ".weight", .bfloatTransposed))
         }
         if arithmetic.shared { all += AnimaBlock.products.map { (Aicode.Flow.target($0), "", .target($0)) } }
         let path = Self.path(arithmetic)
@@ -124,13 +122,13 @@ extension AnimaEvaluation {
     /// **The DiT's declaration**: its per-row tensors (the stream, q k v, the RoPE tables, the steps' own; under the guard
     /// each with its factor, and the edges' f32 factors `f`; block 0's branches under taps), its other tensors (each
     /// block's cross keys and values its own), the edges' weights read once, a group a block (its context products
-    /// held), a form of Flow steps (`AnimaBlock`) a set of products on codes, the image's pass. The Standard's bf16 on the
-    /// GPU alone, emitted plain; every other arithmetic under the guard.
+    /// held), a form of Flow steps (`AnimaBlock`) a set of products on codes, the image's pass. In the file's format on the
+    /// GPU alone, emitted plain; in f16 under the guard.
     static func declaration(_ g: Geometry, _ arithmetic: Arithmetic, quantized: [Set<String>], taps: Bool, ranks: [String: Int]) -> Block.Declaration {
         let path = Self.path(arithmetic), guarded = arithmetic.shared
         let (k, c, e) = (g.keys, g.context, factorElement(path)), (bytes, gainRow) = (Layout.element(e), AnimaFunction.gainRow)
         var n = Block.Declaration("Anima's DiT (\(arithmetic), \(g.height)×\(g.width), \(k) keys)", rows: k)
-        n.emission = guarded ? .guarded(neural: false) : .plain(.bf16)
+        n.emission = (guarded ? Block.Format.f16 : .file).emission
         /// A per-row tensor of the steps' values, its factor under the guard; a factor's, one column of f16.
         func values(_ name: String, factor: String? = nil, next: String? = nil) -> Block.Rows {
             .init(name, width: d, e, next: next, factor: guarded ? factor : nil)

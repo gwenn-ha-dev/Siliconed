@@ -132,13 +132,35 @@ package struct ProgramError: Error, CustomStringConvertible {
 package enum Arithmetic: Equatable, Sendable, CustomStringConvertible {
     case standard
     case shared(SharedWeights, Block.Share)
+    /// The Compact in the file's format: its codes int8 × int8 under bf16 activations, no guard, the GPU alone (`planned`).
+    case compact
 
     /// A map's with the Neural Engine or not: its products int8 codes (the Compact) or not. With it, the ANE's rows a
     /// control says (`CoreAI.neuralEngineRows`, 0 the GPU alone), else found in flight.
     package static func of(codes: Bool, neuralEngine: Bool) -> Arithmetic {
-        let share: Block.Share = !neuralEngine ? .gpu : CoreAI.neuralEngineRows.map { .told($0) } ?? .inFlight
-        if codes { return .shared(.codes, share) }
-        return neuralEngine ? .shared(.half, share) : .standard
+        if codes { return .shared(.codes, share(neuralEngine: neuralEngine)) }
+        return neuralEngine ? .shared(.half, share(neuralEngine: neuralEngine)) : .standard
+    }
+
+    /// The ANE's share under the switch: none; the rows a control says; found in flight.
+    static func share(neuralEngine: Bool) -> Block.Share {
+        !neuralEngine ? .gpu : CoreAI.neuralEngineRows.map { .told($0) } ?? .inFlight
+    }
+
+    /// **What a DiT written in Flow computes in**: the format the engine fixes for the render on this Mac's numbers
+    /// (`Block.Format.chosen`), whatever the switch, or a control's word (`CoreAI.format`); the switch gives the ANE its
+    /// share in f16 only (in the file's format, none yet: the ANE takes no bf16 at its borders).
+    package static func planned(codes: Bool, neuralEngine: Bool) -> Arithmetic {
+        switch CoreAI.format ?? Block.Format.chosen(codes: codes) {
+        case .file: return codes ? .compact : .standard
+        case .f16: return .shared(codes ? .codes : .half, share(neuralEngine: neuralEngine))
+        }
+    }
+
+    /// The arithmetic a render of a map takes: `planned` for a DiT written in Flow (`flow`), else `of`.
+    static func taken(file: SafeTensors, codes marker: String, flow: Bool) -> Arithmetic {
+        let (codes, neuralEngine) = (Self.codes(file, marker: marker), CoreAI.neuralEngineInForce)
+        return flow ? planned(codes: codes, neuralEngine: neuralEngine) : of(codes: codes, neuralEngine: neuralEngine)
     }
 
     /// **Whether a DiT's file holds the Compact's codes**: its product `marker` (a key of the file, `.weight` included)
@@ -150,9 +172,9 @@ package enum Arithmetic: Equatable, Sendable, CustomStringConvertible {
     /// allocated nor read: refused with its figure (`OverBudget`) before any computation of the render. What it judged —
     /// its functions built and named — is what `block` opens. `marker`: the product whose element says the Compact
     /// (`codes`). `pending`: what the render's loop will hold beside it (`RenderLoop.held`).
-    package static func admit(file: SafeTensors, codes marker: String, budget: Int, pending: Int = 0,
+    package static func admit(file: SafeTensors, codes marker: String, flow: Bool = false, budget: Int, pending: Int = 0,
                               _ declaration: (Arithmetic) -> Block.Declaration) throws -> Admitted {
-        let arithmetic = of(codes: Self.codes(file, marker: marker), neuralEngine: CoreAI.neuralEngineInForce)
+        let arithmetic = taken(file: file, codes: marker, flow: flow)
         let block = try Block.admit(declaration(arithmetic), files: [file], budget: budget, share: arithmetic.share,
                                     floor: Stage.restingFloor() + pending)
         return Admitted(block: block, arithmetic: arithmetic)
@@ -175,27 +197,28 @@ package enum Arithmetic: Equatable, Sendable, CustomStringConvertible {
     }
 
     /// **What `block` would specialize** (`Block.prepare`): the same arithmetic and declaration, nothing allocated.
-    package static func prepare(file: SafeTensors, codes marker: String, budget: Int,
+    package static func prepare(file: SafeTensors, codes marker: String, flow: Bool = false, budget: Int,
                                 _ declaration: (Arithmetic) -> Block.Declaration) throws -> [Preparation] {
-        let arithmetic = of(codes: Self.codes(file, marker: marker), neuralEngine: CoreAI.neuralEngineInForce)
+        let arithmetic = taken(file: file, codes: marker, flow: flow)
         return try Block.prepare(declaration(arithmetic), files: [file], budget: budget, share: arithmetic.share)
     }
 
-    /// The shared forms, or the Standard's bf16.
-    package var shared: Bool { self != .standard }
-    /// The shared forms' weights (the Standard's: none, `codes` said).
+    /// The shared forms, or the file's format (the Standard's bf16, the Compact's codes under bf16).
+    package var shared: Bool { if case .shared = self { true } else { false } }
+    /// The shared forms' weights (the Compact's codes; the Standard's: none, `codes` said).
     package var weights: SharedWeights {
         if case .shared(let w, _) = self { w } else { .codes }
     }
     package var share: Block.Share {
         if case .shared(_, let s) = self { s } else { .gpu }
     }
-    /// The residual stream's element, and the low-rank factors': f16 in the shared forms, bf16 in the Standard's.
+    /// The residual stream's element, and the low-rank factors': f16 in the shared forms, bf16 in the file's format.
     package var element: NDArray.ScalarType { shared ? .float16 : .bfloat16 }
 
     package var description: String {
         switch self {
         case .standard: "standard"
+        case .compact: "compact in the file's format"
         case .shared(let w, let s):
             (w == .codes ? "compact" : "standard in f16") + (s == .gpu ? "" : s == .inFlight ? ", the ANE in flight" : ", the ANE told")
         }
@@ -217,6 +240,14 @@ package enum CoreAI {
         get { lock.withLock { chosen.neuralEngine } }
         set { lock.withLock { chosen.neuralEngine = newValue } }
     }
+
+    /// **A control's word on the format** of a DiT written in Flow (`Arithmetic.planned`), in place of the one this Mac's
+    /// numbers give (`--format`); `nil` leaves it to the engine.
+    package static var format: Block.Format? {
+        get { lock.withLock { chosenFormat } }
+        set { lock.withLock { chosenFormat = newValue } }
+    }
+    nonisolated(unsafe) private static var chosenFormat: Block.Format?
 
     /// **A control's word**: the rows of every function the Neural Engine is told to take, in place of the share the
     /// engine finds by itself (`--neural-engine`); `nil` leaves it to the engine.

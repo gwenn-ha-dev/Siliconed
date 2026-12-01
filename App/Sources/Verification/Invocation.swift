@@ -1,15 +1,18 @@
 import Foundation
 import Measurement
+import SiliCore
 import Siliconed
 
 // **One check's arguments, the same grammar for every stage**:
 //
 //     siliconed check <model> <stage> [--size 512|1024|WxH] [--edit N] [--goldens DIR] [--map PATH] [--long]
-//                                     [--neural-engine off|on|ROWS]
+//                                     [--neural-engine off|on|ROWS] [--format file|f16]
 //
 // `--neural-engine` is the user's switch (`CoreAI.neuralEngine`): a control is judged on the GPU alone, the model's own
 // arithmetic, unless it says otherwise — `on`, the engine gives the Neural Engine rows of the programs by itself; a
-// count, as many rows as it says (0: the shared forms on the GPU alone). The stage prints what it gave.
+// count, as many rows as it says (0: the shared forms on the GPU alone). The stage prints what it gave. `--format` is a
+// control's word on the format of a DiT written in Flow (`CoreAI.format`): the file's, or f16 under the guard, in place
+// of the one this Mac's numbers give.
 //
 // Named options only, no positional magic: `--size` is the only thing that names a size, so a number
 // meant for something else is never taken for one. An option a stage does not accept is a usage
@@ -32,7 +35,7 @@ package struct Invocation: Sendable {
     package let extras: [String: String]
 
     /// The options every stage accepts.
-    package static let common: Set<String> = ["--size", "--goldens", "--neural-engine"]
+    package static let common: Set<String> = ["--size", "--goldens", "--neural-engine", "--format"]
 
     /// Parses `arguments` (what follows `check <model> <stage>`), refusing any option outside `accepted`
     /// and `common`. `defaultSize`: the stage's own, when `--size` is absent.
@@ -68,6 +71,10 @@ package struct Invocation: Sendable {
                 (CoreAI.neuralEngine, CoreAI.neuralEngineRows) = (true, n)
             }
         }
+        if let word = values["--format"]?.last {
+            guard let format = Block.Format(rawValue: word) else { throw UsageError("--format \(word): file or f16") }
+            CoreAI.format = format
+        }
         long = flags.contains("--long")
         goldens = Goldens(directory: values["--goldens"]?.last)
         extras = values.compactMapValues(\.last).filter { !Self.known.contains($0.key) }
@@ -77,7 +84,7 @@ package struct Invocation: Sendable {
     private static let flags: Set<String> = ["--long"]
 
     /// The options parsed above; any other accepted option lands in `extras`.
-    private static let known: Set<String> = ["--size", "--goldens", "--edit", "--map", "--neural-engine"]
+    private static let known: Set<String> = ["--size", "--goldens", "--edit", "--map", "--neural-engine", "--format"]
 
     /// The DiT map: `--map`, else the installed one named `standard`; missing or of another variant than the golden's, the stage is skipped.
     /// `golden`: the variant the stage's golden was made for; another one is skipped (`MapCheck`).

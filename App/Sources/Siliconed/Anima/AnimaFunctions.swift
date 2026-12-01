@@ -82,9 +82,9 @@ package struct AnimaFunction: Sendable {
     // MARK: - Arguments
 
     /// A product's weight as the function reads it: int8 codes by pieces of k (`Weights.codesShape`) and their scales
-    /// `[out]`, or the float weight.
+    /// `[out]` on both paths, or the float weight.
     private func product(_ name: String, _ inn: Int, _ out: Int) -> [Argument] {
-        if guarded && quantized.contains(name) { return [(name, Weights.codesShape(inn: inn, out: out), .si8), (name + "_scale", [out], .f16)] }
+        if quantized.contains(name) { return [(name, Weights.codesShape(inn: inn, out: out), .si8), (name + "_scale", [out], .f16)] }
         return [(name, [inn, out], element)]
     }
 
@@ -136,8 +136,12 @@ package struct AnimaFunction: Sendable {
         func adapted(_ y: Int, _ x: Int, _ name: String) -> Int {
             ranks[name] == nil ? y : b.lowRank(y, x, down: a(name + "_down"), up: a(name + "_up"))
         }
-        /// The bf16 path's product of `name`, its LoRA beside.
-        func product(_ x: Int, _ name: String) -> Int { adapted(linear(x, a(name)), x, name) }
+        /// The bf16 path's product of `name`, its LoRA beside: on codes, int8 × int8 under x rotated by the file's Hadamard
+        /// (`w8a8`, bounded by the codes alone), the LoRA on x as it came.
+        func product(_ x: Int, _ name: String) -> Int {
+            guard quantized.contains(name) else { return adapted(linear(x, a(name)), x, name) }
+            return adapted(b.w8a8(b.convrot(x), codes: a(name), scale: a(name + "_scale"), constants: &constants), x, name)
+        }
         /// A one-row product in f32: the bf16 weight widened (exact), its LoRA beside.
         func wide(_ x: Int, _ w: String) -> Int { adapted(linear(x, b.cast(a(w), to: .f32)), x, w) }
         func rowsOf(_ t: Int, _ i: Int, _ n: Int) -> Int { b.slice(t, axis: 0, start: i, size: n) }
