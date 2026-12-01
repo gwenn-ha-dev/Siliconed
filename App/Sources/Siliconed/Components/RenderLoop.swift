@@ -4,12 +4,14 @@ import SiliCore
 /// **A family's part of a render**: what differs from one family to the other — its text, its image stage, its DiT
 /// and the time it is told, what its decoder reads and gives. Everything else is `RenderLoop`'s, the same for all.
 ///
-/// The stages are called in this order, each once a batch: `tokens`, `encode`, `image` (when `encodes`), `give`, then
-/// `decoderInput` and `picture` once an image; `denoiser` from the tokens on, on a thread of its own, beside the text
-/// where the family opens its DiT ahead (`opensAhead`), after it otherwise. What one stage makes for a later one (ids, a
+/// The stages are called in this order, each once a batch: `tokens`, `admitDenoiser`, `encode`, `image` (when
+/// `encodes`), `give`, then `decoderInput` and `picture` once an image; `denoiser` from the judgment on, on a thread of
+/// its own, beside the text where the family opens its DiT ahead (`opensAhead`), after it otherwise. What one stage makes for a later one (ids, a
 /// conditioning, an edit's references) the family keeps.
 package protocol RenderParts: SendableMetatype {
     associatedtype Decoder: RenderDecoder
+    /// What `admitDenoiser` judged: what `denoiser` opens.
+    associatedtype Judged: Sendable = Arithmetic.Admitted
     /// The family's part of `request` on `model`, as admitted: what it refuses before any computation (a module of
     /// another family, a LoRA it does not recognize) thrown here.
     init(_ request: Request, _ admitted: Admission, model: Model) throws
@@ -28,10 +30,14 @@ package protocol RenderParts: SendableMetatype {
     /// The image stage (`encodes`): the latent to start from, or nil when what it encodes goes to the DiT instead.
     /// `ahead`, as `encode`'s: the family says it comes right before its last stage (its last reference's encoder).
     mutating func image(ahead: Stage.Ahead?) throws -> Latent?
-    /// **The DiT for the batch, opened under B from what the tokens say** — its shapes, its LoRAs —, the text not read
-    /// yet (`give`): on a thread of its own, beside the family's last stage before it where B holds both (`opensAhead`).
-    /// `pending`: the bytes the loop will hold beside it once it runs (`RenderLoop.held`), counted on its plan's floor.
-    func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser
+    /// **The DiT for the batch, judged under B from what the tokens say** — its shapes, its LoRAs —, nothing allocated nor
+    /// read, on the floor the process comes back to (`Arithmetic.admit`): `OverBudget` before any computation of the
+    /// render, the text's included. Its functions built and named once: what `denoiser` opens. `pending`: the bytes the
+    /// loop will hold beside it once it runs (`RenderLoop.held`), counted on that floor.
+    func admitDenoiser(height: Int, width: Int, pending: Int) throws -> Judged
+    /// **The DiT `judged`, opened under B**, the text not read yet (`give`): on a thread of its own, beside the family's
+    /// last stage before it where B holds both (`opensAhead`); its plan judged again on the floor then, `pending` on it.
+    func denoiser(_ judged: Judged, height: Int, width: Int, pending: Int) throws -> any RenderDenoiser
     /// **What the DiT reads once, given once the text is encoded** and the image stage done: the text, an edit's references.
     func give(_ dit: any RenderDenoiser) throws
     /// Whether its DiT opens from the tokens alone (`denoiser`), beside the text: not where the text is fused into it
@@ -246,12 +252,26 @@ package enum RenderLoop {
         let streams = parts.streams(space, height: height, width: width, schedule: schedule)
         let count = streams.reduce(0) { $0 + $1.count }
         let host = held(values: count, request: request, images: seeds.count, encodes: parts.encodes)
-        // The DiT opened from the tokens on, on a thread of its own: its functions built and named while the decoder is
-        // judged, its memory beside the family's last stage before it where B holds both (`Stage.Ahead`), after it
-        // otherwise. A render that fails meanwhile stops it and waits for it: nothing of it outlives the render.
+        // **The DiT and the decoder judged under B before any computation**, each on the floor the process comes back to:
+        // a render refused now, not after its text's minutes. The DiT on a thread of its own, its functions built and named
+        // while the decoder is judged here: what its opening opens, nothing built twice.
+        let judging = Beside<Parts.Judged>(nil) { [p = UncheckedSendable(parts)] in
+            try p.value.admitDenoiser(height: height, width: width, pending: host)
+        }
+        let decoder: Parts.Decoder.Admitted
+        do {
+            decoder = try parts.admitDecoder(height: height, width: width, budget: MemoryBudget.machineCeiling())
+        } catch {
+            judging.join()
+            throw error
+        }
+        let judged = try judging.get()
+        // The DiT opened from its judgment on, on a thread of its own: its memory beside the family's last stage before it
+        // where B holds both (`Stage.Ahead`), after it otherwise. A render that fails meanwhile stops it and waits for it:
+        // nothing of it outlives the render. The decoder's judgment opened beside the DiT's last step.
         let ahead = Stage.Ahead()
-        let opening = parts.opensAhead ? Beside<any RenderDenoiser>(ahead) { [p = UncheckedSendable(parts)] in
-            try p.value.denoiser(height: height, width: width, pending: host)
+        let opening = parts.opensAhead ? Beside<any RenderDenoiser>(ahead) { [p = UncheckedSendable(parts), j = UncheckedSendable(judged)] in
+            try p.value.denoiser(j.value, height: height, width: width, pending: host)
         } : nil
         var decoding: Beside<DecoderSession<Parts.Decoder>>?
         defer {
@@ -259,9 +279,6 @@ package enum RenderLoop {
             opening?.join()
             decoding?.join()
         }
-        // The decoder judged before the DiT, over the floor the DiT will give back — the DiT holds nothing yet, it builds
-        // its functions: refused now, not after its minutes; what it judged opened beside the DiT's last step.
-        let decoder = try parts.admitDecoder(height: height, width: width, budget: MemoryBudget.machineCeiling())
         let encoderStart = Date()
         let cached = try parts.encode(ahead: opening != nil && !parts.encodes ? ahead : nil)
         timings.encoder = Date().timeIntervalSince(encoderStart)
@@ -285,7 +302,7 @@ package enum RenderLoop {
         try cancellation.check()
         emit(.stage(.denoising, image: 0))
         let ditStart = Date()
-        var dit: (any RenderDenoiser)? = try opening?.get() ?? parts.denoiser(height: height, width: width, pending: host)
+        var dit: (any RenderDenoiser)? = try opening?.get() ?? parts.denoiser(judged, height: height, width: width, pending: host)
         try parts.give(dit!)
         let told = request.detail.modelSigmas(schedule, start: start, bell: denoising.detailBell,
                                               scale: Detail.scale(width: request.width, height: request.height))
@@ -441,14 +458,15 @@ package enum RenderLoop {
     }
 }
 
-/// **A piece of the render opened on a thread of its own** (`RenderLoop`): the DiT beside the text, the decoder beside the
-/// DiT's last evaluation, each under the opening ahead its thread binds (`Stage.ahead`). Its result taken once (`get`),
-/// or waited for and let go (`join`, a render that fails meanwhile).
+/// **A piece of the render on a thread of its own** (`RenderLoop`): the DiT judged beside the decoder's judgment, the DiT
+/// opened beside the text, the decoder beside the DiT's last evaluation, each opening under the opening ahead its thread
+/// binds (`Stage.ahead`; none for a judgment). Its result taken once (`get`), or waited for and let go (`join`, a render
+/// that fails meanwhile).
 final class Beside<T>: @unchecked Sendable {
     private let done = DispatchSemaphore(value: 0)
     private var result: Result<T, Error>?
 
-    init(_ ahead: Stage.Ahead, _ body: @escaping @Sendable () throws -> T) {
+    init(_ ahead: Stage.Ahead?, _ body: @escaping @Sendable () throws -> T) {
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             result = Result { try Stage.$ahead.withValue(ahead) { try body() } }
             done.signal()

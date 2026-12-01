@@ -108,9 +108,10 @@ final class H3ImageSession {
     static let marker = MiniMaxH3Block.marker
 
     /// **The DiT of `file` at `geometry` under `budget`**, in the shared forms under the Neural Engine switch
-    /// (`Arithmetic.block`), the LoRAs' factors and its tables written.
-    static func open(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false, budget: Int, pending: Int = 0) async throws -> H3ImageSession {
-        guard Arithmetic.codes(file, marker: marker) else { throw ProgramError("h3-image: \(marker) is not int8: the Compact alone") }
+    /// (`Arithmetic.block`), opened from what `admit` judged (judged here where nothing was), the LoRAs' factors and its
+    /// tables written.
+    static func open(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false, budget: Int, pending: Int = 0,
+                     admitted: Arithmetic.Admitted? = nil) async throws -> H3ImageSession {
         let rank = try MiniMaxH3Curve.rank(file)
         // The heads' bank read before the block is planned, so that the floor it plans over holds it.
         let bank = (try file.floats("final_layer.video_out.weight"), try file.floats("final_layer.video_out.bias"))
@@ -118,13 +119,21 @@ final class H3ImageSession {
             throw ProgramError("h3-image: final_layer.video_out holds \(bank.1.count) outputs, not \(heads) heads of \(patch)")
         }
         let ranks = MiniMaxH3Block.ranks(loras, on: .h3Image)
-        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: marker, budget: budget, pending: pending) {
-            declaration(geometry, $0, rank: rank, ranks: ranks, taps: taps)
-        }
+        let (block, arithmetic) = try await Arithmetic.block(admitted ?? admit(file: file, geometry: geometry, loras: loras, taps: taps, budget: budget, pending: pending),
+                                                             pending: pending)
         let session = H3ImageSession(block, geometry: geometry, streams: streams(rank, geometry), arithmetic: arithmetic, bank: bank)
         try MiniMaxH3Block.writeLowRank(loras, on: .h3Image, ranks: ranks, into: block.stage)
         await session.writeTables()
         return session
+    }
+
+    /// **Whether `open` would hold** (`Arithmetic.admit`): the same declaration judged under `budget`, `pending` on the
+    /// floor the process comes back to, nothing allocated nor read; what `open` opens. The Compact alone.
+    static func admit(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false, budget: Int,
+                      pending: Int = 0) throws -> Arithmetic.Admitted {
+        guard Arithmetic.codes(file, marker: marker) else { throw ProgramError("h3-image: \(marker) is not int8: the Compact alone") }
+        let rank = try MiniMaxH3Curve.rank(file), ranks = MiniMaxH3Block.ranks(loras, on: .h3Image)
+        return try Arithmetic.admit(file: file, codes: marker, budget: budget, pending: pending) { declaration(geometry, $0, rank: rank, ranks: ranks, taps: taps) }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.

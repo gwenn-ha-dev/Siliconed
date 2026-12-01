@@ -145,19 +145,33 @@ package enum Arithmetic: Equatable, Sendable, CustomStringConvertible {
     /// stored I8.
     package static func codes(_ file: SafeTensors, marker: String) -> Bool { file.tensors[marker]?.dtype == "I8" }
 
-    /// **A render's DiT, opened**: its arithmetic `of` its weights and the Neural Engine switch, then the block of that
-    /// `declaration` under `budget` (`Block.open`), on the share the arithmetic says. No other arithmetic is tried: with
-    /// the switch on, the shared forms end to end, their share of none (the GPU alone, the same functions) measured in
-    /// flight like any other (decided 24/11/2026: one arithmetic, one curve; its price on the M5 Pro at 1024², the
-    /// Standard's bf16 on the GPU alone 5.169 s a step against 5.21 in f16 beside the ANE, Krea 2, and 0.839 against
-    /// 0.94, Anima). `marker`: the product whose element says the Compact (`codes`). `pending`: what the render's loop will
-    /// hold beside it (`RenderLoop.held`), on the plan's floor (`Block.open`).
-    package static func block(file: SafeTensors, codes marker: String, budget: Int, pending: Int = 0,
-                              _ declaration: (Arithmetic) -> Block.Declaration) async throws -> (block: Block, arithmetic: Arithmetic) {
-        guard let device = MTLCreateSystemDefaultDevice() else { throw ProgramError("no Metal device") }
+    /// **A render's DiT, judged**: its arithmetic `of` its weights and the Neural Engine switch, then the block of that
+    /// `declaration` judged under `budget` on the floor the process comes back to, `pending` on it (`Block.admit`), nothing
+    /// allocated nor read: refused with its figure (`OverBudget`) before any computation of the render. What it judged —
+    /// its functions built and named — is what `block` opens. `marker`: the product whose element says the Compact
+    /// (`codes`). `pending`: what the render's loop will hold beside it (`RenderLoop.held`).
+    package static func admit(file: SafeTensors, codes marker: String, budget: Int, pending: Int = 0,
+                              _ declaration: (Arithmetic) -> Block.Declaration) throws -> Admitted {
         let arithmetic = of(codes: Self.codes(file, marker: marker), neuralEngine: CoreAI.neuralEngineInForce)
-        let block = try await Block.open(device, declaration(arithmetic), files: [file], budget: budget, share: arithmetic.share, pending: pending)
-        return (block, arithmetic)
+        let block = try Block.admit(declaration(arithmetic), files: [file], budget: budget, share: arithmetic.share,
+                                    floor: Stage.restingFloor() + pending)
+        return Admitted(block: block, arithmetic: arithmetic)
+    }
+
+    /// A DiT judged (`admit`): its block's opening and its arithmetic.
+    package struct Admitted: Sendable {
+        let block: Block.Admitted
+        package let arithmetic: Arithmetic
+    }
+
+    /// **A render's DiT, opened** from what `admit` judged, on the share its arithmetic says (`Block.open`): its plan
+    /// judged again on the floor now, `pending` on it. No other arithmetic is tried: with the switch on, the shared forms
+    /// end to end, their share of none (the GPU alone, the same functions) measured in flight like any other (decided
+    /// 24/11/2026: one arithmetic, one curve; its price on the M5 Pro at 1024², the Standard's bf16 on the GPU alone
+    /// 5.169 s a step against 5.21 in f16 beside the ANE, Krea 2, and 0.839 against 0.94, Anima).
+    package static func block(_ admitted: Admitted, pending: Int = 0) async throws -> (block: Block, arithmetic: Arithmetic) {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw ProgramError("no Metal device") }
+        return (try await Block.open(device, admitted.block, pending: pending), admitted.arithmetic)
     }
 
     /// **What `block` would specialize** (`Block.prepare`): the same arithmetic and declaration, nothing allocated.

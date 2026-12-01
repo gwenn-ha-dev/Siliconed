@@ -184,14 +184,23 @@ final class ZImageTransformer {
     // MARK: - The block
 
     /// **A render's DiT** of `file` at `geometry` under B, in the map's arithmetic under the Neural Engine switch
-    /// (`Arithmetic.block`), the LoRAs' factors written into it.
+    /// (`Arithmetic.block`), opened from what `admit` judged (judged here where nothing was), the LoRAs' factors written
+    /// into it.
     static func open(file: SafeTensors, geometry g: Geometry, loras: LoRAStack = .none,
-                     budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0) async throws -> ZImageTransformer {
+                     budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0, admitted: Arithmetic.Admitted? = nil) async throws -> ZImageTransformer {
         let ranks = ZImageDiT.loraRanks(loras)
-        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: ZImageDiT.codesMarker, budget: budget, pending: pending) { declaration(g, $0, ranks: ranks) }
+        let (block, arithmetic) = try await Arithmetic.block(admitted ?? admit(file: file, geometry: g, loras: loras, budget: budget, pending: pending), pending: pending)
         let dit = try await ZImageTransformer(block, g, arithmetic, ranks: ranks)
         try dit.writeLowRank(loras)
         return dit
+    }
+
+    /// **Whether `open` would hold** (`Arithmetic.admit`): the same declaration judged under `budget`, `pending` on the
+    /// floor the process comes back to, nothing allocated nor read; what `open` opens.
+    static func admit(file: SafeTensors, geometry g: Geometry, loras: LoRAStack = .none,
+                      budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0) throws -> Arithmetic.Admitted {
+        let ranks = ZImageDiT.loraRanks(loras)
+        return try Arithmetic.admit(file: file, codes: ZImageDiT.codesMarker, budget: budget, pending: pending) { declaration(g, $0, ranks: ranks) }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.

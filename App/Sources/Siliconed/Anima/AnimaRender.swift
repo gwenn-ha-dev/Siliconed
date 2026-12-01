@@ -59,11 +59,18 @@ package enum AnimaRender {
 
         func image(ahead: Stage.Ahead?) throws -> Latent? { try inputs.image(ahead: ahead) { try QwenImageVAEEncoder.latent(of: $0, path: $1.path) } }
 
-        func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
-            // The conditioner's rows, from the tokens: what its context will be.
-            let rows = AnimaConditioner(targetLength: t5Ids.count, sourceLength: qwenIds.count).rows
-            return try Denoiser(map: inputs.denoising.map, loras: inputs.loras, latentHeight: height, latentWidth: width, textLength: rows, pending: pending)
+        func admitDenoiser(height: Int, width: Int, pending: Int) throws -> Arithmetic.Admitted {
+            let geometry = AnimaEvaluation.Geometry(height: height, width: width, context: contextRows)
+            return try AnimaEvaluation.admit(inputs.denoising.map, geometry: geometry, loras: inputs.loras, budget: MemoryBudget.machineCeiling(), pending: pending)
         }
+
+        func denoiser(_ judged: Arithmetic.Admitted, height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
+            try Denoiser(map: inputs.denoising.map, loras: inputs.loras, latentHeight: height, latentWidth: width, textLength: contextRows,
+                         pending: pending, admitted: judged)
+        }
+
+        /// The conditioner's rows, from the tokens: what its context will be.
+        private var contextRows: Int { AnimaConditioner(targetLength: t5Ids.count, sourceLength: qwenIds.count).rows }
 
         func give(_ dit: any RenderDenoiser) throws {
             guard let context, let dit = dit as? Denoiser else { preconditionFailure("the text before Anima's DiT") }
@@ -125,9 +132,9 @@ package enum AnimaRender {
         private let dit: AnimaEvaluation
         private var given = false
 
-        package init(map path: String, loras: LoRAStack = .none, latentHeight: Int, latentWidth: Int, textLength: Int, pending: Int = 0) throws {
+        package init(map path: String, loras: LoRAStack = .none, latentHeight: Int, latentWidth: Int, textLength: Int, pending: Int = 0, admitted: Arithmetic.Admitted? = nil) throws {
             let geometry = AnimaEvaluation.Geometry(height: latentHeight, width: latentWidth, context: textLength)
-            dit = try blocking { try await AnimaEvaluation.open(path, geometry: geometry, loras: loras, budget: MemoryBudget.machineCeiling(), pending: pending) }
+            dit = try blocking { try await AnimaEvaluation.open(path, geometry: geometry, loras: loras, budget: MemoryBudget.machineCeiling(), pending: pending, admitted: admitted) }
         }
 
         /// What the DiT is: its arithmetic and its plan under B.

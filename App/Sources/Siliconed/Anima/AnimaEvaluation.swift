@@ -94,13 +94,14 @@ package final class AnimaEvaluation {
     }
 
     /// **The DiT of the file at `path` under B** (`budget`), in the work's arithmetic (`Arithmetic.block`): the Standard's
-    /// bf16; the Compact's shared forms (`sharedBlocks`), with the ANE's share when the Neural Engine is on.
-    package static func open(_ path: String, geometry: Geometry, taps: Bool = false, loras: LoRAStack = .none, budget: Int, pending: Int = 0) async throws -> AnimaEvaluation {
+    /// bf16; the Compact's shared forms (`sharedBlocks`), with the ANE's share when the Neural Engine is on. Opened from
+    /// what `admit` judged (judged here where nothing was).
+    package static func open(_ path: String, geometry: Geometry, taps: Bool = false, loras: LoRAStack = .none, budget: Int, pending: Int = 0,
+                             admitted: Arithmetic.Admitted? = nil) async throws -> AnimaEvaluation {
         let file = try Self.file(path)
         let quantized = blocks.indices.map { Self.quantized($0, in: file) }, ranks = ranks(loras)
-        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: codesMarker, budget: budget, pending: pending) {
-            declaration(geometry, $0, quantized: quantized, taps: taps, ranks: ranks)
-        }
+        let (block, arithmetic) = try await Arithmetic.block(admitted ?? admit(path, geometry: geometry, taps: taps, loras: loras, budget: budget, pending: pending),
+                                                             pending: pending)
         let dit = await AnimaEvaluation(block, geometry, arithmetic, quantized: quantized, taps: taps)
         for i in blocks.indices {
             try loras.write(loraProducts(block: i), on: .anima, ranks: ranks, element: factorElement(Self.path(arithmetic)), prefix: "\(Self.block(i)).") {
@@ -108,6 +109,17 @@ package final class AnimaEvaluation {
             }
         }
         return dit
+    }
+
+    /// **Whether `open` would hold** (`Arithmetic.admit`): the same declaration judged under `budget`, `pending` on the
+    /// floor the process comes back to, nothing allocated nor read; what `open` opens.
+    package static func admit(_ path: String, geometry: Geometry, taps: Bool = false, loras: LoRAStack = .none, budget: Int,
+                              pending: Int = 0) throws -> Arithmetic.Admitted {
+        let file = try Self.file(path)
+        let quantized = blocks.indices.map { Self.quantized($0, in: file) }, ranks = ranks(loras)
+        return try Arithmetic.admit(file: file, codes: codesMarker, budget: budget, pending: pending) {
+            declaration(geometry, $0, quantized: quantized, taps: taps, ranks: ranks)
+        }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.

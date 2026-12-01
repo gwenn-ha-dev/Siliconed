@@ -7,7 +7,8 @@ import XCTest
 /// fakes — the DiT's derivative zero, or NaN for the evaluations a test says, the decoder's picture zero or NaN. What is
 /// judged is the loop's: a latent gone non-finite is said `.unusable` at the denoising and never decoded, the images
 /// keep their index in the batch, image 0's times hold the text and the DiT's opening and the others' do not, a
-/// cancellation stops the loop, and a batch left with no image fails at the stage where it was lost. Its preparation
+/// cancellation stops the loop, a batch left with no image fails at the stage where it was lost, and a DiT refused under
+/// B is refused before the text computes, what it judged the DiT it opens. Its preparation
 /// (`preparation`): the part's specializations after its tokens, then the decoder's, at the shapes the render opens them.
 final class RenderLoopTests: XCTestCase {
     /// What the fakes do, set by each test before it runs the loop.
@@ -27,6 +28,10 @@ final class RenderLoopTests: XCTestCase {
         var decoderPause = 0.0
         var decoded = 0
         var tokenized = 0
+        /// The DiT's judgment refuses (`admitDenoiser`); what the text encoded, and what the DiT opened was judged.
+        var refusesDiT = false
+        var encoded = 0
+        var opened: [Int] = []
         /// The shapes each preparation was asked at, the part's then the decoder's.
         var prepared: [String] = []
     }
@@ -150,6 +155,20 @@ final class RenderLoopTests: XCTestCase {
         XCTAssertEqual(unusable.map(\.1), [.decoding, .decoding])
     }
 
+    /// **A DiT refused under B is refused before the text computes** (`RenderParts.admitDenoiser`): after the tokens, which
+    /// its shapes need, before `encode`; nothing opened, nothing decoded. Judged, the DiT opened is the one judged.
+    func testADiTRefusedUnderBIsRefusedBeforeTheText() throws {
+        Self.script.refusesDiT = true
+        XCTAssertThrowsError(try run(seeds: [1])) { XCTAssertTrue($0 is DiTRefused, "\($0)") }
+        XCTAssertEqual(Self.script.tokenized, 1, "the tokens first: the DiT's shapes")
+        XCTAssertEqual(Self.script.encoded, 0, "no text computed")
+        XCTAssertEqual(Self.script.evaluations + Self.script.decoderOpened, 0)
+        Self.script = Script()
+        _ = try run(seeds: [1])
+        XCTAssertEqual(Self.script.encoded, 1)
+        XCTAssertEqual(Self.script.opened, [LoopParts.judged], "what was judged, opened")
+    }
+
     /// **What the loop holds beside its DiT is on the DiT's floor** (`RenderLoop.held`): a latent's bytes for the noise,
     /// the latent and a step's derivative, each page of the solver, each image of the batch already denoised, the image
     /// to start from, a variation's second draw.
@@ -185,6 +204,8 @@ private struct LoopDecoding: DecodingModule {
 
 private struct LoopParts: RenderParts {
     typealias Decoder = LoopDecoder
+    /// What the fake DiT's judgment gives, and its opening reads.
+    static let judged = 7
     init(_ request: Request, _ admitted: Admission, model: Model) throws {}
     static func admit(_ outline: RequestOutline, model: Model) throws {}
     var encodes: Bool { false }
@@ -193,10 +214,18 @@ private struct LoopParts: RenderParts {
         RenderLoopTests.script.tokenized += 1
         return 3
     }
-    mutating func encode(ahead: Stage.Ahead?) throws -> Bool { false }
+    mutating func encode(ahead: Stage.Ahead?) throws -> Bool {
+        RenderLoopTests.script.encoded += 1
+        return false
+    }
     mutating func image(ahead: Stage.Ahead?) throws -> Latent? { nil }
-    func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
+    func admitDenoiser(height: Int, width: Int, pending: Int) throws -> Int {
+        if RenderLoopTests.script.refusesDiT { throw DiTRefused() }
+        return Self.judged
+    }
+    func denoiser(_ judged: Int, height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
         Thread.sleep(forTimeInterval: RenderLoopTests.pause)
+        RenderLoopTests.script.opened.append(judged)
         return LoopDiT()
     }
     func give(_ dit: any RenderDenoiser) throws {}
@@ -207,6 +236,9 @@ private struct LoopParts: RenderParts {
     }
     var decoderPath: String { "" }
 }
+
+/// What the fake DiT's judgment throws in place of the engine's `OverBudget`.
+private struct DiTRefused: Error {}
 
 private final class LoopDiT: RenderDenoiser {
     func expect(evaluations: Int) { RenderLoopTests.script.told.append(evaluations) }

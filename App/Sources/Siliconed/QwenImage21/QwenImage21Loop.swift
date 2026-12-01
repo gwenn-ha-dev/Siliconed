@@ -161,15 +161,25 @@ package final class QwenImage21Loop {
     /// **The DiT of the file at `map` for `sequence`, under B**: its arithmetic read from the file and the Neural Engine
     /// switch (`Arithmetic.block`): int8 codes, the Compact, always in the shared forms — on the GPU alone with the switch
     /// off, beside the ANE with it on (its rows a control's or found in flight), or alone where that is faster; bf16, the
-    /// Standard. Under `loras`, their factors written before the first call.
+    /// Standard. Opened from what `admit` judged (judged here where nothing was). Under `loras`, their factors written
+    /// before the first call.
     package static func open(map: String, sequence: QwenImage21DiT.Sequence, loras: LoRAStack = .none, tapped: Bool = false,
-                             budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0) async throws -> QwenImage21Loop {
-        let file = try Self.file(map)
+                             budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0,
+                             admitted: Arithmetic.Admitted? = nil) async throws -> QwenImage21Loop {
         let g = Geometry(sequence), ranks = QwenImage21Functions.ranks(loras)
-        let (block, arithmetic) = try await Arithmetic.block(file: file, codes: marker, budget: budget, pending: pending) { declaration(g, $0, ranks: ranks, tapped: tapped) }
+        let (block, arithmetic) = try await Arithmetic.block(admitted ?? admit(map: map, sequence: sequence, loras: loras, tapped: tapped, budget: budget, pending: pending),
+                                                             pending: pending)
         let loop = QwenImage21Loop(block, g, arithmetic, ranks: ranks)
         try loop.write(loras)
         return loop
+    }
+
+    /// **Whether `open` would hold** (`Arithmetic.admit`): the same declaration judged under `budget`, `pending` on the
+    /// floor the process comes back to, nothing allocated nor read; what `open` opens.
+    package static func admit(map: String, sequence: QwenImage21DiT.Sequence, loras: LoRAStack = .none, tapped: Bool = false,
+                              budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0) throws -> Arithmetic.Admitted {
+        let g = Geometry(sequence), ranks = QwenImage21Functions.ranks(loras)
+        return try Arithmetic.admit(file: try Self.file(map), codes: marker, budget: budget, pending: pending) { declaration(g, $0, ranks: ranks, tapped: tapped) }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.

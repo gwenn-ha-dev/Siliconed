@@ -148,10 +148,18 @@ package enum H3ImageRender {
         var opensAhead: Bool { false }
 
         /// `height`, `width`: the render's grid (32 px a cell); the DiT's latent is the VAE's, twice as fine.
-        func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
+        func admitDenoiser(height: Int, width: Int, pending: Int) throws -> Arithmetic.Admitted {
+            let geometry = H3ImageSession.Geometry(latentHeight: 2 * height, latentWidth: 2 * width, text: ids.count,
+                                                   references: grids.map { .init(height: $0.height, width: $0.width) },
+                                                   pictures: presentation?.blocks ?? [])
+            return try H3ImageSession.admit(file: try MapWeights.dit(inputs.denoising.map, marker: H3ImageSession.marker), geometry: geometry,
+                                            loras: inputs.loras, budget: MemoryBudget.machineCeiling(), pending: pending)
+        }
+
+        func denoiser(_ judged: Arithmetic.Admitted, height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
             guard let hidden else { preconditionFailure("the text before the DiT") }
             return try H3ImageDenoiser(map: inputs.denoising.map, hidden: hidden, loras: inputs.loras, latentHeight: 2 * height, latentWidth: 2 * width,
-                                       references: grids, pictures: presentation?.blocks ?? [], pending: pending)
+                                       references: grids, pictures: presentation?.blocks ?? [], pending: pending, admitted: judged)
         }
 
         /// The refined text given as the DiT opened (`H3ImageDenoiser`).
@@ -196,7 +204,7 @@ package final class H3ImageDenoiser {
     /// its first). `boundaries`: the functions that write block 0's inner boundaries loaded too, and the refined text kept
     /// (a check's).
     package init(map path: String, hidden: HostTensor, loras: LoRAStack = .none, latentHeight: Int, latentWidth: Int,
-                 references: [(height: Int, width: Int)] = [], pictures: [Range<Int>] = [], boundaries: Bool = false, pending: Int = 0) throws {
+                 references: [(height: Int, width: Int)] = [], pictures: [Range<Int>] = [], boundaries: Bool = false, pending: Int = 0, admitted: Arithmetic.Admitted? = nil) throws {
         let file = try MapWeights.dit(path, marker: H3ImageSession.marker)
         self.file = file
         curve = try MiniMaxH3Curve.curve(file, times: MiniMaxH3Curve.times(H3ImageDenoisingModule(map: path).sigmas(steps: 6)))
@@ -208,7 +216,7 @@ package final class H3ImageDenoiser {
                                                references: references.map { .init(height: $0.height, width: $0.width) }, pictures: pictures)
         let held = !references.isEmpty ? try MiniMaxH3Curve.curve(file, times: [MiniMaxH3Block.heldTime])[0] : nil
         session = try blocking {
-            let session = try await H3ImageSession.open(file: file, geometry: geometry, loras: loras, taps: boundaries, budget: budget, pending: pending)
+            let session = try await H3ImageSession.open(file: file, geometry: geometry, loras: loras, taps: boundaries, budget: budget, pending: pending, admitted: admitted)
             await session.setText(rows)
             if let held { await session.setCurve(condition: held) }
             return session

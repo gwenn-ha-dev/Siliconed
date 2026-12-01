@@ -62,9 +62,16 @@ package enum Krea2Render {
         /// Its text fused before its DiT opens, their stages one after the other: the DiT opens after the text.
         var opensAhead: Bool { false }
 
-        func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
+        func admitDenoiser(height: Int, width: Int, pending: Int) throws -> Arithmetic.Admitted {
+            let geometry = Krea2Session.Geometry(latentHeight: height, latentWidth: width, text: ids.count - Krea2Text.templateTokens)
+            return try Krea2Session.admit(file: try MapWeights.dit(inputs.denoising.map, marker: Krea2Session.marker), geometry: geometry,
+                                          loras: inputs.loras, budget: MemoryBudget.machineCeiling(), pending: pending)
+        }
+
+        func denoiser(_ judged: Arithmetic.Admitted, height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
             guard let taps else { preconditionFailure("the text before the DiT") }
-            return try Denoiser(map: inputs.denoising.map, loras: inputs.loras, taps: taps, latentHeight: height, latentWidth: width, pending: pending)
+            return try Denoiser(map: inputs.denoising.map, loras: inputs.loras, taps: taps, latentHeight: height, latentWidth: width,
+                                pending: pending, admitted: judged)
         }
 
         /// The fused text given as the DiT opened (`Denoiser`).
@@ -133,7 +140,7 @@ package enum Krea2Render {
 
         /// `boundaries`: the functions that write block 0's inner boundaries loaded too, and the fused text kept (a check's).
         package init(map path: String, loras: LoRAStack = .none, taps: HostTensor, latentHeight: Int, latentWidth: Int,
-                     boundaries: Bool = false, pending: Int = 0) throws {
+                     boundaries: Bool = false, pending: Int = 0, admitted: Arithmetic.Admitted? = nil) throws {
             // A fine-tune saved as a whole checkpoint keeps the DiT under its prefix: read without it, as published.
             let file = try MapWeights.dit(path, marker: Krea2Session.marker)
             self.file = file
@@ -144,7 +151,7 @@ package enum Krea2Render {
             let geometry = Krea2Session.Geometry(latentHeight: latentHeight, latentWidth: latentWidth, text: taps.shape[0])
             let rows = fused.rows
             session = try blocking {
-                let session = try await Krea2Session.open(file: file, geometry: geometry, loras: loras, taps: boundaries, budget: budget, pending: pending)
+                let session = try await Krea2Session.open(file: file, geometry: geometry, loras: loras, taps: boundaries, budget: budget, pending: pending, admitted: admitted)
                 await session.setText(rows)
                 return session
             }

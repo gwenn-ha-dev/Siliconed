@@ -59,9 +59,15 @@ package enum MossImageRender {
 
         func image(ahead: Stage.Ahead?) throws -> Latent? { try inputs.image(ahead: ahead) { try Flux2VAEEncoder.latent(of: $0, path: $1.path) } }
 
-        func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
+        func admitDenoiser(height: Int, width: Int, pending: Int) throws -> Arithmetic.Admitted {
+            try MossDiT.admit(file: try MossDiT.file(inputs.denoising.map), geometry: MossDiT.Geometry(height: height, width: width, text: ids.count),
+                              budget: MemoryBudget.machineCeiling(), pending: pending,
+                              loras: try MossImageRender.recipe(inputs.denoising.turbo, then: inputs.loras))
+        }
+
+        func denoiser(_ judged: Arithmetic.Admitted, height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
             try Denoiser(map: inputs.denoising.map, loras: try MossImageRender.recipe(inputs.denoising.turbo, then: inputs.loras),
-                         latentHeight: height, latentWidth: width, textLength: ids.count, pending: pending)
+                         latentHeight: height, latentWidth: width, textLength: ids.count, pending: pending, admitted: judged)
         }
 
         func prepare(height: Int, width: Int) throws -> [Preparation] {
@@ -91,10 +97,10 @@ package enum MossImageRender {
         private let dit: MossDiT
         private var prompted = false
 
-        package init(map path: String, loras: LoRAStack, latentHeight: Int, latentWidth: Int, textLength: Int, pending: Int = 0) throws {
+        package init(map path: String, loras: LoRAStack, latentHeight: Int, latentWidth: Int, textLength: Int, pending: Int = 0, admitted: Arithmetic.Admitted? = nil) throws {
             let file = try MossDiT.file(path)
             let g = MossDiT.Geometry(height: latentHeight, width: latentWidth, text: textLength)
-            dit = try blocking { try await MossDiT.open(file: file, geometry: g, budget: MemoryBudget.machineCeiling(), pending: pending, loras: loras) }
+            dit = try blocking { try await MossDiT.open(file: file, geometry: g, budget: MemoryBudget.machineCeiling(), pending: pending, loras: loras, admitted: admitted) }
         }
 
         /// What the DiT is: its arithmetic and its plan under B.
