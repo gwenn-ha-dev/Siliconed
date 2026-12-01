@@ -26,9 +26,6 @@ enum AnimaBlock {
 
     typealias Value = Aicode.Flow.Value
 
-    /// The products each step reads together, under one target (`Aicode.Flow.target`).
-    static let products: [[String]] = [["q", "k", "v"], ["o"], ["cq"], ["co"], ["m1"], ["m2"]]
-
     /// A sublayer's row of the modulation (`AnimaFunction`'s `modulation`).
     static func row(_ f: Aicode.Flow, _ name: String) -> Value { f.tensor(name, [1, 1, d]) }
     /// LN(x) · (1 + s_k) + t_k.

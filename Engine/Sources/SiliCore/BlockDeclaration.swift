@@ -18,9 +18,19 @@ extension Block {
         /// last call writes.
         public var rows: Int?
         public var apart: Bool
+        /// The steps' values (`values`): its element and its factor the engine's, told by the Flow steps (`Block.flowing`).
+        public internal(set) var values = false
         public init(_ name: String, width: Int, _ type: NDArray.ScalarType, next: String? = nil, factor: String? = nil, rows: Int? = nil,
                     apart: Bool = false) {
             self.name = name; self.width = width; self.type = type; self.next = next; self.factor = factor; self.rows = rows; self.apart = apart
+        }
+        /// **A per-row tensor of the Flow steps' values**: `width` values a row, in the element of the GPU's format; under
+        /// the guard, with a factor `<name>_factor` (its stream's other buffer's, `<next>_factor`) where a step writes it
+        /// a value kept under its factors and no step reads it whole (`Block.flowing`).
+        public static func values(_ name: String, width: Int, next: String? = nil) -> Rows {
+            var r = Rows(name, width: width, .float16, next: next)
+            r.values = true
+            return r
         }
         var rowBytes: Int { width * Layout.element(type) }
     }

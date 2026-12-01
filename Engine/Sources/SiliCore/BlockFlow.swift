@@ -15,18 +15,22 @@ extension Block {
     ///
     /// A form's arguments are told by its first group and the first pass that serves it: its groups' weights are laid
     /// alike, and a pass binds nothing a Flow form reads differently.
-    static func flowing(_ d: Declaration, files: [SafeTensors]) throws -> Declaration {
-        guard d.forms.contains(where: \.flows) else { return d }
-        guard let emission = d.emission else { throw Failure("\(d.name): forms of Flow steps and no emission declared") }
+    static func flowing(_ declared: Declaration, files: [SafeTensors]) throws -> Declaration {
+        guard declared.forms.contains(where: \.flows) else {
+            if declared.perRow.contains(where: \.values) || (declared.residents + declared.groups.flatMap { $0.weights + $0.held }).contains(where: { $0.recipe == .used }) {
+                throw Failure("\(declared.name): values and weights the Flow steps tell, and no form of Flow steps")
+            }
+            return declared
+        }
+        guard let emission = declared.emission else { throw Failure("\(declared.name): forms of Flow steps and no emission declared") }
+        let d = try told(declared, emission: emission, files: files)
         var weights: [String: [String: Aicode.Flow.Argument]] = [:], names: [String: Set<String>] = [:], held: [String: Set<String>] = [:]
         func laid(_ entries: [Weights.Entry], prefix: String = "") throws -> [String: Aicode.Flow.Argument] {
             var all: [String: Aicode.Flow.Argument] = [:]
             for (file, es) in try Stage.byFile(entries, files) {
                 for e in es {
                     for slot in try Weights.layout([e], in: file) {
-                        let file: Bool = switch e.recipe { case .product, .codes: true; default: false }
-                        all[prefix + slot.name] = .weight(shape: slot.shape, element: Aicode.Flow.scalarElement(slot.type),
-                                                          transposed: file && slot.type != .int8 && slot.shape.count == 2)
+                        all[prefix + slot.name] = argument(slot, e.recipe)
                     }
                 }
             }
@@ -49,8 +53,8 @@ extension Block {
             let pass = d.passes.first { $0.serves(form) }
             var contexts: [String: Aicode.Flow.Context] = [:]
             for step in form.steps {
-                contexts[step.name] = Aicode.Flow.Context { name, input in
-                    switch resolver.resolved(name, input: input, group: group, pass: pass, step: step, call: [:]) {
+                contexts[step.name] = Aicode.Flow.Context { name, use in
+                    switch resolver.resolved(name, input: use.input, group: group, pass: pass, step: step, call: [:]) {
                     case .rows(let t, let next, let whole)?:
                         guard let r = resolver.perRow[t] else { return nil }
                         let factor = r.factor.map { f in next ? resolver.perRow[f]?.next ?? f : f }
@@ -70,5 +74,180 @@ extension Block {
             }
         }
         return flowing
+    }
+
+    /// **A weight's recipe by its use** (`Recipe.used`) in a GPU's format of `element` (`guarded`: f16 under the guard): a
+    /// product's on the file's codes or its float weight `[in, out]`, a gain's or a bias's as it lies.
+    static func recipe(_ e: Weights.Entry, _ use: Aicode.Flow.Use, guarded: Bool, element: NDArray.ScalarType,
+                       files: [SafeTensors]) throws -> Weights.Entry {
+        guard e.recipe == .used else { return e }
+        guard let t = files.lazy.compactMap({ $0.tensors[e.key] }).first else { throw Failure("no file holds \(e.key)") }
+        switch use {
+        case .product:
+            if t.dtype == "I8" {
+                guard e.key.hasSuffix(".weight") else { throw Failure("\(e.key): codes not named <module>.weight") }
+                return (e.name, String(e.key.dropLast(".weight".count)), .codes)
+            }
+            return (e.name, e.key, guarded ? .halfTransposed : element == .float32 ? .floatTransposed : .bfloatTransposed)
+        case .weight:
+            return (e.name, e.key, guarded ? .half : element == .float32 ? .float : .bfloat16(joined: []))
+        case .read, .written:
+            throw Failure("\(e.name): a weight read as rows or a tensor")
+        }
+    }
+
+    /// A weight's argument as its slot lays it: transposed, a float product as the file lays it (`[out, in]`).
+    private static func argument(_ slot: Weights.Slot, _ recipe: Recipe) -> Aicode.Flow.Argument {
+        let file: Bool = switch recipe { case .product, .codes: true; default: false }
+        return .weight(shape: slot.shape, element: Aicode.Flow.scalarElement(slot.type), transposed: file && slot.type != .int8 && slot.shape.count == 2)
+    }
+
+    /// **What the Flow steps tell of `d`** in `emission`, read from their trace at 64 rows, each form on its first group:
+    ///
+    ///     a weight `used`    its recipe by its use (`Recipe.used`): a product's on the file's codes, or its float weight
+    ///                        in the GPU's format; a gain's or a bias's as it is placed in it
+    ///     a target           under the guard, one an argument `<names>_target` of the products of one input
+    ///                        (`Aicode.Flow.target`), computed as the group's weights are read (`Recipe.target`)
+    ///     a tensor `values`  the element of the GPU's format; under the guard, a factor where a step writes it a value
+    ///                        kept under its factors and no step reads it whole — what the attention reads across rows
+    ///                        (v), where one factor a row cannot go, is written as its true value
+    ///
+    /// The steps are traced in their order, so that a tensor's factor is told by its first write before a later step reads
+    /// it; one read before any write (the stream an edge writes) is read with its factor, and the trace run again on what
+    /// was told must tell the same. Values a step writes under one factor (q̂ and k̂, products of one input) take a column
+    /// each, the same factor in both: 2 bytes a row, against a declaration that would name what the steps already say.
+    static func told(_ d: Declaration, emission: Aicode.Flow.Emission, files: [SafeTensors]) throws -> Declaration {
+        let guarded = emission.isGuarded
+        let element: NDArray.ScalarType = switch emission {
+        case .guarded: .float16
+        case .plain(let e): Block.scalar(e)
+        }
+        precondition(element != .float16 || guarded, "\(d.name): a plain emission in f16")
+        var d = d
+        for i in d.perRow.indices where d.perRow[i].values { d.perRow[i].type = element }
+
+        // Every weight by its name, the residents' and each group's: a form's groups are laid alike.
+        let forms = Dictionary(uniqueKeysWithValues: d.forms.map { ($0.name, $0) })
+        var names: [String: Set<String>] = ["": Set(d.residents.map(\.name))]
+        for g in d.groups { names[g.name] = Set(g.weights.map(\.name)) }
+        let resolver = Resolver(d, forms: forms, weights: names)
+        let tensors = Dictionary(uniqueKeysWithValues: d.tensors.map { ($0.name, $0.bytes) }), rows = d.rows
+        let factorOf = Dictionary(uniqueKeysWithValues: d.perRow.filter(\.values).flatMap { r in
+            [("\(r.name)_factor", r)] + (r.next.map { [("\($0)_factor", r)] } ?? [])
+        })
+
+        /// What the trace tells, the steps' contexts writing it as they ask.
+        final class Told: @unchecked Sendable {
+            var uses: [String: Aicode.Flow.Use] = [:]
+            var factors: [String: Bool] = [:]
+            var targets: [String: [[String]]] = [:]
+            var failures: [String] = []
+        }
+        let told = Told()
+
+        // What a step reads whole, by its per-row tensor: no factor goes there.
+        var whole = Set<String>()
+        let used = d.used.filter(\.flows)
+        var firsts: [(Form, Group, Pass?)] = []
+        for form in used {
+            guard let group = d.groups.first(where: { $0.form == form.name }) else { continue }
+            let pass = d.passes.first { $0.serves(form) }
+            firsts.append((form, group, pass))
+            for step in form.steps {
+                let bound = Set(step.bind.keys).union(pass?.bind.keys ?? [:].keys).union(form.bind.keys)
+                for name in step.whole.union(bound) {
+                    if case .rows(let t, _, true)? = resolver.resolved(name, input: true, group: group, pass: pass, step: step, call: [:]) { whole.insert(t) }
+                }
+            }
+        }
+
+        let wholes = whole, residents = d.residents
+        func trace(frozen: Bool) throws {
+            for (form, group, pass) in firsts {
+                var targets: [[String]] = []
+                for step in form.steps {
+                    let context = Aicode.Flow.Context { name, use in
+                        switch resolver.resolved(name, input: use.input, group: group, pass: pass, step: step, call: [:]) {
+                        case .rows(let t, let next, let all)?:
+                            guard let r = resolver.perRow[t] else { return nil }
+                            var factor = r.factor.map { f in next ? resolver.perRow[f]?.next ?? f : f }
+                            if r.values && guarded {
+                                if case .written(let kept) = use {
+                                    let wanted = kept && !wholes.contains(t)
+                                    if let had = told.factors[t] {
+                                        if had != wanted { told.failures.append("\(t): a factor told \(had), a write by \(step.name) wants \(wanted)") }
+                                    } else if frozen {
+                                        told.failures.append("\(t): written by \(step.name), no factor told")
+                                    } else {
+                                        told.factors[t] = wanted
+                                    }
+                                }
+                                let base = next ? r.next ?? t : t
+                                factor = told.factors[t] ?? !wholes.contains(t) ? "\(base)_factor" : nil
+                            }
+                            return .rows(width: r.width, element: Aicode.Flow.scalarElement(r.type), count: r.rows ?? rows, whole: all, factor: factor)
+                        case .tensor(let t, _)?:
+                            return tensors[t].map { .tensor(bytes: $0) }
+                        case .weight(let w)?:
+                            guard let e = group.weights.first(where: { $0.name == w }) ?? residents.first(where: { $0.name == w }) else { return nil }
+                            if let u = told.uses[w], u != use { told.failures.append("\(w): a weight read by \(u) and by \(use)") }
+                            told.uses[w] = use
+                            do {
+                                let r = try recipe(e, use, guarded: guarded, element: element, files: files)
+                                guard let file = files.first(where: { Stage.holds(r, $0) }), let slot = try Weights.layout([r], in: file).first else { return nil }
+                                return argument(slot, r.recipe)
+                            } catch {
+                                told.failures.append("\(w): \(error)")
+                                return nil
+                            }
+                        case nil:
+                            // A factor of the steps' values, as the engine names it.
+                            guard guarded, let r = factorOf[name] else { return nil }
+                            return .rows(width: 1, element: .f16, count: r.rows ?? rows, whole: false, factor: nil)
+                        }
+                    }
+                    guard let body = step.body else { continue }
+                    let module = try Aicode.Flow.module(rows: 64, emission: emission, context: context) { try body($0) }
+                    if !told.failures.isEmpty { throw Failure("\(d.name), \(form.name).\(step.name): " + told.failures.joined(separator: "; ")) }
+                    for n in module.argumentNames {
+                        if let t = Aicode.Flow.targeted(n), !targets.contains(t) { targets.append(t) }
+                    }
+                }
+                told.targets[form.name] = targets
+            }
+        }
+        try trace(frozen: false)
+        try trace(frozen: true)
+
+        // The per-row tensors told: each factor beside its tensor, a stream's beside its other buffer.
+        for i in d.perRow.indices where d.perRow[i].values {
+            let r = d.perRow[i]
+            d.perRow[i].values = false
+            guard guarded else { continue }
+            guard let has = told.factors[r.name] else { throw Failure("\(d.name): \(r.name), of the steps' values, written by no step") }
+            guard has else { continue }
+            d.perRow[i].factor = "\(r.name)_factor"
+            d.perRow.append(Rows("\(r.name)_factor", width: 1, .float16, next: r.next.map { "\($0)_factor" }, rows: r.rows, apart: r.apart))
+        }
+
+        // The weights told: each used by its use, the targets after the group's weights.
+        func resolved(_ es: [Weights.Entry], _ owner: String) throws -> [Weights.Entry] {
+            try es.map { e in
+                guard e.recipe == .used else { return e }
+                guard let use = told.uses[e.name] else { throw Failure("\(d.name): \(owner)\(e.name), a weight no Flow step reads") }
+                return try recipe(e, use, guarded: guarded, element: element, files: files)
+            }
+        }
+        d.residents = try resolved(d.residents, "")
+        for i in d.groups.indices {
+            let g = d.groups[i]
+            if g.held.contains(where: { $0.recipe == .used }) { throw Failure("\(d.name): \(g.name) holds a weight no Flow step reads") }
+            if g.weights.contains(where: { if case .target = $0.recipe { true } else { false } }) {
+                throw Failure("\(d.name): \(g.name) declares a target its Flow steps tell")
+            }
+            d.groups[i].weights = try resolved(g.weights, g.name + ".")
+                + (told.targets[g.form] ?? []).map { (Aicode.Flow.target($0), "", .target($0)) }
+        }
+        return d
     }
 }

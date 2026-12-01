@@ -57,11 +57,19 @@ extension Aicode {
             case tensor(bytes: Int)
         }
 
-        /// **What the engine tells a flow of its arguments** by their names (an input, or an output): nil for a name the
-        /// declaration does not hold.
+        /// **How a step uses an argument**, as it asks after it: rows or a tensor read, or written (`kept`: a value under
+        /// its factors, guarded); a weight a product reads, or one read as it is placed (a gain, a bias). What the engine
+        /// tells the weights' recipes and the per-row tensors' factors by (`Block.flowing`).
+        public enum Use: Sendable, Equatable {
+            case read, written(kept: Bool), product, weight
+            public var input: Bool { if case .written = self { false } else { true } }
+        }
+
+        /// **What the engine tells a flow of its arguments** by their names and their use: nil for a name the declaration
+        /// does not hold.
         public struct Context: @unchecked Sendable {
-            public let argument: @Sendable (_ name: String, _ input: Bool) -> Argument?
-            public init(_ argument: @escaping @Sendable (String, Bool) -> Argument?) { self.argument = argument }
+            public let argument: @Sendable (_ name: String, _ use: Use) -> Argument?
+            public init(_ argument: @escaping @Sendable (String, Use) -> Argument?) { self.argument = argument }
             /// A table, for a step built by hand (a test's).
             public static func table(_ t: [String: Argument]) -> Context { Context { name, _ in t[name] } }
         }
@@ -132,8 +140,8 @@ extension Aicode {
             return v
         }
 
-        func declared(_ name: String, input: Bool) -> Argument {
-            guard let a = context.argument(name, input) else { preconditionFailure("\(name): nothing the declaration holds") }
+        func declared(_ name: String, _ use: Use) -> Argument {
+            guard let a = context.argument(name, use) else { preconditionFailure("\(name): nothing the declaration holds") }
             return a
         }
 
@@ -163,7 +171,7 @@ extension Aicode {
         /// unless `shape` (the same elements) says otherwise. Guarded, a tensor declared with a factor comes with it, at
         /// `[1, rows, 1]`.
         public func rows(_ name: String, shape: [Int]? = nil) -> Value {
-            guard case .rows(let width, let element, let count, let whole, let factor) = declared(name, input: true) else {
+            guard case .rows(let width, let element, let count, let whole, let factor) = declared(name, .read) else {
                 preconditionFailure("\(name): no per-row tensor")
             }
             let n = whole ? count : rows
@@ -173,7 +181,7 @@ extension Aicode {
             guard let factor else { return Value(u) }
             precondition(emission.isGuarded, "\(name): a factor in the plain emission")
             precondition(shape == nil, "\(name): its factor reads its rows as they lie")
-            guard case .rows(1, let fe, _, _, _) = declared(factor, input: true) else { preconditionFailure("\(factor): no factor of one column") }
+            guard case .rows(1, let fe, _, _, _) = declared(factor, .read) else { preconditionFailure("\(factor): no factor of one column") }
             return Value(u, factors: [castUnlessSame(argument(factor, Aicode.tensor([1, n, 1], fe)), to: .f16)])
         }
 
@@ -181,7 +189,7 @@ extension Aicode {
         /// computes it in f32 (plain; f16 under the guard, as ever). `bounded`: a true value bounded by construction, which
         /// the client knows and the flow cannot see (a `tanh` an edge computed): what the stream's update multiplies as it is.
         public func tensor(_ name: String, _ shape: [Int], _ element: Aicode.Element? = nil, wide: Bool = false, bounded: Bool = false) -> Value {
-            guard case .tensor(let bytes) = declared(name, input: true) else { preconditionFailure("\(name): no tensor") }
+            guard case .tensor(let bytes) = declared(name, .read) else { preconditionFailure("\(name): no tensor") }
             let e = element ?? (wide && !emission.isGuarded ? .f32 : self.element)
             precondition(e.bytes(shape.reduce(1, *)) <= bytes, "\(name): \(shape) past its \(bytes) bytes")
             return Value(argument(name, Aicode.tensor(shape, e)), bounded: bounded)
@@ -189,12 +197,13 @@ extension Aicode {
 
         /// **Weight `name` as it is placed** (a gain, a bias): its layout's shape and element.
         public func weight(_ name: String) -> Value {
-            guard case .weight(let shape, let element, _) = declared(name, input: true) else { preconditionFailure("\(name): no weight") }
+            guard case .weight(let shape, let element, _) = declared(name, .weight) else { preconditionFailure("\(name): no weight") }
             return Value(argument(name, Aicode.tensor(shape, element)))
         }
 
-        func weightArgument(_ name: String) -> (shape: [Int], element: Aicode.Element, transposed: Bool) {
-            guard case .weight(let shape, let element, let transposed) = declared(name, input: true) else { preconditionFailure("\(name): no weight") }
+        /// Weight `name`'s layout, as `use` reads it: a product's, or one read as it is placed (a gain read `[1, 1, n]`).
+        func weightArgument(_ name: String, _ use: Use = .product) -> (shape: [Int], element: Aicode.Element, transposed: Bool) {
+            guard case .weight(let shape, let element, let transposed) = declared(name, use) else { preconditionFailure("\(name): no weight") }
             return (shape, element, transposed)
         }
 
@@ -204,7 +213,7 @@ extension Aicode {
         /// declared with one (the unit, the factors' product; a true value brought under 2¹⁴ first), its true value
         /// otherwise —, or a tensor.
         public func write(_ name: String, _ v: Value) {
-            switch declared(name, input: false) {
+            switch declared(name, .written(kept: !v.isTrue)) {
             case .rows(_, let element, _, _, let factor):
                 guard let factor else {
                     let u = castUnlessSame(real(v).unit, to: element)
@@ -214,7 +223,7 @@ extension Aicode {
                 precondition(emission.isGuarded, "\(name): a factor in the plain emission")
                 let kept: (unit: Int, factor: Int) = v.isTrue ? block.ranged16(castUnlessSame(v.unit, to: .f16), under: 14) : (v.unit, folded(v.factors))
                 let (u, f) = kept
-                guard case .rows(1, let fe, _, _, _) = declared(factor, input: false) else { preconditionFailure("\(factor): no factor of one column") }
+                guard case .rows(1, let fe, _, _, _) = declared(factor, .written(kept: false)) else { preconditionFailure("\(factor): no factor of one column") }
                 let (cu, cf) = (castUnlessSame(u, to: element), castUnlessSame(f, to: fe))
                 output(name, cu)
                 output(factor, cf)
@@ -231,7 +240,7 @@ extension Aicode {
         /// where its true value does not; each product by a power of two is exact in f32.
         public func tap(_ name: String, _ v: Value) {
             guard tapped else { return }
-            guard case .rows(_, let element, _, _, _) = declared(name, input: false) else { preconditionFailure("\(name): no per-row tensor") }
+            guard case .rows(_, let element, _, _, _) = declared(name, .written(kept: false)) else { preconditionFailure("\(name): no per-row tensor") }
             let t = v.isTrue ? v.unit : real(Value(castUnlessSame(v.unit, to: .f32), factors: v.factors)).unit
             output(name, castUnlessSame(t, to: element))
         }

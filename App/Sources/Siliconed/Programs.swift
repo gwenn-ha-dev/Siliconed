@@ -147,20 +147,23 @@ package enum Arithmetic: Equatable, Sendable, CustomStringConvertible {
         !neuralEngine ? .gpu : CoreAI.neuralEngineRows.map { .told($0) } ?? .inFlight
     }
 
-    /// **What a DiT written in Flow computes in**: the format the engine fixes for the render on this Mac's numbers
-    /// (`Block.Format.chosen`), whatever the switch, or a control's word (`CoreAI.format`); the switch gives the ANE its
-    /// share in f16 only (in the file's format, none yet: the ANE takes no bf16 at its borders).
-    package static func planned(codes: Bool, neuralEngine: Bool) -> Arithmetic {
-        switch CoreAI.format ?? Block.Format.chosen(codes: codes) {
+    /// **What a DiT written in Flow computes in**: `format`, the one the engine fixes for the render, whatever the switch;
+    /// the switch gives the ANE its share in f16 only (in the file's format, none yet: the ANE takes no bf16 at its borders).
+    package static func planned(codes: Bool, neuralEngine: Bool, format: Block.Format) -> Arithmetic {
+        switch format {
         case .file: return codes ? .compact : .standard
         case .f16: return .shared(codes ? .codes : .half, share(neuralEngine: neuralEngine))
         }
     }
 
-    /// The arithmetic a render of a map takes: `planned` for a DiT written in Flow (`flow`), else `of`.
-    static func taken(file: SafeTensors, codes marker: String, flow: Bool) -> Arithmetic {
+    /// **The arithmetic a render of a map takes**: `of` for a DiT of steps written by hand; for one written in Flow
+    /// (`flow`), `planned` in the format a control says (`CoreAI.format`), else the one this Mac's ratio says for its
+    /// block's form (`Block.Format.chosen`, the declaration asked once in the file's format: its edges still take it).
+    static func taken(file: SafeTensors, codes marker: String, flow: Bool, _ declaration: (Arithmetic) -> Block.Declaration) throws -> Arithmetic {
         let (codes, neuralEngine) = (Self.codes(file, marker: marker), CoreAI.neuralEngineInForce)
-        return flow ? planned(codes: codes, neuralEngine: neuralEngine) : of(codes: codes, neuralEngine: neuralEngine)
+        guard flow else { return of(codes: codes, neuralEngine: neuralEngine) }
+        let format = try CoreAI.format ?? Block.Format.chosen(declaration(codes ? .compact : .standard), files: [file])
+        return planned(codes: codes, neuralEngine: neuralEngine, format: format)
     }
 
     /// **Whether a DiT's file holds the Compact's codes**: its product `marker` (a key of the file, `.weight` included)
@@ -174,7 +177,7 @@ package enum Arithmetic: Equatable, Sendable, CustomStringConvertible {
     /// (`codes`). `pending`: what the render's loop will hold beside it (`RenderLoop.held`).
     package static func admit(file: SafeTensors, codes marker: String, flow: Bool = false, budget: Int, pending: Int = 0,
                               _ declaration: (Arithmetic) -> Block.Declaration) throws -> Admitted {
-        let arithmetic = taken(file: file, codes: marker, flow: flow)
+        let arithmetic = try taken(file: file, codes: marker, flow: flow, declaration)
         let block = try Block.admit(declaration(arithmetic), files: [file], budget: budget, share: arithmetic.share,
                                     floor: Stage.restingFloor() + pending)
         return Admitted(block: block, arithmetic: arithmetic)
@@ -199,7 +202,7 @@ package enum Arithmetic: Equatable, Sendable, CustomStringConvertible {
     /// **What `block` would specialize** (`Block.prepare`): the same arithmetic and declaration, nothing allocated.
     package static func prepare(file: SafeTensors, codes marker: String, flow: Bool = false, budget: Int,
                                 _ declaration: (Arithmetic) -> Block.Declaration) throws -> [Preparation] {
-        let arithmetic = taken(file: file, codes: marker, flow: flow)
+        let arithmetic = try taken(file: file, codes: marker, flow: flow, declaration)
         return try Block.prepare(declaration(arithmetic), files: [file], budget: budget, share: arithmetic.share)
     }
 
@@ -214,6 +217,8 @@ package enum Arithmetic: Equatable, Sendable, CustomStringConvertible {
     }
     /// The residual stream's element, and the low-rank factors': f16 in the shared forms, bf16 in the file's format.
     package var element: NDArray.ScalarType { shared ? .float16 : .bfloat16 }
+    /// The GPU's format of the blocks' Flow steps: f16 under the guard in the shared forms, the file's otherwise.
+    package var format: Block.Format { shared ? .f16 : .file }
 
     package var description: String {
         switch self {

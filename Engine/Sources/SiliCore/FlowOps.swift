@@ -116,7 +116,7 @@ extension Aicode.Flow {
         let e = Aicode.shape(block.types[n]).element
         func read(_ g: String) -> Int {
             guard surface else { return weight(g).unit }
-            let (shape, element, _) = weightArgument(g)
+            let (shape, element, _) = weightArgument(g, .weight)
             return argument(g, Aicode.tensor([1, 1, shape.reduce(1, *)], element))
         }
         switch gain {
@@ -247,7 +247,7 @@ extension Aicode.Flow {
     /// in the flow's element (`LowRank.write`): under the guard in f16, balanced so that `x · down` holds in f16, the
     /// path computed in f16; plain in bf16, the path computed in f32 (`Aicode.Block.lowRank`).
     private func lowRank(_ name: String, inn: Int, out: Int) -> (down: Int, up: Int)? {
-        guard case .tensor(let bytes)? = context.argument(name + "_down", true) else { return nil }
+        guard case .tensor(let bytes)? = context.argument(name + "_down", .read) else { return nil }
         let r = bytes / (inn * element.size)
         precondition(r > 0 && r * inn * element.size == bytes, "\(name)_down: \(bytes) bytes for \(inn) inputs")
         return (argument(name + "_down", Aicode.tensor([inn, r], element)), argument(name + "_up", Aicode.tensor([r, out], element)))
