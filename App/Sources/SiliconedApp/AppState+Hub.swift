@@ -41,7 +41,7 @@ extension AppState {
         let installed = Set(Family.allCases.filter { !Installer(library: library).installed($0).isEmpty })
         Task.detached(priority: .userInitiated) { [weak self] in
             let r: HubRepository
-            do { r = try await offThePool { try HubRepository.fetch(link.repository) } } catch {
+            do { r = try await HubRepository.fetch(link.repository) } catch {
                 await MainActor.run { if self?.hubOffer?.id == offer.id { self?.hubOffer?.problem = Problem(error) } }
                 return
             }
@@ -62,7 +62,7 @@ extension AppState {
             guard !isInstallation else { return }
             for f in candidates {
                 let v: HubImport.Verdict
-                do { v = try await offThePool { try HubImport.examine(r, f, installed: installed) } } catch { v = .refused(Problem(error).text) }
+                do { v = try await HubImport.examine(r, f, installed: installed) } catch { v = .refused(Problem(error).text) }
                 let stillOpen: Bool = await MainActor.run {
                     guard let self, self.hubOffer?.id == offer.id, let k = self.hubOffer?.files.firstIndex(where: { $0.file == f }) else { return false }
                     self.hubOffer?.files[k].verdict = v
@@ -92,7 +92,7 @@ extension AppState {
         hubOffer = nil
         let name = (f.path as NSString).lastPathComponent
         launchLibraryJob(String(localized: "Downloading \(name)"), task: .importing) { b, cancellation, journal, progress in
-            try HubImport.download(r, f, in: b, cancellation: cancellation, received: { n in
+            try await HubImport.download(r, f, in: b, cancellation: cancellation, received: { n in
                 progress(Installer.Progress(file: name, index: 1, count: 1, received: n, total: f.size))
             }, journal: journal)
         } end: { [weak self] (path: String) in

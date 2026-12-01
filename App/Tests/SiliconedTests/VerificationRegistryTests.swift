@@ -130,7 +130,7 @@ final class VerificationRegistryTests: XCTestCase {
         XCTAssertEqual(Outcome.skipped("x").exitCode, 2)
     }
 
-    func testAFailureIsNotHiddenByASkipAfterIt() {
+    func testAFailureIsNotHiddenByASkipAfterIt() async {
         struct Broken: Error {}
         func stage(_ name: String, _ run: @escaping @Sendable (Invocation) throws -> Report) -> Stage {
             Stage(model: "m", name: name, proves: "-", oracle: nil, weights: [], rule: "-", run: run)
@@ -138,11 +138,13 @@ final class VerificationRegistryTests: XCTestCase {
         let fails = stage("fails") { _ in throw Broken() }
         let skips = stage("skips") { _ in throw Skip("no input") }
         // `check <model>` walks the model's stages in turn; a stage named runs alone.
-        XCTAssertEqual(Command.run(["check", "m"], stages: [fails, skips]), 1)
-        XCTAssertEqual(Command.run(["check", "m"], stages: [skips, fails]), 1)
-        XCTAssertEqual(Command.run(["check", "m"], stages: [skips]), 2)
-        XCTAssertEqual(Command.run(["check", "m", "skips"], stages: [fails, skips]), 2)
-        XCTAssertEqual(Command.run(["check", "m", "fails"], stages: [fails, skips]), 1)
+        var codes: [Int32] = []
+        codes.append(await Command.run(["check", "m"], stages: [fails, skips]))
+        codes.append(await Command.run(["check", "m"], stages: [skips, fails]))
+        codes.append(await Command.run(["check", "m"], stages: [skips]))
+        codes.append(await Command.run(["check", "m", "skips"], stages: [fails, skips]))
+        codes.append(await Command.run(["check", "m", "fails"], stages: [fails, skips]))
+        XCTAssertEqual(codes, [1, 1, 2, 2, 1])
     }
 
     /// `check <model>` runs every stage at every size it has goldens for, each variant at each size; `--size`

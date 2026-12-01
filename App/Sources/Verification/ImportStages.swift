@@ -41,7 +41,7 @@ enum ImportStages {
             let folder = trial.importedFolder(family), file = folder + "/published_again.safetensors"
             try fm.createDirectory(atPath: folder, withIntermediateDirectories: true)
             try fm.createSymbolicLink(atPath: file, withDestinationPath: library.map(library.ditMap(family)))
-            let (kind, recognized) = try ModelImport.recognize(file)
+            let (kind, recognized) = try await ModelImport.recognize(file)
             report.add(Judge.holds("recognized", kind == .model && recognized == family, note: "\(kind.rawValue) of \(recognized.rawValue)"))
             let imported = try Model.named("\(family.rawValue)/published_again", in: trial)
             guard library.isLicenseAccepted(card) else { throw Skip("the license of \(card.id) is not accepted in this library") }

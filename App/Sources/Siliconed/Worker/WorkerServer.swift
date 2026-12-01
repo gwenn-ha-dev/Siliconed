@@ -33,7 +33,7 @@ private final class Server: @unchecked Sendable {
     let out: WorkerPipe
     /// **The calls, run one after the other by one task**, in the order they came: a render waits for the writer's run
     /// before it. The first is Core AI's first call (`CoreAI.witness`): every call's stages after it.
-    private let work: AsyncStream<@Sendable () async -> Void>.Continuation
+    private let work = SerialJobs()
     private let lock = NSLock()
     private var calls: [UInt32: Call] = [:]
     private var blob: UInt32 = 0
@@ -64,14 +64,9 @@ private final class Server: @unchecked Sendable {
         }
     }
 
-    init(out: WorkerPipe) {
-        self.out = out
-        let (calls, work) = AsyncStream<@Sendable () async -> Void>.makeStream()
-        self.work = work
-        Task(priority: .userInitiated) { for await call in calls { await call() } }
-    }
+    init(out: WorkerPipe) { self.out = out }
 
-    func enqueue(_ call: @escaping @Sendable () async -> Void) { work.yield(call) }
+    func enqueue(_ call: @escaping @Sendable () async -> Void) { work.add(call) }
 
     func read(_ fd: Int32) {
         var inbox = WorkerInbox()

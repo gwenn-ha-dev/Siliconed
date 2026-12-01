@@ -79,7 +79,7 @@ public enum Memory {
     public static func mib(_ bytes: Int) -> String { String(format: "%.1f MiB", Double(bytes) / 1_048_576) }
 }
 
-/// **The one thread that reads the footprint, every millisecond, for every watch of the process**: a reading costs
+/// **The one timer that reads the footprint, every millisecond, for every watch of the process**: a reading costs
 /// 0.64 µs and a thread waking 790 times a second 0.5 % of a core (M1 Pro), and a process had up to three of them — the
 /// fuse's, the stage's, its caller's — reading the same footprint. It runs while a watch is registered and
 /// ends with the last; the fuse's watches are read first, a tick that reads the others never delays them.
@@ -87,29 +87,28 @@ final class FootprintTicker: @unchecked Sendable {
     static let shared = FootprintTicker()
     private let lock = NSLock()
     private var watches: [ObjectIdentifier: FootprintWatch] = [:]
-    private var threaded = false
+    private var timer: DispatchSourceTimer?
+    private let queue = DispatchQueue(label: "silicore.footprint", qos: .userInteractive)
 
     func add(_ watch: FootprintWatch) {
         lock.lock(); defer { lock.unlock() }
         watches[ObjectIdentifier(watch)] = watch
-        guard !threaded else { return }
-        threaded = true
-        let thread = Thread { [self] in loop() }
-        thread.qualityOfService = .userInteractive
-        thread.start()
+        guard timer == nil else { return }
+        let t = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
+        t.schedule(deadline: .now(), repeating: .milliseconds(1), leeway: .microseconds(100))
+        t.setEventHandler { [self] in tick() }
+        timer = t
+        t.resume()
     }
 
     func remove(_ watch: FootprintWatch) { lock.lock(); watches[ObjectIdentifier(watch)] = nil; lock.unlock() }
 
-    private func loop() {
-        while true {
-            lock.lock()
-            if watches.isEmpty { threaded = false; lock.unlock(); return }
-            let all = watches.values.sorted { ($0.limit != nil ? 0 : 1) < ($1.limit != nil ? 0 : 1) }
-            lock.unlock()
-            for w in all { w.sample() }
-            usleep(1000)
-        }
+    private func tick() {
+        lock.lock()
+        if watches.isEmpty { timer?.cancel(); timer = nil; lock.unlock(); return }
+        let all = watches.values.sorted { ($0.limit != nil ? 0 : 1) < ($1.limit != nil ? 0 : 1) }
+        lock.unlock()
+        for w in all { w.sample() }
     }
 }
 

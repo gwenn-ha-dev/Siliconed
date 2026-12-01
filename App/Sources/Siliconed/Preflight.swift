@@ -28,7 +28,7 @@ package enum Preflight {
     /// render runs unguarded when the system refuses it, and which shared file was removed. A hand-composed chain (no
     /// library) has neither registry nor lock: its files are checked by its own constructors.
     package static func run(_ model: Model, width: Int, height: Int, cancellation: Cancellation? = nil,
-                            warn: (String) -> Void) throws(EngineError) -> RenderLock? {
+                            warn: (String) -> Void) async throws(EngineError) -> RenderLock? {
         guard let library = model.library else {
             try check(card: model.card, width: width, height: height, licenseAccepted: true)
             return nil
@@ -40,7 +40,7 @@ package enum Preflight {
         installer.journal = { _ in }
         installer.cancellation = cancellation
         do {
-            try installer.checkShared(model.card.family)
+            try await installer.checkShared(model.card.family)
         } catch {
             if case .corruptMap(let file?) = error { warn("\(sharedFileRemovedNotice): \(file)") }
             throw error

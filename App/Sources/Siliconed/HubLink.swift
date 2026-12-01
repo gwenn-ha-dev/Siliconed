@@ -116,13 +116,13 @@ package struct HubRepository: Sendable {
     }
 
     /// `api/models/<id>?blobs=true`, as anyone reads it.
-    package static func fetch(_ id: String) throws(EngineError) -> HubRepository {
+    package static func fetch(_ id: String) async throws(EngineError) -> HubRepository {
         guard HubLink.isRepository(id), let u = URL(string: "https://huggingface.co/api/models/\(id)?blobs=true") else {
             throw .downloadRefused(file: id, status: 404)
         }
         let request = URLRequest(url: u)
         let answer: (Data, URLResponse)
-        do { answer = try blocking { try await URLSession.shared.data(for: request) } } catch {
+        do { answer = try await URLSession.shared.data(for: request) } catch {
             throw .downloadInterrupted(file: id)
         }
         let status = (answer.1 as? HTTPURLResponse)?.statusCode ?? 0
@@ -202,27 +202,28 @@ package enum HubImport {
     /// scattered to fetch (`contentRanges`), the file is `unexamined` rather than judged on zeros. A publisher's
     /// undistilled model is told by the digest the Hub lists, never by hashing a sparse file.
     /// `installed`: the families with a version whole in the library that would receive the file.
-    package static func examine(_ r: HubRepository, _ f: HubRepository.File, installed: Set<Family>) throws(EngineError) -> Verdict {
+    package static func examine(_ r: HubRepository, _ f: HubRepository.File, installed: Set<Family>) async throws(EngineError) -> Verdict {
         let temporary = FileManager.default.temporaryDirectory
             .appendingPathComponent("siliconed-hub-\(UUID().uuidString).safetensors").path
         defer { try? FileManager.default.removeItem(atPath: temporary) }
-        let written: Bool = try EngineError.boundary {
+        let written: Bool = try await EngineError.boundary {
             let u = r.published(f).repository.url(f.path)
-            var head = try Downloader.range(u, 0, 7)
+            var head = try await Downloader.range(u, 0, 7)
             let declared = head.withUnsafeBytes { $0.loadUnaligned(as: UInt64.self) }
             guard let n = Safetensors.headerLength(declared, fileSize: f.size), n > 0 else {
                 throw EngineError.importRefused(file: (f.path as NSString).lastPathComponent,
                                                 detail: "header length \(UInt64(littleEndian: declared))")
             }
             guard n <= headerRead else { return false }
-            head += try Downloader.range(u, 8, 8 + n - 1)
+            head += try await Downloader.range(u, 8, 8 + n - 1)
             guard let contents = contentRanges(header: head, size: f.size) else { return false }
-            try sparse(head, size: f.size, contents: zip(contents, try Downloader.ranges(u, contents)).map { ($0, $1) }, at: temporary)
+            let fetched = try await Downloader.ranges(u, contents)
+            try sparse(head, size: f.size, contents: zip(contents, fetched).map { ($0, $1) }, at: temporary)
             return true
         }
         guard written else { return .unexamined }
         do {
-            let (kind, family) = try ModelImport.recognize(temporary, sha256: f.sha256)
+            let (kind, family) = try await ModelImport.recognize(temporary, sha256: f.sha256)
             if kind == .lora { return .lora(family) }
             return installed.contains(family) ? .model(family) : .modelNeedsFamily(family)
         } catch .importRefused(_, let detail) {
@@ -282,14 +283,14 @@ package enum HubImport {
     /// byte when the volume cannot hold the file and its copy in the library (`UploadStore.needed`).
     package static func download(_ r: HubRepository, _ f: HubRepository.File, in b: Library, cancellation: Cancellation? = nil,
                                  received: (@Sendable (Int) -> Void)? = nil,
-                                 journal: @escaping @Sendable (String) -> Void = { _ in }) throws(EngineError) -> String {
+                                 journal: @escaping @Sendable (String) -> Void = { _ in }) async throws(EngineError) -> String {
         let destination = destination(r, f, in: b)
         let needed = UploadStore.needed(for: Int64(f.size))
         if let free = b.freeSpace(), Int64(free) < needed {
             throw .diskFull(needed: Int(clamping: needed), available: free)
         }
-        try EngineError.boundary {
-            try Downloader.fetch(r.published(f), to: destination, cancellation: cancellation, received: received, journal: journal)
+        try await EngineError.boundary {
+            try await Downloader.fetch(r.published(f), to: destination, cancellation: cancellation, received: received, journal: journal)
         }
         return destination
     }

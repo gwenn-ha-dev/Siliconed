@@ -2,6 +2,7 @@
 // protocol and the commands are in `RemoteControl.swift`.
 
 import Foundation
+import Synchronization
 import SilicontrolHelp
 
 // MARK: - The plumbing, off the main thread
@@ -123,7 +124,8 @@ enum Socket {
                 guard getpeereid(client, &uid, &gid) == 0, uid == getuid() else { close(client); continue }
                 // Reading a command line holds a thread for up to 5 s: beyond `maxReading` clients
                 // still silent, a new one is told so and closed, rather than piling up threads.
-                guard reading.wait(timeout: .now()) == .success else {
+                guard reading.wrappingAdd(1, ordering: .relaxed).newValue <= maxReading else {
+                    reading.wrappingSubtract(1, ordering: .relaxed)
                     let line = Response.rowLine(Response.failure("busy", String(localized: "too many connections at once"),
                                                                  help: "retry"))
                     _ = line.withUnsafeBytes { write(client, $0.baseAddress!, $0.count) }
@@ -140,7 +142,7 @@ enum Socket {
 
     /// Clients whose command line is still being read, at most (`reading`).
     static let maxReading = 8
-    private static let reading = DispatchSemaphore(value: maxReading)
+    private static let reading = Atomic<Int>(0)
 
     /// The time a client has to send its whole command line, and each write to it to go through.
     static let readingDeadline: TimeInterval = 5
@@ -177,7 +179,7 @@ enum Socket {
             guard n > 0 else { break }
             received.append(contentsOf: buffer[0..<n])
         }
-        reading.signal()
+        reading.wrappingSubtract(1, ordering: .relaxed)
         let rowLine = received.split(separator: 0x0A, maxSplits: 1, omittingEmptySubsequences: false).first.map { Data($0) } ?? Data()
         guard let object = try? JSONSerialization.jsonObject(with: rowLine) as? [String: Any],
               let argv = object["argv"] as? [String] else {

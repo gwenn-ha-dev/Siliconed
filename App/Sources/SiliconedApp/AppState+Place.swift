@@ -75,7 +75,7 @@ extension AppState {
         launchLibraryJob(String(localized: "Moving the library to \(place)"),
                     stopped: String(localized: "Stopped — the library stays where it was, untouched. The files already copied are kept for the next attempt.")) { _, cancellation, journal, _ in
             let said = Mutex(-1)
-            return try LibraryMove.move(source, to: destination, cancellation: cancellation) { p in
+            return try await LibraryMove.move(source, to: destination, cancellation: cancellation) { p in
                 let percent = p.total > 0 ? p.done * 100 / p.total : 0
                 guard said.withLock({ old in defer { old = percent }; return old != percent }) else { return }
                 journal("⇢ \(percent) \(p.file)")

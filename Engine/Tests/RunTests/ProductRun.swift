@@ -27,7 +27,7 @@ extension Runs {
         let entries: [Weights.Entry] = [("w", "a", .product(joined: ["b"])), ("v", "p", .product(joined: ["q"]))]
         let x = rng.uniform(rows * k)
         let arena = try Arena(bench.device, bytes: try Weights.size(entries, in: file) + 3 * Arena.aligned(rows * n * 2) + 2 * Arena.aligned(rows * k * 2))
-        let placed = try Weights.load(entries, from: file, into: arena)
+        let placed = try await Weights.load(entries, from: file, into: arena)
         let shape = [1, n, k]
         #expect(placed["w"]!.shape == shape && placed["v"]!.shape == [n, k] && placed["w_scale"]!.shape == [n])
         let x16 = arena.take(rows * k * 2), x16b = arena.take(rows * k * 2), y = arena.take(rows * n * 2), z = arena.take(rows * n * 2)

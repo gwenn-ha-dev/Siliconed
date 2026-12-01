@@ -12,7 +12,7 @@ extension Weights {
     /// 45 s (23/11/2026, the M5 Pro). The staging holds the tensor's f32s (`staging`): its codes and their transpose fit
     /// in it twice over. False: `t` is not narrow, nothing read.
     static func narrow(_ t: SafeTensors.Tensor, of file: SafeTensors, transposed: Bool, into to: UnsafeMutablePointer<UInt16>,
-                       staging: UnsafeMutableRawPointer, _ rounded: (Float) -> UInt16) throws -> Bool {
+                       staging: UnsafeMutableRawPointer, _ rounded: (Float) -> UInt16) async throws -> Bool {
         guard t.stored != .asListed else { return false }
         let n = t.shape.reduce(1, *), w = t.stored.width
         try file.readCodes(t, into: staging)
@@ -22,18 +22,19 @@ extension Weights {
             let (out, inn) = (t.shape[0], t.shape[1]), there = staging + n * w
             if w == 1 {
                 let (f, d) = (UnsafePointer(staging.assumingMemoryBound(to: Int8.self)), there.assumingMemoryBound(to: Int8.self))
-                if out % 16 == 0 && inn % 16 == 0 { transposedTiles(f, out, inn, into: d) } else { transposedRows(f, out, inn, into: d) }
+                if out % 16 == 0 && inn % 16 == 0 { await transposedTiles(f, out, inn, into: d) } else { await transposedRows(f, out, inn, into: d) }
             } else {
                 let (f, d) = (UnsafePointer(staging.assumingMemoryBound(to: UInt16.self)), there.assumingMemoryBound(to: UInt16.self))
-                if out % 8 == 0 && inn % 8 == 0 { transposedHalves(f, out, inn, into: d, rounding: false) } else { transposedRows(f, out, inn, into: d) }
+                if out % 8 == 0 && inn % 8 == 0 { await transposedHalves(f, out, inn, into: d, rounding: false) } else { await transposedRows(f, out, inn, into: d) }
             }
             codes = UnsafeRawPointer(there)
         }
         let table = SafeTensors.codeTable(t.stored, rounded), chunk = 1 << 20
-        table.withUnsafeBufferPointer { values in
-            nonisolated(unsafe) let (v, c, o) = (values.baseAddress!, codes, to)
-            DispatchQueue.concurrentPerform(iterations: (n + chunk - 1) / chunk) { k in
-                let range = k * chunk..<min((k + 1) * chunk, n)
+        nonisolated(unsafe) let (c, o) = (codes, to)
+        await everyCore((n + chunk - 1) / chunk) { k in
+            let range = k * chunk..<min((k + 1) * chunk, n)
+            table.withUnsafeBufferPointer { values in
+                let v = values.baseAddress!
                 if w == 1 {
                     let b = c.assumingMemoryBound(to: UInt8.self)
                     for i in range { o[i] = v[Int(b[i])] }
@@ -57,10 +58,10 @@ extension Weights {
     /// transformer, which one core's 64 × 64 loop takes tens of seconds over. `out` and `inn` multiples of 8.
     /// `rounding`: each bf16 rounded to nearest in f16 as its tile is stored (`halves`), in the same pass.
     public static func transposedHalves(_ from: UnsafePointer<UInt16>, _ out: Int, _ inn: Int, into to: UnsafeMutablePointer<UInt16>,
-                                        rounding: Bool) {
+                                        rounding: Bool) async {
         precondition(out % 8 == 0 && inn % 8 == 0, "[\(out), \(inn)]: tiles of 8")
         nonisolated(unsafe) let (f, t) = (from, to)
-        DispatchQueue.concurrentPerform(iterations: (inn + 63) / 64) { block in
+        await everyCore((inn + 63) / 64) { block in
             let i0 = block * 64, i1 = min(i0 + 64, inn)
             withUnsafeTemporaryAllocation(of: SIMD8<UInt16>.self, capacity: 16) { buffer in
                 let base = buffer.baseAddress!
@@ -99,11 +100,12 @@ extension Weights {
     /// The same by tiles of 16 × 16 in NEON registers: 16 rows loaded, four unzips of the 256 bytes (each takes the even
     /// elements then the odd: an index's bits rotate by one, four rotations swap row and column), 16 rows stored; the
     /// rows of the result shared among the cores by blocks of 64, as `transposedRows`. `out` and `inn` multiples of 16.
-    public static func transposedTiles(_ from: UnsafePointer<Int8>, _ out: Int, _ inn: Int, into to: UnsafeMutablePointer<Int8>, rowLength: Int? = nil) {
+    public static func transposedTiles(_ from: UnsafePointer<Int8>, _ out: Int, _ inn: Int, into to: UnsafeMutablePointer<Int8>,
+                                       rowLength: Int? = nil) async {
         precondition(out % 16 == 0 && inn % 16 == 0, "[\(out), \(inn)]: tiles of 16")
         nonisolated(unsafe) let (f, t) = (UnsafeRawPointer(from), UnsafeMutableRawPointer(to))
         let ld = rowLength ?? out
-        DispatchQueue.concurrentPerform(iterations: (inn + 63) / 64) { block in
+        await everyCore((inn + 63) / 64) { block in
             let i0 = block * 64, i1 = min(i0 + 64, inn)
             withUnsafeTemporaryAllocation(of: SIMD16<UInt8>.self, capacity: 32) { buffer in
                 let base = buffer.baseAddress!
@@ -129,10 +131,11 @@ extension Weights {
     /// cores** by blocks of 64, each block by tiles of 64 × 64. By rows and not by columns: each core writes pages of its
     /// own, which matters on an arena's fresh pages (each first write a fault, and faults on one page wait on each other).
     /// `rowLength`: the result's row length, when it lies beside others in a wider one (the products a function fuses).
-    static func transposedRows<T>(_ from: UnsafePointer<T>, _ out: Int, _ inn: Int, into to: UnsafeMutablePointer<T>, rowLength: Int? = nil) {
+    static func transposedRows<T>(_ from: UnsafePointer<T>, _ out: Int, _ inn: Int, into to: UnsafeMutablePointer<T>,
+                                  rowLength: Int? = nil) async {
         nonisolated(unsafe) let (f, t) = (from, to)
         let ld = rowLength ?? out
-        DispatchQueue.concurrentPerform(iterations: (inn + 63) / 64) { block in
+        await everyCore((inn + 63) / 64) { block in
             let i0 = block * 64, i1 = min(i0 + 64, inn)
             for o0 in stride(from: 0, to: out, by: 64) {
                 for o in o0..<min(o0 + 64, out) {
@@ -155,10 +158,11 @@ extension Weights {
     /// **Codes by pieces `[count, out, piece]` into `[count · piece, out]`**: each piece transposed into its rows, on
     /// every core (`transposedTiles` where out and piece are multiples of 16). Measured 22/11/2026, int8 `[n, k]` into
     /// `[k, n]`: 58 to 119 GB/s read and written on the M5 Pro, 25 to 46 on the M1 Pro.
-    public static func transposedPieces(_ from: UnsafePointer<Int8>, count: Int, out: Int, piece: Int, into to: UnsafeMutablePointer<Int8>) {
+    public static func transposedPieces(_ from: UnsafePointer<Int8>, count: Int, out: Int, piece: Int,
+                                        into to: UnsafeMutablePointer<Int8>) async {
         for i in 0..<count {
             let f = from + i * out * piece, t = to + i * piece * out
-            if out % 16 == 0 && piece % 16 == 0 { transposedTiles(f, out, piece, into: t) } else { transposedRows(f, out, piece, into: t) }
+            if out % 16 == 0 && piece % 16 == 0 { await transposedTiles(f, out, piece, into: t) } else { await transposedRows(f, out, piece, into: t) }
         }
     }
 }

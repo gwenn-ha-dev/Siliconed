@@ -58,9 +58,9 @@ package struct PublishedFile: Sendable, Hashable {
     package var label: String { "\(repository.name.split(separator: "/").last!)/\(path)" }
 
     /// The digest of the file at `path`, in this file's kind.
-    package func digest(of path: String) throws -> Digest {
+    package func digest(of path: String) async throws -> Digest {
         switch digest {
-        case .sha256: return .sha256(try Downloader.sha256(path))
+        case .sha256: return .sha256(try await Downloader.sha256(path))
         case .gitBlob:
             // Git keeps small text files only: read whole.
             guard let data = FileManager.default.contents(atPath: path) else { throw EngineError.fileUnreadable(path: path) }

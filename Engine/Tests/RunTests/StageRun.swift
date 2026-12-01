@@ -95,7 +95,8 @@ extension Runs {
         var differing = 0
         for (g, y) in got {
             let staging = Pages(bytes: try Weights.staging([("w", g, .codes)], in: file))
-            try withExtendedLifetime(staging) { try Weights.read([("w", g, .codes)], from: file, into: place, arena: arena, staging: staging.base) }
+            try await Weights.read([("w", g, .codes)], from: file, into: place, arena: arena, staging: staging.base)
+            withExtendedLifetime(staging) {}
             try await Run.call(f, bench.stream, inputs: ["x": View(buffer: arena.buffer(xk), type: .float16, shape: [rows, k]), "w": view(place["w"]!),
                                                          "w_scale": view(place["w_scale"]!)],
                                outputs: [("y", View(buffer: arena.buffer(yk), type: .float16, shape: [rows, n]))])

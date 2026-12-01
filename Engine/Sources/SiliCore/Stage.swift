@@ -171,7 +171,7 @@ public final class Stage: @unchecked Sendable {
             self.staging = stagingKey
             for (file, entries) in try Self.byFile(d.residents, files) {
                 let placed = Weights.place(try Weights.layout(entries, in: file), in: arena, surfaces: surfaces)
-                try Weights.read(entries, from: file, into: placed, arena: arena, staging: arena.pointer(stagingKey!))
+                try await Weights.read(entries, from: file, into: placed, arena: arena, staging: arena.pointer(stagingKey!))
                 residents.merge(placed) { $1 }
             }
             piece("residents")
@@ -204,7 +204,7 @@ public final class Stage: @unchecked Sendable {
                 }, kept: { [weak self, fromStart = plan.kept.count, weights = plan.weights, name = plan.declaration.name] n in
                     Stages.tell(.kept(stage: name, fromStart + n, weights: weights + (self?.lock.withLock { self?.keptInFlight } ?? 0)))
                 }, fill: { g, place in
-                    try Weights.read(groups[g]!, from: uncached[fileOf[g]!], into: place, arena: arena, staging: arena.pointer(stagingKey!))
+                    try await Weights.read(groups[g]!, from: uncached[fileOf[g]!], into: place, arena: arena, staging: arena.pointer(stagingKey!))
                 })
             }
         } catch {
@@ -359,8 +359,8 @@ public final class Stage: @unchecked Sendable {
     /// **The loop's use `turn`, ahead of its acquisition**: its group and its weights once read (`Ring.peek`), the loop's
     /// own order untouched — what the CPU prepares for a unit while the group before computes. Nil past the loop, or
     /// once `stopPeeking`.
-    public func upcoming(_ turn: Int) -> (group: String, weights: [String: Placed])? {
-        guard let ring, let g = ring.group(turn), let w = ring.peek(turn) else { return nil }
+    public func upcoming(_ turn: Int) async -> (group: String, weights: [String: Placed])? {
+        guard let ring, let g = ring.group(turn), let w = await ring.peek(turn) else { return nil }
         return (g, w)
     }
 

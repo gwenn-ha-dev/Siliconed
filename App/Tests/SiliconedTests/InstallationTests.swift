@@ -120,8 +120,8 @@ final class InstallationTests: XCTestCase {
     }
 
     /// Nothing is downloaded for a model whose license was not accepted — refused before the first request.
-    func testNoByteBeforeTheLicense() {
-        XCTAssertThrowsError(try Installer(library: library).install(.anima, variant: .compact)) {
+    func testNoByteBeforeTheLicense() async {
+        await XCTAssertThrowsErrorAsync(try await Installer(library: library).install(.anima, variant: .compact)) {
             XCTAssertEqual($0 as? EngineError, .licenseNotAccepted(model: "anima"))
         }
         XCTAssertEqual(Library.regularFiles(under: root.path).count, 0)
@@ -306,7 +306,7 @@ final class InstallationTests: XCTestCase {
 
     /// Two downloads of one file never write it together: the second is refused by name before a byte is asked —
     /// a large file's (chunks and ledger) as a small one's.
-    func testASecondDownloadOfTheSameFileIsRefused() throws {
+    func testASecondDownloadOfTheSameFileIsRefused() async throws {
         let r = Repository("a/b", String(repeating: "0", count: 40))
         let sha = String(repeating: "a", count: 64)
         for bytes in [1000, Downloader.chunkedFrom + 1] {
@@ -314,7 +314,7 @@ final class InstallationTests: XCTestCase {
             let destination = library.map("x-\(bytes).safetensors")
             let held = try Downloader.hold(Downloader.partial(destination), label: file.label)
             defer { close(held) }
-            XCTAssertThrowsError(try Downloader.fetch(file, to: destination, journal: { _ in })) {
+            await XCTAssertThrowsErrorAsync(try await Downloader.fetch(file, to: destination, journal: { _ in })) {
                 XCTAssertEqual($0 as? EngineError, .downloadInProgress(file: "b/x.safetensors"))
             }
             XCTAssertFalse(FileManager.default.fileExists(atPath: Downloader.ledger(destination)), "nothing of the other's touched")
@@ -359,15 +359,16 @@ final class InstallationTests: XCTestCase {
     // ── the download's pure parts ──────────────────────────────────────────────────────────────
 
     /// A digest is computed in the file's kind: the sha256 of an LFS object, git's blob id of a small file.
-    func testAFileIsJudgedByItsKindOfDigest() throws {
+    func testAFileIsJudgedByItsKindOfDigest() async throws {
         let path = root.appendingPathComponent("abc").path
         try Data("abc".utf8).write(to: URL(fileURLWithPath: path))
         let r = Repository("a/b", String(repeating: "0", count: 40))
         let lfs = PublishedFile(r, "x", at: "x", bytes: 3, sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
         let blob = PublishedFile(r, "x", at: "x", bytes: 3, gitBlob: "f2ba8f84ab5c1bce84a7b441cb1959cfc7093b7f")
-        XCTAssertEqual(try lfs.digest(of: path), lfs.digest)
-        XCTAssertEqual(try blob.digest(of: path), blob.digest)
-        XCTAssertNotEqual(try lfs.digest(of: path), blob.digest)
+        let (asLFS, asBlob) = (try await lfs.digest(of: path), try await blob.digest(of: path))
+        XCTAssertEqual(asLFS, lfs.digest)
+        XCTAssertEqual(asBlob, blob.digest)
+        XCTAssertNotEqual(asLFS, blob.digest)
         XCTAssertEqual(lfs.label, "b/x")
     }
 
@@ -402,8 +403,8 @@ final class InstallationTests: XCTestCase {
     }
 
     /// The running hash takes each chunk once it and every one before it are whole, in any order of arrival; stopped
-    /// before the end, it gives no digest.
-    func testTheRunningHashWaitsForEachChunkInOrder() throws {
+    /// before the end (the token raised, which the run tells it: the token wakes no one), it gives no digest.
+    func testTheRunningHashWaitsForEachChunkInOrder() async throws {
         let size = (3 << 20) + 777
         var generator = SystemRandomNumberGenerator()
         let data = Data((0..<size).map { _ in UInt8.random(in: 0...255, using: &generator) })
@@ -415,16 +416,20 @@ final class InstallationTests: XCTestCase {
         let chunks = Downloader.chunks(size: size, chunk: 256 << 10)
         let run = Downloader.ChunkRun(fd: -1, ledger: ledger, size: size, label: "test", whole: [0, 3], already: 0,
                                       cancellation: nil, journal: { _ in })
-        let hash = Downloader.RunningHash(path: path, chunks: chunks, run: run)
+        let hash = Downloader.runningHash(path: path, chunks: chunks, run: run)
         for k in chunks.indices.reversed() where k != 0 && k != 3 { run.written(k) }
-        XCTAssertEqual(try hash.result(), SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined())
-        XCTAssertEqual(try Downloader.sha256(path), SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined())
+        let expected = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        let (running, whole) = (try await hash.value, try await Downloader.sha256(path))
+        XCTAssertEqual(running, expected)
+        XCTAssertEqual(whole, expected)
         let stopping = Cancellation()
         let cut = Downloader.ChunkRun(fd: -1, ledger: ledger, size: size, label: "test", whole: [0], already: 0,
                                       cancellation: stopping, journal: { _ in })
-        let partial = Downloader.RunningHash(path: path, chunks: chunks, run: cut)
+        let partial = Downloader.runningHash(path: path, chunks: chunks, run: cut)
         stopping.cancel()
-        XCTAssertNil(try partial.result())
+        cut.fail(.cancelled)
+        let stopped = try await partial.value
+        XCTAssertNil(stopped)
     }
 
     /// A download says where it stands at once — what a resumed one already holds —, then every megabyte and at the
@@ -449,7 +454,7 @@ final class InstallationTests: XCTestCase {
     /// The shared files an older app left are taken on their size: hashed once before a render (`checkShared`), one
     /// that is not the pinned bytes is removed and refused, and the family is no longer installed. A version's own DiT
     /// and encoder are never among them (Z-Image's text encoder, 8 GB, is the Standard's).
-    func testASharedFileOfTheRightSizeButWrongBytesIsRemoved() throws {
+    func testASharedFileOfTheRightSizeButWrongBytesIsRemoved() async throws {
         let z = Family.zImage
         XCTAssertEqual(Set(Installer(library: library).shared(z).map(\.place)),
                        ["composants/z-image/tokenizer/tokenizer.json", "composants/z-image/vae.safetensors"])
@@ -459,7 +464,7 @@ final class InstallationTests: XCTestCase {
         XCTAssertTrue(installer.isInstalled(z, .compact))
         var refused: [String] = []
         for _ in 0..<3 {
-            do { try installer.checkShared(z) } catch {
+            do { try await installer.checkShared(z) } catch {
                 guard case .corruptMap(let file?) = error else { return XCTFail("\(error)") }
                 refused.append((file as NSString).lastPathComponent)
             }

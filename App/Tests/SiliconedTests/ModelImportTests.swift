@@ -81,7 +81,7 @@ final class ModelImportTests: XCTestCase {
 
     /// **« Stop » during an import**: the copy throws `cancelled`, the library keeps the file it had under that name — never
     /// a partial one —, no `.partiel` is left, and the user's file is as it was. A token that is not raised copies whole.
-    func testAStoppedImportLeavesTheLibraryAndTheUsersFileAsTheyWere() throws {
+    func testAStoppedImportLeavesTheLibraryAndTheUsersFileAsTheyWere() async throws {
         let fm = FileManager.default
         let source = root.appendingPathComponent("users.safetensors").path
         let target = root.appendingPathComponent("in/target.safetensors").path
@@ -99,7 +99,7 @@ final class ModelImportTests: XCTestCase {
         XCTAssertEqual(fm.contents(atPath: source), bytes, "the user's file, only read")
         // The whole import stops before it reads the file: nothing in the library.
         let library = Library(root: root.appendingPathComponent("library"))
-        XCTAssertThrowsError(try ModelImport.importFile(source, in: library, cancellation: stop)) { error in
+        await XCTAssertThrowsErrorAsync(try await ModelImport.importFile(source, in: library, cancellation: stop)) { error in
             XCTAssertEqual(error as? EngineError, .cancelled)
         }
         XCTAssertEqual(fm.contents(atPath: source), bytes)
@@ -111,18 +111,20 @@ final class ModelImportTests: XCTestCase {
     }
 
     /// A render's LoRA is credited by its file's name and sha256 — what Civitai joins its hashes on.
-    func testALoRAIsKnownByItsFilesSHA256() throws {
+    func testALoRAIsKnownByItsFilesSHA256() async throws {
         let path = root.appendingPathComponent("Pop_Art.safetensors").path
         try Data("lora".utf8).write(to: URL(fileURLWithPath: path))
-        let origin = Engine.Render.LoRAOrigin(LoRAEntry(path, strength: 0.7))
+        let origin = await Engine.Render.LoRAOrigin(LoRAEntry(path, strength: 0.7))
         XCTAssertEqual(origin.name, "Pop_Art")
-        XCTAssertEqual(origin.sha256, try Downloader.sha256(path))
+        let sha = try await Downloader.sha256(path)
+        XCTAssertEqual(origin.sha256, sha)
         XCTAssertEqual(origin.sha256?.count, 64)
-        XCTAssertNil(Engine.Render.LoRAOrigin(LoRAEntry(root.appendingPathComponent("gone.safetensors").path)).sha256)
+        let gone = await Engine.Render.LoRAOrigin(LoRAEntry(root.appendingPathComponent("gone.safetensors").path))
+        XCTAssertNil(gone.sha256)
     }
 
     /// A publisher's undistilled model is refused for its bytes: the size first, the hash only when a size agrees.
-    func testAPublishedBaseModelIsRefused() throws {
+    func testAPublishedBaseModelIsRefused() async throws {
         let tuned = try file("tuned.safetensors", ["net.x": [4, 4]])
 
         let base = try XCTUnwrap(Family.anima.traits.baseCheckpoints.first)
@@ -131,12 +133,12 @@ final class ModelImportTests: XCTestCase {
         let handle = try XCTUnwrap(FileHandle(forWritingAtPath: sized))
         try handle.truncate(atOffset: UInt64(base.bytes))
         try handle.close()
-        XCTAssertThrowsError(try ModelImport.refuseBase(sized, .anima, hash: { _ in base.sha256 })) { error in
+        await XCTAssertThrowsErrorAsync(try await ModelImport.refuseBase(sized, .anima, hash: { _ in base.sha256 })) { error in
             guard case EngineError.importBaseModel(_, let model) = error else { return XCTFail("\(error)") }
             XCTAssertEqual(model, ModelCard.of(.anima).id)
         }
-        XCTAssertNoThrow(try ModelImport.refuseBase(sized, .anima, hash: { _ in "another" }))
-        XCTAssertNoThrow(try ModelImport.refuseBase(tuned, .anima, hash: { _ in XCTFail("hashed at another size"); return "" }))
+        try await ModelImport.refuseBase(sized, .anima, hash: { _ in "another" })
+        try await ModelImport.refuseBase(tuned, .anima, hash: { _ in XCTFail("hashed at another size"); return "" })
         for family in Family.allCases {
             for known in family.traits.baseCheckpoints { XCTAssertEqual(known.sha256.count, 64, known.source) }
         }
@@ -144,7 +146,7 @@ final class ModelImportTests: XCTestCase {
 
     /// A model of a family's width but deeper (Fn-Moment Anima V5: 40 blocks where Anima reads 28) is refused, not rendered
     /// on its first layers; a checkpoint's other tensors (its VAE beside the DiT) are not depth.
-    func testADeeperModelIsRefused() throws {
+    func testADeeperModelIsRefused() async throws {
         let anima = ModelImport.tensors(of: .anima)
         // The blocks by their index, whatever prefix the family's names carry (`net.blocks.0.…`).
         func block(_ key: String) -> (head: String, n: Int, rest: String)? {
@@ -154,14 +156,15 @@ final class ModelImportTests: XCTestCase {
         let reads = Set(anima.keys.compactMap { block($0)?.n }).count
         XCTAssertGreaterThan(reads, 0)
         let whole = try file("whole.safetensors", anima.merging(["vae.decoder.conv_in.weight": [4, 4]]) { a, _ in a })
-        XCTAssertEqual(try ModelImport.recognize(whole).1, .anima)
+        let recognized = try await ModelImport.recognize(whole)
+        XCTAssertEqual(recognized.1, .anima)
         var deeper = anima
         for (key, shape) in anima {
             guard let b = block(key), b.n == 0 else { continue }
             for n in reads..<(reads + 12) { deeper[b.head + "blocks.\(n)." + b.rest] = shape }
         }
         let path = try file("deeper.safetensors", deeper)
-        XCTAssertThrowsError(try ModelImport.recognize(path)) { error in
+        await XCTAssertThrowsErrorAsync(try await ModelImport.recognize(path)) { error in
             XCTAssertEqual(error as? EngineError, .importDeeperModel(file: "deeper.safetensors", model: ModelCard.of(.anima).id,
                                                                      holds: reads + 12, reads: reads))
         }
@@ -170,9 +173,9 @@ final class ModelImportTests: XCTestCase {
     }
 
     /// What is neither a model nor a LoRA is refused by name.
-    func testWhatIsNotReadIsRefusedByName() throws {
+    func testWhatIsNotReadIsRefusedByName() async throws {
         let other = try file("other.safetensors", ["some.weight": [4, 4]])
-        XCTAssertThrowsError(try ModelImport.recognize(other)) { error in
+        await XCTAssertThrowsErrorAsync(try await ModelImport.recognize(other)) { error in
             guard case EngineError.importRefused(_, let detail) = error else { return XCTFail("\(error)") }
             XCTAssertEqual(detail, "neither a LoRA nor a model of a family this app renders")
         }
@@ -180,7 +183,7 @@ final class ModelImportTests: XCTestCase {
 
     /// **A shards' index is refused**, even one whose shards make a whole DiT: the import copies one file. A shard alone
     /// lacks its family's tensors, and is refused as what it is not.
-    func testAModelInShardsIsRefused() throws {
+    func testAModelInShardsIsRefused() async throws {
         let anima = ModelImport.tensors(of: .anima).sorted { $0.key < $1.key }
         let half = anima.count / 2
         let shards = ["dit-00001-of-00002.safetensors", "dit-00002-of-00002.safetensors"]
@@ -190,11 +193,11 @@ final class ModelImportTests: XCTestCase {
         let index = root.appendingPathComponent("dit.safetensors.index.json")
         try JSONSerialization.data(withJSONObject: ["weight_map": weightMap]).write(to: index)
         XCTAssertEqual(try MapWeights(dit: index.path).keys.count, anima.count, "its shards make the whole DiT")
-        XCTAssertThrowsError(try ModelImport.recognize(index.path)) { error in
+        await XCTAssertThrowsErrorAsync(try await ModelImport.recognize(index.path)) { error in
             XCTAssertEqual(error as? EngineError, .importRefused(file: "dit.safetensors.index.json",
                                                                  detail: "an import takes one .safetensors file, not a model published in shards"))
         }
-        XCTAssertThrowsError(try ModelImport.recognize(root.appendingPathComponent(shards[0]).path)) { error in
+        await XCTAssertThrowsErrorAsync(try await ModelImport.recognize(root.appendingPathComponent(shards[0]).path)) { error in
             guard case EngineError.importRefused(_, let detail) = error else { return XCTFail("\(error)") }
             XCTAssertTrue(detail.contains("are not in it"), detail)
         }

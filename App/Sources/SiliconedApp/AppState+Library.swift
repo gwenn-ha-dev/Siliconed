@@ -99,7 +99,7 @@ extension AppState {
             installer.journal = journal
             installer.cancellation = cancellation
             installer.progress = progress
-            try installer.install(family, variant: variant, replacing: replacing)
+            try await installer.install(family, variant: variant, replacing: replacing)
         } end: { [weak self] (_: Void) in
             guard let self else { return }
             // The model just installed becomes the form's, if the form's does not render.
@@ -168,9 +168,11 @@ extension AppState {
                 for f in files where f.path.hasPrefix(uploaded) { try? FileManager.default.removeItem(at: f.deletingLastPathComponent()) }
             }
             for f in files {
-                if case (.model, let family) = try ModelImport.recognize(f.path), installer.installed(family).isEmpty { return ImportRun.needs(family) }
+                if case (.model, let family) = try await ModelImport.recognize(f.path), installer.installed(family).isEmpty { return ImportRun.needs(family) }
             }
-            return ImportRun.imported(try files.map { try ModelImport.importFile($0.path, in: b, cancellation: cancellation) })
+            var imported: [ModelImport.Outcome] = []
+            for f in files { imported.append(try await ModelImport.importFile(f.path, in: b, cancellation: cancellation)) }
+            return ImportRun.imported(imported)
         } end: { [weak self] (run: ImportRun) in
             guard let self else { return }
             guard case .imported(let results) = run else {
@@ -304,7 +306,7 @@ extension AppState {
     func launchLibraryJob<T: Sendable>(
         _ title: String, stopped: String? = nil, task: RemoteLibraryJob.Task = .other,
         _ job: @escaping @Sendable (Library, Cancellation, @escaping @Sendable (String) -> Void,
-                                    @escaping @Sendable (Installer.Progress) -> Void) throws -> T,
+                                    @escaping @Sendable (Installer.Progress) -> Void) async throws -> T,
         end: @escaping @MainActor (T) -> Void
     ) {
         libraryJob = title
@@ -328,9 +330,8 @@ extension AppState {
                 }
                 if due { Task { @MainActor in if self?.libraryJob != nil { self?.libraryJobProgress = p } } }
             }
-            // Off the cooperative pool: a job waits on its downloads (`blocking`).
             let result: Result<T, Error>
-            do { result = .success(try await offThePool { try job(b, cancellation, journal, progress) }) } catch { result = .failure(error) }
+            do { result = .success(try await job(b, cancellation, journal, progress)) } catch { result = .failure(error) }
             await MainActor.run {
                 guard let self else { return }
                 self.libraryJob = nil

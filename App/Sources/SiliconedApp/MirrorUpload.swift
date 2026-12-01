@@ -94,7 +94,7 @@ extension AppState {
             var check = UploadCheck.send
             do {
                 for f in files {
-                    if case (.model, let family) = try ModelImport.recognize(f.path), !installed.contains(family) {
+                    if case (.model, let family) = try await ModelImport.recognize(f.path), !installed.contains(family) {
                         check = .needs(family)
                         break
                     }

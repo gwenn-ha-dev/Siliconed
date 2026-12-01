@@ -3,6 +3,7 @@
 import CryptoKit
 import Foundation
 import Measurement
+import SiliCore
 import Synchronization
 
 extension Downloader {
@@ -78,7 +79,7 @@ extension Downloader {
     @discardableResult
     static func downloadInChunks(_ u: URL, file: PublishedFile, to destination: String, cancellation: Cancellation?,
                                  received: (@Sendable (Int) -> Void)? = nil,
-                                 journal: @escaping @Sendable (String) -> Void) throws -> Int {
+                                 journal: @escaping @Sendable (String) -> Void) async throws -> Int {
         let fm = FileManager.default
         let size = file.bytes, label = file.label
         guard case .sha256(let sha) = file.digest else { throw EngineError.downloadRefused(file: label, status: 0) }
@@ -113,21 +114,31 @@ extension Downloader {
                            journal: journal)
         // The sha256 runs behind the download, on the chunks already whole in file order: a pass after the last byte
         // cost 6 s per 10 GB.
-        let hash = RunningHash(path: partial, chunks: all, run: run)
+        let hash = runningHash(path: partial, chunks: all, run: run)
         let pending = all.indices.filter { !done.contains($0) }
-        let next = Atomic<Int>(0)
-        DispatchQueue.concurrentPerform(iterations: min(parallelChunks, pending.count)) { _ in
-            while run.failure == nil {
-                let k = next.wrappingAdd(1, ordering: .relaxed).oldValue
-                guard k < pending.count else { return }
-                run.fetch(u, chunk: pending[k], range: all[pending[k]])
+        final class Next: Sendable { let k = Atomic<Int>(0) }
+        let next = Next()
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<min(parallelChunks, pending.count) {
+                group.addTask {
+                    while run.failure == nil {
+                        let k = next.k.wrappingAdd(1, ordering: .relaxed).oldValue
+                        guard k < pending.count else { return }
+                        await run.fetch(u, chunk: pending[k], range: all[pending[k]])
+                    }
+                }
             }
         }
-        if let e = run.failure { _ = try? hash.result(); throw e }
-        if cancellation?.isCancelled == true { _ = try? hash.result(); throw EngineError.cancelled }
+        if let e = run.failure { _ = try? await hash.value; throw e }
+        if cancellation?.isCancelled == true {
+            // The token wakes no one: the hash waiting for a chunk hears it as the run's end.
+            run.fail(.cancelled)
+            _ = try? await hash.value
+            throw EngineError.cancelled
+        }
         try? ledger.close()
         try? fm.removeItem(atPath: ledgerPath)
-        guard try hash.result() == sha else { try? fm.removeItem(atPath: partial); throw EngineError.downloadCorrupt(file: label) }
+        guard try await hash.value == sha else { try? fm.removeItem(atPath: partial); throw EngineError.downloadCorrupt(file: label) }
         try? fm.removeItem(atPath: destination)
         try fm.moveItem(atPath: partial, toPath: destination)
         return pending.reduce(0) { $0 + all[$1].count }
@@ -140,9 +151,10 @@ extension Downloader {
         let cancellation: Cancellation?, journal: @Sendable (String) -> Void
         /// Told the bytes received, every megabyte: a caller that draws them hears a few dozen times a second at most.
         let progress: (@Sendable (Int) -> Void)?
-        private let lock = NSCondition()
+        private let lock = NSLock()
+        private let waiters: Waiters
         private var received: Int, reported = 0, told: Int, _failure: EngineError?
-        /// The chunks written whole, resumed ones included — what `RunningHash` waits for.
+        /// The chunks written whole, resumed ones included — what `runningHash` waits for.
         private var whole: Set<Int>
 
         init(fd: Int32, ledger: FileHandle, size: Int, label: String, whole: Set<Int>, already: Int,
@@ -151,23 +163,25 @@ extension Downloader {
             self.fd = fd; self.ledger = ledger; self.size = size; self.label = label; self.whole = whole
             self.received = already; self.told = already; self.cancellation = cancellation; self.progress = progress
             self.journal = journal
+            waiters = Waiters(lock)
             reported = Int(already * 100 / size) / 20 * 20
             progress?(already)
         }
 
         var failure: EngineError? { lock.withLock { _failure } }
-        func fail(_ e: EngineError) { lock.withLock { if _failure == nil { _failure = e }; lock.broadcast() } }
+        func fail(_ e: EngineError) {
+            lock.withLock {
+                if _failure == nil { _failure = e }
+                waiters.wake()
+            }
+        }
         var stopped: Bool { cancellation?.isCancelled == true || failure != nil }
 
-        /// Waits until chunk `k` is whole; `false`: the run stopped first (a cancellation is seen within half a second
-        /// — the token has no way to wake anyone).
-        func waitWhole(_ k: Int) -> Bool {
-            lock.lock(); defer { lock.unlock() }
-            while !whole.contains(k) {
-                if _failure != nil || cancellation?.isCancelled == true { return false }
-                _ = lock.wait(until: Date().addingTimeInterval(0.5))
-            }
-            return true
+        /// Waits until chunk `k` is whole; `false`: the run stopped first (failed, or cancelled: the token wakes no one,
+        /// so a cancellation is told by `fail`).
+        func waitWhole(_ k: Int) async -> Bool {
+            await waiters.until { [self] in whole.contains(k) || _failure != nil || cancellation?.isCancelled == true }
+            return lock.withLock { whole.contains(k) }
         }
 
         func add(_ n: Int) {
@@ -185,7 +199,7 @@ extension Downloader {
         }
 
         /// One chunk, asked again from its first missing byte until whole.
-        func fetch(_ u: URL, chunk: Int, range: Range<Int>) {
+        func fetch(_ u: URL, chunk: Int, range: Range<Int>) async {
             var at = range.lowerBound, idle = 0
             while at < range.upperBound {
                 if cancellation?.isCancelled == true { fail(.cancelled); return }
@@ -196,15 +210,17 @@ extension Downloader {
                 let session = URLSession(configuration: configuration, delegate: attempt, delegateQueue: nil)
                 var r = URLRequest(url: u)
                 r.setValue("bytes=\(at)-\(range.upperBound - 1)", forHTTPHeaderField: "Range")
-                session.dataTask(with: r).resume()
-                attempt.finished.wait()
+                await withCheckedContinuation { finished in
+                    attempt.finished = finished
+                    session.dataTask(with: r).resume()
+                }
                 session.finishTasksAndInvalidate()
                 if let refused = attempt.refused { fail(.downloadRefused(file: label, status: refused)); return }
                 if attempt.at > at { idle = 0 } else { idle += 1 }
                 at = attempt.at
                 if at < range.upperBound {
                     guard idle < Downloader.attemptsWithoutProgress else { fail(.downloadInterrupted(file: label)); return }
-                    if idle > 0 { Thread.sleep(forTimeInterval: Double(1 << min(idle, 4))) }
+                    if idle > 0 { try? await Task.sleep(for: .seconds(1 << min(idle, 4))) }
                 }
             }
             written(chunk)
@@ -216,7 +232,7 @@ extension Downloader {
             lock.withLock {
                 try? ledger.write(contentsOf: line)
                 whole.insert(k)
-                lock.broadcast()
+                waiters.wake()
             }
         }
     }
@@ -227,7 +243,8 @@ extension Downloader {
     final class ChunkAttempt: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         let run: ChunkRun, end: Int
         var at: Int, refused: Int?
-        let finished = DispatchSemaphore(value: 0)
+        /// The fetch that waits for this request's end: set before the request starts.
+        var finished: CheckedContinuation<Void, Never>?
         static let block = 8 << 20
         private var gathered = Data()
         init(run: ChunkRun, at: Int, end: Int) { self.run = run; self.at = at; self.end = end }
@@ -255,7 +272,8 @@ extension Downloader {
 
         func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
             _ = flush()
-            finished.signal()
+            finished?.resume()
+            finished = nil
         }
 
         /// The gathered bytes to disk, at `at`; `false`: the write failed (the run fails).

@@ -50,15 +50,15 @@ package struct Stage: Sendable {
     package var command: String { "siliconed check \(model) \(name)" }
 
     /// Runs the stage on `arguments` and returns how it ended; the verdict line is the last printed.
-    package func execute(_ arguments: [String]) -> Outcome {
+    package func execute(_ arguments: [String]) async -> Outcome {
         let title = "\(model) \(name)"
         do {
             let invocation = try Invocation(arguments, accepted: options, defaultSize: sizes.first ?? "512")
             // The memory rule, on every stage: what each engine stage it opens holds against its P, and no swap. The
             // stages that judge memory themselves watch on their own.
             let watch = Self.judgesMemory.contains(name) ? nil : StageWatch()
-            let run = run
-            let result = Result { try blocking { try await run(invocation) } }
+            let result: Result<Report, any Error>
+            do { result = .success(try await run(invocation)) } catch { result = .failure(error) }
             watch?.stop()
             let report = try result.get()
             let heard = watch?.heard ?? []

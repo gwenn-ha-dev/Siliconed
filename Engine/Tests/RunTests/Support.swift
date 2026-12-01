@@ -132,12 +132,11 @@ func share(_ call: () async throws -> Void) async throws -> Int {
 extension Weights {
     /// `entries` read from `file` into `arena` as a stage reads them (`Weights.place`, then `Weights.read` through a
     /// staging), the staging in `Pages` of its own.
-    static func load(_ entries: [Entry], from file: SafeTensors, into arena: Arena) throws -> [String: Placed] {
+    static func load(_ entries: [Entry], from file: SafeTensors, into arena: Arena) async throws -> [String: Placed] {
         let placed = place(try layout(entries, in: file), in: arena)
         let staging = Pages(bytes: try Self.staging(entries, in: file))
-        try withExtendedLifetime(staging) {
-            try read(entries, from: file, into: placed, arena: arena, staging: staging.base)
-        }
+        defer { withExtendedLifetime(staging) {} }
+        try await read(entries, from: file, into: placed, arena: arena, staging: staging.base)
         return placed
     }
 }

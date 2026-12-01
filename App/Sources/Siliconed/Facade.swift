@@ -53,7 +53,7 @@ extension Engine {
         guard !seeds.isEmpty else { return [] }
         try cancellation.check()
         let admitted = try Admission.judge(request, chain: model.chain)
-        let lock = try Preflight.run(model, width: request.width, height: request.height, cancellation: cancellation) { onProgress?(.warning($0)) }
+        let lock = try await Preflight.run(model, width: request.width, height: request.height, cancellation: cancellation) { onProgress?(.warning($0)) }
         defer { withExtendedLifetime(lock) {} }
         // What the render's stages held and what the Neural Engine computed of it: the engine's stages' own account,
         // stamped on each image as the family hands it over — the event is the only result a stream's reader gets.
@@ -77,6 +77,10 @@ extension Engine {
                 tell()
             }
             let writing = typed == nil ? 0 : Date().timeIntervalSince(writingStart)
+            // The request's LoRAs are each image's: their files hashed once, before the render.
+            var known: [String: Render.LoRAOrigin] = [:]
+            for entry in request.loras where known[entry.path] == nil { known[entry.path] = await Render.LoRAOrigin(entry) }
+            let origins = known
             @Sendable func stamped(_ render: Render) -> Render {
                 var render = render
                 render.typed = typed
@@ -86,7 +90,7 @@ extension Engine {
                     render.timings.total += writing
                 }
                 render.strength = Render.strength(of: request, holdsStart: model.chain.denoising.holdsStartImage)
-                render.loraOrigins = render.loras.map(Render.LoRAOrigin.init)
+                render.loraOrigins = render.loras.map { origins[$0.path] ?? Render.LoRAOrigin($0, sha256: nil) }
                 (render.footprints.stages, render.footprints.neuralEngine) = stages.held()
                 return render
             }

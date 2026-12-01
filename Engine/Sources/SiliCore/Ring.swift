@@ -1,6 +1,6 @@
 import Foundation
 
-/// **The weights B does not keep, read ahead into a ring of slots**: a thread of its own reads
+/// **The weights B does not keep, read ahead into a ring of slots**: a task of its own reads
 /// the n-th use of the ring into slot n mod `depth` as soon as use n − depth is released, while the loop computes on the
 /// others; the loop takes a use only once it is read. What is read in what order is the loop's own (`order`), known
 /// before it starts: the ring knows no model, and what is acquired must be what was read.
@@ -21,13 +21,14 @@ import Foundation
 /// Until the loop's `signal`, a group not kept from the start goes through the slots; past it, each use of a group that
 /// may be kept (`keeps`: the cycle's) is asked of `keep` as it comes, and a group kept is read once more into a place
 /// of its own (`place`), then read never again. A reader that waits for a slot decides again when the signal comes, or
-/// when a slot is released. The loop waits for nothing new: `signal` is given, never waited for.
+/// when a slot is released. The loop waits for nothing new: `signal` is given, never waited for. Every wait — the
+/// reader's for a slot, the loop's for a use, a peek's — suspends its task (`waiters`): none holds a thread.
 public final class Ring: @unchecked Sendable {
     public let depth: Int
     private let slots: [[String: Placed]]
     private let once: [String], cycle: [String]
-    /// The reader's lock, and its own wait (on its own thread); the loop's tasks wait suspended (`waiters`).
-    private let condition: NSCondition
+    /// The state's lock; every task that waits on the state, suspended (`waiters`).
+    private let lock = NSLock()
     private let waiters: Waiters
     /// The ring's uses read and released; the slots never written yet.
     private var ringUses = 0, released = 0, unwritten: Int
@@ -50,7 +51,7 @@ public final class Ring: @unchecked Sendable {
         let place: @Sendable (String) throws -> [String: Placed]
         let keep: @Sendable (String, Int) -> Bool
         let kept: @Sendable (Int) -> Void
-        let fill: @Sendable (String, [String: Placed]) throws -> Void
+        let fill: @Sendable (String, [String: Placed]) async throws -> Void
     }
 
     /// The loop's uses: each of `once` in turn, then `cycle` over and over — the order it acquires them in. `bound`:
@@ -62,18 +63,16 @@ public final class Ring: @unchecked Sendable {
                 place: @escaping @Sendable (String) throws -> [String: Placed] = { g in preconditionFailure("\(g): no place") },
                 keep: @escaping @Sendable (String, Int) -> Bool = { _, _ in false },
                 kept onKeep: @escaping @Sendable (Int) -> Void = { _ in },
-                fill: @escaping @Sendable (String, [String: Placed]) throws -> Void) {
+                fill: @escaping @Sendable (String, [String: Placed]) async throws -> Void) {
         depth = slots.count
-        let condition = NSCondition()
-        (self.condition, waiters) = (condition, Waiters(condition))
+        waiters = Waiters(lock)
         self.slots = slots
         (self.once, self.cycle) = (once, cycle)
         unwritten = slots.count
         places = bound
-        work = Work(keeps: keeps, place: place, keep: keep, kept: onKeep, fill: fill)
-        let thread = Thread { [self] in run() }
-        thread.qualityOfService = .userInitiated
-        thread.start()
+        let work = Work(keeps: keeps, place: place, keep: keep, kept: onKeep, fill: fill)
+        self.work = work
+        Task.detached(priority: .userInitiated) { [self] in await run(work) }
     }
 
     /// The group of the loop's use m, nil past the last.
@@ -83,41 +82,37 @@ public final class Ring: @unchecked Sendable {
 
     private enum Decision { case skip, bound([String: Placed]), keep, ring(Int), stop }
 
-    private func run() {
-        defer { condition.lock(); finished = true; work = nil; changed(); condition.unlock() }
+    private func run(_ w: Work) async {
+        defer { lock.withLock { finished = true; work = nil; changed() } }
         var m = 0
         while let g = group(m) {
-            condition.lock()
-            guard !stopped, let w = work else { condition.unlock(); return }
-            var decision: Decision = .stop
-            if read.contains(g) {
-                // A group read into its place: the loop finds it there (`acquire`). Past `once`, with every group of the
-                // cycle kept, nothing is left to read.
-                decision = m >= once.count && Set(cycle).isSubset(of: read) ? .stop : .skip
-            } else if let p = places[g] {
-                decision = .bound(p)
-            } else {
-                while !stopped {
-                    if signalled && w.keeps.contains(g) && w.keep(g, unwritten) { decision = .keep; break }
-                    if ringUses - released < depth { decision = .ring(ringUses); break }
-                    condition.wait()
+            // Decided under the lock, the task suspended until there is a decision (a slot released, the signal).
+            let decision: Decision = await waiters.until { [self] () -> Decision? in
+                if stopped { return .stop }
+                if read.contains(g) {
+                    // A group read into its place: the loop finds it there (`acquire`). Past `once`, with every group of
+                    // the cycle kept, nothing is left to read.
+                    return m >= once.count && Set(cycle).isSubset(of: read) ? .stop : .skip
                 }
+                if let p = places[g] { return .bound(p) }
+                if signalled && w.keeps.contains(g) && w.keep(g, unwritten) { return .keep }
+                if ringUses - released < depth { return .ring(ringUses) }
+                return nil
             }
-            condition.unlock()
             do {
                 switch decision {
                 case .stop: return
                 case .skip: break
                 case .bound(let p):
-                    try w.fill(g, p)
+                    try await w.fill(g, p)
                     record { read.insert(g); kept.append(g) }
                 case .keep:
                     let p = try w.place(g)
-                    try w.fill(g, p)
+                    try await w.fill(g, p)
                     record { places[g] = p; read.insert(g); kept.append(g); inFlight += 1 }
                     w.kept(inFlight)
                 case .ring(let n):
-                    try w.fill(g, slots[n % depth])
+                    try await w.fill(g, slots[n % depth])
                     record {
                         if n < depth { unwritten -= 1 }
                         ringUses = n + 1
@@ -125,7 +120,7 @@ public final class Ring: @unchecked Sendable {
                     }
                 }
             } catch {
-                condition.lock(); failure = error; changed(); condition.unlock()
+                lock.withLock { failure = error; changed() }
                 return
             }
             m += 1
@@ -134,11 +129,11 @@ public final class Ring: @unchecked Sendable {
 
     /// A read's `then` done, under the lock, the waiters woken.
     private func record(then: () -> Void) {
-        condition.lock(); then(); changed(); condition.unlock()
+        lock.withLock { then(); changed() }
     }
 
-    /// The state changed, under the lock: the reader and the tasks that wait woken.
-    private func changed() { condition.broadcast(); waiters.wake() }
+    /// The state changed, under the lock: the tasks that wait (the reader, the loop, a peek) woken.
+    private func changed() { waiters.wake() }
 
     /// **The loop's use m, `group`'s, once read** (suspended until then): a slot the reader read it into (its ring use,
     /// to `release`), or the group's own place.
@@ -157,49 +152,50 @@ public final class Ring: @unchecked Sendable {
 
     /// **The loop's use m's weights, once read, left for the loop to acquire** (waits for them): the slot the reader read
     /// it into — not written again before the loop releases use m —, or the group's own place. Nil past the loop's last
-    /// use, or once the ring stops or `stopPeeking` is called: a peek never outlives the arena. Blocks its thread: called
-    /// off the pool alone (`Block`'s copier, a queue of Dispatch's).
-    public func peek(_ m: Int) -> [String: Placed]? {
-        condition.lock(); defer { condition.unlock() }
-        while true {
-            if failure != nil || stopped || !peeking { return nil }
+    /// use, or once the ring stops or `stopPeeking` is called: a peek never outlives the arena.
+    public func peek(_ m: Int) async -> [String: Placed]? {
+        enum Peeked { case weights([String: Placed]), none }
+        let peeked: Peeked = await waiters.until { [self] () -> Peeked? in
+            if failure != nil || stopped || !peeking { return Peeked.none }
             // Acquired and released already: its slot may hold another use's weights.
-            if let r = resolved[m] { return r.use >= released ? slots[r.use % depth] : nil }
-            guard let g = group(m) else { return nil }
-            if read.contains(g) { return places[g]! }
-            if finished { return nil }
-            condition.wait()
+            if let r = resolved[m] { return r.use >= released ? .weights(slots[r.use % depth]) : Peeked.none }
+            guard let g = group(m) else { return Peeked.none }
+            if read.contains(g) { return .weights(places[g]!) }
+            return finished ? Peeked.none : nil
         }
+        if case .weights(let w) = peeked { return w }
+        return nil
     }
 
     /// Every peek under way returns nil, and none waits again.
     public func stopPeeking() {
-        condition.lock(); peeking = false; changed(); condition.unlock()
+        lock.withLock { peeking = false; changed() }
     }
 
     /// **The signal**: what Core AI holds has been read (`Stage.signal`); from now on the reader may keep. Given, never
     /// waited for.
     public func signal() {
-        condition.lock(); signalled = true; changed(); condition.unlock()
+        lock.withLock { signalled = true; changed() }
     }
 
     /// The policy may say otherwise now (a reading changed): a reader waiting for a slot decides again.
     public func wake() {
-        condition.lock(); changed(); condition.unlock()
+        lock.withLock { changed() }
     }
 
     /// Ring use n done: its slot may take the use `depth` after it.
     public func release(_ n: Int) {
-        condition.lock()
-        released = max(released, n + 1)
-        resolved = resolved.filter { $0.value.use >= released }
-        changed(); condition.unlock()
+        lock.withLock {
+            released = max(released, n + 1)
+            resolved = resolved.filter { $0.value.use >= released }
+            changed()
+        }
     }
 
     /// **The reader stopped, unwaited**: a read under way finishes first, then the reader lets go of what it holds (the
     /// arena its `fill` writes into).
     public func halt() {
-        condition.lock(); stopped = true; changed(); condition.unlock()
+        lock.withLock { stopped = true; changed() }
     }
 
     /// **The reader stopped, and waited for** (suspended): past it, nothing the reader holds is held by it.
@@ -211,14 +207,14 @@ public final class Ring: @unchecked Sendable {
     /// **Whether the reader may still keep a group in flight**: one it may keep (`keeps`) never read into a place of its
     /// own, while it reads.
     public var deciding: Bool {
-        condition.lock(); defer { condition.unlock() }
-        guard let w = work, !finished, !stopped else { return false }
-        return !w.keeps.isSubset(of: read)
+        lock.withLock {
+            guard let w = work, !finished, !stopped else { return false }
+            return !w.keeps.isSubset(of: read)
+        }
     }
 
     /// The groups kept so far, in the order read.
     public var keptGroups: [String] {
-        condition.lock(); defer { condition.unlock() }
-        return kept
+        lock.withLock { kept }
     }
 }

@@ -140,11 +140,11 @@ public final class Block: @unchecked Sendable {
     var held: (group: Group, weights: Stage.Held)?
     /// **The ANE's copies of the codes** (`copy`): the codes its functions read, by name, one copy each; the turn of the
     /// loop whose first codes are copied or under way, and which; what each run reads in each of its stretches of the
-    /// ANE (`stretches`, by form, pass and last step); the serial queue that makes them.
+    /// ANE (`stretches`, by form, pass and last step); the jobs that make them, in order.
     let copies: Set<String>
     var ahead: (turn: Int, names: Set<String>)?
     var stretches: [String: [Set<String>]] = [:]
-    let copier = DispatchQueue(label: "block.copies", qos: .userInitiated)
+    let copier = SerialJobs()
     /// The last call of each function on the stream, and the last of all: each a task done when it is.
     var marks: [String: Task<UInt64, Never>] = [:], last: Task<UInt64, Never>?
     /// **Core AI's value of each view a chained call reads** (`chain`), made once and given again at every call: a view of
@@ -343,9 +343,9 @@ public final class Block: @unchecked Sendable {
     deinit {
         stage.stopPeeking()
         finish()
-        let (stage, copier) = (stage, copier)
+        let (stage, copied) = (stage, copier.marker())
         Task {
-            await Self.marker(copier).value
+            await copied.value
             await stage.close()
         }
     }

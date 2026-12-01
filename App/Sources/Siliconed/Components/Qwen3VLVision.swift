@@ -88,11 +88,13 @@ package struct Qwen3VLVision {
 
     /// **The learned positions resampled to the grid**, `[N, width]` as bf16 bits: each patch's four taps of `table`
     /// (`[side², width]`, the file's bf16 widened) summed in f32 with their f32 weights, rounded once.
-    package func positions(table: UnsafePointer<Float>, into out: UnsafeMutablePointer<UInt16>) {
+    package func positions(table: UnsafePointer<Float>) async -> [UInt16] {
         let c = config
         let taps = Qwen3VLImages.positionTaps(gridHeight: gridHeight, gridWidth: gridWidth, side: c.tableSide, merge: c.merge)
-        nonisolated(unsafe) let (table, out) = (table, out)
-        DispatchQueue.concurrentPerform(iterations: patches) { n in
+        let bits = UnsafeMutableBufferPointer<UInt16>.allocate(capacity: patches * c.width)
+        defer { bits.deallocate() }
+        nonisolated(unsafe) let (table, out) = (table, bits.baseAddress!)
+        await everyCore(patches) { n in
             let row = out + n * c.width
             for d in 0..<c.width {
                 var sum: Float = 0
@@ -100,6 +102,7 @@ package struct Qwen3VLVision {
                 row[d] = BFloat16Bits.rounded(sum)
             }
         }
+        return Array(bits)
     }
 
     // MARK: - The functions
@@ -275,7 +278,7 @@ package struct Qwen3VLVision {
         var rows: [String: [Float]] = [:]
         for picture in pictures {
             let vision = Qwen3VLVision(config: config, prefix: prefix, gridHeight: picture.gridHeight, gridWidth: picture.gridWidth)
-            let positions = try vision.positions(file)
+            let positions = try await vision.positions(file)
             var out = vision.outputs(taps)
             let layers = try await Layers.open(device, vision.declaration(), files: [file], budget: MemoryBudget.machineCeiling())
             // The pixels live in the picture's pages: it is held until the run has copied them.
@@ -288,17 +291,16 @@ package struct Qwen3VLVision {
     }
 
     /// The positions of this grid, bf16 bits `[N, width]`, from the file's table (widened for the while).
-    func positions(_ file: SafeTensors) throws -> [UInt16] {
+    func positions(_ file: SafeTensors) async throws -> [UInt16] {
         let key = prefix + "pos_embed.weight", count = try file.real(key).shape.reduce(1, *)
         // Pages, let go at once: nothing of them stays in the footprint the plan reads next.
         let table = Pages(bytes: count * 4), raw = Pages(bytes: count * 2)
-        try file.readBFloat16(key, into: raw.base)
+        try await file.readBFloat16(key, into: raw.base)
         let bits = raw.base.assumingMemoryBound(to: UInt16.self)
         for i in 0..<count { table.floats()[i] = BFloat16Bits.widened(bits[i]) }
         withExtendedLifetime(raw) {}
-        var out = [UInt16](repeating: 0, count: patches * config.width)
-        withExtendedLifetime(table) { out.withUnsafeMutableBufferPointer { positions(table: table.floats(), into: $0.baseAddress!) } }
-        return out
+        defer { withExtendedLifetime(table) {} }
+        return await positions(table: table.floats())
     }
 
     /// The f32 arrays a picture's outputs (and taps) are read into, every value written now.

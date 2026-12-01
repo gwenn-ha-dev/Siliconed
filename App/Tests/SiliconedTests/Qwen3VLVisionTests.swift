@@ -33,11 +33,13 @@ final class Qwen3VLVisionTests: XCTestCase {
     }
 
     /// On a 48² table whose rows hold their own index, a grid of 48² samples each row once, exactly.
-    func testThePositionsOfAGridTheTablesSize() {
+    func testThePositionsOfAGridTheTablesSize() async {
         let c = Qwen3VLVision.Config.eightB, v = Qwen3VLVision(gridHeight: 48, gridWidth: 48)
         let table = (0..<(48 * 48 * c.width)).map { Float($0 / c.width) }
-        var out = [UInt16](repeating: 0, count: 48 * 48 * c.width)
-        table.withUnsafeBufferPointer { t in out.withUnsafeMutableBufferPointer { v.positions(table: t.baseAddress!, into: $0.baseAddress!) } }
+        let t = UnsafeMutableBufferPointer<Float>.allocate(capacity: table.count)
+        defer { t.deallocate() }
+        _ = t.initialize(from: table)
+        let out = await v.positions(table: t.baseAddress!)
         let order = Qwen3VLImages.patchPositions(gridHeight: 48, gridWidth: 48)
         for n in [0, 1, 2, 3, 100, 2303] {
             let expected = Float(order[n].row * 48 + order[n].column)
