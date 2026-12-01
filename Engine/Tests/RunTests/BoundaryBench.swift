@@ -34,6 +34,7 @@ extension Runs {
         for w in ["w", "w2", "wq", "wk", "wv"] { t[w] = .weight(shape: [d, d], element: .bf16, transposed: false) }
         t["g"] = .weight(shape: [hd], element: .bf16, transposed: false)
         t["gate"] = .tensor(bytes: d * 2)
+        t["hg"] = .tensor(bytes: hd * 2)
         return t
     }
     static let aliases = ["K": "k", "V": "v"]
@@ -158,6 +159,15 @@ extension Runs {
         } / Double(c.layers)
     }
 
+    /// **A warm-up** before a bench's first shape: the first chains of a process ran up to 40 % slow (the same shape
+    /// fused, 0.88 ms first against 0.63 ms later, 01/12 on the M5 Pro). Products at 4096 × 3840 for ≈ 3 s.
+    static func warm(_ bench: Bench) async throws {
+        let c = try await Chain(bench, rows: 4096, args: synthetic(rows: 4096, d: 3840), layers: 28, sets: 4, label: "warm") { f in
+            f.write("y", f.product(f.rows("x"), "w"))
+        }
+        for _ in 0..<20 { try await c.pass(bench.stream) }
+    }
+
     /// The median of a pass's seconds (`median`: two first dropped), per layer.
     static func perLayer(_ bench: Bench, _ c: Chain, passes: Int = 5) async throws -> Double {
         try await median(passes) { try await c.pass(bench.stream) } / Double(c.layers)
@@ -186,9 +196,30 @@ extension Runs {
     }
     static func gate(_ f: Flow, d: Int) -> Flow.Value { f.tensor("gate", [1, 1, d]) }
 
-    enum Tail: String, CaseIterable { case add, gelu, normRope }
+    /// A product's tail: `norm` the head norm alone, `rope` the RoPE alone (f32, `wide`), `ropeNarrow` the RoPE in the
+    /// stream's element, `normRopeNarrow` both with the RoPE so; `headGain` read by heads and scaled by a head's gain (no
+    /// reduction), `rowNorm` an RMS norm over the whole row (a reduction, no heads).
+    enum Tail: String, CaseIterable { case add, gelu, normRope, norm, rope, ropeNarrow, normRopeNarrow, headGain, rowNorm }
     static func tail(_ f: Flow, _ p: Flow.Value, _ t: Tail, d: Int) -> Flow.Value {
-        switch t { case .add: p; case .gelu: f.gelu(p); case .normRope: normRope(f, p, d: d) }
+        let r = f.rows
+        func heads(_ v: Flow.Value) -> Flow.Value { f.reshape(v, [r, d / hd, hd]) }
+        func rope(_ v: Flow.Value, wide: Bool) -> Flow.Value {
+            f.rope(v, cos: f.rows("cos", shape: [r, 1, hd / 2]), sin: f.rows("sin", shape: [r, 1, hd / 2]), .halves, wide: wide)
+        }
+        func norm(_ v: Flow.Value) -> Flow.Value { f.headNorm(v, heads: d / hd, eps: 1e-5, gain: .weight("g")) }
+        let y: Flow.Value
+        switch t {
+        case .add: return p
+        case .gelu: return f.gelu(p)
+        case .normRope: return normRope(f, p, d: d)
+        case .norm: y = norm(p)
+        case .rope: y = rope(heads(p), wide: true)
+        case .ropeNarrow: y = rope(heads(p), wide: false)
+        case .normRopeNarrow: y = rope(norm(p), wide: false)
+        case .headGain: y = f.mul(heads(p), f.tensor("hg", [1, 1, hd]))
+        case .rowNorm: return f.rmsNorm(p, eps: 1e-5)
+        }
+        return f.reshape(y, [1, r, d])
     }
 
     // MARK: - 1. A cut after a product
@@ -203,7 +234,7 @@ extension Runs {
         for d in [2048, 3840] {
             for rows in [256, 1024, 4096, 16384] {
                 let args = Self.synthetic(rows: rows, d: d)
-                for t in Tail.allCases {
+                for t in [Tail.add, .gelu, .normRope] {
                     let fused = try await Chain(bench, rows: rows, args: args, layers: 28, sets: 4, label: "cut1-f") { f in
                         f.write("y", f.update(f.rows("x"), plus: Self.tail(f, f.product(f.rows("x"), "w"), t, d: d), gate: Self.gate(f, d: d)))
                     }
@@ -217,6 +248,59 @@ extension Runs {
                                  "fused_ms": a * 1e3, "cut_ms": b * 1e3, "cut_over_fused": b / a - 1,
                                  "cut_cost_us": (b - a) * 1e6, "cut_gb_per_s": traffic / max(b - a, 1e-9) / 1e9,
                                  "fused_tflops": Double(fused.flops) / a / 1e12])
+                }
+            }
+        }
+    }
+
+    /// **Where a fused tail loses** (`banc-queue-fondue-au-produit`): the head norm, the RoPE, the RoPE in the stream's
+    /// element, fused in their product against cut after it. Bar set before: fused ≤ cut + 1 % at 1024 and 4096 rows of
+    /// 2048 and 3840, for the tail the design would write.
+    @Test(.enabled(if: benchEnabled))
+    func benchAFusedTail() async throws {
+        let bench = try await Bench()
+        try await Self.warm(bench)
+        for d in [2048, 3840] {
+            for rows in [1024, 4096] {
+                let args = Self.synthetic(rows: rows, d: d)
+                for t in ProcessInfo.processInfo.environment["SILICORE_BENCH_TAILS"].map({ $0.split(separator: ",").map { Tail(rawValue: String($0))! } })
+                    ?? [Tail.add, .norm, .rope, .ropeNarrow, .normRope, .normRopeNarrow] {
+                    let fused = try await Chain(bench, rows: rows, args: args, layers: 28, sets: 4, label: "tail-f") { f in
+                        f.write("y", f.update(f.rows("x"), plus: Self.tail(f, f.product(f.rows("x"), "w"), t, d: d), gate: Self.gate(f, d: d)))
+                    }
+                    let cut = try await Chain(bench, rows: rows, args: args, layers: 28, sets: 4, label: "tail-c", [
+                        { f in f.write("p", f.product(f.rows("x"), "w")) },
+                        { f in f.write("y", f.update(f.rows("x"), plus: Self.tail(f, f.rows("p"), t, d: d), gate: Self.gate(f, d: d))) },
+                    ])
+                    let (a, b) = (try await Self.perLayer(bench, fused), try await Self.perLayer(bench, cut))
+                    Self.report(["bench": "fused-tail", "d": d, "rows": rows, "tail": t.rawValue,
+                                 "fused_ms": a * 1e3, "cut_ms": b * 1e3, "fused_over_cut": a / b - 1])
+                }
+            }
+        }
+    }
+
+    /// **A head before a product** (`banc-queue-fondue-au-produit`): what reads x before its product — an RMS norm over
+    /// the row, a GELU, read by heads and scaled — fused with the product against cut before it. Bar set before: the
+    /// same as the tail's, fused ≤ cut + 1 %.
+    @Test(.enabled(if: benchEnabled))
+    func benchAFusedHead() async throws {
+        let bench = try await Bench()
+        try await Self.warm(bench)
+        for d in [2048, 3840] {
+            for rows in [1024, 4096] {
+                let args = Self.synthetic(rows: rows, d: d)
+                for t in [Tail.rowNorm, .gelu, .headGain] {
+                    let fused = try await Chain(bench, rows: rows, args: args, layers: 28, sets: 4, label: "head-f") { f in
+                        f.write("y", f.update(f.rows("x"), plus: f.product(Self.tail(f, f.rows("x"), t, d: d), "w"), gate: Self.gate(f, d: d)))
+                    }
+                    let cut = try await Chain(bench, rows: rows, args: args, layers: 28, sets: 4, label: "head-c", [
+                        { f in f.write("p", Self.tail(f, f.rows("x"), t, d: d)) },
+                        { f in f.write("y", f.update(f.rows("x"), plus: f.product(f.rows("p"), "w"), gate: Self.gate(f, d: d))) },
+                    ])
+                    let (a, b) = (try await Self.perLayer(bench, fused), try await Self.perLayer(bench, cut))
+                    Self.report(["bench": "fused-head", "d": d, "rows": rows, "head": t.rawValue,
+                                 "fused_ms": a * 1e3, "cut_ms": b * 1e3, "fused_over_cut": a / b - 1])
                 }
             }
         }
