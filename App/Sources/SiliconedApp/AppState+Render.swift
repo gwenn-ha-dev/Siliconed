@@ -146,7 +146,7 @@ extension AppState {
         guard !jobs.isEmpty else { return }
         if let mirror {
             // The form is blocked while the link is down; what reaches here by another door is said, not dropped.
-            if let down = linkBlocker { problem = Problem(down); flash(down); return }
+            if saysLinkDown() { return }
             do { for j in jobs { try mirror.render(j) } } catch { say(error) }
             return
         }
@@ -257,7 +257,7 @@ extension AppState {
     /// **The user accepted the license**: the library records it (the engine reads it at every render),
     /// and the jobs that waited for it go back to the head of the queue, in their order.
     func acceptLicense(_ card: ModelCard) {
-        if let mirror { answerLicense(card, accepted: true, via: mirror); return }
+        if mirror != nil { answerLicense(card, accepted: true); return }
         do { try library.acceptLicense(card) } catch {
             problem = Problem(error)
             return
@@ -272,7 +272,7 @@ extension AppState {
 
     /// **Declined**: the jobs that waited end with the engine's refusal, as they would have.
     func declineLicense(_ card: ModelCard) {
-        if let mirror { answerLicense(card, accepted: false, via: mirror); return }
+        if mirror != nil { answerLicense(card, accepted: false); return }
         licenseRequest = nil
         let refused = awaitingLicense.filter { $0.settings.identifier == card.id }
         awaitingLicense.removeAll { $0.settings.identifier == card.id }
@@ -350,11 +350,11 @@ extension AppState {
 
     /// Stops the running render; the queue continues. The engine checks for cancellation between the
     /// layers: stopping takes 0.03 to 0.41 s.
-    func cancel() { if let mirror { mirror.send(.cancel) } else { task?.cancel() } }
+    func cancel() { if mirror != nil { tell(.cancel) } else { task?.cancel() } }
 
     /// Removes a render that is still waiting — in the queue, or for its model's license.
     func remove(_ job: Job) {
-        if let mirror { mirror.send(.removeJob(job.ordinal)); return }
+        if mirror != nil { tell(.removeJob(job.ordinal)); return }
         if awaitingLicense.contains(where: { $0.id == job.id }) {
             awaitingLicense.removeAll { $0.id == job.id }
             if let id = licenseRequest?.card.id, !awaitingLicense.contains(where: { $0.settings.identifier == id }) {
@@ -371,13 +371,13 @@ extension AppState {
 
     /// Empties the queue and stops the running render.
     func stopAll() {
-        if let mirror { mirror.send(.stopAll); return }
+        if mirror != nil { tell(.stopAll); return }
         clearQueue()
         task?.cancel()
     }
 
     func clearQueue() {
-        if let mirror { mirror.send(.clearQueue); return }
+        if mirror != nil { tell(.clearQueue); return }
         let removedNames = file + awaitingLicense
         file.removeAll()
         awaitingLicense.removeAll()

@@ -167,7 +167,7 @@ extension AppState {
         link.endings.removeAll { e in
             // Told again at a join (`synced`): one already ended here is not ended twice.
             if completed[e.ordinal] != nil { return true }
-            guard e.images.allSatisfy({ link.entries[$0] != nil }) else { return false }
+            guard let images = e.shown(received: { link.entries[$0] != nil }, unreadable: link.unreadable) else { return false }
             // Known from the queue, or from the answer to its `render` (a job that ended between two snapshots).
             guard let job = link.jobs[e.ordinal] else { return true }
             let issue: Issue = switch e.issue {
@@ -177,7 +177,7 @@ extension AppState {
             case .failed(let r): .failed(Problem(r))
             }
             if case .failed(let p) = issue { problem = p }
-            complete(job, issue, images: e.images, warnings: e.warnings)
+            complete(job, issue, images: images, warnings: e.warnings)
             return true
         }
     }
@@ -193,7 +193,7 @@ extension AppState {
         guard let e = link.pending.removeValue(forKey: id), link.entries[e.ordinal] == nil else { return }
         // A video's movie and its sound follow its first frame's PNG in the blob (`RemoteEntry.movie`).
         let read = e.movie.map { $0.file(in: data) }
-        if case .some(nil) = read { return }
+        if case .some(nil) = read { unreadable(e, link: link, waiter: nil); return }
         let (png, movie) = (read??.png ?? data, read??.movie)
         // An enlargement's waiter is taken now, in the order the answers come: a refusal of the next enlargement that
         // arrives while this image is decoded must not take it. A new enlargement only: one sent again at a join
@@ -209,11 +209,20 @@ extension AppState {
             }.value
             guard let self, self.mirror === link, link.entries[e.ordinal] == nil else { return }
             guard let image = made?.0.image, let vignette = made?.1.image else {
-                waiter?(.refused(String(localized: "This image could not be read.")))
+                self.unreadable(e, link: link, waiter: waiter)
                 return
             }
             self.received(e, png: png, movie: movie, image: image, vignette: vignette, link: link, waiter: waiter)
         }
+    }
+
+    /// An image of the other Mac that cannot be read here: said, and its job's end told without it.
+    private func unreadable(_ e: RemoteEntry, link: MirrorLink, waiter: ((MirrorLink.Enlarged) -> Void)?) {
+        let why = String(localized: "An image from “\(link.macName)” could not be read.")
+        link.unreadable.insert(e.ordinal)
+        waiter?(.refused(why))
+        problem = Problem(why)
+        endHeld()
     }
 
     /// An image of the other Mac, decoded: into the history in its place, the newest shown while the canvas follows.

@@ -308,7 +308,8 @@ final class MirrorLibraryHost {
         }
     }
 
-    private func who(_ identity: Data) -> String { names(identity) ?? "" }
+    /// The asking Mac's name, never empty: a client not found among the pairings and connections is still « Mac ».
+    private func who(_ identity: Data) -> String { Pairing.displayName(names(identity) ?? "") }
 
     // MARK: Requests
 

@@ -101,6 +101,9 @@ final class OtherMacs {
     private var server: MirrorServer?
     /// The mirror shown, and the Mac it shows (`MainWindow.compute(on:)`).
     private(set) var mirrored: (id: String, app: AppState)?
+    /// **The user cut the Mac the window shows** (« Disconnect », « Forget »): the window comes back to this Mac and
+    /// says so, given the other Mac's name. Set by the window.
+    @ObservationIgnored var leaveShown: ((_ name: String) -> Void)?
 
     init(local: AppState) {
         self.local = local
@@ -323,7 +326,7 @@ final class OtherMacs {
             attempt?.step = .paired
             attemptObject = nil
             save { $0.borrow(from: mac.id, name: mac.name, key) }
-            disconnect(mac.id)
+            close(mac.id)
             browseSessions()
         case .ended(let how):
             attempt?.step = .ended(how)
@@ -337,10 +340,10 @@ final class OtherMacs {
             mirrored = (b.id, mirror)
             // A session kept from Settings joined before this mirror existed, and the join's catalog went
             // nowhere: a new one, whose join is for this mirror.
-            if linkObjects[b.id] != nil { disconnect(b.id) }
+            if linkObjects[b.id] != nil { close(b.id) }
             connect(b, held: mirror.mirror?.held)
         } else {
-            if let id = mirrored?.id { disconnect(id) }
+            if let id = mirrored?.id { close(id) }
             mirrored = nil
         }
     }
@@ -393,13 +396,25 @@ final class OtherMacs {
         if let data = try? JSONEncoder().encode(machines) { UserDefaults.standard.set(data, forKey: Self.machinesKey) }
     }
 
+    /// « Disconnect »: the session ends, and the window leaves that Mac if it showed it.
     func disconnect(_ id: String) {
+        leaveIfShown(id)
+        close(id)
+    }
+
+    private func close(_ id: String) {
         linkObjects.removeValue(forKey: id)?.disconnect()
         links[id] = nil
     }
 
+    private func leaveIfShown(_ id: String) {
+        guard let m = mirrored, m.id == id else { return }
+        leaveShown?(m.app.mirror?.macName ?? pairings?.borrowed.first { $0.id == id }?.name ?? "Mac")
+    }
+
     func forget(borrowed b: Pairings.Borrowed) {
-        disconnect(b.id)
+        leaveIfShown(b.id)
+        close(b.id)
         save { $0.borrowed.removeAll { $0.id == b.id } }
         machines[b.id] = nil
         keepMachines()

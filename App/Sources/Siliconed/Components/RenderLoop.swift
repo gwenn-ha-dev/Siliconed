@@ -256,6 +256,9 @@ package enum RenderLoop {
         let opening = parts.opensAhead ? Beside<any RenderDenoiser>(ahead) { [p = UncheckedSendable(parts)] in
             try await p.value.denoiser(height: height, width: width, pending: host)
         } : nil
+        // A cancellation stops the opening at once, wherever the loop is: neither the wait for the DiT (`get`) nor the
+        // render's end (`join`) waits for its compilations.
+        if let opening { cancellation?.whenCancelled { opening.cancel() } }
         var decoding: Beside<DecoderSession<Parts.Decoder>>?
         // The DiT's close, by a task of its own once its last evaluation is done.
         var leaving: Task<Void, Never>?
@@ -291,7 +294,7 @@ package enum RenderLoop {
         try cancellation.check()
         emit(.stage(.denoising, image: 0))
         let ditStart = Date()
-        var dit: (any RenderDenoiser)? = if let opening { try await opening.get() } else {
+        var dit: (any RenderDenoiser)? = if let opening { try await opening.get(cancellation) } else {
             try await parts.denoiser(height: height, width: width, pending: host)
         }
         try await parts.give(dit!)
@@ -462,11 +465,18 @@ final class Beside<T>: @unchecked Sendable {
         }
     }
 
-    func get() async throws -> T {
+    /// Its result; a failure under a raised `cancellation` (the task stopped, `cancel`) is the render's cancellation.
+    func get(_ cancellation: Cancellation? = nil) async throws -> T {
         await task?.value
         defer { result = nil }
-        return try result!.get()
+        do { return try result!.get() } catch {
+            try cancellation.check()
+            throw error
+        }
     }
+
+    /// Stops its task: what it opens is let go as its scope unwinds.
+    func cancel() { task?.cancel() }
 
     func join() async {
         await task?.value

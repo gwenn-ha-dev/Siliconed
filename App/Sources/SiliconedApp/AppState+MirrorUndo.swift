@@ -7,18 +7,17 @@ import Siliconed
 
 extension AppState {
     /// A removal in a mirror, asked of the other Mac, which keeps the images in its session trash; « Undo »
-    /// asks them back and « Redo » removes them again. After the switch back to this Mac the undo is vain.
+    /// asks them back and « Redo » removes them again. After the switch back to this Mac the undo is vain. Lost with the
+    /// link (`tell`), it is said and registers nothing.
     func removeRemotely(_ ordinals: [Int]) {
-        guard let mirror, !ordinals.isEmpty else { return }
-        mirror.send(.deleteImages(ordinals))
+        guard !ordinals.isEmpty, tell(.deleteImages(ordinals)) else { return }
         undoManager?.registerUndo(withTarget: self) { $0.restoreRemotely(ordinals) }
         undoManager?.setActionName(ordinals.count == 1 ? String(localized: "Remove Image")
                                                        : String(localized: "Remove \(ordinals.count) Images"))
     }
 
     private func restoreRemotely(_ ordinals: [Int]) {
-        guard let mirror else { return }
-        mirror.send(.restoreImages(ordinals))
+        guard tell(.restoreImages(ordinals)) else { return }
         undoManager?.registerUndo(withTarget: self) { $0.removeRemotely(ordinals) }
         undoManager?.setActionName(ordinals.count == 1 ? String(localized: "Remove Image")
                                                        : String(localized: "Remove \(ordinals.count) Images"))
@@ -74,7 +73,7 @@ extension AppState {
         // would be taken for the new ones (a job shown with another's prompt, an end swallowed).
         if link.restarted {
             link.restarted = false
-            link.jobs = [:]; link.grids = [:]; link.endings = []
+            link.jobs = [:]; link.grids = [:]; link.endings = []; link.unreadable = []
             series = [:]; gridCells = [:]; shownSeries = nil
             forgetCompletedJobs()
         }

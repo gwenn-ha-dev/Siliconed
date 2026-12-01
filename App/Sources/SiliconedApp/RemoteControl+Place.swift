@@ -78,15 +78,10 @@ extension RemoteControl {
         let already = window.carrier.showing == b.id
         window.compute(on: b)
         Task {
-            let deadline = Date().addingTimeInterval(15)
-            while !already, Date() < deadline, !c.broken {
-                switch otherMacs.links[b.id] {
-                case .connected?, .refused?: break
-                default:
-                    try? await Task.sleep(for: .milliseconds(200))
-                    continue
+            if !already {
+                await Self.until(.seconds(15)) { [otherMacs] in
+                    switch otherMacs.links[b.id] { case .connected?, .refused?: true; default: false }
                 }
-                break
             }
             let state = linkState(b)
             var o: [String: Any] = ["ok": true, "computing_on": b.name, "changed": !already, "link": state]
@@ -99,6 +94,16 @@ extension RemoteControl {
             }
             finish(c, o)
         }
+    }
+
+    /// **Until `done` holds**, read again at each change of what it reads (`Observations`), or until `limit`.
+    private static func until(_ limit: Duration, _ done: @escaping @MainActor @Sendable () -> Bool) async {
+        let watch = Task { @MainActor in
+            for await d in Observations({ @MainActor in done() }) { if d { break } }
+        }
+        let timer = Task { try? await Task.sleep(for: limit); watch.cancel() }
+        await watch.value
+        timer.cancel()
     }
 
     // MARK: - The library
@@ -176,13 +181,13 @@ extension RemoteControl {
             emit(c, ["type": "started", "destination": destination.path, "files": plan.pending.count, "bytes": plan.bytes])
             Task {
                 var said = -1
-                while app.libraryJob != nil, !c.broken {
-                    if let row = app.libraryJobJournal.last(where: { $0.hasPrefix("⇢ ") }),
-                       let percent = row.dropFirst(2).split(separator: " ").first.flatMap({ Int($0) }), percent != said {
+                // Read again at each change of the move's journal (`Observations`), not on a clock.
+                for await (moving, row) in Observations({ [app] in (app.libraryJob != nil, app.libraryJobJournal.last { $0.hasPrefix("⇢ ") }) }) {
+                    guard moving, !c.broken else { break }
+                    if let percent = row?.dropFirst(2).split(separator: " ").first.flatMap({ Int($0) }), percent != said {
                         said = percent
                         emit(c, ["type": "progress", "percent": percent])
                     }
-                    try? await Task.sleep(for: .milliseconds(500))
                 }
                 if app.library.root.path == before {
                     // Stopped, or refused along the way: the library stays where it was.

@@ -13,7 +13,7 @@ extension AppRefusal {
         case .tooManyReferences(let count, let model, let max):
             String(localized: "\(count) references: \(ModelCard.withID(model)?.name ?? model) reads \(max) at most")
         case .editSurface(let w, let h, let surface):
-            AppState.editSurfaceRefusal(width: w, height: h, surface: surface)
+            AppState.editSurfaceRefusal(width: w, height: h, surface: surface, sentence: true)
         case .loraNotInstalled(let name):
             String(localized: "This LoRA isn’t installed on this Mac: \(name)")
         case .seedCount:
@@ -29,11 +29,11 @@ extension AppRefusal {
         case .cropSmallest(let side):
             String(localized: "This image is already at the smallest size, \(String(side)) px")
         case .cropOutside(let w, let h):
-            String(localized: "the frame leaves the image (\(Figures.size(w, h)))")
+            String(localized: "The frame leaves the image (\(Figures.size(w, h)))")
         case .cropVideo:
             String(localized: "A video can’t be cropped")
         case .cropWhole:
-            String(localized: "the whole image is not a crop")
+            String(localized: "The whole image is not a crop")
         case .imagesNotRestorable:
             String(localized: "These images can’t be restored.")
         case .subjectsIncomplete:
@@ -62,10 +62,12 @@ extension AppRefusal {
 
 extension AppState {
     /// An edit beyond the denoiser's `editingSurface`, refused by that area in megapixels — `MP`, the unit `21:9@1.5`
-    /// counts in: a symbol takes no plural (« 1 mégapixels »).
-    nonisolated static func editSurfaceRefusal(width: Int, height: Int, surface: Int) -> String {
-        let most = Figures.megapixels(surface)
-        return String(localized: "this model edits up to \(most) MP, not \(Figures.size(width, height))")
+    /// counts in: a symbol takes no plural (« 1 mégapixels »). `sentence`: on screen, capitalized; otherwise `silicontrol`'s
+    /// lowercase refusal.
+    nonisolated static func editSurfaceRefusal(width: Int, height: Int, surface: Int, sentence: Bool = false) -> String {
+        let most = Figures.megapixels(surface), size = Figures.size(width, height)
+        return sentence ? String(localized: "This model edits up to \(most) MP, not \(size)")
+                        : String(localized: "this model edits up to \(most) MP, not \(size)")
     }
 }
 

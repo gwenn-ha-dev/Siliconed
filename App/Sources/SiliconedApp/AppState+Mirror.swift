@@ -84,6 +84,24 @@ extension AppState {
 }
 
 extension AppState {
+    /// **A gesture sent to the other Mac, or said lost**: while the link is down `RemoteLink.send` drops what it is given,
+    /// so nothing is sent and the window says why. `false`: not sent (or not a mirror) — no « Undo » for it, no state that
+    /// waits for its answer.
+    @discardableResult
+    func tell(_ m: SessionMessage) -> Bool {
+        guard let mirror, !saysLinkDown() else { return false }
+        mirror.send(m)
+        return true
+    }
+
+    /// The link is down: said, and `true`.
+    func saysLinkDown() -> Bool {
+        guard let down = linkBlocker else { return false }
+        problem = Problem(down)
+        flash(down)
+        return true
+    }
+
     /// The session with the other Mac changed: said where the problems are said; joined again, the
     /// problem goes.
     func linkChanged(_ s: RemoteLink.State, name: String) {

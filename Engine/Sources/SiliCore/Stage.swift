@@ -215,7 +215,9 @@ public final class Stage: @unchecked Sendable {
         piece("ring")
         let floor = plan.floor
         watch = FootprintWatch { [weak arena] in footprint() - floor - (arena?.allocated ?? 0) }
-        let loaded = try await loading.value
+        // Its opener stopped (its client cancelled meanwhile): no function loaded after the one under way, which
+        // may be a compilation of minutes the first time.
+        let loaded = try await withTaskCancellationHandler { try await loading.value } onCancel: { loading.cancel() }
         functions = loaded.functions
         compiled = loaded.compiled
         watch?.reset()

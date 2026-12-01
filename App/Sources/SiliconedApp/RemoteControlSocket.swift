@@ -14,6 +14,9 @@ final class Connection: @unchecked Sendable {
     private let writings = DispatchQueue(label: "app.remote.connection")
     private let lock = NSLock()
     private var _broken = false
+    /// The socket watched for the client's hang-up (`whenGone`), on `writings`; suspended once it fired.
+    private var hangUp: DispatchSourceRead?
+    private var hungUp = false
 
     init(fd: Int32) { self.fd = fd }
 
@@ -34,6 +37,31 @@ final class Connection: @unchecked Sendable {
         return poll.revents & Int16(POLLIN) != 0 && recv(fd, &byte, 1, MSG_PEEK | MSG_DONTWAIT) == 0
     }
 
+    /// **`action` once the client hangs up**, seen by the socket itself (`isGone` as it becomes true): for a gesture that
+    /// writes nothing for a long time and must stop for nobody. Once at most; dropped at `shutDown`.
+    func whenGone(_ action: @escaping @Sendable () -> Void) {
+        writings.async { [self] in
+            guard !broken, hangUp == nil else { return }
+            let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: writings)
+            source.setEventHandler { [self] in
+                guard !hungUp else { return }
+                if isGone {
+                    // Readable for good from now on: not heard again.
+                    hungUp = true
+                    source.suspend()
+                    action()
+                } else {
+                    // Bytes a client of ours never sends after its line: read and dropped, so the source does not fire again.
+                    var buffer = [UInt8](repeating: 0, count: 4096)
+                    _ = recv(fd, &buffer, buffer.count, MSG_DONTWAIT)
+                }
+            }
+            source.setCancelHandler { [self] in lock.withLock { close(fd) } }
+            hangUp = source
+            source.resume()
+        }
+    }
+
     func send(_ rowLine: Data) {
         writings.async { [self] in
             guard !broken else { return }
@@ -50,10 +78,17 @@ final class Connection: @unchecked Sendable {
         }
     }
 
-    /// Closes after the pending writes.
+    /// Closes after the pending writes; watched (`whenGone`), the descriptor is closed once the watch is let go.
     func shutDown() {
         writings.async { [self] in
-            lock.withLock { _broken = true; close(fd) }
+            guard let source = hangUp else {
+                lock.withLock { _broken = true; close(fd) }
+                return
+            }
+            lock.withLock { _broken = true }
+            hangUp = nil
+            source.cancel()
+            if hungUp { source.resume() }
         }
     }
 }

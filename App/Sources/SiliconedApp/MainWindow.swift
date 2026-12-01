@@ -56,7 +56,11 @@ final class MainWindow: NSObject, NSWindowDelegate {
     }())
     private(set) lazy var remote = RemoteControl(app: local)
     /// The other Macs of the network (`OtherMacs.swift`).
-    private(set) lazy var otherMacs = OtherMacs(local: local)
+    private(set) lazy var otherMacs: OtherMacs = {
+        let o = OtherMacs(local: local)
+        o.leaveShown = { [weak self] name in self?.left(name) }
+        return o
+    }()
 
     func show() {
         if let window {
@@ -136,6 +140,12 @@ final class MainWindow: NSObject, NSWindowDelegate {
         }
         guard let window else { return }
         app.undoManager = window.undoManager
+    }
+
+    /// The Mac the window showed was disconnected or forgotten in Settings: the window shows this Mac again, and says why.
+    private func left(_ name: String) {
+        compute(on: nil)
+        local.problem = Problem(String(localized: "Disconnected from “\(name)”: the window shows this Mac again."))
     }
 
     /// The project's page: each new version and its notes. The app does not update itself: `Updates` only says

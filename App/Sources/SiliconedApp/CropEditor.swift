@@ -131,11 +131,11 @@ extension AppState {
         }
     }
 
-    /// In a mirror, the other Mac cuts its own pixels: the same box, the same image, in its history. `false` on this Mac.
+    /// In a mirror, the other Mac cuts its own pixels: the same box, the same image, in its history; lost with the link,
+    /// said (`tell`). `false` on this Mac.
     private func askMirrorToCrop(_ entry: Entry, _ box: Crop.Box) -> Bool {
         guard let mirror else { return false }
-        mirror.cropsAsked += 1
-        mirror.send(.crop(entry.ordinal, box))
+        if tell(.crop(entry.ordinal, box)) { mirror.cropsAsked += 1 }
         return true
     }
 

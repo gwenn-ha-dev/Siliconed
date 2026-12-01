@@ -64,12 +64,7 @@ extension RemoteControl {
             }
         })
         // A client that hangs up before the end takes the gesture with it.
-        Task { @MainActor in
-            while !finished.done {
-                try? await Task.sleep(for: .milliseconds(250))
-                if !finished.done, c.isGone { lab.cancelRemote(); return }
-            }
-        }
+        c.whenGone { Task { @MainActor in if !finished.done { lab.cancelRemote() } } }
     }
 
     private final class Finished: @unchecked Sendable { var done = false }
