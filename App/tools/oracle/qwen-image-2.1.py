@@ -58,7 +58,8 @@ the float64 witnesses. The pipeline is stopped where a stage ends by raising `Ca
 its goldens in place of `encode_prompt`.
 
 Prompts: generation `PROMPT`, seed 0; editing with N pictures `EDIT_PROMPTS[N]` on `EDIT_IMAGES[N]`. The output
-resolution is 512 (`--size 1024` for a generation's stages after the text). Without height/width the output takes the aspect ratio of the LAST picture (the pipeline's
+resolution is 512 (`--size 1024`: a generation's stages after the text, an edit's from the text on, its pictures resized to
+about 1024^2 and its text golden named by the side). Without height/width the output takes the aspect ratio of the LAST picture (the pipeline's
 rule). The schedule is the pipeline's own: `sample_sigmas` of the Turbo's `model_index.json`, handed to the
 constructor as `from_pretrained` does; `__call__` gets neither `sigmas` nor `num_inference_steps`.
 
@@ -140,6 +141,10 @@ SEED = 0
 RESOLUTION = 512
 #: The stages a generation writes at another side (`--size 1024`): everything after the text, which reads no size.
 SIZED = ("dit", "dit-lora", "bf16", "w8a8", "witness", "trajectory", "trajectory-bf16", "vae", "vae-witness", "vae-bf16")
+#: The stages an edit writes at another side (`--size 1024 --edit N`; the two `vae-encode` take no `--edit`, they read
+#: both pictures): its pictures resized to about R^2 change everything from the text on.
+EDIT_SIZED = ("text", "text-bf16", "dit", "bf16", "trajectory", "trajectory-bf16", "trajectory-steps-bf16", "vae",
+              "vae-encode", "vae-encode-bf16")
 #: The scheduler's sigma for `sample_sigmas`, as float32 bit patterns: `float32(sample_sigmas)` then the
 #: appended 0. Every trajectory checks it gets these.
 SIGMAS_BITS = [0x3f800000, 0x3f7a7be5, 0x3f744524, 0x3f6d375d, 0x3f6523f6, 0x3f585b9f, 0x3f345c57, 0x3ed44242, 0x00000000]
@@ -285,7 +290,11 @@ def run_pipeline(pipe, n: int, resolution: int, **extra):
 
 
 def text_golden(n: int) -> str:
-    return "goldens-qwen21-text" if n == 0 else f"goldens-qwen21-text-image-{n}"
+    """An edit's pictures are resized to about R^2 before the encoder reads them: its text golden is the side's, named
+    by it past 512. A generation's text reads no size."""
+    if n == 0:
+        return "goldens-qwen21-text"
+    return f"goldens-qwen21-text-image-{n}" + (f"-{RESOLUTION}" if RESOLUTION != 512 else "")
 
 
 def replay_encoder(pipe, n: int):
@@ -1166,7 +1175,7 @@ def stage_text_bf16(n: int = 0):
     for k, v in out.items():
         worst, _channel, median = channel_error(v, golden[k])
         print(f"  {k}: bf16 vs float32 - worst channel {worst:.3e}, median {median:.3e}")
-    write("witness-bf16-qwen21-text" + (f"-image-{n}" if n else ""), out, {"dtype": "bfloat16", "inputs": text_golden(n)})
+    write("witness-bf16-" + text_golden(n).removeprefix("goldens-"), out, {"dtype": "bfloat16", "inputs": text_golden(n)})
 
 
 def stage_vision_bf16():
@@ -1378,8 +1387,9 @@ def main() -> None:
     p.add_argument("--long", action="store_true", help="text only, generation: the long prompt, past 512 tokens")
     p.add_argument("--side", type=int, default=512, help="references only: the prepared side (512, 443)")
     p.add_argument("--size", type=int, choices=[512, 1024], default=512,
-                   help="generation's output side (dit, bf16, w8a8, witness, trajectory, trajectory-bf16, vae, vae-witness,"
-                        " vae-bf16): 512, or 1024, the product's; an edit's references stay at 512")
+                   help="the output side, 512 or 1024, the product's: a generation's (dit, dit-lora, bf16, w8a8, witness,"
+                        " trajectory, trajectory-bf16, vae, vae-witness, vae-bf16) or an edit's (text, text-bf16, dit, bf16,"
+                        " trajectory, trajectory-bf16, trajectory-steps-bf16, vae with --edit N; vae-encode, vae-encode-bf16)")
     p.add_argument("--variant", choices=quantized.VARIANTS,
                    help="dit and bf16 (generation): the Compact's published DiT instead of the Standard's;"
                         " w8a8: compact, required")
@@ -1394,8 +1404,8 @@ def main() -> None:
         p.error("--variant goes with dit, bf16 or w8a8, generation (no --edit)")
     if args.stage == "w8a8" and args.variant != "compact":
         p.error("w8a8 takes --variant compact: the Compact's int8 convrot is what ComfyUI computes in W8A8")
-    if args.size != 512 and (args.edit or args.stage not in SIZED):
-        p.error(f"--size goes with {', '.join(SIZED)}, generation (no --edit)")
+    if args.size != 512 and args.stage not in (EDIT_SIZED if args.edit or args.stage.startswith("vae-encode") else SIZED):
+        p.error(f"--size goes with {', '.join(SIZED)} (generation) or {', '.join(EDIT_SIZED)} (an edit)")
     global CONFIG_ONLY, RESOLUTION
     CONFIG_ONLY = bool(args.variant)
     RESOLUTION = args.size
