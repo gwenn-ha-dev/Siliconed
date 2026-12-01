@@ -86,4 +86,32 @@ final class MossImageTests: XCTestCase {
         XCTAssertEqual(g.textRows, 192)
         XCTAssertEqual(g.sequence, 1120)
     }
+
+    /// **The declaration is whole**: the text blocks in their own form of Flow steps over their own rows, the 42 in one form
+    /// of Flow steps, their weights by their use (the steps tell the engine), the steps' values told by the engine, the GPU's
+    /// format the arithmetic's, block 0's boundaries only where a check listens, the edges each format reads.
+    func testTheDeclarationIsWritten() {
+        let g = MossDiT.Geometry(height: 32, width: 32, text: 100)
+        for arithmetic in [Arithmetic.file(codes: false, .gpu), .file(codes: true, .inFlight), .shared(.codes, .gpu), .shared(.half, .told(512))] {
+            for tapped in [false, true] {
+                let d = MossDiT.declaration(g, arithmetic, tapped: tapped, ranks: ["qkv": 16])
+                XCTAssertEqual(d.emission, arithmetic.format.emission)
+                XCTAssertEqual(d.tapped, tapped)
+                XCTAssertEqual(d.forms.map(\.name), ["text", "block"])
+                XCTAssertEqual(d.forms[0].steps.map(\.name), ["text-pre", "text-post"])
+                XCTAssertTrue(d.forms[0].steps.allSatisfy { $0.unit == .gpu })
+                XCTAssertEqual(d.perRow.first { $0.name == "text-x" }?.rows, g.textRows)
+                XCTAssertEqual(d.forms[1].steps.map(\.name), ["pre", "heads", "attention", "out", "ffn"])
+                XCTAssertEqual(d.forms[1].steps.filter { $0.unit == .either }.map(\.name), ["pre", "out", "ffn"])
+                XCTAssertEqual(d.forms[1].steps.filter(\.taps).map(\.name), tapped ? ["pre", "heads", "out", "ffn"] : [])
+                XCTAssertEqual(d.groups.filter { $0.form == "block" }.map(\.name), MossDiT.allBlocks)
+                for e in d.groups.flatMap(\.weights) { XCTAssertEqual(e.recipe, .used, "\(arithmetic): \(e.name)") }
+                XCTAssertEqual(d.passes.map(\.name), ["text", "sequence"])
+                XCTAssertEqual(d.passes[1].shareable, 0..<g.image)
+                XCTAssertEqual(Set(d.edges.keys), Set(["time", "gains", "embed-image", "embed-text", "final"] + (arithmetic.shared ? ["enter"] : [])))
+                XCTAssertEqual(Set(d.perRow.map(\.name)).isSuperset(of: MossImageBlock.taps.map(\.name)), tapped)
+                XCTAssertEqual(d.tensors.first { $0.name == "layers.41.qkv_down" }?.bytes, MossFunctions.d * 16 * 2)
+            }
+        }
+    }
 }
