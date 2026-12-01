@@ -7,9 +7,9 @@ import SiliCore
 /// beside the ANE). Seven steps, cut where the attention reads across the rows (`whole`) and where the ANE's steps lie
 /// between the GPU's:
 ///
-///     pre        either  n₁ = LN(x) · (1 + s₁) + t₁ → q̂, k̂, v̂ = the products of n₁
-///     heads      GPU     q, k: RMS_head(·) · γ, RoPE by halves; v; heads first for q, the rows first for k, v
-///     attention  GPU     o = sdpa(q, K, V, mask) over every row
+///     pre        either  n₁ = LN(x) · (1 + s₁) + t₁ → q̂, k̂, v = the products of n₁
+///     heads      GPU     k = RoPE(RMS_head(k̂) · γ), by halves, every key before any query reads it
+///     attention  GPU     q = RoPE(RMS_head(q̂) · γ) of the call's rows; o = sdpa(q, K, V, mask) over every row
 ///     out        either  x₁ = x + g₁ · W_o(o); n₂ = LN(x₁) · (1 + s₂) + t₂ → ĉq = W_cq(n₂)
 ///     cross      GPU     RMS_head(cq) · γ, sdpa against the prompt's keys
 ///     crossout   either  x₂ = x₁ + g₂ · W_co(o)
@@ -41,30 +41,34 @@ enum AnimaBlock {
     /// `[rows, heads, hd]` heads first, `[1, heads, rows, hd]`.
     static func headsFirst(_ f: Aicode.Flow, _ t: Value) -> Value { f.reshape(f.transpose(t, [1, 0, 2]), [1, heads, f.rows, hd]) }
 
+    /// RMS_head(t) · γ, then the RoPE by halves at the call's rows.
+    static func roped(_ f: Aicode.Flow, _ t: String, _ gain: String) -> Value {
+        let (cos, sin) = (f.rows("cos", shape: [f.rows, 1, hd / 2]), f.rows("sin", shape: [f.rows, 1, hd / 2]))
+        return f.rope(f.headNorm(f.rows(t), heads: heads, eps: 1e-5, gain: .weight(gain)), cos: cos, sin: sin, .halves)
+    }
+
     /// The steps over `keys` rows of the self-attention, `context` rows of the cross-attention's; `taps`: the branches
     /// tapped (a check's).
     static func steps(keys k: Int, context c: Int, taps: Bool) -> [Block.Step] {
         let scale = 1 / Double(hd).squareRoot()
         return [
+            // v written as its true value, as the attention reads it: q̂ and k̂ keep the factor they share, through their norms.
             .init("pre") { f in
                 let qkv = f.products(modulated(f, f.rows("x"), 1), ["q", "k", "v"])
-                for (name, v) in zip(["qh", "kh", "vh"], qkv) { f.write(name, v) }
+                f.write("qh", qkv[0])
+                f.write("kh", qkv[1])
+                f.write("v", qkv[2])
             },
+            // k the rows first, `[1, rows, heads, hd]`: a call's rows a block of the sequence's, written whole, its heads taken
+            // first inside the attention (measured 19/11 on Z: the same bits, the write twice faster). A step of its own, the
+            // attention reading every key; q, read by its own rows, normed and rotated inside it (written apart with v's
+            // copy, 61 ms a step at 1024² on the mini, 01/12).
             .init("heads", on: .gpu) { f in
-                let (cos, sin) = (f.rows("cos", shape: [f.rows, 1, hd / 2]), f.rows("sin", shape: [f.rows, 1, hd / 2]))
-                func roped(_ t: String, _ gain: String) -> Value {
-                    f.rope(f.headNorm(f.rows(t), heads: heads, eps: 1e-5, gain: .weight(gain)), cos: cos, sin: sin, .halves)
-                }
-                // k and v the rows first, `[1, rows, heads, hd]`: a call's rows a block of the sequence's, written whole,
-                // their heads taken first inside the attention (measured 19/11 on Z: the same bits, the write twice faster).
-                f.write("q", headsFirst(f, roped("qh", "q_norm")))
-                f.write("k", f.reshape(roped("kh", "k_norm"), [1, f.rows, heads, hd]))
-                f.write("v", f.reshape(f.rows("vh"), [1, f.rows, heads, hd]))
+                f.write("k", f.reshape(roped(f, "kh", "k_norm"), [1, f.rows, heads, hd]))
             },
-            // q bound: the block's product q would take the name first (a weight before a per-row tensor).
-            .init("attention", on: .gpu, whole: ["k", "v"], bind: ["q": .rows("q"), "o": .rows("attended")]) { f in
+            .init("attention", on: .gpu, whole: ["k", "v"], bind: ["o": .rows("attended")]) { f in
                 func keys(_ t: String) -> Value { f.transpose(f.rows(t, shape: [1, k, heads, hd]), [0, 2, 1, 3]) }
-                let o = f.attention(f.rows("q", shape: [1, heads, f.rows, hd]), keys("k"), keys("v"), mask: f.tensor("mask", [1, k]),
+                let o = f.attention(headsFirst(f, roped(f, "qh", "q_norm")), keys("k"), keys("v"), mask: f.tensor("mask", [1, k]),
                                     scale: scale, symbol: "sdpa_self")
                 f.write("o", rowsFirst(f, o))
             },

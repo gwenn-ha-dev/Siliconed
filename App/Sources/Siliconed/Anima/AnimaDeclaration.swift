@@ -136,9 +136,9 @@ extension AnimaEvaluation {
             .init(name, width: d, e, next: next, factor: guarded ? factor : nil)
         }
         func factor(_ name: String, next: String? = nil) -> Block.Rows { .init(name, width: 1, .float16, next: next) }
-        n.perRow = [values("x", factor: "x_factor", next: "y"), values("q"), values("k"), values("v"),
+        n.perRow = [values("x", factor: "x_factor", next: "y"), values("k"), values("v"),
                     .init("cos", width: hd / 2, .float32), .init("sin", width: hd / 2, .float32),
-                    values("qh", factor: "qkv_factor"), values("kh", factor: "qkv_factor"), values("vh", factor: "qkv_factor"),
+                    values("qh", factor: "qkv_factor"), values("kh", factor: "qkv_factor"),
                     values("attended"), values("mid", factor: "mid_factor"), values("mid2", factor: "mid2_factor"), values("cqh", factor: "cq_factor")]
         // Under the guard, the steps' factors, and the edges' stream of factors in f32 (`AnimaEvaluation.halve`).
         if guarded {
