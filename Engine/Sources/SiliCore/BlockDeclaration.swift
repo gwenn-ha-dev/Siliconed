@@ -183,6 +183,9 @@ extension Block {
         var neuralCopies: [String: Set<String>] = [:]
         /// Whether form `form`'s weight `w` is a float product the ANE reads from its copy (a name may be codes in another).
         func copied(_ form: String, _ w: String) -> Bool { neuralCopies[form]?.contains(w) ?? false }
+        /// **The weights the ANE reads under names of their own** beside a GPU in another format (a gain in f16 beside the
+        /// GPU's bf16): the GPU's name, the ANE's (`ane.<name>`).
+        var neuralNames: [String: String] = [:]
         public init(_ name: String, rows: Int) { self.name = name; self.rows = rows }
 
         /// The forms its groups run, by name: the only ones built.
