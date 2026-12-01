@@ -1,7 +1,7 @@
 import Foundation
 import SiliCore
 
-/// **A MiniMax-H3 DiT's block as the GPU and the ANE share it**, H3-Image's and H3's (Krea 2's design, `Krea2Shared`):
+/// **A MiniMax-H3 DiT's block as the GPU and the ANE share it**, H3-Image's and H3's (Krea 2's design before its Flow steps):
 /// the Compact's block cut where the ANE can take it, written in the forms both units run (`Neural.swift`: f16 at every
 /// border and inside, `[1, rows, n]`, products on the codes int8 × int8 on the GPU, q64 on the ANE's copy of them
 /// (`SharedWeights`), norms by their peak, every factor a power of two `[1, rows, 1]` in f16); what reads across rows or

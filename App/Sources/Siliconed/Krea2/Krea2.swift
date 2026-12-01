@@ -1,6 +1,6 @@
 import Foundation
 
-/// The Krea 2 Turbo DiT — `Krea2Transformer2DModel`, 12.8 G parameters —, in bf16 (`Krea2Functions`, run by `Krea2Session`).
+/// The Krea 2 Turbo DiT — `Krea2Transformer2DModel`, 12.8 G parameters — (`Krea2Functions`, its block `Krea2Block`, run by `Krea2Session`).
 ///
 ///     12 Qwen3-VL hidden states [T, 12, 2560] ─ fusion (2 blocks per token, projector, 2 blocks)
 ///                                                ─ txt_in ─ text [T, 6144] ───────────────────┐
@@ -23,7 +23,7 @@ import Foundation
 ///     a reading of the paper, the code says `dispatch_attention_fn` then `* torch.sigmoid(gate)`.
 ///     No new kernel, then;
 ///   - **GQA 48/12**: four `q` heads per `k`/`v` head (`repeat_interleave`); Core AI attends equal heads, so the
-///     four query heads of a key head are read as one head of four times the rows, no key repeated (`Krea2Functions`);
+///     four query heads of a key head are read as one head of four times the rows, no key repeated (`Krea2Block`);
 ///   - the modulation is **shared**: a single `time_mod_proj` per evaluation, and each block only
 ///     adds a learned table to it — 3 `gemv` per evaluation instead of a modulation per block;
 ///   - the RMSNorms carry a **zero-centered** weight (`1 + w`), the sum made in the graph (fp32);

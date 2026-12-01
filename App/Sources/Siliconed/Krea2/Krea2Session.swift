@@ -3,8 +3,9 @@ import Foundation
 import Metal
 import SiliCore
 
-/// **Krea 2's DiT entire, and its loop**: its functions at fixed shapes (`Krea2Functions`, `Krea2Shared`), declared to the
-/// engine as a block (`Block`: its stage under B, its calls bound and put ahead, the ANE's share), the loop in Swift.
+/// **Krea 2's DiT entire, and its loop**: its edges' functions at fixed shapes (`Krea2Functions`), its block in Flow steps
+/// (`Krea2Block`), declared to the engine as a block (`Block`: its stage under B, its calls bound and put ahead, the ANE's
+/// share), the loop in Swift.
 ///
 ///     once a prompt     the fused text's rows (`Krea2Fusion`), kept aside in the stream's form
 ///     an evaluation     timestep · embed · the text put back · blocks ×28 on the sequence · final
@@ -15,12 +16,18 @@ import SiliCore
 /// by 512): no prompt up to it asks for a new shape; the keys past the text are masked (−10⁴). A block is one pass over
 /// the sequence (`Block`'s calls).
 ///
-/// **The residual stream** `x` is two buffers in turn (a step reads one and writes the other, `y`): bf16 (the Standard), or
-/// f16 beside a power of two a row (`x_factor`, the Compact's shared forms, the GPU's and the ANE's).
+/// **The residual stream** `x` is two buffers in turn (a step reads one and writes the other, `y`): in the file's format
+/// bf16, or under the guard f16 beside a power of two a row (the engine's `x_factor`, which the edges read and write).
+///
+/// **The block** is one form of Flow steps (`Krea2Block`), emitted by the engine in the GPU's format it fixed for the
+/// render (`Arithmetic.format`): the file's (the Standard's bf16, the Compact's codes under bf16 activations) or f16 under
+/// the guard; with the Neural Engine on, the ANE takes units of the image's first rows, f16 under the guard beside a GPU
+/// in either.
 ///
 /// **A LoRA** lands on each block's products (`ranks`, the same in every block): its factors held all along, block i's
-/// `blocks.<i>.<argument>_down` and `_up` (`Block`: the group's own tensors), written once the block is open; and on the
-/// timestep's and the final layer's products, their factors `<argument>_down` and `_up`, bf16 in both forms.
+/// `blocks.<i>.<argument>_down` and `_up` (`Block`: the group's own tensors) in the stream's element, written once the
+/// block is open; and on the timestep's and the final layer's products, their factors `<argument>_down` and `_up`, bf16
+/// in both formats.
 ///
 /// **A check listening inside block 0** (`taps`): its attention and feed-forward values, written by the steps that tap
 /// (`Block.Step.taps`) in a run the GPU alone makes (`Block.run`'s `tapped`).
@@ -51,7 +58,8 @@ final class Krea2Session {
     let block: Block
     /// The LoRAs' ranks by product (`ranks(_:)`): none, the functions as they are.
     let ranks: [String: Int]
-    var shared: Bool { arithmetic.shared }
+    /// Under the guard of f16: the stream beside its row factors.
+    var guarded: Bool { arithmetic.shared }
     var stage: SiliCore.Stage { block.stage }
 
     // MARK: - What the DiT needs
@@ -62,71 +70,41 @@ final class Krea2Session {
         loras.ranks(blocks.indices.flatMap(loraProducts) + Krea2Functions.edgeProducts.flatMap(\.products), on: .krea2)
     }
 
-    /// The ranks of what step `kind` computes: a block's products only.
-    static func ranks(_ kind: String, _ ranks: [String: Int]) -> [String: Int] {
-        let own: Set<String> = switch kind {
-        case "pre": ["wq", "wk", "wv", "gate"]
-        case "out": ["wo"]
-        case "ffn": ["mgate", "up", "down"]
-        case "post": ["gate", "wo", "mgate", "up", "down"]
-        default: []
-        }
-        return ranks.filter { own.contains($0.key) }
-    }
-
-    /// An edge's function: the timestep's is the bf16 one in both forms; the Compact's others are the shared forms'.
-    /// `ranks`: the stack's (`ranks(_:)`), the edge taking its own.
+    /// An edge's function, the edge taking its own ranks of the stack's (`ranks(_:)`): the timestep's bf16 in both formats;
+    /// the others meet the stream or the steps, under the guard as they read them (`Krea2Functions.module`'s `guarded`).
     static func module(_ f: String, _ g: Geometry, _ a: Arithmetic, ranks: [String: Int] = [:]) -> Aicode.Module {
-        let own = Krea2Functions.edgeRanks(f, ranks)
-        if a.shared && f != "timestep" { return Krea2Shared.module(f, rows: g.image, keys: g.keys, weights: a.weights, ranks: own) }
-        return Krea2Functions.module(f, rows: g.image, keys: g.keys, ranks: own)
+        Krea2Functions.module(f, rows: g.image, keys: g.keys, ranks: Krea2Functions.edgeRanks(f, ranks), guarded: a.shared && f != "timestep")
     }
 
-    /// **The DiT's declaration**: its per-row tensors (the stream, q k v, the RoPE tables; in the shared forms the steps'
-    /// own), its other tensors, the edges' weights read once, a group a block in the order the loop uses them, its form
-    /// and its pass. `taps`: block 0's attention and feed-forward values too (a check's).
+    /// **The DiT's declaration**: its per-row tensors (the steps' values, whose element and factors the engine tells from
+    /// the steps — the stream's `x_factor` the edges read and write under the guard —; the RoPE tables), its other tensors,
+    /// the edges' weights read once, a group a block in the order the loop uses them, one form of Flow steps
+    /// (`Krea2Block`) in the GPU's format the engine fixed (`Arithmetic.format`), its pass. `taps`: block 0's attention and
+    /// feed-forward values too (a check's).
     static func declaration(_ g: Geometry, _ a: Arithmetic, ranks: [String: Int], taps: Bool) -> Block.Declaration {
         let (k, n, p, patch) = (g.keys, g.image, g.palier, Krea2Functions.patch)
-        let element: NDArray.ScalarType = a.shared ? .float16 : .bfloat16
-        let form = a.shared ? "shared" : "bf16"
         var d = Block.Declaration("Krea 2's DiT (\(a), \(g.height)×\(g.width), \(g.keys) keys)", rows: k)
-        d.perRow = [.init("x", width: Self.d, element, next: "y", factor: a.shared ? "x_factor" : nil),
-                    .init("q", width: Self.d, element), .init("k", width: kvd, element), .init("v", width: kvd, element),
-                    .init("cos", width: hd, .float32), .init("sin", width: hd, .float32)]
-        if a.shared {
-            d.perRow += [.init("x_factor", width: 1, .float16, next: "y_factor"),
-                         .init("qh", width: Self.d, .float16), .init("kh", width: kvd, .float16), .init("vh", width: kvd, .float16),
-                         .init("gh", width: Self.d, .float16), .init("pre_factor", width: 1, .float16), .init("sg", width: Self.d, .float16),
-                         .init("o", width: Self.d, .float16), .init("mid", width: Self.d, .float16, factor: "mid_factor"),
-                         .init("mid_factor", width: 1, .float16)]
-        }
-        if taps { d.perRow += [.init("attention", width: Self.d, a.shared ? .float16 : .float32), .init("feed", width: Self.d, a.shared ? .float16 : .float32)] }
+        d.emission = a.format.emission
+        d.perRow = [.values("x", width: Self.d, next: "y")] + [("qh", Self.d), ("kh", kvd), ("vh", kvd), ("gh", Self.d), ("q", Self.d), ("k", kvd),
+                                                              ("v", kvd), ("o", Self.d), ("mid", Self.d)].map { .values($0.0, width: $0.1) }
+            + [.init("cos", width: hd / 2, .float32), .init("sin", width: hd / 2, .float32)]
+        if taps { d.perRow += Krea2Block.taps.map { .init($0, width: Self.d, .float32) } }
         let t: [(String, Int)] = [("patches", n * patch * 4), ("t_freq", Krea2Functions.timeDim * 4), ("temb", Self.d * 2), ("temb_mod", 6 * Self.d * 2),
                                   ("mask", k * 2), ("saved", p * Self.d * 2), ("saved-factors", p * 2)]
-        d.tensors = t.map { SiliCore.Stage.Tensor($0.0, bytes: $0.1) } + [SiliCore.Stage.Tensor("velocity", bytes: n * patch * 4, .apart)]
-        if a.shared { d.tensors += Krea2Shared.gains.map { SiliCore.Stage.Tensor($0, bytes: Self.d * 2) } }
+        // The modulation's six rows, a tensor each (the ANE reads them so).
+        d.tensors = (t + Krea2Block.gains.map { ($0, Self.d * 2) }).map { SiliCore.Stage.Tensor($0.0, bytes: $0.1) }
+            + [SiliCore.Stage.Tensor("velocity", bytes: n * patch * 4, .apart)]
         for (i, b) in blocks.enumerated() {
-            d.tensors += LoRAStack.tensors(loraProducts(i), ranks: ranks, element: element, prefix: b + ".")
+            d.tensors += LoRAStack.tensors(loraProducts(i), ranks: ranks, element: a.element, prefix: b + ".")
         }
         d.tensors += LoRAStack.tensors(Krea2Functions.edgeProducts.flatMap(\.products), ranks: ranks, element: .bfloat16)
         d.residents = Krea2Functions.others
-        d.groups = blocks.map { Block.Group($0, form: form, weights: a.shared ? Krea2Shared.block($0 + ".", weights: a.weights) : Krea2Functions.block($0 + ".")) }
+        d.groups = blocks.map { Block.Group($0, form: "block", weights: Krea2Functions.block($0 + ".")) }
         d.cycle = blocks
         d.tapped = taps
-        if a.shared {
-            d.forms = [Block.Form(form, steps: [.init("pre"), .init("heads", on: .gpu), .init("attention", on: .gpu, whole: ["k", "v"]),
-                                                .init("out", bind: ["y": .rows("mid"), "y_factor": .rows("mid_factor")], taps: true),
-                                                .init("ffn", bind: ["x": .rows("mid"), "x_factor": .rows("mid_factor")], taps: true)]) { step, b in
-                Krea2Shared.module(step + (b.tapped ? "-taps" : ""), rows: b.rows, keys: k, weights: a.weights, ranks: Self.ranks(step, ranks),
-                                   neural: b.neural)
-            }]
-        } else {
-            d.forms = [Block.Form(form, steps: [.init("pre", on: .gpu), .init("post", on: .gpu, whole: ["k", "v"], taps: true)]) { step, b in
-                Krea2Functions.module(step + (b.tapped ? "-taps" : ""), rows: b.rows, keys: k, ranks: Self.ranks(step, ranks))
-            }]
-        }
+        d.forms = [Block.Form("block", steps: Krea2Block.steps(keys: k, taps: taps))]
         d.passes = [Block.Pass("sequence", rows: 0..<g.sequence, shareable: 0..<n)]
-        for f in ["timestep", "embed", "final"] + (a.shared ? ["modulation"] : []) {
+        for f in ["timestep", "embed", "modulation", "final"] {
             d.edges[f] = { _ in module(f, g, a, ranks: ranks) }
         }
         return d
@@ -151,9 +129,9 @@ final class Krea2Session {
     /// element says the Compact (`Arithmetic.codes`).
     static let marker = "blocks.0.attn.wq.weight"
 
-    /// **The DiT of `file` at `geometry` under `budget`**, in the map's arithmetic under the Neural Engine switch
-    /// (`Arithmetic.block`), opened from what `admit` judged (judged here where nothing was), the LoRAs' factors and the
-    /// tables written.
+    /// **The DiT of `file` at `geometry` under `budget`**, in the GPU's format the engine fixes for the map, the ANE's share
+    /// under the Neural Engine switch (`Arithmetic.block`), opened from what `admit` judged (judged here where nothing was),
+    /// the LoRAs' factors and the tables written.
     static func open(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false,
                      budget: Int, pending: Int = 0, admitted: Arithmetic.Admitted? = nil) async throws -> Krea2Session {
         let ranks = Self.ranks(loras)
@@ -170,13 +148,13 @@ final class Krea2Session {
     static func admit(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false, budget: Int,
                       pending: Int = 0) throws -> Arithmetic.Admitted {
         let ranks = Self.ranks(loras)
-        return try Arithmetic.admit(file: file, codes: marker, budget: budget, pending: pending) { declaration(geometry, $0, ranks: ranks, taps: taps) }
+        return try Arithmetic.admit(file: file, codes: marker, flow: true, budget: budget, pending: pending) { declaration(geometry, $0, ranks: ranks, taps: taps) }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.
     static func prepare(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, budget: Int) throws -> [Preparation] {
         let ranks = Self.ranks(loras)
-        return try Arithmetic.prepare(file: file, codes: marker, budget: budget) { declaration(geometry, $0, ranks: ranks, taps: false) }
+        return try Arithmetic.prepare(file: file, codes: marker, flow: true, budget: budget) { declaration(geometry, $0, ranks: ranks, taps: false) }
     }
 
     private init(_ block: Block, geometry: Geometry, arithmetic: Arithmetic, ranks: [String: Int]) {
@@ -187,7 +165,7 @@ final class Krea2Session {
     /// block was opened with.
     func writeLowRank(_ loras: LoRAStack) throws {
         for (i, b) in Self.blocks.enumerated() {
-            try loras.write(Self.loraProducts(i), on: .krea2, ranks: ranks, element: shared ? .float16 : .bfloat16, prefix: b + ".", into: stage.pointer)
+            try loras.write(Self.loraProducts(i), on: .krea2, ranks: ranks, element: arithmetic.element, prefix: b + ".", into: stage.pointer)
         }
         try loras.write(Krea2Functions.edgeProducts.flatMap(\.products), on: .krea2, ranks: ranks, element: .bfloat16, into: stage.pointer)
     }
@@ -198,48 +176,46 @@ final class Krea2Session {
 
     // MARK: - The tables
 
-    /// The RoPE tables in the rows' order, `[keys, 1, 128]` each pair's angle twice and the sine's sign (−sin, sin); the
-    /// image's rows at (0, row, column), the text's at (0, 0, 0) (`Krea2RotaryPosEmbed`'s positions and angles, f64 rounded to f32); the mask.
+    /// The RoPE tables in the rows' order, `[keys, 64]` each, a pair's angle a column (the pairs adjacent,
+    /// `Aicode.Flow.Rotary.pairs`); the image's rows at (0, row, column), the text's at (0, 0, 0) (`Krea2RotaryPosEmbed`'s
+    /// positions and angles, f64 rounded to f32); the mask.
     private func writeTables() async {
         let c = await block.rows("cos").assumingMemoryBound(to: Float.self), s = await block.rows("sin").assumingMemoryBound(to: Float.self)
         let (axes, theta) = (Krea2DiT.Config.published.axes, Krea2DiT.Config.published.theta)
         let freqs = axes.map { n in (0..<(n / 2)).map { 1 / Foundation.pow(theta, Double(2 * $0) / Double(n)) } }
-        let w = g.width / 2
+        let w = g.width / 2, pairs = Self.hd / 2
         for r in 0..<g.keys {
             let position = r < g.image ? [0, r / w, r % w] : [0, 0, 0]
             var j = 0
             for (axis, p) in position.enumerated() {
                 for f in freqs[axis] {
-                    let angle = Double(p) * f
-                    let (cs, sn) = cosSin(angle)
-                    c[r * Self.hd + 2 * j] = cs; c[r * Self.hd + 2 * j + 1] = cs
-                    s[r * Self.hd + 2 * j] = -sn; s[r * Self.hd + 2 * j + 1] = sn
+                    (c[r * pairs + j], s[r * pairs + j]) = cosSin(Double(p) * f)
                     j += 1
                 }
             }
         }
         let m = await block.pointer("mask").assumingMemoryBound(to: UInt16.self)
-        let masked = shared ? Float16(-1e4).bitPattern : BFloat16Bits.rounded(-1e4)
+        let masked = guarded ? Float16(-1e4).bitPattern : BFloat16Bits.rounded(-1e4)
         for j in 0..<g.keys { m[j] = j < g.sequence ? 0 : masked }
     }
 
     // MARK: - The text, once a prompt
 
-    /// The fused text's rows `[T, d]` (bf16 values, `Krea2Fusion`) kept aside in the stream's form: bf16, or f16 beside a
-    /// row's factor, its largest in (2¹³, 2¹⁴] (`ranged16`'s rule on the CPU; a bf16 under a power of two is exact in f16),
-    /// the factor f16 within [2⁻¹³, 2¹⁵].
+    /// The fused text's rows `[T, d]` (bf16 values, `Krea2Fusion`) kept aside in the stream's form: bf16, or under the guard
+    /// f16 beside a row's factor, its largest in (2¹³, 2¹⁴] (`ranged16`'s rule on the CPU; a bf16 under a power of two is
+    /// exact in f16), the factor f16 within [2⁻¹³, 2¹⁵].
     func setText(_ text: [Float]) async {
         precondition(text.count == g.text * Self.d, "krea2: \(text.count) values of text for \(g.text) rows")
         let d = Self.d
         let saved = await block.pointer("saved")
-        guard shared else {
+        guard guarded else {
             let x = saved.assumingMemoryBound(to: UInt16.self)
             for i in 0..<text.count { x[i] = BFloat16Bits.rounded(text[i]) }
             return
         }
         let x = saved.assumingMemoryBound(to: Float16.self), factors = await block.pointer("saved-factors").assumingMemoryBound(to: Float16.self)
         for r in 0..<g.text {
-            // The shared forms' rule (`ranged16`): p in (2^m, 2^(m+1)] to (2¹³, 2¹⁴], e = m + 1 − 14.
+            // The guard's rule (`ranged16`): p in (2^m, 2^(m+1)] to (2¹³, 2¹⁴], e = m + 1 − 14.
             let (unit, factor) = RowExponent.split(text[(r * d)..<((r + 1) * d)], .ranged16)
             factors[r] = Float16(factor)
             for (c, v) in unit.enumerated() { x[r * d + c] = Float16(v) }
@@ -277,11 +253,10 @@ final class Krea2Session {
             await block.values("x", rows: 0..<n, into: taps[.imgIn]!)
         }
         memcpy(await block.rows("x", from: n), await block.pointer("saved"), g.palier * d * 2)
-        if shared { memcpy(await block.rows("x_factor", from: n), await block.pointer("saved-factors"), g.palier * 2) }
-        let modulate: (() async throws -> Void)? = shared ? { try await self.block.call("modulation") } : nil
+        if guarded { memcpy(await block.rows("x_factor", from: n), await block.pointer("saved-factors"), g.palier * 2) }
         for (i, b) in Self.blocks.enumerated() {
             let listening = taps != nil && i == 0
-            try await block.run(b, "sequence", before: modulate, tapped: listening)
+            try await block.run(b, "sequence", before: { try await self.block.call("modulation") }, tapped: listening)
             guard let taps else { continue }
             if let tap = [0: Krea2Transformer.Tap.block0, 1: .block1, 13: .block13, 27: .block27][i] { await referenceOrder("x", into: taps[tap]!) }
             if listening {

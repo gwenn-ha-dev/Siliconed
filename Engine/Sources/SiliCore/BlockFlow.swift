@@ -172,7 +172,8 @@ extension Block {
     }
 
     /// **A weight's recipe by its use** (`Recipe.used`) in a GPU's format of `element` (`guarded`: f16 under the guard): a
-    /// product's on the file's codes or its float weight `[in, out]`, a gain's or a bias's as it lies.
+    /// product's on the file's codes or its float weight `[in, out]`, a gain's or a bias's as it lies (in f32 where the
+    /// file holds it so).
     static func recipe(_ e: Weights.Entry, _ use: Aicode.Flow.Use, guarded: Bool, element: NDArray.ScalarType,
                        files: [SafeTensors]) throws -> Weights.Entry {
         guard e.recipe == .used else { return e }
@@ -185,7 +186,10 @@ extension Block {
             }
             return (e.name, e.key, guarded ? .halfTransposed : element == .float32 ? .floatTransposed : .bfloatTransposed)
         case .weight:
-            return (e.name, e.key, guarded ? .half : element == .float32 ? .float : .bfloat16(joined: []))
+            // A gain or a bias the file holds in f32, read in f32 in the file's format: the reference keeps it so
+            // (`_keep_in_fp32_modules`) and computes with it in f32 (a norm's `1 + w` in f32 before one rounding);
+            // a step that computes in its element casts it there, the same bits as a bf16 copy rounded at loading.
+            return (e.name, e.key, guarded ? .half : element == .float32 || t.dtype == "F32" ? .float : .bfloat16(joined: []))
         case .read, .written:
             throw Failure("\(e.name): a weight read as rows or a tensor")
         }
