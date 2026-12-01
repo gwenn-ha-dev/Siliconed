@@ -169,7 +169,8 @@ extension Block {
     }
 
     /// **The shares that hold under B**, once a block (`admitted`): each count of units
-    /// estimated as `move` estimates it — its functions' reading on this Mac, or the share now (`shared`) —, against B beside what is kept (`Stage.holds`); a share the fuse stopped or with no bound left out.
+    /// estimated as `move` estimates it — its functions' reading on this Mac, or a bound from the share now (`shared`) —,
+    /// against B beside what is kept (`Stage.holds`); a share the fuse stopped left out.
     /// Weighed before any move, so that the share followed is never one B refuses; a refusal in flight (an estimate
     /// short) takes its share out still.
     func admit() async throws {
@@ -177,7 +178,7 @@ extension Block {
         let share = max(stage.observe(), 0)
         let range = admissible
         let forms = try await weighed(range)
-        let known = shared(forms, share: share)
+        let known = shared(Array(zip(range, forms)), share: share)
         admitted = Set(zip(range, known).compactMap { n, e in e.bytes.map { stage.holds(expects: $0 - share) } == true ? n : nil })
     }
 
@@ -334,12 +335,12 @@ extension Block {
     }
 
     /// **The ANE's share moved to `n` units**, if what the move loads holds under B: the functions it loads, their
-    /// estimate — their reading on this Mac, or a bound from their kin's, the share now among them (`estimated`) —,
+    /// estimate — their reading on this Mac, or a bound from the share now (`shared`) —,
     /// holding under B beside what is kept (`Stage.rekey`); a set the fuse stopped or with no bound never taken. Its rows
     /// kept on this Mac. The seconds the loading took; nil, nothing moved.
     func move(units n: Int, keep: Bool = true) async throws -> Double? {
         let rows = n * unit, moving = try form(units: n, cut: cut), share = max(stage.observe(), 0)
-        guard let estimate = shared([moving], share: share)[0].bytes,
+        guard let estimate = shared([(n, moving)], share: share)[0].bytes,
               stage.rekey(moving.key, expects: estimate - share, extent: moving.extent) else {
             admitted?.remove(n)
             return nil
@@ -512,18 +513,29 @@ extension Block {
         return Stage.estimates(extents: forms.map { ($0.key, $0.extent) }, measured: measured, budget: stage.plan.budget)
     }
 
-    /// **What another share's functions will hold**: their own reading on this Mac (a form the fuse stopped, never taken),
-    /// else Core AI's share read now (`share`). A block's calls cover the same rows at every share, the ANE's functions
-    /// let go at none (`load`): what one unit's take, the other's take in its stead; the weights, which fill B, do not
-    /// move with the share (decided 01/12/2026). Not their kin's bound (`Stage.estimates`), which bounds another height
-    /// or size: the forms of two shares are seldom kin — at none the steps group otherwise, and beside a GPU in another
-    /// format a call wholly the ANE's or wholly the GPU's computes otherwise than one across both —, and with it the
-    /// block never left the share it opened at.
-    private func shared(_ forms: [(key: String, extent: Stage.Extent)], share: Int) -> [Stage.Estimate] {
-        forms.map { f in
-            guard let r = ThisMac.current.reading(f.key, budget: stage.plan.budget) else { return .scaled(share) }
+    /// **What another share's functions will hold** (`units`): their own reading on this Mac (a form the fuse stopped,
+    /// never taken), else Core AI's share read now (`share`) times the GPU's rows of the shareable ones there over its rows
+    /// now, never below 1 — the ANE's functions let go counted as nothing (`load`), the heap, which gives nothing back, as
+    /// it is; the steps the GPU takes alone hold every row at every share. The GPU taking the ANE's rows holds more than
+    /// the ANE lets go: a block of 2048 rows beside a GPU in bf16, one unit of 512 the ANE's, held 62.5 MB of Core AI's at
+    /// one unit and 69.3 at none, steady from the first turn (+11 %, bounded at +33 %; 01/12/2026, the M5 Pro,
+    /// `BesideRun`); the share read now alone, decided first, was short by as much. Not their kin's bound
+    /// (`Stage.estimates`), which bounds another height or size: the forms of two shares are seldom kin — at none the
+    /// steps group otherwise, and beside a GPU in another format a call wholly the ANE's or wholly the GPU's computes
+    /// otherwise than one across both —, and with it the block never left the share it opened at.
+    private func shared(_ forms: [(units: Int, form: (key: String, extent: Stage.Extent))], share: Int) -> [Stage.Estimate] {
+        forms.map { n, f in
+            guard let r = ThisMac.current.reading(f.key, budget: stage.plan.budget) else {
+                return .scaled(Self.sharedBound(share, from: units * unit, to: n * unit, shareable: shareable))
+            }
             return r == -1 ? .fused : .read(r)
         }
+    }
+
+    /// Core AI's `share` read with the ANE on `from` of the `shareable` rows, bounded with it on `to` (`shared`).
+    static func sharedBound(_ share: Int, from: Int, to: Int, shareable: Int) -> Int {
+        let ratio = max(Double(shareable - to) / Double(max(shareable - from, 1)), 1)
+        return Int((Double(share) * ratio).rounded(.up))
     }
 
     /// **The functions of the share now**: the GPU's steps', each built, named and loaded where it is not, and the ANE's

@@ -355,6 +355,15 @@ import Testing
         #expect(known.zero > known.best)
     }
 
+    /// **A share never read, bounded from the one read** (`Block.sharedBound`): Core AI's share times the GPU's shareable
+    /// rows there over its rows now, never below it — none from one unit of 512 of 2048 rows a third more; one unit back
+    /// from none, or two from one, the share read.
+    @Test func aShareNeverReadIsBoundedByTheGPUsRows() {
+        #expect(Block.sharedBound(62_455_952, from: 512, to: 0, shareable: 2048) == 83_274_603)
+        #expect(Block.sharedBound(70_000_000, from: 0, to: 512, shareable: 2048) == 70_000_000)
+        #expect(Block.sharedBound(70_000_000, from: 512, to: 1024, shareable: 2048) == 70_000_000)
+    }
+
     /// **The share of none, measured, against the best share as a cycle takes it** (`Block.zeroTarget`): the curve's calls
     /// scaled by the cycle measured over its calls predicted at the share measured. The bf16 block on the M5 Pro, its cycle
     /// at 2048 rows 7.80 s where its calls predict 7.55: 1024 rows predicted 4.848 s in calls, 5.008 as a cycle; none at
