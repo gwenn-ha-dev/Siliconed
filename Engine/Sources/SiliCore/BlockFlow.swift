@@ -26,13 +26,12 @@ extension Block {
         var d = try told(declared, emission: emission, files: files)
         // The ANE beside a plain GPU: its side what the guard tells of the same steps, its weights its own where they differ
         // — where the engine tells them: the per-row tensors in the GPU's element the steps' values.
-        var neuralWeights: [String: String] = [:]
         if case .plain(let e) = emission, d.used.contains(where: { $0.flows && $0.shared }),
            !declared.perRow.contains(where: { !$0.values && Aicode.Flow.scalarElement($0.type) == e }),
            let b = try beside(d, try told(declared, emission: .guarded(neural: false), files: files), files: files) {
-            (d, neuralWeights) = b
+            d = b
         }
-        let (neuralNames, neuralCopies) = (neuralWeights, d.neuralCopies)
+        let (neuralNames, neuralCopies) = (d.neuralNames, d.neuralCopies)
         var weights: [String: [String: Aicode.Flow.Argument]] = [:], names: [String: Set<String>] = [:], held: [String: Set<String>] = [:]
         func laid(_ entries: [Weights.Entry], prefix: String = "") throws -> [String: Aicode.Flow.Argument] {
             var all: [String: Aicode.Flow.Argument] = [:]
@@ -124,10 +123,10 @@ extension Block {
     /// **The ANE's side beside a plain GPU** (`Declaration.beside`): `gpu` told in the plain emission, `ane` the same
     /// steps told under the guard. Each per-row tensor a step of either unit reads or writes mixed, its ANE's rows under
     /// the factor the guard tells (its factor a tensor of its own); each weight whose recipe the guard tells otherwise —
-    /// a gain in f16 — read beside the GPU's as `ane.<name>`, a target the guard alone tells added; a float product, bf16
+    /// a gain in f16 — read beside the GPU's as `ane.<name>` (`neuralNames`), a target the guard alone tells added; a float product, bf16
     /// `[in, out]` on the GPU, from the ANE's copy in f16 (`neuralCopies`). Nil where the ANE would read bf16, or a low-rank
     /// path.
-    static func beside(_ gpu: Declaration, _ ane: Declaration, files: [SafeTensors]) throws -> (Declaration, [String: String])? {
+    static func beside(_ gpu: Declaration, _ ane: Declaration, files: [SafeTensors]) throws -> Declaration? {
         // A low-rank path (`<product>_down`, `_up`) is written for the GPU's format alone: balanced for f16 it is not.
         let names = Set(gpu.tensors.map(\.name))
         if names.contains(where: { $0.hasSuffix("_down") && names.contains(String($0.dropLast(5)) + "_up") }) { return nil }
@@ -168,8 +167,8 @@ extension Block {
             guard let w = merged(d.groups[i].weights, ane.groups[i].weights, form: d.groups[i].form) else { return nil }
             d.groups[i].weights = w
         }
-        (d.beside, d.neuralCopies) = (true, copies)
-        return (d, renamed)
+        (d.beside, d.neuralCopies, d.neuralNames) = (true, copies, renamed)
+        return d
     }
 
     /// **A weight's recipe by its use** (`Recipe.used`) in a GPU's format of `element` (`guarded`: f16 under the guard): a

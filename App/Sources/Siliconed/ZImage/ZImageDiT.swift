@@ -11,7 +11,7 @@ import SiliCore
 ///                                                                                   ├─ [image | caption] ─ layers ×30 ─ final ─ unpatchify
 ///     cap_feats [L, 2560] ─ RMS · γ ─ cap_embedder ─ ⟨cap_pad_token⟩ ─ context_refiner ×2 ┘
 ///     t_freq [256] (CPU) ─ t_embedder ─ adaln ──▶ every modulated block and the final layer
-///     cos, sin [S, 128] (CPU) ──▶ every block's RoPE
+///     cos, sin [S, 64] (CPU) ──▶ every block's RoPE
 ///
 ///     block:  x += tanh(g₁) · RMS₂( out( sdpa( RoPE(RMS_h(q)), RoPE(RMS_h(k)), v ) ) )      on RMS₁(x) · (1 + s₁)
 ///             x += tanh(g₂) · RMS₄( w2( SiLU(w1 n) ⊙ w3 n ) )                               n = RMS₃(x) · (1 + s₂)
@@ -155,21 +155,19 @@ package struct ZImageDiT {
         return p
     }
 
-    /// **The RoPE tables as the block reads them**, `[rows, 128]` f32 each: `precompute_freqs_cis`'s angles (per axis
-    /// 1/θ^(2i/d) in f64, position · freq rounded to f32, then cos and sin in f64, rounded to f32), each pair's angle
-    /// twice, the sine's sign (−sin, sin). Rows past the positions at (0, 0, 0): cos 1, sin 0.
+    /// **The RoPE tables as the block reads them**, `[rows, 64]` f32 each, a pair's angle a column (the pairs adjacent,
+    /// `Aicode.Flow.Rotary.pairs`): `precompute_freqs_cis`'s angles (per axis 1/θ^(2i/d) in f64, position · freq rounded
+    /// to f32, then cos and sin in f64, rounded to f32). Rows past the positions at (0, 0, 0): cos 1, sin 0.
     package func rope(rows: Int) -> (cos: [Float], sin: [Float]) {
-        let theta = Double(config.theta), hd = headDim
+        let theta = Double(config.theta), pairs = headDim / 2
         let freqs = config.axesDims.map { n in (0..<(n / 2)).map { 1 / Foundation.pow(theta, Double(2 * $0) / Double(n)) } }
-        var c = [Float](repeating: 1, count: rows * hd), s = [Float](repeating: 0, count: rows * hd)
+        var c = [Float](repeating: 1, count: rows * pairs), s = [Float](repeating: 0, count: rows * pairs)
         for (r, (p0, p1, p2)) in positions().enumerated() {
             var j = 0
             for (axis, position) in [p0, p1, p2].enumerated() {
                 for f in freqs[axis] {
                     let angle = Double(Float(Double(position) * f))
-                    let (cs, sn) = cosSin(angle)
-                    c[r * hd + 2 * j] = cs; c[r * hd + 2 * j + 1] = cs
-                    s[r * hd + 2 * j] = -sn; s[r * hd + 2 * j + 1] = sn
+                    (c[r * pairs + j], s[r * pairs + j]) = cosSin(angle)
                     j += 1
                 }
             }

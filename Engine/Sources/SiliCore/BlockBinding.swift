@@ -101,6 +101,8 @@ extension Block {
                 if neural && (type == .int8 || declaration.copied(group?.form ?? "", w)), case let c = Self.copied(w, half: type != .int8), copies.contains(c) {
                     return stage.neuralView(Self.copy(c), shape, type)
                 }
+                // A weight the ANE reads under a name of its own (a gain in f16 beside the GPU's bf16).
+                let w = neural ? declaration.neuralNames[w] ?? w : w
                 guard let p = held?.weights.weights[w] ?? stage.residents[w] else { preconditionFailure("\(f): no weight \(w)") }
                 return stage.view(p, shape)
             case .tensor(let t, let row):

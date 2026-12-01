@@ -115,7 +115,7 @@ enum ZImageStages {
 
     static let blockLoRA = Stage(
         model: model, name: "block-lora",
-        proves: "each block function's low-rank path (a LoRA beside each product) against the CPU, product by product, on the render's layer 0 over the oracle's stream; with --variant compact, the Compact's shared forms; under --neural-engine on, the Standard's shared forms in f16 too, and the shared forms' ANE steps against the GPU's (the ANE's share told, as a render takes it)",
+        proves: "each block step's low-rank path (a LoRA beside each product) against the CPU, product by product, on the render's layer 0 over the oracle's stream, in the GPU's format the engine fixes (--format to tell it); under the guard with --neural-engine on, the ANE's steps against the GPU's (the ANE's share told, as a render takes it)",
         options: ["--map", "--variant"],
         oracle: "tools/oracle/z-image.py dit --size {size}; with --variant compact, dit --variant compact (the inputs only)", weights: ["DiT"],
         rule: "each change (with its factors less without) against the CPU's x · down · up: ≤ 4 · 2⁻⁸ in bf16, ≤ 4 · 2⁻¹¹ in f16 (the result's and the path's roundings, the change as large as the result); each product's input and each function with every factor zero the same bits as without; on the ANE, the adapted function against the GPU's ≤ 2 × the same without + 2⁻⁹"

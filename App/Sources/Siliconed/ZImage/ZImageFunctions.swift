@@ -1,24 +1,23 @@
 import Foundation
 import SiliCore
 
-/// **Z-Image's DiT in Core AI functions of fixed shapes**, written op by op (`Aicode`), the weights arguments. Two
-/// forms of the same functions, one a render:
+/// **Z-Image's DiT in Core AI functions of fixed shapes**, besides its block's steps (`ZImageBlock`, written in Flow), written
+/// op by op (`Aicode`), the weights arguments. Two forms of the same functions, the GPU's format the engine fixed for the
+/// render (`Arithmetic.format`):
 ///
-///     bf16     the Standard, bf16 end to end, the GPU alone: diffusers' arithmetic, each norm's statistics in f32
-///     shared   the Compact, on the GPU alone (the Neural Engine off) or shared with the ANE (on): int8 × int8 on the GPU, q64
-///              on the ANE's copy of the codes (`SharedWeights`), on the int8 `convrot` codes (or the
-///              Standard's weights in f16, `SharedWeights.half`) under the guard of f16 (`Guard.swift`), the forms both units take (`Neural.swift`), the residual
-///              stream and its products' inputs as (t, F), F f16 `[1, rows, 1]`
-///
-/// The functions besides a block's (`ZImageFunctions`), the block's (`ZImageBlock`, `ZImageShared`):
+///     bf16     the file's format: diffusers' arithmetic, each norm's statistics in f32 — the Standard's bf16 weights,
+///              the Compact's modulation on its int8 `convrot` codes under bf16 activations (W8A8)
+///     shared   f16 under the guard of f16 (`Guard.swift`): the residual stream and its products' inputs as (t, F), F f16
+///              `[1, rows, 1]`; the modulation int8 × int8 on the Compact's codes, or on the Standard's weights in f16
 ///
 ///     timestep        one row, f32   adaln = mlp₂(SiLU(mlp₀ t_freq)), final_scale = 1 + adaLN_final(SiLU(adaln))
 ///     embed-image     the latent     patchify · x_embedder + b, the pad token past the image's rows: the stream
 ///     embed-caption   the palier     RMS · γ · cap_embedder + b, the pad token past the caption: the stream
+///     modulation      one row        a block's m = adaLN(adaln) + b: its rows s₁ g₁ s₂ g₂, 1 + m and tanh m, `[1, 1, d]` each
 ///     final           the image      LayerNorm (no affine, eps 10⁻⁶) · final_scale · linear + b, unpatchify
 ///
-/// One-row functions compute in f32 (their cost is nothing; a unit without f32 leaves them to the GPU). In the shared
-/// forms everything a call of rows reads is f16 under the guard; the biases are added in f32, where a row factor cannot pass.
+/// One-row functions compute in f32 (their cost is nothing; a unit without f32 leaves them to the GPU). Under the guard
+/// everything a call of rows reads is f16; the biases are added in f32, where a row factor cannot pass.
 ///
 /// **A LoRA beside each product** (`LowRank`, `ranks` by product): the timestep's factors f32, the others' the form's
 /// element; each product's input as the product reads it (no rotation here: under the guard, the unit under its factor).
@@ -172,17 +171,75 @@ enum ZImageFunctions {
 
     // MARK: - The weights
 
-    /// A block's: (argument, key, recipe). `shared`: each product's codes or f16 weight
-    /// (`weights`), the targets the shared forms read (`ZImageShared.targets`) after the products they come from.
-    static func entries(_ block: String, form: Form, weights: SharedWeights = .codes) -> [Weights.Entry] {
-        let p = block + "."
-        let products = ZImageDiT.products(block), vectors = ZImageDiT.vectors(block)
+    // MARK: - A block's modulation
+
+    /// The modulation's arguments: adaln, `ada` (bf16, f16 `[in, out]`, or the Compact's codes by pieces of k,
+    /// `Weights.codesShape`, and their scales), its bias, its low-rank path where a rank adapts `ada`.
+    static func modulationArguments(form: Form, codes: Bool, ranks: [String: Int]) -> [Argument] {
+        let (k, n, e) = (adalnDim, 4 * d, form.element)
+        let product: [Argument] = codes ? [("ada", Weights.codesShape(inn: k, out: n), .si8), ("ada_scale", [n], .f16)] : [("ada", [k, n], e)]
+        let low: [Argument] = (ranks["ada"] ?? 0) > 0 ? [("ada_down", [k, ranks["ada"]!], e), ("ada_up", [ranks["ada"]!, n], e)] : []
+        return [("adaln", [1, k], .f32)] + product + [("ada_bias", [n], form == .bf16 ? .f32 : .f16)] + low
+    }
+
+    /// **A block's modulation** (one row): m = adaln · ada + b, `[4, d]`, rows s₁ g₁ s₂ g₂ — the scales 1 + m, the gates
+    /// tanh m, each row a tensor `[1, 1, d]` (`ZImageBlock.gains`: the ANE read a view at an offset into one wrong, 17/11
+    /// on the M1 Pro). bf16: in f32, rounded once (diffusers rounds m, then 1 + m and tanh m, each in bf16); on codes,
+    /// adaln rounded to bf16, rotated by the file's Hadamard (`rotation`), int8 × int8 (`w8a8`). Shared: under the guard
+    /// of the edges, multiplied out (1 + m and tanh m read the true value) — int8 × int8 on the codes, adaln rotated
+    /// (`convrot`) under its factor; on f16 weights under their target. A LoRA beside `ada` (`LowRank`): its input adaln
+    /// before its rotation, under the same factor. `tapped`: m itself (`layer0_adaln_raw`) the one output, f32 `[1, 4d]` —
+    /// what `check z-image block` reads.
+    static func modulation(form: Form, codes: Bool, ranks: [String: Int] = [:], tapped: Bool = false) -> Aicode.Module {
+        var m = Aicode.Module(arguments: modulationArguments(form: form, codes: codes, ranks: ranks).map { ($0.name, Aicode.tensor($0.shape, $0.element)) })
+        let b = m.body
+        let names = m.argumentNames
+        func a(_ name: String) -> Int { names.firstIndex(of: name)! }
+        let adapted = (ranks["ada"] ?? 0) > 0, (k, n) = (adalnDim, 4 * d)
+        var constants = Aicode.ScalingConstants()
+        let m4: Int, scales: Int, gates: Int
         if form == .bf16 {
-            return products.map { ($0.name, p + $0.key + ".weight", Recipe.bfloatTransposed) }
-                + vectors.map { ($0.name, p + $0.key, $0.name == "ada_bias" ? Recipe.float : .bfloat16(joined: [])) }
+            var ada: Int
+            if codes {
+                let x = b.reshape(b.cast(a("adaln"), to: .bf16), [1, 1, k])
+                ada = b.cast(b.reshape(b.w8a8(b.rotation(x), codes: a("ada"), scale: a("ada_scale"), constants: &constants), [1, n]), to: .f32)
+            } else {
+                ada = b.matmul(a("adaln"), b.cast(a("ada"), to: .f32), result: Aicode.tensor([1, n], .f32))
+            }
+            if adapted { ada = b.lowRank(ada, a("adaln"), down: a("ada_down"), up: a("ada_up")) }
+            m4 = b.reshape(b.binary(.add, ada, a("ada_bias")), [4, d])
+            (scales, gates) = (b.cast(b.binary(.add, b.scalar(1, .f32), m4), to: .bf16), b.cast(b.tanh(m4), to: .bf16))
+        } else {
+            let (unit, f) = codes ? b.ranged(b.convrot(a("adaln")), under: b.target(codes: [(a("ada"), a("ada_scale"))]))
+                : b.ranged(a("adaln"), under: b.target(weights: [a("ada")]))
+            var y = codes ? b.w8a8(unit, codes: a("ada"), scale: a("ada_scale"), constants: &constants) : b.product(unit, a("ada"))
+            if adapted { y = b.lowRank(y, codes ? b.binary(.divide, a("adaln"), f) : unit, down: a("ada_down"), up: a("ada_up")) }
+            m4 = b.reshape(b.binary(.add, b.binary(.mul, y, b.cast(f, to: .f16)), a("ada_bias")), [4, d])
+            (scales, gates) = (b.binary(.add, b.scalar(1, .f16), m4), b.tanh(m4))
         }
-        return products.map { weights.entry($0.name, key: p + $0.key) } + vectors.map { ($0.name, p + $0.key, Recipe.half) }
-            + ZImageShared.targets.map { ($0.name, "", Recipe.target($0.products)) }
+        if tapped {
+            m.outputs = [(ZImageDiT.BlockTap.adaln.rawValue, b.castUnlessSame(b.reshape(m4, [1, 4 * d]), to: .f32))]
+            return m
+        }
+        func row(_ t: Int, _ i: Int) -> Int { b.reshape(b.slice(t, axis: 0, start: i, size: 1), [1, 1, d]) }
+        m.outputs = zip(ZImageBlock.gains, [row(scales, 0), row(gates, 1), row(scales, 2), row(gates, 3)]).map { ($0, $1) }
+        return m
+    }
+
+    // MARK: - The weights
+
+    /// **A block's weights**: its modulation's, which its edge reads, in the form's recipe (`ada` on the Compact's codes,
+    /// or in the form's element); its steps' products and gains by their file's keys, whose recipes the steps tell the
+    /// engine by their use (`Recipe.used`).
+    static func entries(_ block: String, form: Form, codes: Bool) -> [Weights.Entry] {
+        let p = block + "."
+        var all: [Weights.Entry] = ZImageDiT.products(block).map { ($0.name, p + $0.key + ".weight", Recipe.used) }
+            + ZImageDiT.vectors(block).map { ($0.name, p + $0.key, Recipe.used) }
+        guard let i = all.firstIndex(where: { $0.name == "ada" }) else { return all }
+        let key = p + ZImageDiT.products(block).first { $0.name == "ada" }!.key
+        all[i] = codes ? ("ada", key, .codes) : ("ada", key + ".weight", form == .bf16 ? .bfloatTransposed : .halfTransposed)
+        all[all.firstIndex { $0.name == "ada_bias" }!].recipe = form == .bf16 ? .float : .half
+        return all
     }
 
     /// Everything else, by the functions' names for it.

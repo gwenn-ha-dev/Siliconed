@@ -6,7 +6,8 @@ import Testing
 /// **The ANE beside a GPU in the file's format** (`Block.Declaration.beside`): a block of two groups, the Compact's way —
 /// one's product int8 codes, the other's of the same name bf16, two forms of the same steps —, its Flow steps plain in
 /// bf16 on the GPU (int8 × int8 under bf16 activations; bf16), under the guard on the ANE's rows: the ANE's product on
-/// its copy of the codes, or on its copy of the bf16 weight in f16 (`Block.copy`). Three steps: n = RMS(x) · s and
+/// its copy of the codes, or on its copy of the bf16 weight in f16 (`Block.copy`). Three steps: n = RMS(x) · γ · s (γ a
+/// gain of the file, bf16, which the ANE reads in f16 under a name of its own, `Declaration.neuralNames`) and
 /// y = x + g ⊙ (a · W) of either unit (a rotated before the codes, ConvRot), a = n / 2 the GPU's alone between them — it
 /// reads the ANE's rows of n in f16 under the guard and writes its rows of a so, the others in bf16
 /// (`Aicode.Flow.Beside`). Against the CPU in f64 from the same inputs, and the GPU alone in the same format. The bar,
@@ -14,7 +15,7 @@ import Testing
 /// ANE as alone.
 private struct Beside {
     let rows: Int, d = 256
-    let x: [Float], gate: [Float], scale: [Float], codes: [Int8], scales: [Float], w: [Float]
+    let x: [Float], gate: [Float], scale: [Float], codes: [Int8], scales: [Float], w: [Float], gain: [Float]
     let file: SafeTensors
     var declaration: Block.Declaration
 
@@ -28,20 +29,23 @@ private struct Beside {
         codes = (0..<d * d).map { _ in Int8(Int(rng.next() * 255) - 127) }
         scales = rng.uniform(d, 1e-3...4e-3)
         w = rng.uniform(d * d, -0.1...0.1)
+        gain = rng.uniform(d, 0.5...1.5)
+        let gainBytes = gain.flatMap { v -> [UInt8] in let b = BFloat16Bits.rounded(v); return [UInt8(b & 0xFF), UInt8(b >> 8)] }
         file = try SafeTensors(try weightsFile("beside-block-\(rows).safetensors", [
             ("L.w.weight", "I8", [d, d], codes.map { UInt8(bitPattern: $0) }),
             ("L.w.weight_scale", "F32", [d], scales.flatMap { v in withUnsafeBytes(of: v.bitPattern.littleEndian) { Array($0) } }),
             ("B.w.weight", "BF16", [d, d], w.flatMap { v -> [UInt8] in let b = BFloat16Bits.rounded(v); return [UInt8(b & 0xFF), UInt8(b >> 8)] }),
+            ("L.g", "BF16", [d], gainBytes), ("B.g", "BF16", [d], gainBytes),
         ]))
         var b = Block.Declaration("run-beside-block", rows: rows)
         b.emission = .plain(.bf16)
         b.perRow = [.values("x", width: d, next: "y"), .values("n", width: d), .values("a", width: d)]
         b.tensors = [Stage.Tensor("gate", bytes: d * 2), Stage.Tensor("scale", bytes: d * 2)]
-        b.groups = [Block.Group("L", form: "codes", weights: [("w", "L.w.weight", .used)]), Block.Group("B", form: "float", weights: [("w", "B.w.weight", .used)])]
+        b.groups = ["L", "B"].map { g in Block.Group(g, form: g == "L" ? "codes" : "float", weights: [("w", "\(g).w.weight", .used), ("g", "\(g).g", .used)]) }
         b.cycle = ["L", "B"]
         b.passes = [Block.Pass("p", rows: 0..<rows, shareable: 0..<rows)]
         b.forms = ["codes", "float"].map { Block.Form($0, steps: [
-            .init("norm") { f in f.write("n", f.modulate(f.rmsNorm(f.rows("x"), eps: 1e-6), scale: f.tensor("scale", [1, 1, d]), shift: nil)) },
+            .init("norm") { f in f.write("n", f.modulate(f.rmsNorm(f.rows("x"), eps: 1e-6, gain: .weight("g")), scale: f.tensor("scale", [1, 1, d]), shift: nil)) },
             .init("half", on: .gpu) { f in f.write("a", f.scaled(f.rows("n"), by: 0.5)) },
             .init("mix") { f in f.write("y", f.update(f.rows("x"), plus: f.product(f.rows("a"), "w"), gate: f.tensor("gate", [1, 1, d]))) },
         ]) }
@@ -60,18 +64,18 @@ private struct Beside {
         return block
     }
 
-    /// The CPU's after `turns` turns of both groups, in f64 from the inputs rounded to bf16: W the codes times their
+    /// The CPU's after `turns` turns of both groups, in f64 from the inputs rounded to bf16 (γ as the file holds it): W the codes times their
     /// scales, its input rotated (ConvRot); W the file's bf16.
     func reference(turns: Int) -> [Float] {
         func bf16(_ v: Float) -> Double { Double(BFloat16Bits.widened(BFloat16Bits.rounded(v))) }
         var want = x.map(bf16)
-        let (g, s, wb) = (gate.map(bf16), scale.map(bf16), w.map(bf16))
+        let (g, s, wb, gm) = (gate.map(bf16), scale.map(bf16), w.map(bf16), gain.map(bf16))
         for turn in 0..<2 * turns {
             var next = want
             for r in 0..<rows {
                 let row = Array(want[(r * d)..<((r + 1) * d)])
                 let rms = (row.reduce(0) { $0 + $1 * $1 } / Double(d) + 1e-6).squareRoot()
-                let a = (0..<d).map { row[$0] / rms * s[$0] / 2 }
+                let a = (0..<d).map { row[$0] / rms * gm[$0] * s[$0] / 2 }
                 let rotated = Runs.rotated(a.map { Float($0) }, n: d).map(Double.init)
                 for o in 0..<d {
                     let p = turn % 2 == 0 ? (0..<d).reduce(0.0) { $0 + rotated[$1] * Double(codes[o * d + $1]) } * Double(scales[o])
