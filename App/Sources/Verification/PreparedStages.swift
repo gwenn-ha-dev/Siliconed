@@ -28,10 +28,10 @@ enum PreparedStages {
             let request = Request(MemoryStages.prompt, width: invocation.width, height: invocation.height)
             Functions.eraseSpecializations(of: [ProcessInfo.processInfo.processName])
             let began = Date()
-            let all = try Engine().prepare(request, model: model)
+            let all = try await Engine().prepare(request, model: model)
             let planned = Date().timeIntervalSince(began)
             let units = all.map { $0.unit == .neuralEngine ? "ane" : $0.unit == nil ? "read" : "gpu" }
-            for s in all { try blocking { try await s.run() } }
+            for s in all { try await s.run() }
             let specialized = Date().timeIntervalSince(began) - planned
             print(String(format: "prepared: %d of the ANE's, %d of the GPU's, %d stage(s) of bands read; planned in %.1f s, specialized and read in %.1f s",
                          units.filter { $0 == "ane" }.count, units.filter { $0 == "gpu" }.count, units.filter { $0 == "read" }.count,
@@ -39,7 +39,7 @@ enum PreparedStages {
             report.add(Judge.holds("the ANE's first", units == units.sorted(), note: units.joined(separator: " ")))
             let watch = StageWatch()
             let render: Engine.Render
-            do { render = try Engine().render(request, model: model) } catch { watch.stop(); throw error }
+            do { render = try await Engine().render(request, model: model) } catch { watch.stop(); throw error }
             watch.stop()
             print(String(format: "render: %.1f s", render.timings.total))
             for e in watch.heard {

@@ -68,7 +68,7 @@ final class Img2ImgTests: XCTestCase {
     /// was 0 → 0, and a strength ≤ 1/N was refused), like Anima's. Out-of-range strengths and a
     /// chain without an encoder are refused before any computation — the modules have empty paths:
     /// if the engine touched a file, the error would be different.
-    func testAStrengthWithoutEvaluationIsRefused() throws {
+    func testAStrengthWithoutEvaluationIsRefused() async throws {
         let image = ImageRGB(pixels: [Float](repeating: 0, count: 3 * 512 * 512), height: 512, width: 512)
         let zImage = try Chain(text: ZImageTextModule(map: "", tokenizer: ""), denoising: ZImageDenoisingModule(map: ""),
                                 decoding: FluxDecodingModule(path: ""), encoding: FluxEncodingModule(path: ""))
@@ -79,13 +79,13 @@ final class Img2ImgTests: XCTestCase {
             XCTAssertEqual(AnimaDenoisingModule(map: "").plan(height: 64, width: 64, steps: 8, start: start).evaluations, 1)
         }
         // Out of bounds, and a chain without an encoder: refused too.
-        XCTAssertThrowsError(try Engine().render(Request("une femme dans une bibliothèque", resolution: 512, image: image, strength: 1.5),
+        await XCTAssertThrowsErrorAsync(try await Engine().render(Request("une femme dans une bibliothèque", resolution: 512, image: image, strength: 1.5),
                                                  model: Model(card: .zImage, chain: zImage))) {
             XCTAssertEqual($0 as? EngineError, .strengthOutOfRange(strength: 1.5))
         }
         let withoutEncoder = try Chain(text: ZImageTextModule(map: "", tokenizer: ""),
                                       denoising: ZImageDenoisingModule(map: ""), decoding: FluxDecodingModule(path: ""))
-        XCTAssertThrowsError(try Engine().render(Request("une femme dans une bibliothèque", resolution: 512, image: image),
+        await XCTAssertThrowsErrorAsync(try await Engine().render(Request("une femme dans une bibliothèque", resolution: 512, image: image),
                                                  model: Model(card: .zImage, chain: withoutEncoder))) {
             XCTAssertEqual($0 as? EngineError, .imageToImageUnsupported(model: "z-image"))
         }

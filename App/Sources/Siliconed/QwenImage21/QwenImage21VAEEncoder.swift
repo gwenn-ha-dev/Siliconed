@@ -61,15 +61,13 @@ package enum QwenImage21VAEEncoder {
 
     /// **The mean of a picture's latent**, `[64, H/16, W/16]`, not yet `normalized`: the encoder run once from the VAE at
     /// `path` under the machine's B, let go. `image` is the RGBA `[4, H, W]` in [−1, 1] (`QwenImage21References.rgba`).
-    package static func mean(of image: [Float], height: Int, width: Int, path: String) throws -> [Float] {
+    package static func mean(of image: [Float], height: Int, width: Int, path: String) async throws -> [Float] {
         let plans = try QwenImageVAERun.Plans("qwen-image-2.1-vae-encoder", file: try SafeTensors(path), budget: MemoryBudget.machineCeiling()) {
             plan(height: height, width: width, positions: $0)
         }
-        return try blocking {
-            let run = try await QwenImageVAERun.open(plans)
-            defer { await run.stage.close() }
-            return try await run.run(image)
-        }
+        let run = try await QwenImageVAERun.open(plans)
+        defer { await run.stage.close() }
+        return try await run.run(image)
     }
 
     /// **`(z − mean) / std` in bf16**, per channel: `mean` and `std` bf16, the difference and the quotient each

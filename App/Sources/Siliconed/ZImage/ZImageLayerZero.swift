@@ -113,9 +113,8 @@ package enum ZImageLayerZero {
     /// `taps` (`tapCounts` values each: the caller's, made before the call, so that the stage's floor counts them), true
     /// values in f32, and what ran.
     package static func run(map path: String, x: [Float], adaln: [Float], latentHeight: Int, latentWidth: Int, capLength: Int,
-                            taps: [ZImageDiT.BlockTap: UnsafeMutableBufferPointer<Float>]) throws -> String {
-        nonisolated(unsafe) let taps = taps
-        return try blocking { try await layerZero(path, x, adaln, latentHeight, latentWidth, capLength, taps) }
+                            taps: [ZImageDiT.BlockTap: UnsafeMutableBufferPointer<Float>]) async throws -> String {
+        return try await layerZero(path, x, adaln, latentHeight, latentWidth, capLength, taps)
     }
 
     private static func layerZero(_ path: String, _ x: [Float], _ adaln: [Float], _ h: Int, _ w: Int, _ capLength: Int,

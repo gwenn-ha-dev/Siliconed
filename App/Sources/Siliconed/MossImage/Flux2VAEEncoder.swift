@@ -28,12 +28,10 @@ package enum Flux2VAEEncoder {
 
     /// **A picture's latent as the denoiser reads it**, `[128, H/16, W/16]`, batch-norm normalized. `image` is
     /// `[3, H, W]` in [−1, 1].
-    package static func latent(of image: ImageRGB, path: String) throws -> [Float] {
+    package static func latent(of image: ImageRGB, path: String) async throws -> [Float] {
         let budget = MemoryBudget.machineCeiling()
-        return try blocking {
-            let (pass, _) = try await Flux2VAEDecoder.vae.open(.encode, path: path, height: image.height, width: image.width, budget: budget)
-            defer { await pass.stage.close() }
-            return try await pass.encode(image.pixels)
-        }
+        let (pass, _) = try await Flux2VAEDecoder.vae.open(.encode, path: path, height: image.height, width: image.width, budget: budget)
+        defer { await pass.stage.close() }
+        return try await pass.encode(image.pixels)
     }
 }

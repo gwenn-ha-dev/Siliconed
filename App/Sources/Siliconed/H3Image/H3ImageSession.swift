@@ -227,7 +227,7 @@ final class H3ImageSession {
     /// `MiniMaxH3Curve.curve`) to the step head's output, the reference's `model_out` (the velocity toward the data,
     /// diffusers' sense), into `velocity` (`latent.count` values). `taps`: the boundaries a check reads too (the session
     /// opened with `taps`).
-    func evaluate(_ latent: [Float], step: Int, curve: [Float], into velocity: UnsafeMutableBufferPointer<Float>, taps: Taps? = nil) async throws {
+    func evaluate(_ latent: [Float], step: Int, curve: [Float], into velocity: inout [Float], taps: Taps? = nil) async throws {
         let (n, d, c) = (g.image, Self.d, Self.channels)
         precondition(latent.count == c * g.height * g.width && velocity.count == latent.count && curve.count == streams.rank)
         precondition((0..<Self.heads).contains(step), "h3-image: step \(step) has no head")
@@ -262,9 +262,11 @@ final class H3ImageSession {
         try await block.call("final")
         // The generated rows `[h·w, c·4]` back to `[c, h·2, w·2]`; the references' are never read.
         let y = await block.pointer("velocity").assumingMemoryBound(to: Float.self) + g.condition * Self.patch
-        for i in 0..<h2 { for j in 0..<w2 { for ch in 0..<c { for p1 in 0..<2 { for p2 in 0..<2 {
-            velocity[(ch * g.height + 2 * i + p1) * g.width + 2 * j + p2] = y[(i * w2 + j) * Self.patch + ch * 4 + p1 * 2 + p2]
-        } } } } }
+        velocity.withUnsafeMutableBufferPointer { v in
+            for i in 0..<h2 { for j in 0..<w2 { for ch in 0..<c { for p1 in 0..<2 { for p2 in 0..<2 {
+                v[(ch * g.height + 2 * i + p1) * g.width + 2 * j + p2] = y[(i * w2 + j) * Self.patch + ch * 4 + p1 * 2 + p2]
+            } } } } }
+        }
     }
 
     // MARK: - Reading back

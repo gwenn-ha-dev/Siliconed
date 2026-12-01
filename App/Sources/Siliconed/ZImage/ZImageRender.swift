@@ -47,24 +47,24 @@ package enum ZImageRender {
             return promptTokens
         }
 
-        mutating func encode(ahead: Stage.Ahead?) throws -> Bool {
+        mutating func encode(ahead: Stage.Ahead?) async throws -> Bool {
             let (ids, map) = (ids, inputs.text.map)
             var key = RenderCache.Key("ZImageRender.encode")
             try key.file(map)
             key.integers(ids)
-            let (text, cached) = try RenderCache.conditioning(key, of: inputs.model) {
+            let (text, cached) = try await RenderCache.conditioning(key, of: inputs.model) {
                 // Its one stage, the DiT opening beside it.
                 ahead?.next()
-                return try ZImageRender.encode(ids, map: map)
+                return try await ZImageRender.encode(ids, map: map)
             }
             self.text = text
             return cached
         }
 
-        func image(ahead: Stage.Ahead?) throws -> Latent? { try inputs.image(ahead: ahead) { try FluxVAEEncoder.latent(of: $0, path: $1.path) } }
+        func image(ahead: Stage.Ahead?) async throws -> Latent? { try await inputs.image(ahead: ahead) { try await FluxVAEEncoder.latent(of: $0, path: $1.path) } }
 
-        func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
-            try Denoiser(map: inputs.denoising.map, loras: inputs.loras, latentHeight: height, latentWidth: width, capLength: ids.count, pending: pending)
+        func denoiser(height: Int, width: Int, pending: Int) async throws -> any RenderDenoiser {
+            try await Denoiser(map: inputs.denoising.map, loras: inputs.loras, latentHeight: height, latentWidth: width, capLength: ids.count, pending: pending)
         }
 
         func prepare(height: Int, width: Int) throws -> [Preparation] {
@@ -84,8 +84,8 @@ package enum ZImageRender {
     // MARK: - The three stages
 
     /// **The text**: the encoder over the real tokens, `hidden_states[-2]` back as bf16 values, `[L, 2560]`.
-    package static func encode(_ ids: [Int], map path: String) throws -> HostTensor {
-        guard let caps = try Qwen3Encoder(config: .zImage, path: path).states(ids)["hidden"] else {
+    package static func encode(_ ids: [Int], map path: String) async throws -> HostTensor {
+        guard let caps = try await Qwen3Encoder(config: .zImage, path: path).states(ids)["hidden"] else {
             throw ProgramError("the encoder gave no hidden states")
         }
         return caps
@@ -99,11 +99,10 @@ package enum ZImageRender {
         let dit: ZImageTransformer
         private var prompted = false
 
-        package init(map path: String, loras: LoRAStack = .none, latentHeight: Int, latentWidth: Int, capLength: Int, pending: Int = 0) throws {
+        package init(map path: String, loras: LoRAStack = .none, latentHeight: Int, latentWidth: Int, capLength: Int, pending: Int = 0) async throws {
             let file = try ZImageDiT.file(path)
             let geometry = try ZImageTransformer.Geometry(latentHeight: latentHeight, latentWidth: latentWidth, capLength: capLength)
-            nonisolated(unsafe) let loras = loras
-            dit = try blocking { try await ZImageTransformer.open(file: file, geometry: geometry, loras: loras, pending: pending) }
+            dit = try await ZImageTransformer.open(file: file, geometry: geometry, loras: loras, pending: pending)
         }
 
         /// What the DiT is: its arithmetic and its plan under B.
@@ -120,22 +119,22 @@ package enum ZImageRender {
         }
 
         /// `model_out` for the latent `[16, h, w]` at the told time, widened to f32 (not yet negated).
-        package func velocity(_ latent: [Float], time: Float, taps: Taps? = nil) throws -> [Float] {
+        package func velocity(_ latent: [Float], time: Float, taps: Taps? = nil) async throws -> [Float] {
             let dit = dit
             if !prompted {
                 guard let text else { preconditionFailure("the caption before the first evaluation") }
-                try blocking { try await dit.prompt(text.floats, taps: taps) }
+                try await dit.prompt(text.floats, taps: taps)
                 prompted = true
             }
-            return try blocking { try await dit.evaluate(latent, time: time, taps: taps) }
+            return try await dit.evaluate(latent, time: time, taps: taps)
         }
     }
 }
 
 extension ZImageRender.Denoiser: BlockDenoiser, TextDenoiser {
     /// The pipeline's `noise_pred = −model_out`, at the told time (`ZImageRender.modelTime`).
-    package func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) throws -> [Float] {
-        var negated = try velocity(latent, time: ZImageRender.modelTime(sigma: sigma, solver: solver, first: first))
+    package func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) async throws -> [Float] {
+        var negated = try await velocity(latent, time: ZImageRender.modelTime(sigma: sigma, solver: solver, first: first))
         vDSP.multiply(-1, negated, result: &negated)
         return negated
     }

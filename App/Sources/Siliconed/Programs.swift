@@ -212,16 +212,16 @@ package enum CoreAI {
     }
 
     /// **One switch from end to end of a piece of work**: a render computes its text, its denoising and its decoder at
-    /// different times, and a preference changed in between would make one image of two arithmetics. The engine queue
+    /// different times, and a preference changed in between would make one image of two arithmetics. The engine's turn
     /// runs one such work at a time, under the process's switch as it is when the work begins (or the work's around it).
-    package static func under<T>(_ work: () throws -> T) rethrows -> T {
+    package static func under<T>(_ work: () async throws -> T) async rethrows -> T {
         let before = lock.withLock { () -> Bool? in
             let before = held
             held = held ?? chosen.neuralEngine
             return before
         }
         defer { lock.withLock { held = before } }
-        return try work()
+        return try await work()
     }
 
     /// **The debug live switch** (the Machine window's, `silicontrol set debug-live`): whether the renders asked from now
@@ -292,12 +292,12 @@ package enum CoreAI {
     }
 
     /// **The process's first call of Core AI, paid at its start** (`Functions.witness`): before any stage reads its
-    /// floor, so that every floor holds it and no P counts it. Waited for on the calling thread (`blocking`); a failure
-    /// said on the standard error, the work after it left to fail where it would.
-    package static func witness() {
+    /// floor, so that every floor holds it and no P counts it. A failure said on the standard error, the work after it
+    /// left to fail where it would.
+    package static func witness() async {
         do {
             guard let device = MTLCreateSystemDefaultDevice() else { throw ProgramError("no Metal device") }
-            try blocking { try await Functions.witness(device) }
+            try await Functions.witness(device)
         } catch {
             FileHandle.standardError.write(Data("siliconed: Core AI's first call failed: \(error)\n".utf8))
         }
@@ -379,6 +379,7 @@ package struct HostTensor: Sendable, Equatable {
 ///
 /// **The opening ahead goes with it** (`Stage.ahead`): a detached task inherits no task-local value, and a DiT opened
 /// beside the text opens its stages through here.
+@available(*, noasync, message: "an async caller awaits the work itself")
 package func blocking<T>(_ body: @escaping () async throws -> T) throws -> T {
     precondition(!inATask, "blocking called from a task: it would hold a thread of Swift's pool (offThePool)")
     let box = BlockingOutcome<T>()

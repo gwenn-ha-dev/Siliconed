@@ -12,10 +12,10 @@ import Foundation
 ///
 /// What its use asks of it, and what a caller would get wrong:
 ///
-///   - **It never runs during a render, and the engine sees to it.** A run is a job of the engine's queue
-///     (`Engine.file`) and holds the machine's render lock (`RenderLock.machine`): the exclusion with a render, in
+///   - **It never runs during a render, and the engine sees to it.** A run takes the engine's turn
+///     (`Engine.inTurn`) and holds the machine's render lock (`RenderLock.machine`): the exclusion with a render, in
 ///     this process and in any other, is not a convention of the app.
-///   - **One thing at a time**: a run waits for the one before it on the engine's queue.
+///   - **One thing at a time**: a run waits for the one before it for the engine's turn.
 ///   - **The weights go back at the end of every run**: the session is the run's, let go with it. The next gesture
 ///     pays its pages again, some seconds before its first word.
 ///   - **A cancelled stream ends with `.cancelled`, not an error**; a consumer that stops reading cancels the run.
@@ -115,34 +115,40 @@ package final class PromptWriter: @unchecked Sendable {
             let id = ObjectIdentifier(token)
             lock.withLock { pending[id] = token }
             continuation.onTermination = { _ in token.cancel() }
-            Engine.file.async { [self] in
-                defer { lock.withLock { _ = pending.removeValue(forKey: id) } }
-                do {
-                    // The machine's lock, as a render takes it: another process rendering refuses this run by name. A
-                    // run has no journal: one the system leaves unguarded runs without a word.
-                    let machine = try RenderLock.acquire(RenderLock.machine) { _ in }
-                    defer { withExtendedLifetime(machine) {} }
-                    try run(request, cancellation: token) { continuation.yield($0) }
-                    continuation.finish()
-                } catch EngineError.cancelled {
-                    continuation.yield(.cancelled)
-                    continuation.finish()
-                } catch let failure as Failure {
-                    continuation.finish(throwing: failure)
-                } catch {
-                    continuation.finish(throwing: EngineError(error))
-                }
+            Task { [self] in
+                await Engine.inTurn { await writing(request, token: token, id: id, continuation) }
             }
         }
     }
 
-    /// **A short prompt written out inside a render** (`Engine.Stage.writing`): on the engine queue, under the machine's lock
+    /// `write`'s run, in the engine's turn.
+    private func writing(_ request: Request, token: Cancellation, id: ObjectIdentifier,
+                         _ continuation: AsyncThrowingStream<Event, Error>.Continuation) async {
+        defer { lock.withLock { _ = pending.removeValue(forKey: id) } }
+        do {
+            // The machine's lock, as a render takes it: another process rendering refuses this run by name. A run has no
+            // journal: one the system leaves unguarded runs without a word.
+            let machine = try RenderLock.acquire(RenderLock.machine) { _ in }
+            defer { withExtendedLifetime(machine) {} }
+            try await run(request, cancellation: token) { continuation.yield($0) }
+            continuation.finish()
+        } catch EngineError.cancelled {
+            continuation.yield(.cancelled)
+            continuation.finish()
+        } catch let failure as Failure {
+            continuation.finish(throwing: failure)
+        } catch {
+            continuation.finish(throwing: EngineError(error))
+        }
+    }
+
+    /// **A short prompt written out inside a render** (`Engine.Stage.writing`): in the render's turn, under the machine's lock
     /// the render already holds — `write` would wait behind the render that calls it. The finished text, its loop cut as
     /// `write`'s; the session let go before the render's own stages open.
-    func rewrite(_ text: String, instruction: String, cancellation: Cancellation) throws -> String {
-        dispatchPrecondition(condition: .onQueue(Engine.file))
+    func rewrite(_ text: String, instruction: String, cancellation: Cancellation) async throws -> String {
+        precondition(Engine.holding, "a rewrite outside a render's turn")
         var written = "", tokens = 0
-        try run(.rewrite(text: text, instruction: instruction), cancellation: cancellation) {
+        try await run(.rewrite(text: text, instruction: instruction), cancellation: cancellation) {
             if case .finished(let t, let n) = $0 { (written, tokens) = (t, n) }
         }
         return tokens >= limits.newTokens ? Self.wholeSentences(written) : written
@@ -185,7 +191,7 @@ package final class PromptWriter: @unchecked Sendable {
         return .init(ids: prepared.ids, slots: prepared.slots, pictures: pictures)
     }
 
-    private func run(_ request: Request, cancellation: Cancellation, emit: @escaping (Event) -> Void) throws {
+    private func run(_ request: Request, cancellation: Cancellation, emit: @escaping (Event) -> Void) async throws {
         try cancellation.check()
         let tokenizer = try Tokenizer(directory: source.tokenizer)
         let prompt = try prompt(request, tokenizer: tokenizer)
@@ -199,7 +205,7 @@ package final class PromptWriter: @unchecked Sendable {
         var stream = UTF8Stream(), text = ""
         // The identifiers written (the stop and special tokens apart), for the loop guard.
         var written: [Int] = [], loop: Int?, first = true
-        let output = try generator.generate(prompt, limit: limits.newTokens, stops: stops, presence: limits.presence) { id in
+        let output = try await generator.generate(prompt, limit: limits.newTokens, stops: stops, presence: limits.presence) { id in
             if first { first = false; emit(.loading(1)) }
             guard !cancellation.isCancelled else { return false }
             guard !tokenizer.specialIdentifiers.contains(id) else { return true }

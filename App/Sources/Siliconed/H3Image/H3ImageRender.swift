@@ -95,7 +95,7 @@ package enum H3ImageRender {
             return (p.ids, p)
         }
 
-        mutating func encode(ahead: Stage.Ahead?) throws -> Bool {
+        mutating func encode(ahead: Stage.Ahead?) async throws -> Bool {
             let (ids, map, presentation) = (ids, inputs.text.map, presentation)
             let pictures = try vision.map { try Qwen3VLImages.pixels($0) }
             var key = RenderCache.Key("H3ImageRender.encode")
@@ -105,9 +105,9 @@ package enum H3ImageRender {
                 key.integers([picture.gridHeight, picture.gridWidth])
                 key.floats(picture.values)
             }
-            let (hidden, cached) = try RenderCache.conditioning(key, of: inputs.model) {
-                guard let presentation else { return try MiniMaxH3Text.hidden(ids, map: map) }
-                guard let hidden = try MiniMaxH3Text.states(presentation, pictures: pictures, map: map)["hidden"] else {
+            let (hidden, cached) = try await RenderCache.conditioning(key, of: inputs.model) {
+                guard let presentation else { return try await MiniMaxH3Text.hidden(ids, map: map) }
+                guard let hidden = try await MiniMaxH3Text.states(presentation, pictures: pictures, map: map)["hidden"] else {
                     throw ProgramError("h3-image: the encoder gave no hidden state")
                 }
                 return hidden
@@ -117,21 +117,21 @@ package enum H3ImageRender {
         }
 
         /// The references' moments, kept for each seed's sample (`begin`): no latent to start from.
-        mutating func image(ahead: Stage.Ahead?) throws -> Latent? {
+        mutating func image(ahead: Stage.Ahead?) async throws -> Latent? {
             guard let path = encoding?.path else { return nil }
             ahead?.next()
             let pictures = vae.map { (MiniMaxH3VAEEncoder.planes(rgb: $0.rgb, height: $0.height, width: $0.width), $0.height, $0.width) }
-            let all = try blocking { try await MiniMaxH3VAEEncoder.moments(pictures, path: path, budget: MemoryBudget.machineCeiling()) }
+            let all = try await MiniMaxH3VAEEncoder.moments(pictures, path: path, budget: MemoryBudget.machineCeiling())
             moments = zip(all, vae).map { ($0, $1.height / H3ImageReferences.cell, $1.width / H3ImageReferences.cell) }
             return nil
         }
 
         /// An image's references sampled and noised by its seed's draws, around the image's noise (`H3ImageRender.drawn`).
-        func begin(_ dit: any RenderDenoiser, seed: UInt64) throws {
+        func begin(_ dit: any RenderDenoiser, seed: UInt64) async throws {
             guard !moments.isEmpty else { return }
             // The DiT `denoiser` opened: H3-Image's own, never another's — its references would go unwritten without a word.
             guard let denoiser = dit as? H3ImageDenoiser else { preconditionFailure("h3-image: the references for another DiT") }
-            try denoiser.hold(H3ImageRender.drawn(seed: seed, moments: moments, image: imageValues).conditions)
+            try await denoiser.hold(H3ImageRender.drawn(seed: seed, moments: moments, image: imageValues).conditions)
         }
 
         /// The image's noise drawn after the references' posteriors: the seed's first draws are theirs.
@@ -148,9 +148,9 @@ package enum H3ImageRender {
         var opensAhead: Bool { false }
 
         /// `height`, `width`: the render's grid (32 px a cell); the DiT's latent is the VAE's, twice as fine.
-        func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
+        func denoiser(height: Int, width: Int, pending: Int) async throws -> any RenderDenoiser {
             guard let hidden else { preconditionFailure("the text before the DiT") }
-            return try H3ImageDenoiser(map: inputs.denoising.map, hidden: hidden, loras: inputs.loras, latentHeight: 2 * height, latentWidth: 2 * width,
+            return try await H3ImageDenoiser(map: inputs.denoising.map, hidden: hidden, loras: inputs.loras, latentHeight: 2 * height, latentWidth: 2 * width,
                                        references: grids, pictures: presentation?.blocks ?? [], pending: pending)
         }
 
@@ -196,30 +196,27 @@ package final class H3ImageDenoiser {
     /// its first). `boundaries`: the functions that write block 0's inner boundaries loaded too, and the refined text kept
     /// (a check's).
     package init(map path: String, hidden: HostTensor, loras: LoRAStack = .none, latentHeight: Int, latentWidth: Int,
-                 references: [(height: Int, width: Int)] = [], pictures: [Range<Int>] = [], boundaries: Bool = false, pending: Int = 0) throws {
+                 references: [(height: Int, width: Int)] = [], pictures: [Range<Int>] = [], boundaries: Bool = false, pending: Int = 0) async throws {
         let file = try MapWeights.dit(path, marker: H3ImageSession.marker)
         self.file = file
         curve = try MiniMaxH3Curve.curve(file, times: MiniMaxH3Curve.times(H3ImageDenoisingModule(map: path).sigmas(steps: 6)))
         let budget = MemoryBudget.machineCeiling()
-        let rows = try blocking { try await MiniMaxH3Refiner.refine(hidden, file: file, loras: loras, on: .h3Image) }.rows
+        let rows = try await MiniMaxH3Refiner.refine(hidden, file: file, loras: loras, on: .h3Image).rows
         text = boundaries ? rows : nil
         velocities = [Float](repeating: 0, count: LatentSpace.h3Image.channels / 4 * latentHeight * latentWidth)
         let geometry = H3ImageSession.Geometry(latentHeight: latentHeight, latentWidth: latentWidth, text: hidden.shape[0],
                                                references: references.map { .init(height: $0.height, width: $0.width) }, pictures: pictures)
         let held = !references.isEmpty ? try MiniMaxH3Curve.curve(file, times: [MiniMaxH3Block.heldTime])[0] : nil
-        session = try blocking {
-            let session = try await H3ImageSession.open(file: file, geometry: geometry, loras: loras, taps: boundaries, budget: budget, pending: pending)
-            await session.setText(rows)
-            if let held { await session.setCurve(condition: held) }
-            return session
-        }
+        let session = try await H3ImageSession.open(file: file, geometry: geometry, loras: loras, taps: boundaries, budget: budget, pending: pending)
+        await session.setText(rows)
+        if let held { await session.setCurve(condition: held) }
+        self.session = session
     }
 
     /// **An edit's references**, each condition latent `[24, h, w]` in packed order already noised (`MiniMaxH3Block.noised`):
     /// held for every evaluation until the next.
-    package func hold(_ conditions: [[Float]]) throws {
-        let s = UncheckedSendable(session)
-        try blocking { await s.value.setConditions(conditions) }
+    package func hold(_ conditions: [[Float]]) async throws {
+        await session.setConditions(conditions)
     }
 
     /// What the DiT is: its arithmetic and its plan under B.
@@ -243,12 +240,8 @@ package final class H3ImageDenoiser {
     }
 
     /// Step `step`'s `model_out` for the latent `[24, h, w]`; `taps`, the boundaries a check reads too.
-    package func velocity(_ latent: [Float], step: Int, taps: Taps? = nil) throws -> [Float] {
-        let s = UncheckedSendable(session), t = UncheckedSendable(taps), e = curve[step]
-        try velocities.withUnsafeMutableBufferPointer { v in
-            let out = UncheckedSendable(v)
-            try blocking { try await s.value.evaluate(latent, step: step, curve: e, into: out.value, taps: t.value) }
-        }
+    package func velocity(_ latent: [Float], step: Int, taps: Taps? = nil) async throws -> [Float] {
+        try await session.evaluate(latent, step: step, curve: curve[step], into: &velocities, taps: taps)
         return velocities
     }
 
@@ -261,12 +254,12 @@ package final class H3ImageDenoiser {
 extension H3ImageDenoiser: BlockDenoiser {
     /// **`−v`**, the step that σ is in the published schedule: the solver's `x += (σᵢ₊₁ − σᵢ) · d` is the scheduler's
     /// `x += (σᵢ − σᵢ₊₁) · v` to the bit. Its σ are the schedule's own: no Detail (`detailBell` nil), Euler alone.
-    package func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) throws -> [Float] {
+    package func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) async throws -> [Float] {
         guard let step = H3ImageDenoisingModule.schedule.dropLast().firstIndex(of: sigma) else {
             throw ProgramError("h3-image: σ \(sigma) is not a step of the published schedule")
         }
         // Negated in the velocity's own storage: a `var` copy of it would be one more latent a step, outside the plan.
-        _ = try velocity(latent, step: step)
+        _ = try await velocity(latent, step: step)
         velocities.withUnsafeMutableBufferPointer { v in for i in v.indices { v[i] = -v[i] } }
         return velocities
     }

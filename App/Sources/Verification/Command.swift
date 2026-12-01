@@ -11,7 +11,7 @@ package enum Command {
         _ = MemoryBudget.machineCeiling()
         CoreAI.place(.processWide)
         // The verbs that compute pay Core AI's first call before any stage reads its floor.
-        if ["check", "write"].contains(arguments.first) { CoreAI.witness() }
+        if ["check", "write"].contains(arguments.first) { try? blocking { await CoreAI.witness() } }
         return run(arguments)
     }
 

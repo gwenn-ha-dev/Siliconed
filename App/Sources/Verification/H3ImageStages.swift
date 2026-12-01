@@ -46,7 +46,7 @@ enum H3ImageStages {
         proves: "Qwen3-VL-32B to layer 50 (the Compact's int8 encoder) gives the reference's outputs of layers 0, 24 and 49, the last one hidden_states[50], on the reference prompt's identifiers",
         oracle: "tools/oracle/h3-image.py text --variant compact; text-w8a8 --variant compact", weights: ["text encoder"],
         rule: "the rule against the float32 run on the dequantized int8 weights, with ComfyUI's W8A8 run beside it"
-    ) { invocation in try judged(invocation, long: false) }
+    ) { invocation in try await judged(invocation, long: false) }
 
     /// The same on a palier of its own: the reference prompt's 11 tokens run on 64 rows, the long prompt's 844 on 1088,
     /// its attention over hundreds of real keys and the palier's 244 past them masked. The encoder is the GPU's alone
@@ -56,9 +56,9 @@ enum H3ImageStages {
         proves: "the same encoder on the long prompt (844 tokens on a palier of 1088 rows): an attention over hundreds of keys, the palier's past them masked",
         oracle: "tools/oracle/h3-image.py text --variant compact --long; text-w8a8 --variant compact --long", weights: ["text encoder"],
         rule: "the rule against the float32 run on the dequantized int8 weights, with ComfyUI's W8A8 run beside it"
-    ) { invocation in try judged(invocation, long: true) }
+    ) { invocation in try await judged(invocation, long: true) }
 
-    static func judged(_ invocation: Invocation, long: Bool) throws -> Report {
+    static func judged(_ invocation: Invocation, long: Bool) async throws -> Report {
         let stem = "text\(long ? "-long" : "")-compact"
         let report = Report(title: "\(model) \(long ? "text-long" : "text") compact", half: "W8A8")
         let path = try MapCheck.use(Library.processWide.map(Family.h3Image.encoderMap(.compact)), golden: .eightBit)
@@ -67,7 +67,7 @@ enum H3ImageStages {
                                                script: "tools/oracle/h3-image.py text-w8a8 --variant compact\(long ? " --long" : "")")
         guard let ids = goldens.int32("ids") else { throw Skip("\(goldens.path): no ids") }
         let config = Qwen3Encoder.Config.miniMaxH3
-        let out = try Qwen3Encoder(config: config, path: path).states(ids.map(Int.init), taps: Set(taps))
+        let out = try await Qwen3Encoder(config: config, path: path).states(ids.map(Int.init), taps: Set(taps))
         for (name, key) in taps.map({ ("layer\($0)_out", "layer\($0)") }) + [("hidden", "hidden")] {
             guard let expected = goldens.float32(name), let got = out[key]?.floats else { report.add(Judge.missing(name)); continue }
             report.add(Judge.boundary(name, engine: got, oracle: expected, half: half.float32(name).map(Array.init), halfName: "W8A8",
@@ -83,7 +83,7 @@ enum H3ImageStages {
         proves: "condition_proj and the token refiner (two blocks and their final norm) in bf16 on the GPU, the Compact's own bf16 weights, on the text golden's hidden_states[50]: the projection, block 0 and the refined text",
         oracle: "tools/oracle/h3-image.py refiner; refiner-bf16", weights: ["DiT"],
         rule: "the rule against diffusers in float32 on the same weights, diffusers in bf16 beside it"
-    ) { invocation in try refined(invocation, long: false) }
+    ) { invocation in try await refined(invocation, long: false) }
 
     /// The same on the long prompt: 844 tokens on a palier of 1088, 244 keys masked.
     static let refinerLong = Stage(
@@ -91,9 +91,9 @@ enum H3ImageStages {
         proves: "the same refiner on the long prompt's hidden_states[50] (844 tokens on 1088 rows: the palier's keys masked)",
         oracle: "tools/oracle/h3-image.py refiner --long; refiner-bf16 --long", weights: ["DiT"],
         rule: "the rule against diffusers in float32 on the same weights, diffusers in bf16 beside it"
-    ) { invocation in try refined(invocation, long: true) }
+    ) { invocation in try await refined(invocation, long: true) }
 
-    static func refined(_ invocation: Invocation, long: Bool) throws -> Report {
+    static func refined(_ invocation: Invocation, long: Bool) async throws -> Report {
         let suffix = long ? "-long" : ""
         let report = Report(title: "\(model) refiner\(suffix)")
         let file = try ditFile()
@@ -102,7 +102,7 @@ enum H3ImageStages {
         let half = try invocation.goldens.half("h3-image/witness-bf16-h3-image-refiner\(suffix).safetensors",
                                                script: "tools/oracle/h3-image.py refiner-bf16\(long ? " --long" : "")")
         guard let entry = text.entries["hidden"], let hidden = text.float32("hidden") else { throw Skip("\(text.path): no hidden") }
-        let out = try blocking { try await MiniMaxH3Refiner.refine(HostTensor(entry.shape, floats: Array(hidden)), file: file, taps: true) }
+        let out = try await MiniMaxH3Refiner.refine(HostTensor(entry.shape, floats: Array(hidden)), file: file, taps: true)
         for (name, got) in [("projected", out.projected), ("block0", out.block0), ("refined", out.rows)] {
             guard let expected = goldens.float32(name) else { report.add(Judge.missing(name)); continue }
             report.add(Judge.boundary(name, engine: got, oracle: expected, half: half.float32(name).map(Array.init),
@@ -158,12 +158,12 @@ enum H3ImageStages {
             return b
         }
         defer { buffers.values.forEach { $0.deallocate() } }
-        let (velocity, refined): ([Float], [Float]) = try {
-            let denoiser = try H3ImageDenoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)),
+        let (velocity, refined): ([Float], [Float]) = try await {
+            let denoiser = try await H3ImageDenoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)),
                                                latentHeight: h, latentWidth: w, boundaries: true)
-            defer { _ = try? blocking { await denoiser.close() } }
+            defer { await denoiser.close() }
             print("h3-image dit: " + denoiser.described)
-            return (try denoiser.velocity(Array(latent), step: 0, taps: buffers), denoiser.text!)
+            return await (try denoiser.velocity(Array(latent), step: 0, taps: buffers), denoiser.text!)
         }()
         var out = Dictionary(uniqueKeysWithValues: buffers.map { ($0.key.rawValue, Array($0.value)) })
         out["text_in"] = refined
@@ -211,12 +211,12 @@ enum H3ImageStages {
         }
         let (h, w) = (latentEntry.shape[1], latentEntry.shape[2])
         let path = try MapCheck.use(Library.processWide.map(Family.h3Image.ditMap(.compact)), golden: .eightBit)
-        let (velocity, refined): ([Float], [Float]) = try {
-            let denoiser = try H3ImageDenoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), loras: stack,
+        let (velocity, refined): ([Float], [Float]) = try await {
+            let denoiser = try await H3ImageDenoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), loras: stack,
                                                latentHeight: h, latentWidth: w, boundaries: true)
-            defer { _ = try? blocking { await denoiser.close() } }
+            defer { await denoiser.close() }
             print("h3-image dit-lora: " + denoiser.described)
-            return (try denoiser.velocity(Array(latent), step: 0), denoiser.text!)
+            return await (try denoiser.velocity(Array(latent), step: 0), denoiser.text!)
         }()
         for (name, engine, columns) in [("text_in", refined, MiniMaxH3Refiner.width), ("model_out", velocity, h * w)] {
             guard let underLoRA = goldens.float32(name), let alone = base.float32(name), let halfUnder = half.float32(name) else {
@@ -260,13 +260,13 @@ enum H3ImageStages {
         noise.withUnsafeMutableBufferPointer { generator.fill($0.baseAddress!, count: $0.count) }
         report.add(Judge.identical("noise (seed \(seed))", noise, initial))
         report.add(Judge.schedule(H3ImageDenoisingModule(map: path).sigmas(steps: 6), sigmas))
-        let denoiser = try H3ImageDenoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)),
+        let denoiser = try await H3ImageDenoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)),
                                            latentHeight: h, latentWidth: w)
-        defer { _ = try? blocking { await denoiser.close() } }
+        defer { await denoiser.close() }
         print("h3-image trajectory: " + denoiser.described)
         denoiser.expect(evaluations: sigmas.count - 1)
-        try report.trajectory(reference, steps: sigmas.count - 1, half: half, columns: h * w, name: { "velocity_\($0)" }) { step, latent in
-            try denoiser.velocity(latent, step: step)
+        try await report.trajectory(reference, steps: sigmas.count - 1, half: half, columns: h * w, name: { "velocity_\($0)" }) { step, latent in
+            try await denoiser.velocity(latent, step: step)
         }
         return report
     }
@@ -282,12 +282,12 @@ enum H3ImageStages {
         let path = try MapCheck.use(Library.processWide.map(Family.h3Image.ditMap(.compact)), golden: .eightBit)
         let (h, w) = (invocation.height / 16, invocation.width / 16), rows = 48
         let hidden = HostTensor([rows, 5120], floats: Pace.noise(rows * 5120, seed: 1))
-        return try Pace.run(invocation, title: "\(model) pace compact \(invocation.size)") {
-            let d = try H3ImageDenoiser(map: path, hidden: hidden, latentHeight: h, latentWidth: w)
+        return try await Pace.run(invocation, title: "\(model) pace compact \(invocation.size)") {
+            let d = try await H3ImageDenoiser(map: path, hidden: hidden, latentHeight: h, latentWidth: w)
             print("h3-image pace: " + d.described)
             return d
         } evaluate: { d, e, _ in
-            try d.velocity(Pace.noise(24 * h * w, seed: UInt64(e + 2)), step: e % 6)
+            try await d.velocity(Pace.noise(24 * h * w, seed: UInt64(e + 2)), step: e % 6)
         }
     }
 
@@ -313,12 +313,12 @@ enum H3ImageStages {
         }
         let (h, w) = (entry.shape[1], entry.shape[2])
         let path = try vaePath(), values = Array(latent)
-        let image = try blocking { () async throws -> [Float] in
+        let image = try await { () async throws -> [Float] in
             let decoder = try await H3ImageVAEDecoder.open(path: path, latentHeight: h, latentWidth: w, budget: MemoryBudget.machineCeiling())
             defer { await decoder.close() }
             print("h3-image vae: " + decoder.described)
             return try await decoder.picture(values)
-        }
+        }()
         report.add(Judge.planes("image RGB", engine: image, oracle: expected, witness: witness.float32("image"),
                                 reference: half.float32("image").map(Array.init), planes: 3))
         if let m = Judge.orientation(image, expected, height: 16 * h, width: 16 * w) { report.add(m) }
@@ -364,9 +364,9 @@ enum H3ImageStages {
         let planes = MiniMaxH3VAEEncoder.planes(rgb: cut.rgb, height: cut.height, width: cut.width)
         report.add(Judge.identical("pixels \(cut.width)×\(cut.height)", planes, goldens.float32("pixels")))
         let path = try vaePath()
-        let z = try blocking { () async throws -> [Float] in
+        let z = try await { () async throws -> [Float] in
             try await MiniMaxH3VAEEncoder.moments([(planes, cut.height, cut.width)], path: path, budget: MemoryBudget.machineCeiling())[0]
-        }
+        }()
         report.add(Judge.planes("moments", engine: z, oracle: moments, witness: witness.float32("moments"), planes: MiniMaxH3VAEEncoder.momentChannels))
         var noise = TorchNoise(seed: UInt64(seed))
         let sampled = MiniMaxH3VAEEncoder.sampled(z, noise: &noise)
@@ -445,7 +445,7 @@ enum H3ImageStages {
         report.add(Judge.identity("tags", differing: zip(visual, tags).filter { $0 != $1 }.count + abs(visual.count - tags.count), of: tags.count, unit: "token"))
         let path = try MapCheck.use(Library.processWide.map(Family.h3Image.encoderMap(.compact)), golden: .eightBit)
         let layers = Array(0..<4)
-        let out = try MiniMaxH3Text.states(p, pictures: pixels, map: path, taps: Set(layers), tower: true)
+        let out = try await MiniMaxH3Text.states(p, pictures: pixels, map: path, taps: Set(layers), tower: true)
         let tower = Qwen3VLVision.Config.thirtyTwoB
         for name in ["merged"] + tower.deepstack.indices.map({ "deepstack\($0)" }) + layers.map({ "layer\($0)_out" }) {
             let key = name.hasSuffix("_out") ? String(name.dropLast(4)) : name
@@ -525,13 +525,13 @@ enum H3ImageStages {
             return b
         }
         defer { buffers.values.forEach { $0.deallocate() } }
-        let (velocity, refined): ([Float], [Float]) = try {
-            let denoiser = try H3ImageDenoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), latentHeight: h, latentWidth: w,
+        let (velocity, refined): ([Float], [Float]) = try await {
+            let denoiser = try await H3ImageDenoiser(map: path, hidden: HostTensor(hiddenEntry.shape, floats: Array(hidden)), latentHeight: h, latentWidth: w,
                                                references: references, pictures: pictures, boundaries: true)
-            defer { _ = try? blocking { await denoiser.close() } }
+            defer { await denoiser.close() }
             print("h3-image dit-edit: " + denoiser.described)
-            try denoiser.hold(conditions)
-            return (try denoiser.velocity(Array(latent), step: 0, taps: buffers), denoiser.text!)
+            try await denoiser.hold(conditions)
+            return await (try denoiser.velocity(Array(latent), step: 0, taps: buffers), denoiser.text!)
         }()
         var out = Dictionary(uniqueKeysWithValues: buffers.map { ($0.key.rawValue, Array($0.value)) })
         out["text_in"] = refined
@@ -569,7 +569,7 @@ enum H3ImageStages {
         let path = try MapCheck.use(library.map(Family.h3Image.ditMap(.compact)), golden: .eightBit)
         let model = try Model.h3Image(in: library, card: .h3Image, dit: path, encoder: library.map(Family.h3Image.encoderMap(.compact)))
         let started = Date()
-        let render = try Engine().render(Request(prompt, width: invocation.width, height: invocation.height,
+        let render = try await Engine().render(Request(prompt, width: invocation.width, height: invocation.height,
                                                  seed: seed.uint64Value, steps: 6), model: model)
         try report.rendered(render, since: started, invocation)
         expected.withUnsafeBufferPointer { report.judgePicture(render.image.pixels, $0, compact: true) }

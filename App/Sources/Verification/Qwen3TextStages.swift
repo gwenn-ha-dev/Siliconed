@@ -8,7 +8,7 @@ enum Qwen3TextStages {
     /// **Z-Image's**: Qwen3-4B's layer 33 and `cap_feats` (`hidden_states[-2]`, layer 34's output) on the real tokens.
     /// The Standard on the bf16 file against transformers in fp32 and bf16; `--variant compact` on Disty0's SDNQ int8
     /// against the same encoder dequantized, in fp32 and bf16 (`z-image.py text|text-bf16 --variant compact`).
-    static func zImage(_ invocation: Invocation) throws -> Report {
+    static func zImage(_ invocation: Invocation) async throws -> Report {
         let compact = try invocation.compact()
         let report = Report(title: "z-image text" + (compact ? " compact" : ""))
         let path = try MapCheck.use(Library.processWide.map(Family.zImage.encoderMap(compact ? .compact : .standard)),
@@ -25,7 +25,7 @@ enum Qwen3TextStages {
         let encoder = Qwen3Encoder(config: .zImage, path: path)
         let width = encoder.config.width
         let started = Date()
-        let states = try encoder.states(real, taps: [33])
+        let states = try await encoder.states(real, taps: [33])
         print(String(format: "  the encoder: %d tokens in %.2f s (weights read, functions loaded and run)", real.count, Date().timeIntervalSince(started)))
         // The Standard's goldens are padded (512 rows): the real ones only.
         let kept = real.count * width
@@ -41,7 +41,7 @@ enum Qwen3TextStages {
     /// final norm: `last_hidden_state`) on the golden's own Qwen identifiers, layers 0, 13, 26 and the last hidden state
     /// into `report`. What the conditioner reads, returned: `[Lq, 1024]`.
     @discardableResult
-    static func anima(_ invocation: Invocation, report: Report) throws -> HostTensor {
+    static func anima(_ invocation: Invocation, report: Report) async throws -> HostTensor {
         let goldens = try invocation.goldens.open("anima/goldens-anima-text.safetensors")
         let half = try invocation.goldens.half("anima/witness-bf16-anima-text.safetensors", script: "tools/oracle/anima.py text-bf16")
         guard let prompt = try invocation.goldens.manifest("anima/goldens-anima-text")["prompt"] as? String,
@@ -59,7 +59,7 @@ enum Qwen3TextStages {
         let path = try MapCheck.use(Library.processWide.map(Family.anima.encoderMap(.standard)))
         let encoder = Qwen3Encoder(config: .anima, path: path)
         let width = encoder.config.width, layers = [0, 13, 26]
-        let states = try encoder.states(qwen, taps: Set(layers))
+        let states = try await encoder.states(qwen, taps: Set(layers))
         for i in layers {
             report.add(goldens, "qwen layer \(i)", states["layer\(i)"]?.floats, name: "qwen_layer\(i)_out",
                        half: half.float32("qwen_layer\(i)_out").map(Array.init), columns: width)

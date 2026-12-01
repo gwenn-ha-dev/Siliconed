@@ -104,8 +104,8 @@ extension Library {
 // ── 4 · one render on the machine ────────────────────────────────────────────────────────
 
 /// **One render on the machine, enforced across processes**: each plans under the whole budget, so two at once would
-/// overrun it. Within a process the engine
-/// queue already serializes renders (`Engine.file`); between processes — the app and the CLI, two
+/// overrun it. Within a process the engine's
+/// turn already serializes renders (`Engine.inTurn`); between processes — the app and the CLI, two
 /// libraries, two users — an advisory `flock` on `RenderLock.machine`, taken without waiting: the
 /// second one is refused (`renderAlreadyRunning`) instead of swapping both. The CLI also asks the
 /// app whether its queue is busy; this lock is what the engine itself holds.

@@ -19,7 +19,7 @@ extension QwenImage21Stages {
             guard let entry = goldens.entries["image_\(i)"], let image = goldens.float32("image_\(i)") else {
                 throw Skip("\(goldens.path): image_\(i) missing")
             }
-            let mean = try QwenImage21VAEEncoder.mean(of: Array(image), height: entry.shape[1], width: entry.shape[2], path: path)
+            let mean = try await QwenImage21VAEEncoder.mean(of: Array(image), height: entry.shape[1], width: entry.shape[2], path: path)
             for (name, values) in [("latent_mean_raw_\(i)", mean), ("latent_\(i)", QwenImage21VAEEncoder.normalized(mean))] {
                 guard let oracle = goldens.float32(name) else { report.add(Judge.missing(name)); continue }
                 // Planes to tokens: a plane is then a column, which `Judge.boundary` judges one by one.
@@ -53,7 +53,7 @@ extension QwenImage21Stages {
         let (channels, h, w) = (entry.shape[0], entry.shape[1], entry.shape[2])
         // `_unpack_latents`: `[h·w, 64]` to planes, a plain transposition.
         let given = QwenImage21VAEDecoder.denormalized(QwenImage21Render.planes(tokens: Array(tokens), channels: channels))
-        let pixels = try DecoderSession<QwenImage21VAEDecoder>(path: Library.processWide.map(vaeMap), latentHeight: h, latentWidth: w).pixels(given)
+        let pixels = try await DecoderSession<QwenImage21VAEDecoder>(path: Library.processWide.map(vaeMap), latentHeight: h, latentWidth: w).pixels(given)
         report.add(Judge.planes("image RGBA", engine: pixels, oracle: expected, witness: witness?.float32("image"),
                                 reference: half.float32("image").map(Array.init), planes: 4))
         return report
@@ -112,13 +112,13 @@ extension QwenImage21Stages {
             }
             references = HostTensor([sequence.referenceRows, space.channels], floats: Array(latents))
         }
-        let denoiser = try QwenImage21Render.Denoiser(map: path, sequence: sequence)
-        try denoiser.prompt(text: HostTensor([sequence.textRows, context], floats: spoken), references: references)
+        let denoiser = try await QwenImage21Render.Denoiser(map: path, sequence: sequence)
+        try await denoiser.prompt(text: HostTensor([sequence.textRows, context], floats: spoken), references: references)
         // Token-major, as the oracle writes it: its 64 channels are the latent's planes.
         // The render's own call (`RenderLoop`), under the reference's Euler (the render's default): Qwen-Image-2.1's
         // derivative is its velocity.
-        try report.trajectory(reference, steps: sigmas.count - 1, half: half, columns: space.channels, name: { "velocity_\($0)" }) { step, latent in
-            QwenImage21Render.tokens(planes: try denoiser.derivative(QwenImage21Render.planes(tokens: latent), sigma: QwenImage21DiT.sigmas[step],
+        try await report.trajectory(reference, steps: sigmas.count - 1, half: half, columns: space.channels, name: { "velocity_\($0)" }) { step, latent in
+            await QwenImage21Render.tokens(planes: try denoiser.derivative(QwenImage21Render.planes(tokens: latent), sigma: QwenImage21DiT.sigmas[step],
                                                                      solver: .euler, first: step == 0))
         }
         return report

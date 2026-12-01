@@ -129,7 +129,7 @@ package struct FamilyTraits: Sendable {
     /// rules on the text and the pictures, on their sides alone.
     package let admit: @Sendable (_ outline: RequestOutline, _ model: Model) throws -> Void
     package let render: @Sendable (_ request: Request, _ admitted: Admission, _ seeds: [UInt64], _ model: Model,
-                                   _ cancellation: Cancellation?, _ emit: (Engine.Event) -> Void) throws -> [Engine.Render]
+                                   _ cancellation: Cancellation?, _ emit: @escaping @Sendable (Engine.Event) -> Void) async throws -> [Engine.Render]
     /// **What its render of a request would specialize** (`RenderLoop.preparation`), compiled before the render comes.
     package let prepare: @Sendable (_ request: Request, _ admitted: Admission, _ model: Model) throws -> [Preparation]
 }

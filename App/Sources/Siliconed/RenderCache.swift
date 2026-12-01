@@ -67,8 +67,8 @@ package enum RenderCache {
 
     /// **The conditioning under `key`**: read back if a render of this model kept it, encoded and kept otherwise.
     /// A hand-composed chain (`Model.library` is `nil`) keeps nothing.
-    static func conditioning(_ key: Key, of model: Model, encode: () throws -> HostTensor) rethrows -> (values: HostTensor, cached: Bool) {
-        guard model.library != nil else { return (try encode(), false) }
+    static func conditioning(_ key: Key, of model: Model, encode: () async throws -> HostTensor) async rethrows -> (values: HostTensor, cached: Bool) {
+        guard model.library != nil else { return (try await encode(), false) }
         let digest = key.digest
         let found = kept.withLock { all -> Kept? in
             guard let i = all.firstIndex(where: { $0.key == digest }) else { return nil }
@@ -77,7 +77,7 @@ package enum RenderCache {
             return entry
         }
         if let found { return (HostTensor(found.shape, floats: found.values), true) }
-        let encoded = try encode()
+        let encoded = try await encode()
         let entry = Kept(key: digest, shape: encoded.shape, values: encoded.floats)
         guard entry.bytes <= capacity else { return (encoded, false) }
         kept.withLock { all in

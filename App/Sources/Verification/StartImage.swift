@@ -24,7 +24,7 @@ struct StartImageReference {
     /// encoder in f32 has none and is judged per plane against the reference itself), the schedule, the first step and
     /// the starting latent.
     init(_ report: Report, _ invocation: Invocation, stem: String, witness: (file: String, script: String)?, space: LatentSpace,
-         schedule: (Int) -> [Float], encode: (ImageRGB) throws -> [Float]) throws {
+         schedule: (Int) -> [Float], encode: (ImageRGB) async throws -> [Float]) async throws {
         let reference = try invocation.goldens.open("\(stem).safetensors")
         let half = try witness.map { try invocation.goldens.half("\($0.file).safetensors", script: $0.script) }
         let manifest = try invocation.goldens.manifest(stem)
@@ -48,9 +48,9 @@ struct StartImageReference {
         report.add(Judge.identical("starting latent", mixed.values, start))
         // The encoder last: the exact pieces above are judged whatever it computes on.
         if let half {
-            report.add(reference, "z0", try encode(picture), half: half.float32("z0").map(Array.init), columns: latentHeight * latentWidth)
+            await report.add(reference, "z0", try encode(picture), half: half.float32("z0").map(Array.init), columns: latentHeight * latentWidth)
         } else {
-            report.add(Judge.planes("z0", engine: try encode(picture), oracle: z0, planes: planes))
+            await report.add(Judge.planes("z0", engine: try encode(picture), oracle: z0, planes: planes))
         }
         self.seed = seed.uint64Value
         self.final = Array(final)
@@ -70,6 +70,6 @@ struct StartImageReference {
 }
 
 /// The reference's final latent through the Qwen-Image VAE's decoder (Anima's and Krea 2's), as the render decodes.
-func qwenImageDecoded(_ final: [Float], height h: Int, width w: Int, vae path: String) throws -> [Float] {
-    try DecoderSession<QwenImageVAEDecoder>(path: path, latentHeight: h, latentWidth: w).pixels(QwenImageVAEDecoder.normalized(final))
+func qwenImageDecoded(_ final: [Float], height h: Int, width w: Int, vae path: String) async throws -> [Float] {
+    try await DecoderSession<QwenImageVAEDecoder>(path: path, latentHeight: h, latentWidth: w).pixels(QwenImageVAEDecoder.normalized(final))
 }

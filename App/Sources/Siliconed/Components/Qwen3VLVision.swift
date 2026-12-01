@@ -268,25 +268,23 @@ package struct Qwen3VLVision {
     /// resampled (the table widened, then let go) and the f32 arrays the outputs are read into. Made while the stage
     /// was open, they passed P by 32 MiB at 26 × 38 patches (`check qwen-image-2.1 vision`, 1.28 GiB for 1.25).
     package static func rows(_ pictures: [Qwen3VLImages.Pixels], config: Config = .eightB, prefix: String = "model.visual.",
-                             map path: String, taps: Set<Tap> = []) throws -> [String: [Float]] {
+                             map path: String, taps: Set<Tap> = []) async throws -> [String: [Float]] {
         guard !pictures.isEmpty else { return [:] }
-        return try blocking {
-            guard let device = MTLCreateSystemDefaultDevice() else { throw Failure("no Metal device") }
-            let file = try SafeTensors(path)
-            var rows: [String: [Float]] = [:]
-            for picture in pictures {
-                let vision = Qwen3VLVision(config: config, prefix: prefix, gridHeight: picture.gridHeight, gridWidth: picture.gridWidth)
-                let positions = try vision.positions(file)
-                var out = vision.outputs(taps)
-                let layers = try await Layers.open(device, vision.declaration(), files: [file], budget: MemoryBudget.machineCeiling())
-                // The pixels live in the picture's pages: it is held until the run has copied them.
-                try await vision.run(layers, pixels: UnsafeBufferPointer(picture.values), positions: positions, into: &out)
-                withExtendedLifetime(picture) {}
-                await layers.close()
-                for (name, values) in out { rows[name, default: []] += values }
-            }
-            return rows
+        guard let device = MTLCreateSystemDefaultDevice() else { throw Failure("no Metal device") }
+        let file = try SafeTensors(path)
+        var rows: [String: [Float]] = [:]
+        for picture in pictures {
+            let vision = Qwen3VLVision(config: config, prefix: prefix, gridHeight: picture.gridHeight, gridWidth: picture.gridWidth)
+            let positions = try vision.positions(file)
+            var out = vision.outputs(taps)
+            let layers = try await Layers.open(device, vision.declaration(), files: [file], budget: MemoryBudget.machineCeiling())
+            // The pixels live in the picture's pages: it is held until the run has copied them.
+            try await vision.run(layers, pixels: UnsafeBufferPointer(picture.values), positions: positions, into: &out)
+            withExtendedLifetime(picture) {}
+            await layers.close()
+            for (name, values) in out { rows[name, default: []] += values }
         }
+        return rows
     }
 
     /// The positions of this grid, bf16 bits `[N, width]`, from the file's table (widened for the while).

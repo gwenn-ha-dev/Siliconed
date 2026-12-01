@@ -70,7 +70,7 @@ enum SuperResolution {
         try await Task.detached(priority: .userInitiated) {
             guard let source = CGImageSourceCreateWithData(png as CFData, nil),
                   let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { throw Failure.unreadable }
-            return Decoded(try run(image))
+            return Decoded(try await run(image))
         }.value
     }
 
@@ -83,7 +83,7 @@ enum SuperResolution {
                                              revision: VTSuperResolutionScalerConfiguration.defaultRevision)
     }
 
-    private static func run(_ image: CGImage) throws -> CGImage {
+    private static func run(_ image: CGImage) async throws -> CGImage {
         let w = image.width, h = image.height
         guard let configuration = configuration(width: w, height: h) else { throw Failure.unavailable }
         let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -107,14 +107,10 @@ enum SuperResolution {
               let parameters = VTSuperResolutionScalerParameters(
                 sourceFrame: source, previousFrame: nil, previousOutputFrame: nil, opticalFlow: nil,
                 submissionMode: .random, destinationFrame: destination) else { throw Failure.buffer }
-        // The synchronous call is unavailable in Swift; one frame, so the completion is simply awaited.
-        let semaphore = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) var failure: Error?
-        processor.process(parameters: parameters) { _, error in
-            failure = error
-            semaphore.signal()
+        // The synchronous call is unavailable in Swift; one frame, its completion awaited.
+        let failure: (any Error)? = await withCheckedContinuation { done in
+            processor.process(parameters: parameters) { _, error in done.resume(returning: error) }
         }
-        semaphore.wait()
         if let failure { throw Failure.failed(failure.localizedDescription) }
 
         let result = CIImage(cvPixelBuffer: output, options: [.colorSpace: srgb])

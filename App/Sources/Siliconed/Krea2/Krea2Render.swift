@@ -46,25 +46,25 @@ package enum Krea2Render {
             return promptTokens
         }
 
-        mutating func encode(ahead: Stage.Ahead?) throws -> Bool {
+        mutating func encode(ahead: Stage.Ahead?) async throws -> Bool {
             let (ids, text) = (ids, inputs.text)
             var key = RenderCache.Key("Krea2Render.encode")
             try key.file(text.map)
             key.integers(ids)
             key.integers(text.sockets)
-            let (taps, cached) = try RenderCache.conditioning(key, of: inputs.model) { try Krea2Render.encode(ids, map: text.map, sockets: text.sockets) }
+            let (taps, cached) = try await RenderCache.conditioning(key, of: inputs.model) { try await Krea2Render.encode(ids, map: text.map, sockets: text.sockets) }
             self.taps = taps
             return cached
         }
 
-        func image(ahead: Stage.Ahead?) throws -> Latent? { try inputs.image(ahead: ahead) { try QwenImageVAEEncoder.latent(of: $0, path: $1.path) } }
+        func image(ahead: Stage.Ahead?) async throws -> Latent? { try await inputs.image(ahead: ahead) { try await QwenImageVAEEncoder.latent(of: $0, path: $1.path) } }
 
         /// Its text fused before its DiT opens, their stages one after the other: the DiT opens after the text.
         var opensAhead: Bool { false }
 
-        func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
+        func denoiser(height: Int, width: Int, pending: Int) async throws -> any RenderDenoiser {
             guard let taps else { preconditionFailure("the text before the DiT") }
-            return try Denoiser(map: inputs.denoising.map, loras: inputs.loras, taps: taps, latentHeight: height, latentWidth: width, pending: pending)
+            return try await Denoiser(map: inputs.denoising.map, loras: inputs.loras, taps: taps, latentHeight: height, latentWidth: width, pending: pending)
         }
 
         /// The fused text given as the DiT opened (`Denoiser`).
@@ -96,9 +96,9 @@ package enum Krea2Render {
 
     /// **The text**: Qwen3-VL's twelve taps over the real tokens (template included), the template's rows dropped
     /// (`assemble`): `[L, 12, 2560]` bf16 values.
-    package static func encode(_ ids: [Int], map path: String, sockets: [Int]) throws -> HostTensor {
+    package static func encode(_ ids: [Int], map path: String, sockets: [Int]) async throws -> HostTensor {
         let encoder = Qwen3Encoder(config: .krea2, path: path)
-        let states = try encoder.states(ids, taps: Set(sockets.map { $0 - 1 }))
+        let states = try await encoder.states(ids, taps: Set(sockets.map { $0 - 1 }))
         return try assemble(states, sockets: sockets, rows: ids.count, width: encoder.config.width)
     }
 
@@ -133,21 +133,19 @@ package enum Krea2Render {
 
         /// `boundaries`: the functions that write block 0's inner boundaries loaded too, and the fused text kept (a check's).
         package init(map path: String, loras: LoRAStack = .none, taps: HostTensor, latentHeight: Int, latentWidth: Int,
-                     boundaries: Bool = false, pending: Int = 0) throws {
+                     boundaries: Bool = false, pending: Int = 0) async throws {
             // A fine-tune saved as a whole checkpoint keeps the DiT under its prefix: read without it, as published.
             let file = try MapWeights.dit(path, marker: Krea2Session.marker)
             self.file = file
             let budget = MemoryBudget.machineCeiling()
-            let fused = try blocking { try await Krea2Fusion.text(taps, file: file, loras: loras, budget: budget, fused: boundaries) }
+            let fused = try await Krea2Fusion.text(taps, file: file, loras: loras, budget: budget, fused: boundaries)
             text = boundaries ? (fused.fused, fused.rows) : nil
             velocities = [Float](repeating: 0, count: LatentSpace.qwenImage.channels * latentHeight * latentWidth)
             let geometry = Krea2Session.Geometry(latentHeight: latentHeight, latentWidth: latentWidth, text: taps.shape[0])
             let rows = fused.rows
-            session = try blocking {
-                let session = try await Krea2Session.open(file: file, geometry: geometry, loras: loras, taps: boundaries, budget: budget, pending: pending)
-                await session.setText(rows)
-                return session
-            }
+            let session = try await Krea2Session.open(file: file, geometry: geometry, loras: loras, taps: boundaries, budget: budget, pending: pending)
+            await session.setText(rows)
+            self.session = session
         }
 
         /// What the DiT is: its arithmetic and its plan under B.
@@ -165,12 +163,8 @@ package enum Krea2Render {
 
         /// `model_out` for the latent at the told time (`modelTime`); `taps`, the boundaries a check reads too (the
         /// denoiser opened with `boundaries`).
-        package func velocity(_ latent: [Float], time: Float, taps: Taps? = nil) throws -> [Float] {
-            let s = UncheckedSendable(session), t = UncheckedSendable(taps)
-            try velocities.withUnsafeMutableBufferPointer { v in
-                let out = UncheckedSendable(v)
-                try blocking { try await s.value.evaluate(latent, time: time, into: out.value, taps: t.value) }
-            }
+        package func velocity(_ latent: [Float], time: Float, taps: Taps? = nil) async throws -> [Float] {
+            try await session.evaluate(latent, time: time, into: &velocities, taps: taps)
             return velocities
         }
     }
@@ -178,8 +172,8 @@ package enum Krea2Render {
 
 extension Krea2Render.Denoiser: BlockDenoiser {
     /// The velocity itself, at the told time (`Krea2Render.modelTime`): the step is `x += (σᵢ₊₁ − σᵢ) · v`.
-    package func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) throws -> [Float] {
-        try velocity(latent, time: Krea2Render.modelTime(sigma: sigma, solver: solver, first: first))
+    package func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) async throws -> [Float] {
+        try await velocity(latent, time: Krea2Render.modelTime(sigma: sigma, solver: solver, first: first))
     }
 
     package var block: Block { session.block }

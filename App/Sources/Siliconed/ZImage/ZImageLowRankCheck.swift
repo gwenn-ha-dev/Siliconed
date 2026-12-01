@@ -62,8 +62,8 @@ package enum ZImageLowRankCheck {
     /// weights a render takes, `Arithmetic.of`). `x`: the oracle's stream `[sequence, d]` for a latent `[16, h, w]` and a
     /// caption of `capLength` tokens, `adaln` its `[256]`.
     package static func run(map path: String, x: [Float], adaln: [Float], latentHeight: Int, latentWidth: Int,
-                            capLength: Int) throws -> (described: String, results: [Result]) {
-        try blocking { try await check(path, x, adaln, latentHeight, latentWidth, capLength) }
+                            capLength: Int) async throws -> (described: String, results: [Result]) {
+        try await check(path, x, adaln, latentHeight, latentWidth, capLength)
     }
 
     private static func check(_ path: String, _ x: [Float], _ adaln: [Float], _ h: Int, _ w: Int,

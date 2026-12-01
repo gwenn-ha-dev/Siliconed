@@ -43,31 +43,31 @@ package enum AnimaRender {
             return qwenIds.count
         }
 
-        mutating func encode(ahead: Stage.Ahead?) throws -> Bool {
+        mutating func encode(ahead: Stage.Ahead?) async throws -> Bool {
             let (qwenIds, t5Ids, text) = (qwenIds, t5Ids, inputs.text)
             var key = RenderCache.Key("AnimaRender.encode")
             try key.file(text.map)
             try key.file(text.adapter)
             key.integers(qwenIds)
             key.integers(t5Ids)
-            let (context, cached) = try RenderCache.conditioning(key, of: inputs.model) {
-                try AnimaRender.encode(qwenIds: qwenIds, t5Ids: t5Ids, encoder: text.map, adapter: text.adapter, ahead: ahead)
+            let (context, cached) = try await RenderCache.conditioning(key, of: inputs.model) {
+                try await AnimaRender.encode(qwenIds: qwenIds, t5Ids: t5Ids, encoder: text.map, adapter: text.adapter, ahead: ahead)
             }
             self.context = context
             return cached
         }
 
-        func image(ahead: Stage.Ahead?) throws -> Latent? { try inputs.image(ahead: ahead) { try QwenImageVAEEncoder.latent(of: $0, path: $1.path) } }
+        func image(ahead: Stage.Ahead?) async throws -> Latent? { try await inputs.image(ahead: ahead) { try await QwenImageVAEEncoder.latent(of: $0, path: $1.path) } }
 
-        func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
+        func denoiser(height: Int, width: Int, pending: Int) async throws -> any RenderDenoiser {
             // The conditioner's rows, from the tokens: what its context will be.
             let rows = AnimaConditioner(targetLength: t5Ids.count, sourceLength: qwenIds.count).rows
-            return try Denoiser(map: inputs.denoising.map, loras: inputs.loras, latentHeight: height, latentWidth: width, textLength: rows, pending: pending)
+            return try await Denoiser(map: inputs.denoising.map, loras: inputs.loras, latentHeight: height, latentWidth: width, textLength: rows, pending: pending)
         }
 
-        func give(_ dit: any RenderDenoiser) throws {
+        func give(_ dit: any RenderDenoiser) async throws {
             guard let context, let dit = dit as? Denoiser else { preconditionFailure("the text before Anima's DiT") }
-            try dit.give(context)
+            try await dit.give(context)
         }
 
         func prepare(height: Int, width: Int) throws -> [Preparation] {
@@ -108,13 +108,13 @@ package enum AnimaRender {
 
     /// **The text**: Qwen3-0.6B's `last_hidden_state` `[Lq, 1024]`, then the conditioner over it (`AnimaConditioner`,
     /// its rotary tables `AnimaConditioner.rotaryTables`); the context `[max(Lt, 512), 1024]`.
-    static func encode(qwenIds: [Int], t5Ids: [Int], encoder path: String, adapter: String, ahead: Stage.Ahead? = nil) throws -> HostTensor {
-        guard let hidden = try Qwen3Encoder(config: .anima, path: path).states(qwenIds)["hidden"] else {
+    static func encode(qwenIds: [Int], t5Ids: [Int], encoder path: String, adapter: String, ahead: Stage.Ahead? = nil) async throws -> HostTensor {
+        guard let hidden = try await Qwen3Encoder(config: .anima, path: path).states(qwenIds)["hidden"] else {
             throw EngineError.internalFailure(component: "Qwen3-0.6B", detail: "no hidden states")
         }
         // The conditioner, the last stage before the DiT: the DiT opens beside it.
         ahead?.next()
-        return try blocking { try await AnimaConditioner.context(source: hidden, t5Ids: t5Ids, path: adapter, budget: MemoryBudget.machineCeiling()).context }
+        return try await AnimaConditioner.context(source: hidden, t5Ids: t5Ids, path: adapter, budget: MemoryBudget.machineCeiling()).context
     }
 
     // MARK: - The DiT
@@ -125,34 +125,34 @@ package enum AnimaRender {
         private let dit: AnimaEvaluation
         private var given = false
 
-        package init(map path: String, loras: LoRAStack = .none, latentHeight: Int, latentWidth: Int, textLength: Int, pending: Int = 0) throws {
+        package init(map path: String, loras: LoRAStack = .none, latentHeight: Int, latentWidth: Int, textLength: Int, pending: Int = 0) async throws {
             let geometry = AnimaEvaluation.Geometry(height: latentHeight, width: latentWidth, context: textLength)
-            dit = try blocking { try await AnimaEvaluation.open(path, geometry: geometry, loras: loras, budget: MemoryBudget.machineCeiling(), pending: pending) }
+            dit = try await AnimaEvaluation.open(path, geometry: geometry, loras: loras, budget: MemoryBudget.machineCeiling(), pending: pending)
         }
 
         /// What the DiT is: its arithmetic and its plan under B.
         package var described: String { dit.described }
 
         /// The conditioner's context `[rows, 1024]`, once for the batch: each block's cross keys and values.
-        package func give(_ context: HostTensor) throws {
+        package func give(_ context: HostTensor) async throws {
             let dit = dit
-            try blocking { try await dit.prompt(context.floats, rows: context.shape[0]) }
+            try await dit.prompt(context.floats, rows: context.shape[0])
             given = true
         }
 
         /// `model_out` for the latent at the told time (`modelTime`), in f32.
-        package func velocity(_ latent: [Float], time: Float) throws -> [Float] {
+        package func velocity(_ latent: [Float], time: Float) async throws -> [Float] {
             precondition(given, "the DiT's context is given before its first evaluation")
             let dit = dit
-            return try blocking { try await dit.evaluate(latent, time: time) }
+            return try await dit.evaluate(latent, time: time)
         }
     }
 }
 
 extension AnimaRender.Denoiser: BlockDenoiser {
     /// The velocity itself, at the told time (`AnimaRender.modelTime`): the step is `x += (σᵢ₊₁ − σᵢ) · v`.
-    package func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) throws -> [Float] {
-        try velocity(latent, time: AnimaRender.modelTime(sigma: sigma, solver: solver, first: first))
+    package func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) async throws -> [Float] {
+        try await velocity(latent, time: AnimaRender.modelTime(sigma: sigma, solver: solver, first: first))
     }
 
     package var block: Block { dit.block }

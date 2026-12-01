@@ -5,54 +5,51 @@ import SiliCore
 // **The render's facade**: what a process that renders calls — the app's engine (`WorkerServer`, whose events the app
 // reads through `EngineWorker`), the command line, the checks and the tests.
 //
-// `render` and `renderBatch` block the thread that calls them — over four minutes at 1024² for Krea 2 — and run the
-// render **on the engine queue** (`Engine.file`, static, one render at a time for the whole process). Raising the token
-// stops the render at the next boundary, which throws `EngineError.cancelled`. Both go through `renderBatchOnQueue`, the
-// seam where a family's render runs.
+// `render` and `renderBatch` suspend their caller — over four minutes at 1024² for Krea 2 — and run the render **in the
+// engine's turn** (`Engine.inTurn`, one render at a time for the whole process). Raising the token stops the render at
+// the next boundary, which throws `EngineError.cancelled`. Both go through `renderBatchInTurn`, the seam where a family's
+// render runs.
 //
 // **Same parameters, in the same order**: `(request, [seeds:], model:, [cancellation:], [onProgress:])`. A custom chain
-// enters as a `Model(card:chain:)`. `onProgress` is called on the render thread, synchronously: it must return quickly.
+// enters as a `Model(card:chain:)`. `onProgress` is called by the render's task, synchronously: it must return quickly.
 
 extension Engine {
-    /// **Renders an image. Blocks, and serializes concurrent calls.** **Throws only `EngineError`**.
+    /// **Renders an image, one render at a time in the process.** **Throws only `EngineError`**.
     package func render(_ request: Request, model: Model, cancellation: Cancellation? = nil,
-                        onProgress: (@Sendable (Event) -> Void)? = nil) throws(EngineError) -> Render {
-        try renderBatch(request, seeds: [request.seed], model: model, cancellation: cancellation, onProgress: onProgress)[0]
+                        onProgress: (@Sendable (Event) -> Void)? = nil) async throws(EngineError) -> Render {
+        try await renderBatch(request, seeds: [request.seed], model: model, cancellation: cancellation, onProgress: onProgress)[0]
     }
 
     /// **A batch: the same request under several seeds.** `request.seed` is ignored.
     package func renderBatch(_ request: Request, seeds: [UInt64], model: Model, cancellation: Cancellation? = nil,
-                             onProgress: (@Sendable (Event) -> Void)? = nil) throws(EngineError) -> [Render] {
-        // Called from the engine's own queue (a progress closure), `sync` below would wait for itself for ever.
-        dispatchPrecondition(condition: .notOnQueue(Engine.file))
-        return try EngineError.boundary {
-            try Engine.file.sync { try renderBatchOnQueue(request, seeds: seeds, model: model, cancellation: cancellation,
-                                                          onProgress: onProgress) }
+                             onProgress: (@Sendable (Event) -> Void)? = nil) async throws(EngineError) -> [Render] {
+        try await EngineError.boundary {
+            try await Engine.inTurn { try await renderBatchInTurn(request, seeds: seeds, model: model, cancellation: cancellation,
+                                                                  onProgress: onProgress) }
         }
     }
 
     /// **What a render of `request` on `model` would specialize**, its assets written (`FamilyTraits.prepare`): the
     /// request's own refusals first (`Admission`), then the family's stages at the shapes its render opens them, nothing
-    /// allocated, nothing computed; the ANE's functions first, the longest to compile, each stage's order kept. On the
-    /// engine queue, as a render: no asset is written while a render loads it.
-    package func prepare(_ request: Request, model: Model) throws(EngineError) -> [Preparation] {
-        dispatchPrecondition(condition: .notOnQueue(Engine.file))
-        let all = try EngineError.boundary {
-            try Engine.file.sync {
+    /// allocated, nothing computed; the ANE's functions first, the longest to compile, each stage's order kept. In the
+    /// engine's turn, as a render: no asset is written while a render loads it.
+    package func prepare(_ request: Request, model: Model) async throws(EngineError) -> [Preparation] {
+        let all = try await EngineError.boundary {
+            try await Engine.inTurn {
                 let admitted = try Admission.judge(request, chain: model.chain)
-                return try CoreAI.under { try model.card.family.traits.prepare(request, admitted, model) }
+                return try await CoreAI.under { try model.card.family.traits.prepare(request, admitted, model) }
             }
         }
         return all.filter { $0.unit == .neuralEngine } + all.filter { $0.unit != .neuralEngine }
     }
 
-    /// **The render, on the engine queue**, in this order: the request's own refusals (`Admission`, pure: a request the model
+    /// **The render, in the engine's turn**, in this order: the request's own refusals (`Admission`, pure: a request the model
     /// cannot render is refused for what it is), the preflights (`Preflight`: installed, license, format, no other render,
     /// the shared files hashed once) — all before any computation. Then the family's render runs — one line here, the rest in the family's folder — and
     /// each image it hands over is stamped with what the request, not the family, says of it.
-    func renderBatchOnQueue(_ request: Request, seeds: [UInt64], model: Model, cancellation: Cancellation?,
-                            onProgress: (@Sendable (Event) -> Void)?) throws -> [Render] {
-        dispatchPrecondition(condition: .onQueue(Engine.file))
+    func renderBatchInTurn(_ request: Request, seeds: [UInt64], model: Model, cancellation: Cancellation?,
+                           onProgress: (@Sendable (Event) -> Void)?) async throws -> [Render] {
+        precondition(Engine.holding, "a render outside the engine's turn")
         guard !seeds.isEmpty else { return [] }
         try cancellation.check()
         let admitted = try Admission.judge(request, chain: model.chain)
@@ -72,9 +69,9 @@ extension Engine {
             }
         }
         stages.changed = { tell() }
-        return try CoreAI.under {
+        return try await CoreAI.under {
             let writingStart = Date()
-            let (request, typed) = try written(request, model: model, cancellation: cancellation) { event in
+            let (request, typed) = try await self.written(request, model: model, cancellation: cancellation) { event in
                 if case .stage(let stage, _) = event { stages.begin(stage) }
                 onProgress?(event)
                 tell()
@@ -93,7 +90,7 @@ extension Engine {
                 (render.footprints.stages, render.footprints.neuralEngine) = stages.held()
                 return render
             }
-            let renders = try model.card.family.traits.render(request, admitted, seeds, model, cancellation) { event in
+            let renders = try await model.card.family.traits.render(request, admitted, seeds, model, cancellation) { event in
                 switch event {
                 case .image(let index, let render):
                     onProgress?(.image(index: index, stamped(render)))
@@ -121,7 +118,7 @@ extension Engine {
     /// writer installed, a text that comes back short) is refused before any computation of the family's. Between the
     /// floor and the threshold, a prompt the writer cannot write goes as typed, and the render says so.
     private func written(_ request: Request, model: Model, cancellation: Cancellation?,
-                         emit: (Event) -> Void) throws -> (Request, typed: String?) {
+                         emit: (Event) -> Void) async throws -> (Request, typed: String?) {
         // An edit's instruction goes as typed: the writer would write it out without seeing its pictures.
         guard let short = model.card.family.traits.shortPrompt, request.references.isEmpty else { return (request, nil) }
         let typed = try short.tokens(request.prompt, model)
@@ -137,7 +134,7 @@ extension Engine {
             return try asTyped("No writer is installed: the short prompt is rendered as typed.")
         }
         emit(.stage(.writing, image: 0))
-        let text = try writer.rewrite(request.prompt, instruction: instruction, cancellation: cancellation ?? Cancellation())
+        let text = try await writer.rewrite(request.prompt, instruction: instruction, cancellation: cancellation ?? Cancellation())
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let tokens = try short.tokens(text, model)
         guard tokens >= short.floor else { throw Request.Failure.promptTooShort(tokens: tokens, min: short.floor) }

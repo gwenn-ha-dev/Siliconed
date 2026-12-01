@@ -339,7 +339,10 @@ extension Block {
     }
 
     /// A task done once every copy put on the copier so far is.
-    func marker() -> Task<Void, Never> {
+    func marker() -> Task<Void, Never> { Self.marker(copier) }
+
+    /// A task done once every copy put on `copier` so far is.
+    static func marker(_ copier: DispatchQueue) -> Task<Void, Never> {
         let m = DispatchWorkItem {}
         copier.async(execute: m)
         return Task { await withCheckedContinuation { c in m.notify(queue: .global(qos: .userInitiated)) { c.resume() } } }

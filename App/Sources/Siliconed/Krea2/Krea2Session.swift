@@ -250,7 +250,7 @@ final class Krea2Session {
     /// **One evaluation**: the latent `[16, h, w]` at the told time (`Krea2Transformer.modelTime`) to the velocity, the
     /// reference's `model_out`, into `velocity` (`latent.count` values). `taps`: the boundaries a check reads too (the
     /// session opened with `taps`).
-    func evaluate(_ latent: [Float], time: Float, into velocity: UnsafeMutableBufferPointer<Float>,
+    func evaluate(_ latent: [Float], time: Float, into velocity: inout [Float],
                   taps: Krea2Render.Denoiser.Taps? = nil) async throws {
         let (n, d, c) = (g.image, Self.d, 16)
         precondition(latent.count == c * g.height * g.width && velocity.count == latent.count)
@@ -284,9 +284,11 @@ final class Krea2Session {
         try await block.call("final")
         // `_unpack_latents`: the image rows `[h·w, c·4]` back to `[c, h·2, w·2]`.
         let y = await block.pointer("velocity").assumingMemoryBound(to: Float.self)
-        for i in 0..<h2 { for j in 0..<w2 { for ch in 0..<c { for p1 in 0..<2 { for p2 in 0..<2 {
-            velocity[(ch * g.height + 2 * i + p1) * g.width + 2 * j + p2] = y[(i * w2 + j) * 64 + ch * 4 + p1 * 2 + p2]
-        } } } } }
+        velocity.withUnsafeMutableBufferPointer { v in
+            for i in 0..<h2 { for j in 0..<w2 { for ch in 0..<c { for p1 in 0..<2 { for p2 in 0..<2 {
+                v[(ch * g.height + 2 * i + p1) * g.width + 2 * j + p2] = y[(i * w2 + j) * 64 + ch * 4 + p1 * 2 + p2]
+            } } } } }
+        }
     }
 
     // MARK: - Reading back

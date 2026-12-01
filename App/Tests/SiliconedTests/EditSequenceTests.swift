@@ -73,25 +73,25 @@ final class EditSequenceTests: XCTestCase {
 
     /// Three references pass the count (the request then stops on its 6 steps, which the Turbo has no
     /// schedule for — still before any file); a fourth is refused as such.
-    func testAtMostThreeReferences() {
+    func testAtMostThreeReferences() async {
         XCTAssertEqual(qwen.chain.denoising.maxReferences, 3)
         let reference = image(64, 64)
         var r = Request("replace the cloudy sky with a blue sky", resolution: 512, steps: 6)
         r.references = Array(repeating: reference, count: 3)
-        XCTAssertThrowsError(try Engine().render(r, model: qwen)) {
+        await XCTAssertThrowsErrorAsync(try await Engine().render(r, model: qwen)) {
             XCTAssertEqual($0 as? EngineError, .invalidSteps(steps: 6, allowed: [8]), "\($0)")
         }
         r.references.append(reference)
-        XCTAssertThrowsError(try Engine().render(r, model: qwen)) {
+        await XCTAssertThrowsErrorAsync(try await Engine().render(r, model: qwen)) {
             XCTAssertEqual($0 as? EngineError, .tooManyReferences(count: 4, max: 3), "\($0)")
         }
     }
 
     /// **No img2img**: its pipeline has none. A starting image is refused before any computation,
     /// with a message that says where the image goes instead (image 1, `--ref`).
-    func testImageToImageIsRefusedCleanly() {
+    func testImageToImageIsRefusedCleanly() async {
         let r = Request("a woman posing in a library", resolution: 512, image: image(64, 64))
-        XCTAssertThrowsError(try Engine().render(r, model: qwen)) {
+        await XCTAssertThrowsErrorAsync(try await Engine().render(r, model: qwen)) {
             XCTAssertEqual($0 as? EngineError, .imageToImageUnsupported(model: "qwen-image-2.1"), "\($0)")
             XCTAssertTrue("\($0)".contains("reference 1"), "\($0)")
         }

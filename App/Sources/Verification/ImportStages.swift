@@ -47,7 +47,7 @@ enum ImportStages {
             guard library.isLicenseAccepted(card) else { throw Skip("the license of \(card.id) is not accepted in this library") }
             try trial.acceptLicense(imported.card)
             let request = Request(MemoryStages.prompt, width: invocation.width, height: invocation.height)
-            let expected = try Engine().render(request, model: published), render = try Engine().render(request, model: imported)
+            let expected = try await Engine().render(request, model: published), render = try await Engine().render(request, model: imported)
             let (psnr, _, worst, notFinite) = expected.image.pixels.withUnsafeBufferPointer { imageError(render.image.pixels, $0) }
             report.add(Judge.bound("image PSNR against the published model's", psnr, 50, unit: "dB", above: true,
                                    note: notFinite > 0 ? "\(notFinite) non-finite values" : String(format: "worst pixel %.3g", worst)))

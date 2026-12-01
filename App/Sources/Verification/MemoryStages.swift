@@ -56,7 +56,7 @@ enum MemoryStages {
             }
             let watch = StageWatch()
             let render: Engine.Render
-            do { render = try Engine().render(request, model: model) } catch { watch.stop(); throw error }
+            do { render = try await Engine().render(request, model: model) } catch { watch.stop(); throw error }
             watch.stop()
             // The picture's digest: two renders of one plan give the same one.
             let md5 = render.image.pixels.withUnsafeBytes { Insecure.MD5.hash(data: $0) }.map { String(format: "%02x", $0) }.joined()
@@ -91,17 +91,12 @@ enum MemoryStages {
                 request = .rewrite(text: prompt, instruction: PromptWriterInstructions.instruction(for: family, .rewrite))
             }
             let watch = StageWatch()
-            let stream = writer.write(request)
-            let failure = Mutex<Error?>(nil), tokens = Mutex(0), done = DispatchSemaphore(value: 0)
-            Task.detached {
-                do { for try await event in stream { if case .finished(_, let n) = event { tokens.withLock { $0 = n } } } }
-                catch { failure.withLock { $0 = error } }
-                done.signal()
-            }
-            done.wait()
+            var tokens = 0
+            do {
+                for try await event in writer.write(request) { if case .finished(_, let n) = event { tokens = n } }
+            } catch { watch.stop(); throw error }
             watch.stop()
-            if let error = failure.withLock({ $0 }) { throw error }
-            print("wrote \(tokens.withLock { $0 }) tokens")
+            print("wrote \(tokens) tokens")
             judge(watch.heard, report)
             return report
         }

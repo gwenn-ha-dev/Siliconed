@@ -75,7 +75,7 @@ package enum MossImageStages {
         }
         let program = MossImageDiTProgram(latentHeight: latentEntry.shape[1], latentWidth: latentEntry.shape[2], textLength: entry.shape[0])
         let c = program.config, (h, w) = (program.latentHeight, program.latentWidth)
-        let (velocity, out) = try MossImageRender.probe(map: path, latent: Array(latent), latentHeight: h, latentWidth: w,
+        let (velocity, out) = try await MossImageRender.probe(map: path, latent: Array(latent), latentHeight: h, latentWidth: w,
                                                         text: Array(text), textLength: program.textLength, timestep: timestep[0])
         var boundaries = out
         boundaries["rope"] = program.rope()
@@ -115,7 +115,7 @@ package enum MossImageStages {
               let timestep = goldens.float32("timestep"), let latentEntry = goldens.entries["latent_in"],
               let expected = goldens.float32("model_out") else { throw Skip("\(goldens.path): the evaluation's inputs are missing") }
         let program = MossImageDiTProgram(latentHeight: latentEntry.shape[1], latentWidth: latentEntry.shape[2], textLength: entry.shape[0])
-        let (velocity, _) = try MossImageRender.probe(map: path, latent: Array(latent), latentHeight: program.latentHeight, latentWidth: program.latentWidth,
+        let (velocity, _) = try await MossImageRender.probe(map: path, latent: Array(latent), latentHeight: program.latentHeight, latentWidth: program.latentWidth,
                                                       text: Array(text), textLength: program.textLength, timestep: timestep[0],
                                                       loras: try MossImageRender.recipe(loraPath))
         report.add(Judge.planes("model_out per plane", engine: velocity, oracle: expected, witness: witness?.float32("model_out"),
@@ -135,13 +135,13 @@ package enum MossImageStages {
         let (h, w) = (invocation.height / LatentSpace.flux2.factor, invocation.width / LatentSpace.flux2.factor), rows = 48
         let text = HostTensor([rows, MossImageDiT.Config.published.textDim], floats: Pace.noise(rows * MossImageDiT.Config.published.textDim, seed: 1))
         let loras = try MossImageRender.recipe(try Library.processWide.component(.mossImage, MossImagePublished.turbo))
-        return try Pace.run(invocation, title: "\(model) pace\(compact ? " compact" : "") \(invocation.size)") {
-            let d = try MossImageRender.Denoiser(map: path, loras: loras, latentHeight: h, latentWidth: w, textLength: rows)
+        return try await Pace.run(invocation, title: "\(model) pace\(compact ? " compact" : "") \(invocation.size)") {
+            let d = try await MossImageRender.Denoiser(map: path, loras: loras, latentHeight: h, latentWidth: w, textLength: rows)
             print("\(model) pace: " + d.described)
             d.text = text
             return d
         } evaluate: { d, e, time in
-            try d.velocity(Pace.noise(LatentSpace.flux2.channels * h * w, seed: UInt64(e + 2)), time: 1000 * time)
+            try await d.velocity(Pace.noise(LatentSpace.flux2.channels * h * w, seed: UInt64(e + 2)), time: 1000 * time)
         }
     }
 
@@ -163,10 +163,10 @@ package enum MossImageStages {
         let path = try Library.processWide.component(.mossImage, "vae.safetensors")
         let names = Flux2VAEDecoder.tapNames
         let admitted = try Flux2VAEDecoder.admit(path: path, latentHeight: h, latentWidth: w, budget: MemoryBudget.machineCeiling())
-        let (image, taps) = try blocking {
+        let (image, taps) = try await {
             let decoder = try await Flux2VAEDecoder.open(admitted)
             return try await decoder.pixels(Array(latent), taps: Set(names))
-        }
+        }()
         for name in names {
             guard let expected = goldens.float32(name) else { continue }
             guard let got = taps[name] else { report.add(Judge.missing(name)); continue }
@@ -203,13 +203,13 @@ package enum MossImageStages {
         let ours = MossImageSchedule.sigmas(steps: sigmas.count - 1)
         report.add(Judge.schedule(ours, sigmas))
         report.add(Judge.identical("timesteps", MossImageSchedule.timesteps(ours), timesteps))
-        let denoiser = try MossImageRender.Denoiser(map: path, loras: try MossImageRender.recipe(try Library.processWide.component(.mossImage, MossImagePublished.turbo)),
+        let denoiser = try await MossImageRender.Denoiser(map: path, loras: try MossImageRender.recipe(try Library.processWide.component(.mossImage, MossImagePublished.turbo)),
                                                     latentHeight: height, latentWidth: width, textLength: textEntry.shape[0])
         denoiser.text = HostTensor(textEntry.shape, floats: Array(text))
-        try report.trajectory(reference, steps: sigmas.count - 1, half: half, columns: height * width, name: { "velocity_\($0)" },
+        try await report.trajectory(reference, steps: sigmas.count - 1, half: half, columns: height * width, name: { "velocity_\($0)" },
                           label: { "v_\($0)" }) { step, latent in
             // The render's own call (`RenderLoop`) at our σ, its timestep `MossImageSchedule.timestep`'s, judged above.
-            try denoiser.derivative(latent, sigma: ours[step], solver: .euler, first: step == 0)
+            try await denoiser.derivative(latent, sigma: ours[step], solver: .euler, first: step == 0)
         }
         return report
     }
@@ -225,18 +225,18 @@ package enum MossImageStages {
     ) { invocation in
         let report = Report(title: "\(model) img2img \(invocation.size)")
         let vae = try Library.processWide.component(.mossImage, "vae.safetensors")
-        let reference = try StartImageReference(
+        let reference = try await StartImageReference(
             report, invocation, stem: "moss/goldens-moss-img2img-\(invocation.size)", witness: nil, space: .flux2,
-            schedule: { MossImageSchedule.sigmas(steps: $0) }, encode: { try Flux2VAEEncoder.latent(of: $0, path: vae) })
+            schedule: { MossImageSchedule.sigmas(steps: $0) }, encode: { try await Flux2VAEEncoder.latent(of: $0, path: vae) })
         guard let prompt = try invocation.goldens.manifest("moss/goldens-moss-img2img-\(invocation.size)")["prompt"] as? String else {
             throw Skip("moss/goldens-moss-img2img-\(invocation.size): the prompt is missing")
         }
         let model = try Model.mossImage(in: Library.processWide, card: .mossImage, dit: try invocation.ditMap(ditMap),
                                         encoder: Family.mossImage.encoderMap(.standard))
-        let render = try Engine().render(reference.request(prompt), model: model)
+        let render = try await Engine().render(reference.request(prompt), model: model)
         if let png = invocation.extras["--png"] { try render.png().write(to: URL(fileURLWithPath: png)) }
         let (h, w) = (reference.latentHeight, reference.latentWidth)
-        let decoded = try DecoderSession<Flux2VAEDecoder>(path: vae, latentHeight: h, latentWidth: w).pixels(reference.final)
+        let decoded = try await DecoderSession<Flux2VAEDecoder>(path: vae, latentHeight: h, latentWidth: w).pixels(reference.final)
         reference.judge(report, render, decoded: decoded)
         return report
     }
@@ -262,7 +262,7 @@ package enum MossImageStages {
         let path = try invocation.ditMap(ditMap, compactMap, compact: compact)
         let model = try Model.mossImage(in: library, card: .mossImage, dit: path, encoder: Family.mossImage.encoderMap(variant))
         let started = Date()
-        let render = try Engine().render(Request(prompt, width: invocation.width, height: invocation.height, seed: seed.uint64Value, steps: 8),
+        let render = try await Engine().render(Request(prompt, width: invocation.width, height: invocation.height, seed: seed.uint64Value, steps: 8),
                                          model: model)
         try report.rendered(render, since: started, invocation)
         report.judgePicture(render.image.pixels, expected, compact: compact)

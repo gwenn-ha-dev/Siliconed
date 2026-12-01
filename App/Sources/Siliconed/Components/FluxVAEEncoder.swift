@@ -35,12 +35,13 @@ package enum FluxVAEEncoder {
 
     /// **A picture's latent as the denoiser reads it**, `[16, H/8, W/8]`: the encoder's mean, `normalized`. `image` is
     /// `[3, H, W]` in [−1, 1], each side a multiple of 8.
-    package static func latent(of image: ImageRGB, path: String) throws -> [Float] {
+    package static func latent(of image: ImageRGB, path: String) async throws -> [Float] {
         let budget = MemoryBudget.machineCeiling()
-        let mean = try blocking {
+        let mean: [Float]
+        do {
             let (pass, _) = try await FluxVAEDecoder.vae.open(.encode, path: path, height: image.height, width: image.width, budget: budget)
             defer { await pass.stage.close() }
-            return try await pass.encode(image.pixels)
+            mean = try await pass.encode(image.pixels)
         }
         return normalized(mean)
     }

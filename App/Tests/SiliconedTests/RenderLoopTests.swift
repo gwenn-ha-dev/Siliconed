@@ -41,19 +41,19 @@ final class RenderLoopTests: XCTestCase {
         Model(card: .zImage, chain: try Chain(text: LoopText(), denoising: LoopDenoising(), decoding: LoopDecoding()))
     }
 
-    private func run(seeds: [UInt64]) throws -> (renders: [Engine.Render], events: [Engine.Event]) {
+    private func run(seeds: [UInt64]) async throws -> (renders: [Engine.Render], events: [Engine.Event]) {
         let model = try model(), request = Request("a prompt", width: 64, height: 64, steps: 2)
         let admitted = try Admission.judge(request, chain: model.chain)
         var events: [Engine.Event] = []
-        let renders = try RenderLoop.run(LoopParts.self, request, admitted, seeds: seeds, model: model,
+        let renders = try await RenderLoop.run(LoopParts.self, request, admitted, seeds: seeds, model: model,
                                          cancellation: Self.script.cancellation) { events.append($0) }
         return (renders, events)
     }
 
     /// Two evaluations an image: the second image's DiT gives NaN, the first's and the third's zero.
-    func testANonFiniteLatentIsUnusableAndNotDecoded() throws {
+    func testANonFiniteLatentIsUnusableAndNotDecoded() async throws {
         Self.script.nonFinite = [2, 3]
-        let (renders, events) = try run(seeds: [1, 2, 3])
+        let (renders, events) = try await run(seeds: [1, 2, 3])
         XCTAssertEqual(renders.map(\.seed), [1, 3], "the images that were finite, in their order")
         XCTAssertEqual(Self.script.evaluations, 6, "every image denoised")
         XCTAssertEqual(Self.script.decoderOpened, 1, "one decoder for the batch")
@@ -74,15 +74,15 @@ final class RenderLoopTests: XCTestCase {
     }
 
     /// **The evaluations left**, told before each: this image's and the batch's after it, down to the last.
-    func testTheDiTIsToldTheEvaluationsLeft() throws {
-        _ = try run(seeds: [1, 2, 3])
+    func testTheDiTIsToldTheEvaluationsLeft() async throws {
+        _ = try await run(seeds: [1, 2, 3])
         XCTAssertEqual(Self.script.told, [6, 5, 4, 3, 2, 1])
     }
 
     /// Image 0's times hold the text and the DiT's opening (beside the text, from the tokens on: what is left of it once
     /// the text is done is image 0's denoising); another's, its own denoising and decoding alone.
-    func testImageZerosTimesHoldTheTextAndTheOpening() throws {
-        let (renders, _) = try run(seeds: [1, 2])
+    func testImageZerosTimesHoldTheTextAndTheOpening() async throws {
+        let (renders, _) = try await run(seeds: [1, 2])
         XCTAssertEqual(renders.count, 2)
         let (first, second) = (renders[0].timings, renders[1].timings)
         XCTAssertGreaterThanOrEqual(first.tokenizer, Self.pause)
@@ -96,32 +96,32 @@ final class RenderLoopTests: XCTestCase {
     }
 
     /// A cancellation raised during the denoising stops the loop at its next check: nothing more is evaluated or decoded.
-    func testACancellationStopsTheLoop() throws {
+    func testACancellationStopsTheLoop() async throws {
         let cancellation = Cancellation()
         Self.script.cancellation = cancellation
         Self.script.cancelAt = 2
-        XCTAssertThrowsError(try run(seeds: [1, 2, 3])) { XCTAssertEqual($0 as? EngineError, .cancelled) }
+        await XCTAssertThrowsErrorAsync(try await run(seeds: [1, 2, 3])) { XCTAssertEqual($0 as? EngineError, .cancelled) }
         XCTAssertEqual(Self.script.evaluations, 3)
         XCTAssertEqual(Self.script.decoderOpened, 0)
     }
 
     /// **A cancellation at the batch's last evaluation**: the decoder opened beside it is waited for, not left to open
     /// past the render.
-    func testACancellationAtTheLastEvaluationWaitsForTheDecoderBeside() throws {
+    func testACancellationAtTheLastEvaluationWaitsForTheDecoderBeside() async throws {
         let cancellation = Cancellation()
         Self.script.cancellation = cancellation
         Self.script.cancelAt = 1
         Self.script.decoderPause = 0.2
-        XCTAssertThrowsError(try run(seeds: [1])) { XCTAssertEqual($0 as? EngineError, .cancelled) }
+        await XCTAssertThrowsErrorAsync(try await run(seeds: [1])) { XCTAssertEqual($0 as? EngineError, .cancelled) }
         XCTAssertEqual(Self.script.evaluations, 2)
         XCTAssertEqual(Self.script.decoderOpened, 1, "opened beside the last evaluation, and waited for")
         XCTAssertEqual(Self.script.decoded, 0)
     }
 
     /// Every latent lost at the DiT: the batch fails there, no decoder opened.
-    func testABatchLostAtTheDiTFailsThere() throws {
+    func testABatchLostAtTheDiTFailsThere() async throws {
         Self.script.nonFinite = Set(0..<4)
-        XCTAssertThrowsError(try run(seeds: [1, 2])) { XCTAssertEqual($0 as? EngineError, .nonFiniteImage(stage: .denoising)) }
+        await XCTAssertThrowsErrorAsync(try await run(seeds: [1, 2])) { XCTAssertEqual($0 as? EngineError, .nonFiniteImage(stage: .denoising)) }
         XCTAssertEqual(Self.script.decoderOpened, 0)
     }
 
@@ -138,14 +138,14 @@ final class RenderLoopTests: XCTestCase {
     }
 
     /// Every picture lost at the decoder: each said unusable there, the batch failing at the decoding.
-    func testABatchLostAtTheDecoderFailsThere() throws {
+    func testABatchLostAtTheDecoderFailsThere() async throws {
         Self.script.decodesNaN = true
         var unusable: [(Int, Engine.Stage)] = []
-        XCTAssertThrowsError(try {
-            let model = try model(), request = Request("a prompt", width: 64, height: 64, steps: 2)
-            _ = try RenderLoop.run(LoopParts.self, request, try Admission.judge(request, chain: model.chain), seeds: [1, 2], model: model,
-                                   cancellation: nil) { if case let .unusable(image, stage) = $0 { unusable.append((image, stage)) } }
-        }()) { XCTAssertEqual($0 as? EngineError, .nonFiniteImage(stage: .decoding)) }
+        let model = try model(), request = Request("a prompt", width: 64, height: 64, steps: 2)
+        let admitted = try Admission.judge(request, chain: model.chain)
+        await XCTAssertThrowsErrorAsync(try await RenderLoop.run(LoopParts.self, request, admitted, seeds: [1, 2], model: model, cancellation: nil) {
+            if case let .unusable(image, stage) = $0 { unusable.append((image, stage)) }
+        }) { XCTAssertEqual($0 as? EngineError, .nonFiniteImage(stage: .decoding)) }
         XCTAssertEqual(unusable.map(\.0), [0, 1])
         XCTAssertEqual(unusable.map(\.1), [.decoding, .decoding])
     }
@@ -193,13 +193,13 @@ private struct LoopParts: RenderParts {
         RenderLoopTests.script.tokenized += 1
         return 3
     }
-    mutating func encode(ahead: Stage.Ahead?) throws -> Bool { false }
-    mutating func image(ahead: Stage.Ahead?) throws -> Latent? { nil }
-    func denoiser(height: Int, width: Int, pending: Int) throws -> any RenderDenoiser {
-        Thread.sleep(forTimeInterval: RenderLoopTests.pause)
+    mutating func encode(ahead: Stage.Ahead?) async throws -> Bool { false }
+    mutating func image(ahead: Stage.Ahead?) async throws -> Latent? { nil }
+    func denoiser(height: Int, width: Int, pending: Int) async throws -> any RenderDenoiser {
+        try await Task.sleep(for: .seconds(RenderLoopTests.pause))
         return LoopDiT()
     }
-    func give(_ dit: any RenderDenoiser) throws {}
+    func give(_ dit: any RenderDenoiser) async throws {}
     func prepare(height: Int, width: Int) throws -> [Preparation] {
         XCTAssertEqual(RenderLoopTests.script.tokenized, 1, "prepared after its tokens")
         RenderLoopTests.script.prepared.append("part \(height)×\(width)")
@@ -210,7 +210,8 @@ private struct LoopParts: RenderParts {
 
 private final class LoopDiT: RenderDenoiser {
     func expect(evaluations: Int) { RenderLoopTests.script.told.append(evaluations) }
-    func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) throws -> [Float] {
+    func close() async {}
+    func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) async throws -> [Float] {
         let n = RenderLoopTests.script.evaluations
         RenderLoopTests.script.evaluations += 1
         if RenderLoopTests.script.cancelAt == n { RenderLoopTests.script.cancellation?.cancel() }
@@ -239,3 +240,4 @@ private struct LoopDecoder: LatentDecoder {
         return [Float](repeating: RenderLoopTests.script.decodesNaN ? .nan : 0, count: pixels)
     }
 }
+
