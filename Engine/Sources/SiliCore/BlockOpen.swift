@@ -57,7 +57,8 @@ extension Block {
         let block = Block(d, stage: stage, heights: heights, height: height, unit: o.unit, total: o.total, units: o.units, share: share,
                           key: o.key, arithmetic: o.arithmetic, alone: measured.capacities?[o.arithmetic]?.alone,
                           shareable: d.shareable, neuralRows: o.neuralRows,
-                          copies: o.copies, named: named, signatures: o.signatures, forms: o.forms, groups: o.groups, resolver: o.resolver)
+                          copies: o.copies, named: named, signatures: o.signatures, forms: o.forms, fusions: o.fusions, groups: o.groups,
+                          resolver: o.resolver)
         block.told()
         return block
     }
@@ -79,7 +80,7 @@ extension Block {
         if o.inFlight && o.units > 0 {
             for cut in j.heights.map(\.cut) {
                 for n in [0, o.units - 1, o.units + 1] where n == 0 || (n >= 1 && n < o.total) {
-                    for (_, spec) in steps(d, d.used, neural: n * o.unit, unit: o.unit, cut: cut) {
+                    for (_, spec) in steps(d, d.used, fusions: o.fusions, neural: n * o.unit, unit: o.unit, cut: cut) {
                         nonisolated(unsafe) let m = try module(spec)
                         functions.append(Stage.Function(Functions.name(m, prefix: "block"), unit: .gpu) { m })
                     }
@@ -127,6 +128,7 @@ extension Block {
         let socles: [(height: Height, socle: Result<Stage.Plan, Error>)]
         let budget: Int
         let signatures: [String: Signature]
+        let fusions: [String: Fusion]
         let copies: Set<String>, neuralRows: Set<String>
         let resolver: Resolver
 
@@ -200,7 +202,9 @@ extension Block {
         }
         let resolver = Resolver(d, forms: forms, weights: weightNames, held: heldNames)
         var signatures = modules.mapValues { Signature($0.module) }
-        let tensors = places(d, forms: forms, signatures: signatures, resolver: resolver, unit: units > 0 ? unit : nil)
+        let (fusions, dropped) = try fusing(d, used, resolver: resolver, edges: signatures.filter { $0.key.hasPrefix("edge-") }.map(\.value),
+                                            ane: units > 0)
+        let tensors = places(d, forms: forms, signatures: signatures, resolver: resolver, unit: units > 0 ? unit : nil, dropped: dropped)
         let copies = Set(tensors.compactMap { $0.name.hasPrefix(copy("")) ? String($0.name.dropFirst(copy("").count)) : nil })
         let neuralRows = Set(d.perRow.map(\.name).filter { r in
             tensors.contains { if case .units = $0.place { $0.name == r || $0.name == r + "#0" } else { false } }
@@ -212,7 +216,7 @@ extension Block {
         let cuts: [Int?] = [nil] + [4096, 2048, 1024].filter { d.cuts && $0 < longest }
         var socles: [(height: Height, socle: Result<Stage.Plan, Error>)] = []
         for cut in cuts {
-            let now = steps(d, used, neural: units * unit, unit: unit, cut: cut)
+            let now = steps(d, used, fusions: fusions, neural: units * unit, unit: unit, cut: cut)
             for (name, spec) in now where assets[name] == nil {
                 let m = try module(spec)
                 (modules[name], assets[name]) = ((m, .gpu), Functions.name(m, prefix: "block"))
@@ -233,7 +237,7 @@ extension Block {
         }
         signatures = modules.mapValues { Signature($0.module) }
         return Opening(declaration: d, forms: forms, groups: groups, key: key, arithmetic: arithmetic, unit: unit, units: units, total: total,
-                       inFlight: inFlight, socles: socles, budget: budget, signatures: signatures,
+                       inFlight: inFlight, socles: socles, budget: budget, signatures: signatures, fusions: fusions,
                        copies: copies, neuralRows: neuralRows, resolver: resolver)
     }
 
@@ -292,9 +296,11 @@ extension Block {
     }
 
     /// **The stage's tensors**: each per-row tensor (a stream's two buffers) on the heap, or — where an ANE's step reads
-    /// or writes it, beside a `unit` — a surface the ANE takes a unit at a time; each tensor as declared, or a surface whole
-    /// at the signature's shape where an ANE's step binds it.
-    static func places(_ d: Declaration, forms: [String: Form], signatures: [String: Signature], resolver: Resolver, unit: Int?) -> [Stage.Tensor] {
+    /// or writes it, beside a `unit` — a surface the ANE takes a unit at a time, but those no function binds (`dropped`:
+    /// passed within the GPU's functions, `fusing`); each tensor as declared, or a surface whole at the signature's shape
+    /// where an ANE's step binds it.
+    static func places(_ d: Declaration, forms: [String: Form], signatures: [String: Signature], resolver: Resolver, unit: Int?,
+                       dropped: Set<String> = []) -> [Stage.Tensor] {
         var neuralRows = Set<String>(), neuralTensors: [String: ([Int], NDArray.ScalarType)] = [:], neuralCodes: [String: [Int]] = [:]
         if unit != nil {
             for g in d.groups where forms[g.form]!.shared {
@@ -316,7 +322,7 @@ extension Block {
             }
         }
         var tensors: [Stage.Tensor] = []
-        for r in d.perRow {
+        for r in d.perRow where !dropped.contains(r.name) {
             let bytes = (r.rows ?? d.rows) * r.rowBytes
             func place(_ unit: Int?) -> Stage.Place {
                 if let unit, neuralRows.contains(r.name) {

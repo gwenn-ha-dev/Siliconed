@@ -107,17 +107,27 @@ extension Block {
         if traced { trace(.edge, name, group: ordinal, place: ordinal * Self.places - 1, rows: 0, flops: n, timing) }
     }
 
+    /// **The functions `run` calls**: all of `segments`, or those up to the step named `until`, which must end one.
+    static func segments(_ segments: [Range<Int>], of form: Form, until: String?) -> [Range<Int>] {
+        guard let until, let last = form.steps.firstIndex(where: { $0.name == until }) else { return segments }
+        let kept = segments.filter { $0.lowerBound <= last }
+        precondition(kept.last?.upperBound == last + 1, "\(form.name): \(until) inside a function of the steps after it")
+        return kept
+    }
+
     /// The places of a group's calls (`Stages.Called.place`): far more than its form's steps take.
     static let places = 4096
 
     /// **Group `group` over pass `pass`**: its weights acquired (kept, or the ring's next use), `before` (its edges: a
-    /// modulation), then its form's steps in turn — a step of either unit the ANE's units of the shareable rows (each
-    /// call after the ANE's call before it, and after the GPU's calls before it when the step before was the GPU's) and
-    /// one GPU call past them; a step of the GPU's one call over the pass, every ANE call before it done — two where the
-    /// ANE's next step reads it (`first`): the ANE's first unit, whose whole phase it then runs first, and the rest —; its
-    /// weights released; the streams written swapped. `until`: the steps up to this one only (a pass whose last steps reach nothing:
-    /// the keys of a prefix's last layer); a stream no step wrote is not swapped. `tapped` (the declaration's `tapped`): the
-    /// ANE left, the GPU alone over every row, each step that taps in its tapped form — a check listening inside the group.
+    /// modulation), then its form's functions in turn (`Fusion`, its steps grouped alone or beside the ANE) — a function
+    /// of either unit the ANE's units of the shareable rows, a step a call (each call after the ANE's call before it, and
+    /// after the GPU's calls before it when the function before was the GPU's), and one GPU call past them; a function of
+    /// the GPU's one call over the pass, every ANE call before it done — two where the ANE's next step reads it (`first`):
+    /// the ANE's first unit, whose whole phase it then runs first, and the rest —; its weights released; the streams
+    /// written swapped. `until`: the functions up to the step of that name only, which must end one (a pass whose last
+    /// steps reach nothing: the keys of a prefix's last layer); a stream no step wrote is not swapped. `tapped` (the
+    /// declaration's `tapped`): the ANE left, the GPU alone over every row, each function whose steps tap in its tapped
+    /// form — a check listening inside the group.
     public func run(_ group: String, _ pass: String, until: String? = nil, before: (() async throws -> Void)? = nil,
                     tapped: Bool = false) async throws {
         precondition(!tapped || declaration.tapped, "\(group): tapped, in a block not declared tapped")
@@ -152,7 +162,8 @@ extension Block {
         // The share is sized on the block's largest shareable pass: a smaller pass would give the ANE rows it has not.
         precondition(!shared || neural <= p.shareable!.count, "\(pass): the ANE's \(neural) rows past its \(p.shareable!.count) shareable")
         let tiles = shared ? (0..<units).map { Tile(start: p.rows.lowerBound + $0 * ane, rows: ane) } : []
-        let run = Self.steps(of: form, until: until)
+        let segments = Self.segments(fusions[form.name]!.segments(beside: shared), of: form, until: until)
+        let run = Array(form.steps.enumerated().prefix(segments.last?.upperBound ?? 0))
         let copying = shared && !copies.isEmpty
         let reads = copying ? stretches(g, p, run, until: until) : []
         var copied = copying ? prepare(weights, reads[0]) : nil, stretch = 0
@@ -198,45 +209,51 @@ extension Block {
         do {
             try await before?()
             var afterGPU = true
-            // The first call of the `gpu` step just put on, where it is two (`first`): its rows the ANE's first unit's.
+            // The first call of the `gpu` function just put on, where it is two (`first`): its rows the ANE's first unit's.
             var firstDone: Task<UInt64, Never>? = nil, led = false
-            for (k, (i, s)) in run.enumerated() {
-                if s.unit == .either && shared {
-                    // What the ANE reads of the GPU's: every GPU call before, when the step before was the GPU's.
-                    let gpu = afterGPU ? last : nil
-                    executed(ane: tiles.count * (signatures[Self.neural(g.form, s.name, ane)]?.flops ?? 0))
-                    if afterGPU, let first = firstDone {
-                        // The phase on the ANE's first unit, every step of it, once the GPU's first call is done; its other
-                        // units then, step by step, once the GPU's step is.
-                        for (n, (j, t)) in run[k...].prefix(while: { $0.element.unit == .either }).enumerated() { launch(0, t, j, after: n == 0 ? first : nil) }
-                        (firstDone, led) = (nil, true)
+            for seg in segments {
+                let alone = Self.unit(form, seg) == .gpu, names = form.steps[seg].map(\.name), phase = Self.phase(form, seg.lowerBound)
+                if !alone && shared {
+                    for i in seg {
+                        let s = form.steps[i]
+                        // What the ANE reads of the GPU's: every GPU call before, when the function before was the GPU's.
+                        let gpu = afterGPU && i == seg.lowerBound ? last : nil
+                        executed(ane: tiles.count * (signatures[Self.neural(g.form, s.name, ane)]?.flops ?? 0))
+                        if gpu != nil, let first = firstDone {
+                            // The phase on the ANE's first unit, every step of it, once the GPU's first call is done; its other
+                            // units then, step by step, once the GPU's function is.
+                            for (n, (j, t)) in run[i...].prefix(while: { $0.element.unit == .either }).enumerated() { launch(0, t, j, after: n == 0 ? first : nil) }
+                            (firstDone, led) = (nil, true)
+                        }
+                        for u in tiles.indices where !(led && u == 0) { launch(u, s, i, after: gpu) }
                     }
-                    for u in tiles.indices where !(led && u == 0) { launch(u, s, i, after: gpu) }
-                } else if s.unit == .gpu {
+                } else if alone {
                     let idle = !launched.isEmpty
                     try await drain()
-                    // The ANE has nothing in flight until the GPU's steps are done: the codes of its next stretch copied now.
+                    // The ANE has nothing in flight until the GPU's functions are done: the codes of its next stretch copied now.
                     if copying && idle { copied = copy(after: stretch, weights, reads); stretch += 1 }
                     led = false
                 }
-                let split = Self.first(declaration, form, i, p, neural: neural, unit: ane) != nil
-                for (c, t) in Self.calls(declaration, form, i, p, neural: neural, unit: ane, cut: cut).enumerated() {
-                    let f = Self.gpu(g.form, s.name, t.rows, tapped: tapped && s.taps)
+                let split = Self.first(declaration, form, seg, p, neural: neural, unit: ane) != nil
+                let taps = tapped && form.steps[seg].contains(where: \.taps), fused = fusions[form.name]!.fused[seg].map { ($0, form) }
+                let step = seg.count == 1 ? form.steps[seg.lowerBound] : nil, label = names.joined(separator: "+")
+                for (c, t) in Self.calls(declaration, form, seg, p, neural: neural, unit: ane, cut: cut).enumerated() {
+                    let f = Self.gpu(g.form, names, t.rows, tapped: taps)
                     let n = signatures[f]?.flops ?? 0
                     executed(gpu: n)
-                    let timing = try await encode(f, views(f, start: t.start, group: g, pass: p, step: s, call: [:], neural: false, written: &written), flops: n)
+                    let io = views(f, start: t.start, group: g, pass: p, step: step, fused: fused, call: [:], neural: false, written: &written)
+                    let timing = try await encode(f, io, flops: n)
                     if split && c == 0 { firstDone = timing.done }
                     if shared, case .inFlight = share {
-                        record.append(Timed(kind: s.unit == .either ? .past : .fixed, step: s.name, phase: Self.phase(form, i), rows: t.rows, timing: timing,
+                        record.append(Timed(kind: alone ? .fixed : .past, step: label, phase: phase, rows: t.rows, timing: timing,
                                             flops: n, first: split && c == 0))
                     }
                     if traced {
-                        let alone = s.unit == .gpu
-                        trace(alone ? .fixed : .past, s.name, group: ordinal, place: ordinal * Self.places + 2 * Self.phase(form, i) + (alone ? 1 : 0),
+                        trace(alone ? .fixed : .past, label, group: ordinal, place: ordinal * Self.places + 2 * phase + (alone ? 1 : 0),
                               rows: t.rows, flops: n, timing)
                     }
                 }
-                afterGPU = s.unit == .gpu
+                afterGPU = alone
             }
             try await drain()
         } catch {

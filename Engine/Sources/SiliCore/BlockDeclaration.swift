@@ -82,6 +82,8 @@ extension Block {
             precondition(steps.allSatisfy { $0.body != nil }, "\(name): a step without its body in a form of Flow steps")
             self.init(name, steps: steps, bind: bind) { step, _ in preconditionFailure("\(name).\(step): a Flow step's module before the block opens") }
         }
+        /// Each Flow step's context, by its name, the arguments as the block binds them (`Block.flowing`).
+        var contexts: [String: Aicode.Flow.Context] = [:]
         var shared: Bool { steps.contains { $0.unit == .either } }
         /// Its steps are written in Flow: the engine makes their modules.
         var flows: Bool { steps.contains { $0.body != nil } }

@@ -4,12 +4,13 @@ import SiliCore
 /// **An Anima block, written once** (`CosmosTransformerBlock`; `AnimaCosmosDiT` says the math), in the engine's
 /// vocabulary (`Aicode.Flow`): the engine emits it plain in bf16 on the GPU alone (the Standard, its values rounded where
 /// diffusers' bf16 rounds them: every op of bf16 operands is), or under the guard of f16 (the Compact's, the Standard's
-/// beside the ANE). Seven steps, cut where the attention reads across the rows (`whole`) and where the ANE's steps lie
-/// between the GPU's:
+/// beside the ANE). Seven steps, each what it means; the engine groups them into functions (`Block.fusing`): on the GPU
+/// alone, `pre` + `heads`, then `attention` to `ffn`, cut where the attention reads every key (`whole`); beside the ANE,
+/// where its steps and the GPU's alternate too:
 ///
 ///     pre        either  n₁ = LN(x) · (1 + s₁) + t₁ → q̂, k̂, v = the products of n₁
-///     heads      GPU     k = RoPE(RMS_head(k̂) · γ), by halves, every key before any query reads it
-///     attention  GPU     q = RoPE(RMS_head(q̂) · γ) of the call's rows; o = sdpa(q, K, V, mask) over every row
+///     heads      GPU     q, k = RoPE(RMS_head(q̂, k̂) · γ), by halves, every key before any query reads it
+///     attention  GPU     o = sdpa(q, K, V, mask) over every row
 ///     out        either  x₁ = x + g₁ · W_o(o); n₂ = LN(x₁) · (1 + s₂) + t₂ → ĉq = W_cq(n₂)
 ///     cross      GPU     RMS_head(cq) · γ, sdpa against the prompt's keys
 ///     crossout   either  x₂ = x₁ + g₂ · W_co(o)
@@ -60,15 +61,18 @@ enum AnimaBlock {
                 f.write("v", qkv[2])
             },
             // k the rows first, `[1, rows, heads, hd]`: a call's rows a block of the sequence's, written whole, its heads taken
-            // first inside the attention (measured 19/11 on Z: the same bits, the write twice faster). A step of its own, the
-            // attention reading every key; q, read by its own rows, normed and rotated inside it (written apart with v's
-            // copy, 61 ms a step at 1024² on the mini, 01/12).
+            // first inside the attention (measured 19/11 on Z: the same bits, the write twice faster). A step of its own, every
+            // key written before the attention reads them all; q's norm and RoPE with k's, before the attention's whole read:
+            // done inside the attention, they cost 16 ms a step at 1024² on the mini (01/12), the engine's cut before that
+            // read leaving them on the attention's side, apart from the products'.
             .init("heads", on: .gpu) { f in
+                f.write("q", headsFirst(f, roped(f, "qh", "q_norm")))
                 f.write("k", f.reshape(roped(f, "kh", "k_norm"), [1, f.rows, heads, hd]))
             },
-            .init("attention", on: .gpu, whole: ["k", "v"], bind: ["o": .rows("attended")]) { f in
+            // q bound: the block's product q would take the name first (a weight before a per-row tensor).
+            .init("attention", on: .gpu, whole: ["k", "v"], bind: ["q": .rows("q"), "o": .rows("attended")]) { f in
                 func keys(_ t: String) -> Value { f.transpose(f.rows(t, shape: [1, k, heads, hd]), [0, 2, 1, 3]) }
-                let o = f.attention(headsFirst(f, roped(f, "qh", "q_norm")), keys("k"), keys("v"), mask: f.tensor("mask", [1, k]),
+                let o = f.attention(f.rows("q", shape: [1, heads, f.rows, hd]), keys("k"), keys("v"), mask: f.tensor("mask", [1, k]),
                                     scale: scale, symbol: "sdpa_self")
                 f.write("o", rowsFirst(f, o))
             },

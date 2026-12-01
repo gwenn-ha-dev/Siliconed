@@ -5,12 +5,14 @@ import SiliCore
 import Testing
 
 /// **A block whose form is written in Flow steps** (`Block.Form(_:steps:bind:)`): its steps' modules the engine's, their
-/// arguments told by the block's own binding (`Block.flowing`). One step of either unit over 256 rows of 256 channels:
-/// y = x + g ⊙ (RMS(x) · s) · W, the stream a per-row tensor of two buffers (its factor's other buffer named by the
-/// engine under the guard), g and s tensors read whole (the ANE's surfaces beside it), W a weight of the group's file
-/// laid by its recipe. Plain in bf16 on the GPU; under the guard on the GPU alone and beside the ANE, told 128 rows. Against the
-/// CPU in f64 from the same rounded inputs. The bars, set before they ran, `FlowRun`'s: bf16's rounding through a few
-/// ops, 2 · 10⁻²; the guard's f16, 4 · 10⁻³, beside the ANE as on the GPU alone.
+/// arguments told by the block's own binding (`Block.flowing`), its steps fused by the engine (`Block.fusing`). Two
+/// steps of either unit over 256 rows of 256 channels: n = RMS(x) · s, then y = x + g ⊙ n · W, the stream a per-row
+/// tensor of two buffers (its factor's other buffer named by the engine under the guard), g and s tensors read whole
+/// (the ANE's surfaces beside it), W a weight of the group's file laid by its recipe. On the GPU alone the two steps
+/// are one function, n passed within it and no place of its own; beside the ANE, its functions a step each, n on its
+/// rows, the GPU's rows one function. Plain in bf16 on the GPU; under the guard on the GPU alone and beside the ANE, told
+/// 128 rows. Against the CPU in f64 from the same rounded inputs. The bars, set before they ran, `FlowRun`'s: bf16's
+/// rounding through a few ops, 2 · 10⁻²; the guard's f16, 4 · 10⁻³, beside the ANE as on the GPU alone.
 extension Runs {
     @Test(.enabled(if: metalEnabled))
     func aFlowFormIsWhatItsBodySays() async throws {
@@ -30,7 +32,7 @@ extension Runs {
 
         func run(guarded: Bool, share: Block.Share) async throws -> [Float] {
             let block = try await Block.open(bench.device, Self.flowDeclaration(rows: rows, d: d, guarded: guarded), files: [file], budget: 1 << 40, share: share)
-            defer { block.close() }
+            defer { await block.close() }
             for (name, values) in [("gate", gate), ("scale", scale)] {
                 let t = await block.pointer(name)
                 for c in 0..<d {
@@ -77,13 +79,14 @@ extension Runs {
         #expect(e0 < 2e-2 && e1 < 4e-3 && e2 < 4e-3, "plain \(e0), alone \(e1), beside \(e2)")
     }
 
-    /// One step `mix` of either unit, the stream x (two buffers; under the guard with its factor's), the tensors g and s,
-    /// W `[in, out]` as the group's recipe lays it (bf16 plain, f16 under the guard with its target).
+    /// Two steps of either unit, `norm` and `mix`, the stream x (two buffers; under the guard with its factor's), n, the
+    /// tensors g and s, W `[in, out]` as the group's recipe lays it (bf16 plain, f16 under the guard with its target).
     static func flowDeclaration(rows: Int, d: Int, guarded: Bool) -> Block.Declaration {
         let e: NDArray.ScalarType = guarded ? .float16 : .bfloat16
         var b = Block.Declaration("run-flow-block", rows: rows)
         b.emission = guarded ? .guarded(neural: false) : .plain(.bf16)
         b.perRow = [.init("x", width: d, e, next: "y", factor: guarded ? "x_factor" : nil)]
+        b.perRow.append(.init("n", width: d, e))
         if guarded { b.perRow.append(.init("x_factor", width: 1, .float16, next: "y_factor")) }
         b.tensors = [Stage.Tensor("gate", bytes: d * Layout.element(e)), Stage.Tensor("scale", bytes: d * Layout.element(e))]
         var weights: [Weights.Entry] = [("w", "L.w", guarded ? .halfTransposed : .bfloatTransposed)]
@@ -91,11 +94,10 @@ extension Runs {
         b.groups = [Block.Group("L", form: "mix", weights: weights)]
         b.cycle = ["L"]
         b.passes = [Block.Pass("p", rows: 0..<rows, shareable: 0..<rows)]
-        b.forms = [Block.Form("mix", steps: [.init("mix") { f in
-            let x = f.rows("x")
-            let n = f.modulate(f.rmsNorm(x, eps: 1e-6), scale: f.tensor("scale", [1, 1, d]), shift: nil)
-            f.write("y", f.update(x, plus: f.product(n, "w"), gate: f.tensor("gate", [1, 1, d])))
-        }])]
+        b.forms = [Block.Form("mix", steps: [
+            .init("norm") { f in f.write("n", f.modulate(f.rmsNorm(f.rows("x"), eps: 1e-6), scale: f.tensor("scale", [1, 1, d]), shift: nil)) },
+            .init("mix") { f in f.write("y", f.update(f.rows("x"), plus: f.product(f.rows("n"), "w"), gate: f.tensor("gate", [1, 1, d]))) },
+        ])]
         return b
     }
 }

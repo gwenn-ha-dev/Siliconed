@@ -62,6 +62,7 @@ extension Block {
                 }
             }
             let steps = Dictionary(uniqueKeysWithValues: form.steps.map { ($0.name, $0) })
+            flowing.forms[i].contexts = contexts
             flowing.forms[i].module = { [contexts] name, build in
                 guard let step = steps[name], let body = step.body else { preconditionFailure("\(form.name): no Flow step \(name)") }
                 return try Aicode.Flow.module(rows: build.rows, emission: build.neural ? .guarded(neural: true) : emission,

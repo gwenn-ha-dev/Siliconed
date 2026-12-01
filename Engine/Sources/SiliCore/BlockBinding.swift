@@ -73,12 +73,20 @@ extension Block {
         return "\(name)#\(next ? 1 - c : c)"
     }
 
-    /// The views of function `f`'s arguments and results over rows from `start` (the ANE's: surfaces), but those of `skip`.
-    func views(_ f: String, start: Int, group: Group?, pass: Pass?, step: Step?, call: [String: Bind], neural: Bool,
-               skip: Set<String> = [], written: inout Set<String>) -> (inputs: [String: View], outputs: [(String, View)]) {
+    /// The views of function `f`'s arguments and results over rows from `start` (the ANE's: surfaces), but those of `skip`;
+    /// a fused function's (`fused`, of its form's steps), each bound as its step binds it (`Fusion.Bound`).
+    func views(_ f: String, start: Int, group: Group?, pass: Pass?, step: Step?, fused: (Fusion.Fused, Form)? = nil, call: [String: Bind],
+               neural: Bool, skip: Set<String> = [], written: inout Set<String>) -> (inputs: [String: View], outputs: [(String, View)]) {
         let sig = signatures[f]!, outputs = Set(sig.outputs.map(\.0))
+        func target(_ arg: String, input: Bool) -> Target {
+            guard let (fused, form) = fused else {
+                return resolver.resolve(arg, input: input, shadowed: input && outputs.contains(arg), group: group, pass: pass, step: step, call: call)
+            }
+            guard let b = (input ? fused.inputs : fused.outputs)[arg] else { preconditionFailure("\(f).\(arg): bound by no step") }
+            return resolver.resolve(b.local, input: input, shadowed: b.shadowed, group: group, pass: pass, step: form.steps[b.step], call: call)
+        }
         func view(_ arg: String, _ shape: [Int], _ type: NDArray.ScalarType, input: Bool) -> View {
-            switch resolver.resolve(arg, input: input, shadowed: input && outputs.contains(arg), group: group, pass: pass, step: step, call: call) {
+            switch target(arg, input: input) {
             case .weight(let w):
                 // Codes the ANE reads from its copy; a weight of the same name in f16 (another form's) as it lies.
                 if neural && type == .int8 && copies.contains(w) { return stage.neuralView(Self.copy(w), shape, type) }
