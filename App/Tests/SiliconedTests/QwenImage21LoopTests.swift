@@ -49,7 +49,7 @@ final class QwenImage21LoopTests: XCTestCase {
     /// passes bound to their own keys, tables and modulation, the ANE's gains tensors in the shared forms only.
     func testTheDeclarationOfEachArithmetic() {
         let g = Loop.Geometry(QwenImage21DiT.Sequence(text: 19, height: 32, width: 32))
-        for (arithmetic, form) in [(Arithmetic.standard, "bfloat"), (.shared(.codes, .gpu), "shared"), (.shared(.codes, .inFlight), "shared"),
+        for (arithmetic, form) in [(Arithmetic.file(codes: false, .gpu), "bfloat"), (.shared(.codes, .gpu), "shared"), (.shared(.codes, .inFlight), "shared"),
                                    (.shared(.half, .inFlight), "shared")] {
             let shared = form == "shared"
             let d = Loop.declaration(g, arithmetic)
@@ -78,7 +78,7 @@ final class QwenImage21LoopTests: XCTestCase {
         let g = Loop.Geometry(QwenImage21DiT.Sequence(text: 19, height: 32, width: 32))
         let every = Dictionary(uniqueKeysWithValues: (F.outerLoRA() + F.layerLoRA(0)).map { ($0.name, 32) })
         for ranks in [F.Ranks(), every] {
-            for arithmetic in [Arithmetic.standard, .shared(.codes, .gpu), .shared(.codes, .inFlight), .shared(.half, .inFlight)] {
+            for arithmetic in [Arithmetic.file(codes: false, .gpu), .shared(.codes, .gpu), .shared(.codes, .inFlight), .shared(.half, .inFlight)] {
                 let d = Loop.declaration(g, arithmetic, ranks: ranks)
                 let path = Loop.path(arithmetic)
                 for step in d.forms[0].steps {

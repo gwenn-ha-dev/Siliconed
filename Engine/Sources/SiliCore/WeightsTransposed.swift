@@ -85,6 +85,22 @@ extension Weights {
         }
     }
 
+    /// **`count` bf16 rounded to nearest in f16**, on every core, by eights (`halves`; the tail one at a time): the ANE's copy
+    /// of a float product the GPU reads in bf16 (`Block.copy`).
+    public static func halves(_ from: UnsafePointer<UInt16>, count: Int, into to: UnsafeMutablePointer<UInt16>) async {
+        let chunk = 1 << 18, chunks = (count + chunk - 1) / chunk
+        nonisolated(unsafe) let (f, t) = (from, to)
+        await everyCore(chunks) { c in
+            let (i0, i1) = (c * chunk, min((c + 1) * chunk, count))
+            var i = i0
+            while i + 8 <= i1 {
+                UnsafeMutableRawPointer(t + i).storeBytes(of: halves(UnsafeRawPointer(f + i).loadUnaligned(as: SIMD8<UInt16>.self)), as: SIMD8<UInt16>.self)
+                i += 8
+            }
+            while i < i1 { t[i] = Float16(Float(bitPattern: UInt32(f[i]) << 16)).bitPattern; i += 1 }
+        }
+    }
+
     /// Eight bf16 rounded to nearest in f16 (widened to f32, exact, then narrowed: one `fcvtn`), as bits.
     @inline(__always) static func halves(_ b: SIMD8<UInt16>) -> SIMD8<UInt16> {
         let wide = unsafeBitCast(SIMD8<UInt32>(truncatingIfNeeded: b) &<< 16, to: SIMD8<Float>.self)

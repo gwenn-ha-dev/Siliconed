@@ -23,7 +23,16 @@ extension Block {
             return declared
         }
         guard let emission = declared.emission else { throw Failure("\(declared.name): forms of Flow steps and no emission declared") }
-        let d = try told(declared, emission: emission, files: files)
+        var d = try told(declared, emission: emission, files: files)
+        // The ANE beside a plain GPU: its side what the guard tells of the same steps, its weights its own where they differ
+        // — where the engine tells them: the per-row tensors in the GPU's element the steps' values.
+        var neuralWeights: [String: String] = [:]
+        if case .plain(let e) = emission, d.used.contains(where: { $0.flows && $0.shared }),
+           !declared.perRow.contains(where: { !$0.values && Aicode.Flow.scalarElement($0.type) == e }),
+           let b = try beside(d, try told(declared, emission: .guarded(neural: false), files: files), files: files) {
+            (d, neuralWeights) = b
+        }
+        let (neuralNames, neuralCopies) = (neuralWeights, d.neuralCopies)
         var weights: [String: [String: Aicode.Flow.Argument]] = [:], names: [String: Set<String>] = [:], held: [String: Set<String>] = [:]
         func laid(_ entries: [Weights.Entry], prefix: String = "") throws -> [String: Aicode.Flow.Argument] {
             var all: [String: Aicode.Flow.Argument] = [:]
@@ -66,14 +75,101 @@ extension Block {
                 }
             }
             let steps = Dictionary(uniqueKeysWithValues: form.steps.map { ($0.name, $0) })
+            var neural = contexts, beside: (@Sendable (String, Build.Beside) -> Aicode.Flow.Context)? = nil
+            if d.beside {
+                let perRow = resolver.perRow
+                /// A mixed tensor's factor on the ANE's rows, its stream's other buffer's where it is read so.
+                @Sendable func factor(_ r: Rows, next: Bool) -> String? { r.neuralFactor.map { f in next ? perRow[f]?.next ?? f : f } }
+                for step in form.steps where step.unit == .either {
+                    let gpu = contexts[step.name]!
+                    neural[step.name] = Aicode.Flow.Context { name, use in
+                        switch resolver.resolved(name, input: use.input, group: group, pass: pass, step: step, call: [:]) {
+                        case .rows(let t, let next, let whole)?:
+                            guard let r = perRow[t], r.mixed else { return gpu.argument(name, use) }
+                            return .rows(width: r.width, element: .f16, count: r.rows ?? rows, whole: whole, factor: factor(r, next: next))
+                        case .tensor(let t, _)?:
+                            guard case .plain(let lies) = emission else { return gpu.argument(name, use) }
+                            return tensors[t].map { .tensor(bytes: $0, lies: lies) }
+                        case .weight(let w)? where neuralCopies[form.name]?.contains(w) == true:
+                            guard case .weight(let shape, _, let transposed)? = gpu.argument(name, use) else { return nil }
+                            return .weight(shape: shape, element: .f16, transposed: transposed)
+                        case .weight(let w)?:
+                            return neuralNames[w].flatMap { laidOut[group.name]?[$0] ?? laidOut[""]?[$0] } ?? gpu.argument(name, use)
+                        default:
+                            return gpu.argument(name, use)
+                        }
+                    }
+                }
+                beside = { [contexts] name, b in
+                    let gpu = contexts[name]!, step = steps[name]!
+                    return Aicode.Flow.Context(gpu.argument) { arg in
+                        guard case .rows(let t, _, _)? = resolver.resolved(arg, input: true, group: group, pass: pass, step: step, call: [:]),
+                              let r = perRow[t], r.mixed else { return nil }
+                        return Aicode.Flow.Beside(rows: b.rows, whole: b.whole, factored: r.neuralFactor != nil)
+                    }
+                }
+            }
             flowing.forms[i].contexts = contexts
-            flowing.forms[i].module = { [contexts] name, build in
+            flowing.forms[i].beside = beside
+            flowing.forms[i].module = { [contexts, neural, beside] name, build in
                 guard let step = steps[name], let body = step.body else { preconditionFailure("\(form.name): no Flow step \(name)") }
+                let context = build.neural ? neural[name]! : build.beside.flatMap { b in beside?(name, b) } ?? contexts[name]!
                 return try Aicode.Flow.module(rows: build.rows, emission: build.neural ? .guarded(neural: true) : emission,
-                                              tapped: build.tapped, context: contexts[name]!) { try body($0) }
+                                              tapped: build.tapped, context: context) { try body($0) }
             }
         }
         return flowing
+    }
+
+    /// **The ANE's side beside a plain GPU** (`Declaration.beside`): `gpu` told in the plain emission, `ane` the same
+    /// steps told under the guard. Each per-row tensor a step of either unit reads or writes mixed, its ANE's rows under
+    /// the factor the guard tells (its factor a tensor of its own); each weight whose recipe the guard tells otherwise —
+    /// a gain in f16 — read beside the GPU's as `ane.<name>`, a target the guard alone tells added; a float product, bf16
+    /// `[in, out]` on the GPU, from the ANE's copy in f16 (`neuralCopies`). Nil where the ANE would read bf16, or a low-rank
+    /// path.
+    static func beside(_ gpu: Declaration, _ ane: Declaration, files: [SafeTensors]) throws -> (Declaration, [String: String])? {
+        // A low-rank path (`<product>_down`, `_up`) is written for the GPU's format alone: balanced for f16 it is not.
+        let names = Set(gpu.tensors.map(\.name))
+        if names.contains(where: { $0.hasSuffix("_down") && names.contains(String($0.dropLast(5)) + "_up") }) { return nil }
+        // What the ANE reads is f16 or codes: per-row tensors the steps' values (their element the engine's), weights
+        // whose recipe their use tells.
+        let told = Dictionary(uniqueKeysWithValues: ane.perRow.map { ($0.name, $0) })
+        guard ane.touched.allSatisfy({ told[$0]?.type == .float16 }) else { return nil }
+        let read = (ane.residents + ane.groups.flatMap(\.weights)).filter { ane.neuralWeights.contains($0.name) }
+        for (file, entries) in try Stage.byFile(read, files) {
+            if try Weights.layout(entries, in: file).contains(where: { $0.type == .bfloat16 || $0.type == .float32 }) { return nil }
+        }
+        var d = gpu, renamed: [String: String] = [:], copies: [String: Set<String>] = [:]
+        for i in d.perRow.indices where ane.touched.contains(d.perRow[i].name) {
+            guard let a = told[d.perRow[i].name], d.perRow[i].type != .float16 else { continue }
+            d.perRow[i].mixed = true
+            d.perRow[i].neuralFactor = a.factor
+            if let f = a.factor, !d.perRow.contains(where: { $0.name == f }), let r = told[f] { d.perRow.append(r) }
+        }
+        func merged(_ mine: [Weights.Entry], _ theirs: [Weights.Entry], form: String = "") -> [Weights.Entry]? {
+            var all = mine
+            for e in theirs {
+                guard let m = mine.first(where: { $0.name == e.name }) else { all.append(e); continue }
+                if m.key == e.key && m.recipe == e.recipe { continue }
+                // A float product: the ANE's copy of the GPU's `[in, out]`, rounded to f16.
+                if !form.isEmpty, m.key == e.key, e.recipe == .halfTransposed, m.recipe == .bfloatTransposed {
+                    copies[form, default: []].insert(e.name)
+                    continue
+                }
+                if case .halfTransposed = e.recipe { return nil }
+                renamed[e.name] = "ane.\(e.name)"
+                all.append(("ane.\(e.name)", e.key, e.recipe))
+            }
+            return all
+        }
+        guard let residents = merged(d.residents, ane.residents) else { return nil }
+        d.residents = residents
+        for i in d.groups.indices {
+            guard let w = merged(d.groups[i].weights, ane.groups[i].weights, form: d.groups[i].form) else { return nil }
+            d.groups[i].weights = w
+        }
+        (d.beside, d.neuralCopies) = (true, copies)
+        return (d, renamed)
     }
 
     /// **A weight's recipe by its use** (`Recipe.used`) in a GPU's format of `element` (`guarded`: f16 under the guard): a
@@ -141,6 +237,7 @@ extension Block {
             var uses: [String: Aicode.Flow.Use] = [:]
             var factors: [String: Bool] = [:]
             var targets: [String: [[String]]] = [:]
+            var touched = Set<String>(), neuralWeights = Set<String>()
             var failures: [String] = []
         }
         let told = Told()
@@ -170,6 +267,7 @@ extension Block {
                         switch resolver.resolved(name, input: use.input, group: group, pass: pass, step: step, call: [:]) {
                         case .rows(let t, let next, let all)?:
                             guard let r = resolver.perRow[t] else { return nil }
+                            if step.unit == .either { told.touched.insert(t) }
                             var factor = r.factor.map { f in next ? resolver.perRow[f]?.next ?? f : f }
                             if r.values && guarded {
                                 if case .written(let kept) = use {
@@ -190,6 +288,7 @@ extension Block {
                             return tensors[t].map { .tensor(bytes: $0) }
                         case .weight(let w)?:
                             guard let e = group.weights.first(where: { $0.name == w }) ?? residents.first(where: { $0.name == w }) else { return nil }
+                            if step.unit == .either { told.neuralWeights.insert(w) }
                             if let u = told.uses[w], u != use { told.failures.append("\(w): a weight read by \(u) and by \(use)") }
                             told.uses[w] = use
                             do {
@@ -218,6 +317,7 @@ extension Block {
         }
         try trace(frozen: false)
         try trace(frozen: true)
+        (d.touched, d.neuralWeights) = (told.touched, told.neuralWeights)
 
         // The per-row tensors told: each factor beside its tensor, a stream's beside its other buffer.
         for i in d.perRow.indices where d.perRow[i].values {

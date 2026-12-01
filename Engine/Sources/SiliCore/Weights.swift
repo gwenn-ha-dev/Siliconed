@@ -202,6 +202,12 @@ public enum Weights {
                 for name in products {
                     guard let w = placed[name] else { preconditionFailure("\(e.name): no \(name) read before") }
                     guard let scales = placed[name + "_scale"] else {
+                        if w.type == .bfloat16 && w.shape.count == 2 {
+                            // bf16 `[in, out]` the ANE reads from its copy in f16 (`Block.copy`): its largest so rounded.
+                            e0 = min(e0, await target16(bfloat: UnsafePointer(arena.pointer(w.offset).assumingMemoryBound(to: UInt16.self)),
+                                                        count: w.shape.reduce(1, *), k: w.shape[0]))
+                            continue
+                        }
                         precondition(w.type == .float16 && w.shape.count == 2, "\(e.name): \(name) neither codes nor f16 [in, out]")
                         e0 = min(e0, await target16(weights: UnsafePointer(arena.pointer(w.offset).assumingMemoryBound(to: Float16.self)),
                                                     count: w.shape.reduce(1, *), k: w.shape[0]))
@@ -312,6 +318,12 @@ public enum Weights {
     public static func target16(weights w: UnsafePointer<Float16>, count: Int, k: Int) async -> Double {
         let top = max(Double(Float16(bitPattern: await largestMagnitude(UnsafeRawPointer(w).assumingMemoryBound(to: UInt16.self), count: count))), 0x1p-14)
         return Foundation.log2(65504 / (Double(k) * top)).rounded(.down)
+    }
+
+    /// The same of bf16 weights rounded to f16 (rounding keeps the largest the largest).
+    public static func target16(bfloat w: UnsafePointer<UInt16>, count: Int, k: Int) async -> Double {
+        let top = Float16(Float(bitPattern: UInt32(await largestMagnitude(w, count: count)) << 16))
+        return Foundation.log2(65504 / (Double(k) * max(Double(top), 0x1p-14))).rounded(.down)
     }
 
     /// The largest of `count` f16 magnitudes, as bits (sign cleared; past 0x7bff, an ∞ or a NaN), on every core.

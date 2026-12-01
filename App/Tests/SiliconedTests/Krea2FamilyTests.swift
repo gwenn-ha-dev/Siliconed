@@ -68,7 +68,7 @@ final class Krea2FamilyTests: XCTestCase {
             }
         }
         for ranks in [[:], ["wq": 32, "down": 32]] as [[String: Int]] {
-            let standard = Krea2Session.declaration(g, .standard, ranks: ranks, taps: true)
+            let standard = Krea2Session.declaration(g, .file(codes: false, .gpu), ranks: ranks, taps: true)
             XCTAssertFalse(standard.forms.contains { $0.steps.contains { $0.unit == .either } })
             for e in standard.residents + standard.groups.flatMap({ $0.weights }) { XCTAssertTrue(free(e.recipe), "the Standard's \(e.name): \(e.recipe)") }
             let fusion = Krea2Fusion.declaration(palier: 512, ranks: ["layerwise": ranks, "refiner": ranks])
@@ -89,16 +89,16 @@ final class Krea2FamilyTests: XCTestCase {
     func testTheDeclarationIsWritten() throws {
         let g = Krea2Session.Geometry(latentHeight: 64, latentWidth: 64, text: 37)
         XCTAssertEqual(g.keys, 1024 + 512)
-        for arithmetic in [Arithmetic.standard, .shared(.codes, .gpu), .shared(.half, .inFlight)] {
+        for arithmetic in [Arithmetic.file(codes: false, .gpu), .shared(.codes, .gpu), .shared(.half, .inFlight)] {
             let ranks = ["wq": 32, "down": 32]
             let d = Krea2Session.declaration(g, arithmetic, ranks: ranks, taps: true)
             XCTAssertTrue(d.tapped)
             XCTAssertEqual(d.groups.map(\.name), Krea2Session.blocks)
             XCTAssertEqual(d.cycle, Krea2Session.blocks)
             XCTAssertEqual(d.passes.map(\.rows), [0..<(1024 + 37)])
-            XCTAssertEqual(d.perRow.first { $0.name == "x" }?.factor, arithmetic == .standard ? nil : "x_factor")
+            XCTAssertEqual(d.perRow.first { $0.name == "x" }?.factor, arithmetic.shared ? "x_factor" : nil)
             let form = d.forms[0]
-            XCTAssertEqual(form.steps.filter(\.taps).map(\.name), arithmetic == .standard ? ["post"] : ["out", "ffn"])
+            XCTAssertEqual(form.steps.filter(\.taps).map(\.name), arithmetic.shared ? ["out", "ffn"] : ["post"])
             for step in form.steps {
                 for tapped in [false, true] {
                     let m = try form.module(step.name, Block.Build(rows: 1088, tapped: tapped && step.taps))

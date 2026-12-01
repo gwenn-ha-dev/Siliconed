@@ -22,7 +22,8 @@ import Testing
             }
         }
         t += ["q_norm", "k_norm"].map { ("L.\($0).weight", "BF16", [w / heads], [UInt8](repeating: 0, count: w / heads * 2)) }
-        return try SafeTensors(safetensors(codes ? "told-codes.safetensors" : "told.safetensors", t))
+        // A file a call: the suite's tests run in parallel, one's file rewritten under another's reading of it.
+        return try SafeTensors(safetensors("told-\(codes ? "codes" : "bf16")-\(UUID().uuidString).safetensors", t))
     }
 
     static let weights = ["q", "k", "v", "o", "q_norm", "k_norm"]

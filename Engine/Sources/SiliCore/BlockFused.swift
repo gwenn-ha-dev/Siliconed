@@ -259,7 +259,8 @@ extension Block {
     static func fusedModule(_ f: Form, _ steps: Range<Int>, _ fused: Fusion.Fused, emission: Aicode.Flow.Emission, build: Build) throws -> Aicode.Module {
         try Aicode.Flow.fused(rows: build.rows, emission: emission, parts: steps.enumerated().map { k, j in
             let s = f.steps[j]
-            return Aicode.Flow.Part(context: f.contexts[s.name]!, tapped: build.tapped && s.taps, names: fused.names[k]) { try s.body!($0) }
+            let context = build.beside.flatMap { b in f.beside?(s.name, b) } ?? f.contexts[s.name]!
+            return Aicode.Flow.Part(context: context, tapped: build.tapped && s.taps, names: fused.names[k]) { try s.body!($0) }
         })
     }
 }

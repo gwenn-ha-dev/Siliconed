@@ -186,6 +186,7 @@ extension Block {
             for s in f.steps where s.unit == .either { modules[neural(f.name, s.name, unit)] = (try f.module(s.name, Build(rows: unit, neural: true)), .neuralEngine) }
         }
         modules.merge(try edges(d)) { $1 }
+        if units > 0 { modules.merge(conversions(d, unit: unit)) { $1 } }
         var assets: [String: String] = [:]
         for (name, m) in modules { assets[name] = try Functions.named(m.module, prefix: "block") }
 
@@ -255,7 +256,10 @@ extension Block {
     /// **A block's arithmetic** (`ThisMac.capacities`): what the ANE reads — the Compact's codes, or f16 weights. One
     /// Mac's capacities hold for every block of one arithmetic, whatever its model or size.
     static func arithmetic(_ d: Declaration) -> String {
-        d.groups.contains { $0.weights.contains { $0.recipe == .codes } } ? "codes" : "f16"
+        let ane = d.groups.contains { $0.weights.contains { $0.recipe == .codes } } ? "codes" : "f16"
+        // Beside a GPU in another format, its rate against that GPU's.
+        guard d.beside, case .plain(let e)? = d.emission else { return ane }
+        return ane + "/" + (e == .bf16 ? "bf16" : "\(e)")
     }
 
     /// **The ANE's unit, by arithmetic**: the rows of one call of an ANE function, the share counted in them — 512 on
@@ -269,7 +273,7 @@ extension Block {
     /// one measured cycle a unit, in a block's first run on a Mac, would decide the unit of every block of its arithmetic
     /// after — tried so, the first to run left it at 1024, the other at 9.57 s.
     static func neuralUnit(_ arithmetic: String, shareable: Int) -> Int {
-        arithmetic == "codes" || shareable < 2 * 1024 ? 512 : 1024
+        arithmetic.hasPrefix("codes") || shareable < 2 * 1024 ? 512 : 1024
     }
 
     /// **The ANE's rows `rows`, counted in units of `unit`**: the nearest whole count, the ANE and the GPU each at least
@@ -301,7 +305,7 @@ extension Block {
     /// where an ANE's step binds it.
     static func places(_ d: Declaration, forms: [String: Form], signatures: [String: Signature], resolver: Resolver, unit: Int?,
                        dropped: Set<String> = []) -> [Stage.Tensor] {
-        var neuralRows = Set<String>(), neuralTensors: [String: ([Int], NDArray.ScalarType)] = [:], neuralCodes: [String: [Int]] = [:]
+        var neuralRows = Set<String>(), neuralTensors: [String: ([Int], NDArray.ScalarType)] = [:], neuralCodes: [String: ([Int], Int)] = [:]
         if unit != nil {
             for g in d.groups where forms[g.form]!.shared {
                 for p in d.passes where p.shareable != nil && p.serves(forms[g.form]!) {
@@ -314,7 +318,7 @@ extension Block {
                                 precondition(row == nil, "\(s.name).\(arg): a row of \(t), which the ANE reads whole")
                                 neuralTensors[t] = (shape, type)
                             case .weight(let w):
-                                if type == .int8 { neuralCodes[w] = shape }
+                                if type == .int8 || d.copied(g.form, w) { neuralCodes[copied(w, half: type != .int8)] = (shape, Layout.element(type)) }
                             }
                         }
                     }
@@ -335,9 +339,10 @@ extension Block {
             guard let (shape, type) = neuralTensors[t.name] else { tensors.append(t); continue }
             tensors.append(Stage.Tensor(t.name, surface: shape, element: Layout.element(type)))
         }
-        // The ANE's copy of the codes its functions read, `[1, in, out]`: one each, rewritten while the ANE is idle (`copy`).
-        for (w, shape) in neuralCodes.sorted(by: { $0.key < $1.key }) {
-            tensors.append(Stage.Tensor(copy(w), surface: shape, element: 1))
+        // The ANE's copy of the codes its functions read, `[1, in, out]`, and of the float products beside a GPU in another
+        // format, f16 `[in, out]`: one each, rewritten while the ANE is idle (`copy`).
+        for (w, (shape, element)) in neuralCodes.sorted(by: { $0.key < $1.key }) {
+            tensors.append(Stage.Tensor(copy(w), surface: shape, element: element))
         }
         return tensors
     }

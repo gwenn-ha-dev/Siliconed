@@ -343,15 +343,33 @@ import Testing
         let codes: [[C]] = [[C(kind: .neural, step: "ffn", phase: 0, rows: 2048, seconds: 3.84),
                          C(kind: .past, step: "ffn", phase: 0, rows: 2108, seconds: 6.60),
                          C(kind: .fixed, step: "heads", phase: 1, rows: 4156, seconds: 3.15)]]
-        let m1 = Block.zeroAgainstBest(codes, measured: 2048, unit: 512, shareable: 4096, alone: nil)
+        func cycle(_ r: [[C]]) -> Double { Block.predicted(r, measured: 2048, rows: 2048, unit: 512) }
+        let m1 = Block.zeroAgainstBest(codes, measured: 2048, seconds: cycle(codes), unit: 512, shareable: 4096, alone: nil)
         #expect(abs(m1.zero - 9.656) < 0.001 && abs(m1.best - 8.147) < 0.001)
         let bf16: [[C]] = [[C(kind: .neural, step: "ffn", phase: 0, rows: 2048, seconds: 6.55),
                             C(kind: .past, step: "ffn", phase: 0, rows: 2048, seconds: 2.93),
                             C(kind: .fixed, step: "heads", phase: 1, rows: 4096, seconds: 1.00)]]
-        let m5 = Block.zeroAgainstBest(bf16, measured: 2048, unit: 1024, shareable: 4096, alone: nil)
+        let m5 = Block.zeroAgainstBest(bf16, measured: 2048, seconds: cycle(bf16), unit: 1024, shareable: 4096, alone: nil)
         #expect(abs(m5.zero - 3.93) < 0.001 && abs(m5.best - 4.296) < 0.001)
-        let known = Block.zeroAgainstBest(bf16, measured: 2048, unit: 1024, shareable: 4096, alone: 1.332)
+        let known = Block.zeroAgainstBest(bf16, measured: 2048, seconds: cycle(bf16), unit: 1024, shareable: 4096, alone: 1.332)
         #expect(known.zero > known.best)
+    }
+
+    /// **The share of none, measured, against the best share as a cycle takes it** (`Block.zeroTarget`): the curve's calls
+    /// scaled by the cycle measured over its calls predicted at the share measured. The bf16 block on the M5 Pro, its cycle
+    /// at 2048 rows 7.80 s where its calls predict 7.55: 1024 rows predicted 4.848 s in calls, 5.008 as a cycle; none at
+    /// 4.95 wins, which the calls alone would have lost. A best share no faster than the one measured: that one.
+    @Test func theShareOfNoneIsWeighedAsACycle() {
+        typealias C = Block.Timed
+        let bf16: [[C]] = [[C(kind: .neural, step: "ffn", phase: 0, rows: 2048, seconds: 6.55),
+                            C(kind: .past, step: "ffn", phase: 0, rows: 2048, seconds: 2.93),
+                            C(kind: .fixed, step: "heads", phase: 1, rows: 4096, seconds: 1.00)]]
+        #expect(abs(Block.predicted(bf16, measured: 2048, rows: 2048, unit: 1024) - 7.55) < 1e-9)
+        let t = Block.zeroTarget(bf16, measured: 2048, seconds: 7.80, unit: 1024, shareable: 4096, alone: 1.332)
+        #expect(t.rows == 1024 && abs(t.seconds - 4.848 * 7.80 / 7.55) < 0.001)
+        #expect(4.95 <= t.seconds && 4.95 > Block.bestShare(bf16, measured: 2048, unit: 1024, shareable: 4096, alone: 1.332).seconds)
+        let measured = Block.zeroTarget(bf16, measured: 2048, seconds: 7.80, unit: 1024, shareable: 4096, admitted: [2], alone: 1.332)
+        #expect(measured.rows == 2048 && measured.seconds == 7.80)
     }
 
     /// A tapped run is the GPU's alone over every row: a block declared tapped has the GPU's functions of the whole pass

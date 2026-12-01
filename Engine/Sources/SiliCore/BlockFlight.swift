@@ -104,7 +104,7 @@ extension Block {
         let best = Self.bestShare(smoothed, measured: a0, unit: unit, shareable: shareable, admitted: admitted ?? [], alone: kappa).rows / unit
         // The share of none, visited where the curve predicts it the fastest and the move pays — κ unknown, at its bound,
         // the visit measuring it —, once a block: its own κ is the visit's from then on.
-        if let last, shouldVisitZero() { return try await visitZero(last: last) }
+        if let last, shouldVisitZero(last: last) { return try await visitZero(last: last) }
         return best != units && pays(predicted(units) - predicted(best)) ? try await move(units: best) : nil
     }
 
@@ -118,21 +118,22 @@ extension Block {
 
     /// **The share of none's cycle and the best share's**, predicted from a cycle's calls at `a0` with κ (`alone`) — not
     /// known yet, at its bound (`aloneAtMost`): the share of none at the fastest it could be, every share below the one
-    /// measured on the same line (`predicted`).
-    static func zeroAgainstBest(_ records: [[Timed]], measured a0: Int, unit: Int, shareable: Int, admitted: Set<Int> = [],
+    /// measured on the same line (`predicted`) —, the best share as a cycle takes it, the cycle at `a0` taking `seconds`
+    /// (`zeroTarget`): κ is read from a cycle at none, not from its calls.
+    static func zeroAgainstBest(_ records: [[Timed]], measured a0: Int, seconds: Double, unit: Int, shareable: Int, admitted: Set<Int> = [],
                                 alone: Double?) -> (zero: Double, best: Double) {
         let kappa = alone ?? aloneAtMost
         return (predicted(records, measured: a0, rows: 0, unit: unit, alone: kappa),
-                bestShare(records, measured: a0, unit: unit, shareable: shareable, admitted: admitted, alone: kappa).seconds)
+                zeroTarget(records, measured: a0, seconds: seconds, unit: unit, shareable: shareable, admitted: admitted, alone: kappa).seconds)
     }
 
     /// **Whether the share of none is predicted the fastest** (`zeroAgainstBest`), once a block: faster than the best
-    /// share's, and the move there paying over the cycles left.
-    private func shouldVisitZero() -> Bool {
+    /// share's, and the move there paying over the cycles left against the cycle now (`last`, at the share smoothed).
+    private func shouldVisitZero(last: Double) -> Bool {
         guard !zeroVisited, let at = smoothedAt else { return false }
-        let (zero, best) = Self.zeroAgainstBest(smoothed, measured: at, unit: unit, shareable: shareable, admitted: admitted ?? [], alone: alone)
-        let now = Self.predicted(smoothed, measured: at, rows: units * unit, unit: unit, alone: alone ?? Self.aloneAtMost)
-        return zero < best && pays(now - zero)
+        let (zero, best) = Self.zeroAgainstBest(smoothed, measured: at, seconds: last, unit: unit, shareable: shareable,
+                                                admitted: admitted ?? [], alone: alone)
+        return zero < best && pays(last - zero)
     }
 
     /// **κ, from a warm cycle at 0 rows** that took `zero` seconds and the smoothed calls at the share `a0` before it: the
@@ -168,8 +169,7 @@ extension Block {
     }
 
     /// **The shares that hold under B**, once a block (`admitted`): each count of units
-    /// estimated as `move` estimates it — its functions' reading on this Mac, or a bound from their kin's, the share now
-    /// among them —, against B beside what is kept (`Stage.holds`); a share the fuse stopped or with no bound left out.
+    /// estimated as `move` estimates it — its functions' reading on this Mac, or the share now (`shared`) —, against B beside what is kept (`Stage.holds`); a share the fuse stopped or with no bound left out.
     /// Weighed before any move, so that the share followed is never one B refuses; a refusal in flight (an estimate
     /// short) takes its share out still.
     func admit() async throws {
@@ -177,8 +177,7 @@ extension Block {
         let share = max(stage.observe(), 0)
         let range = admissible
         let forms = try await weighed(range)
-        let now = range.contains(units) ? forms[units - range[0]] : try form(units: units, cut: cut)
-        let known = estimated(forms, share: share, now: now)
+        let known = shared(forms, share: share)
         admitted = Set(zip(range, known).compactMap { n, e in e.bytes.map { stage.holds(expects: $0 - share) } == true ? n : nil })
     }
 
@@ -191,7 +190,7 @@ extension Block {
     /// they held both units idle 0.27 to 0.36 s (30/11/2026, the M5 Pro: two transformers of 4096 rows, seven shares of 512 rows).
     func weighed(_ range: [Int]) async throws -> [(key: String, extent: Stage.Extent)] {
         defer { weighing = nil }
-        if let w = weighing, w.cut == cut, w.base == Set(base.keys), let forms = await w.forms.value { return forms }
+        if let w = weighing, w.cut == cut, w.base == Set(base(1).keys), let forms = await w.forms.value { return forms }
         return try range.map { try form(units: $0, cut: cut) }
     }
 
@@ -199,7 +198,7 @@ extension Block {
     /// of, copied: nothing of the block is read while it runs.
     func weigh() {
         guard admitted == nil, weighing == nil else { return }
-        let (d, fusions, base, unit, cut, range) = (declaration, fusions, base, unit, cut, admissible)
+        let (d, fusions, base, unit, cut, range) = (declaration, fusions, base(1), unit, cut, admissible)
         let inFlight = stage.plan.declaration.inFlight
         let forms = Task.detached(priority: .userInitiated) {
             try? range.map { try Self.form(d, fusions: fusions, base: base, units: $0, unit: unit, cut: cut, inFlight: inFlight) }
@@ -305,9 +304,8 @@ extension Block {
         self.zero = nil
         let measured = smoothedAt.flatMap { Self.aloneRate(smoothed, measured: $0, zero: zero) }
         if let measured { alone = measured }
-        let predicted = smoothedAt.map { Self.bestShare(smoothed, measured: $0, unit: unit, shareable: shareable,
-                                                         admitted: admitted ?? [], alone: alone ?? 1) }
-        let target = predicted.flatMap { $0.seconds < seconds ? $0 : nil } ?? (seconds: seconds, rows: rows)
+        let target = smoothedAt.map { Self.zeroTarget(smoothed, measured: $0, seconds: seconds, unit: unit, shareable: shareable,
+                                                      admitted: admitted ?? [], alone: alone ?? 1) } ?? (seconds: seconds, rows: rows)
         let (blockKey, arithmetic, wins) = (key, arithmetic, zero <= target.seconds)
         try? ThisMac.update {
             if let measured {
@@ -320,13 +318,28 @@ extension Block {
         return wins || !pays(zero - target.seconds) ? nil : target.rows
     }
 
+    /// **What the share of none, measured, is weighed against** (`zeroMeasured`): the best share the curve predicts with κ
+    /// (`bestShare`) as a cycle takes it, where faster than the share measured at `a0` in `seconds`; else that share. The
+    /// curve predicts the calls, a cycle takes more — the stream's conversions, each unit's waits for the other's rows —:
+    /// so the best share's calls times the cycle's own seconds at `a0` over its calls predicted there, as the cycle at none
+    /// it is weighed against is measured. Against the calls alone, a transformer of 2 billion weights on codes beside the GPU in the file's format on
+    /// the M5 Pro (01/12/2026) ran 0.688 s a cycle at none, 0.705 at 512 rows, whose calls predicted 0.679: none lost, and
+    /// every opening after ran at 512.
+    static func zeroTarget(_ records: [[Timed]], measured a0: Int, seconds: Double, unit: Int, shareable: Int, admitted: Set<Int> = [],
+                           alone: Double) -> (seconds: Double, rows: Int) {
+        let best = bestShare(records, measured: a0, unit: unit, shareable: shareable, admitted: admitted, alone: alone)
+        let calls = predicted(records, measured: a0, rows: a0, unit: unit, alone: alone)
+        let cycle = calls > 0 ? best.seconds * seconds / calls : best.seconds
+        return cycle < seconds ? (cycle, best.rows) : (seconds, a0)
+    }
+
     /// **The ANE's share moved to `n` units**, if what the move loads holds under B: the functions it loads, their
     /// estimate — their reading on this Mac, or a bound from their kin's, the share now among them (`estimated`) —,
     /// holding under B beside what is kept (`Stage.rekey`); a set the fuse stopped or with no bound never taken. Its rows
     /// kept on this Mac. The seconds the loading took; nil, nothing moved.
-    private func move(units n: Int, keep: Bool = true) async throws -> Double? {
+    func move(units n: Int, keep: Bool = true) async throws -> Double? {
         let rows = n * unit, moving = try form(units: n, cut: cut), share = max(stage.observe(), 0)
-        guard let estimate = estimated([moving], share: share, now: try form(units: units, cut: cut))[0].bytes,
+        guard let estimate = shared([moving], share: share)[0].bytes,
               stage.rekey(moving.key, expects: estimate - share, extent: moving.extent) else {
             admitted?.remove(n)
             return nil
@@ -470,12 +483,13 @@ extension Block {
     /// (`Stage.key`) and what they hold (`Block.extent`) — the edges' and the ANE's as the stage loaded them, the steps'
     /// built and named (not written).
     private func form(units: Int, cut: Int?) throws -> (key: String, extent: Stage.Extent) {
-        try Self.form(declaration, fusions: fusions, base: base, units: units, unit: unit, cut: cut, inFlight: stage.plan.declaration.inFlight)
+        try Self.form(declaration, fusions: fusions, base: base(units), units: units, unit: unit, cut: cut, inFlight: stage.plan.declaration.inFlight)
     }
 
-    /// The edges' and the ANE's functions as the stage loaded them: what every form shares.
-    private var base: [String: Stage.Function] {
-        stage.plan.declaration.functions.filter { functions[$0.key] != nil && ($0.key.hasPrefix("edge-") || $0.key.hasPrefix("ane-")) }
+    /// The edges' functions as the stage planned them, and the ANE's where it takes rows (`units`): what every form of
+    /// that share holds beside the GPU's steps. At none the ANE's are let go (`load`).
+    private func base(_ units: Int) -> [String: Stage.Function] {
+        stage.plan.declaration.functions.filter { $0.key.hasPrefix("edge-") || units > 0 && $0.key.hasPrefix("ane-") }
     }
 
     private static func form(_ d: Declaration, fusions: [String: Fusion], base: [String: Stage.Function], units: Int, unit: Int, cut: Int?,
@@ -488,9 +502,9 @@ extension Block {
         return (Stage.key(loaded.values.map { ($0.asset, $0.unit) }), try extent(loaded, inFlight: inFlight))
     }
 
-    /// **The estimates of `forms` in flight** (`Stage.estimates`): this Mac's readings, and the share read now under the
-    /// functions loaded now (`now`) as one more of their kin's — a form never read is bounded from it as from any
-    /// reading, never scaled below it.
+    /// **The estimates of `forms` at other heights** (`Stage.estimates`): this Mac's readings, and the share read now
+    /// under the functions loaded now (`now`) as one more of their kin's — a form never read is bounded from it as from
+    /// any reading, never scaled below it.
     private func estimated(_ forms: [(key: String, extent: Stage.Extent)], share: Int, now: (key: String, extent: Stage.Extent)) -> [Stage.Estimate] {
         var measured = ThisMac.current
         measured.keep(reading: share, under: now.key)
@@ -498,11 +512,32 @@ extension Block {
         return Stage.estimates(extents: forms.map { ($0.key, $0.extent) }, measured: measured, budget: stage.plan.budget)
     }
 
-    /// **The GPU's functions of the share now**, each built, named and loaded where it is not, the others let go once
-    /// their calls are done. Their shares are no larger than those P counts, at the tallest calls. Whether one compiled.
+    /// **What another share's functions will hold**: their own reading on this Mac (a form the fuse stopped, never taken),
+    /// else Core AI's share read now (`share`). A block's calls cover the same rows at every share, the ANE's functions
+    /// let go at none (`load`): what one unit's take, the other's take in its stead; the weights, which fill B, do not
+    /// move with the share (decided 01/12/2026). Not their kin's bound (`Stage.estimates`), which bounds another height
+    /// or size: the forms of two shares are seldom kin — at none the steps group otherwise, and beside a GPU in another
+    /// format a call wholly the ANE's or wholly the GPU's computes otherwise than one across both —, and with it the
+    /// block never left the share it opened at.
+    private func shared(_ forms: [(key: String, extent: Stage.Extent)], share: Int) -> [Stage.Estimate] {
+        forms.map { f in
+            guard let r = ThisMac.current.reading(f.key, budget: stage.plan.budget) else { return .scaled(share) }
+            return r == -1 ? .fused : .read(r)
+        }
+    }
+
+    /// **The functions of the share now**: the GPU's steps', each built, named and loaded where it is not, and the ANE's
+    /// as the stage planned them where it takes rows; the others let go once their calls are done — at none, the ANE's,
+    /// so that no share holds more than the one read (`estimated`). Their shares are no larger than those P counts, at the
+    /// tallest calls. Whether one compiled.
     private func load() async throws -> Bool {
         let need = Self.steps(declaration, declaration.used, fusions: fusions, neural: units * unit, unit: unit, cut: cut)
         var compiled = false
+        for (name, f) in base(units).sorted(by: { $0.key < $1.key }) where functions[name] == nil {
+            let l = try await Functions.loaded(try Functions.asset(f.asset) { try f.build() }, unit: f.unit, stage: stage.plan.declaration.name)
+            functions[name] = l.function
+            compiled = compiled || l.compiled
+        }
         for (name, spec) in need.sorted(by: { $0.key < $1.key }) where functions[name] == nil {
             let m = try Self.module(spec)
             let asset = try Functions.named(m, prefix: "block")
@@ -511,7 +546,8 @@ extension Block {
             functions[name] = l.function
             compiled = compiled || l.compiled
         }
-        let gone = functions.keys.filter { !$0.hasPrefix("edge-") && !$0.hasPrefix("ane-") && need[$0] == nil }
+        let kept = base(units)
+        let gone = functions.keys.filter { kept[$0] == nil && need[$0] == nil }
         guard !gone.isEmpty else { return compiled }
         await settled()
         for n in gone { functions[n] = nil; marks[n] = nil }
