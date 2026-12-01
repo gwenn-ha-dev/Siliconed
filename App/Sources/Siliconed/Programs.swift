@@ -221,6 +221,13 @@ package enum Arithmetic: Equatable, Sendable, CustomStringConvertible {
     package var weights: SharedWeights {
         if case .shared(let w, _) = self { w } else { .codes }
     }
+    /// Whether the map's products are int8 codes (the Compact), in either format.
+    package var codes: Bool {
+        switch self {
+        case .file(let codes, _): codes
+        case .shared(let w, _): w == .codes
+        }
+    }
     package var share: Block.Share {
         switch self {
         case .file(_, let s), .shared(_, let s): s
