@@ -199,9 +199,19 @@ package enum Arithmetic: Equatable, Sendable, CustomStringConvertible {
         return (try await Block.open(device, admitted.block, pending: pending), admitted.arithmetic)
     }
 
-    /// **What `block` would specialize** (`Block.prepare`): the same arithmetic and declaration, nothing allocated.
+    /// **What `block` would specialize** (`Block.prepare`): the same arithmetic and declaration, nothing allocated. A DiT
+    /// written in Flow whose format no control says: its format measured first where this Mac has no ratio for its
+    /// block's form, then its preparation in that format only (`Block.Format.Measurement`).
     package static func prepare(file: SafeTensors, codes marker: String, flow: Bool = false, budget: Int,
                                 _ declaration: (Arithmetic) -> Block.Declaration) throws -> [Preparation] {
+        if flow, CoreAI.format == nil {
+            let (codes, neuralEngine) = (Self.codes(file, marker: marker), CoreAI.neuralEngineInForce)
+            func candidate(_ format: Block.Format) -> Block.Format.Measurement.Candidate {
+                let a = planned(codes: codes, neuralEngine: neuralEngine, format: format)
+                return .init(declaration(a), share: a.share)
+            }
+            return [.format(.init(file: candidate(.file), f16: candidate(.f16), files: [file], budget: budget))]
+        }
         let arithmetic = try taken(file: file, codes: marker, flow: flow, declaration)
         return try Block.prepare(declaration(arithmetic), files: [file], budget: budget, share: arithmetic.share)
     }

@@ -1,4 +1,5 @@
 import Foundation
+import Metal
 
 extension Block {
     /// **The GPU's format of a block's Flow forms, for as long as the block is open**: the file's — the Standard's bf16,
@@ -27,18 +28,79 @@ extension Block {
         }
 
         /// **The key a block's ratio is measured and kept under** (`ThisMac.formats`): its Flow forms' row-wise steps as
-        /// the file's format emits them, at 64 rows — one for a model and its variant (its codes) whatever the size, the
-        /// steps across rows (the attention's, sized by the keys) left out; a low-rank path is the steps' too.
+        /// each format emits them, at 64 rows — one for a model and its variant (its codes) whatever the size, the steps
+        /// across rows (the attention's, sized by the keys) left out; a low-rank path is the steps' too. Both formats':
+        /// a ratio measured under the guard says nothing of a guard written otherwise.
         public static func key(_ d: Declaration, files: [SafeTensors]) throws -> String {
-            var plain = d
-            plain.emission = Format.file.emission
-            let told = try flowing(plain, files: files)
             var bytes = Data()
-            for f in told.used where f.flows {
-                for s in f.steps where s.unit == .either { bytes += try f.module(s.name, Build(rows: 64)).trimmed().bytecode() }
+            for format in [Format.file, .f16] {
+                var e = d
+                e.emission = format.emission
+                for f in try flowing(e, files: files).used where f.flows {
+                    for s in f.steps where s.unit == .either { bytes += try f.module(s.name, Build(rows: 64)).trimmed().bytecode() }
+                }
             }
             guard !bytes.isEmpty else { throw Failure("\(d.name): no row-wise Flow step to key its format by") }
             return "format " + digest(bytes)
+        }
+
+        /// **A block's ratio to measure, then its preparation in the format it gives** (`Preparation.format`): the block
+        /// declared in each format, and the share it opens at in it. Measured where its key has no ratio on this Mac, once.
+        public struct Measurement: Sendable {
+            public struct Candidate: Sendable {
+                let declaration: Declaration
+                let share: Share
+                public init(_ declaration: Declaration, share: Share) { (self.declaration, self.share) = (declaration, share) }
+            }
+            let file, f16: Candidate
+            let files: [SafeTensors]
+            let budget: Int
+            public init(file: Candidate, f16: Candidate, files: [SafeTensors], budget: Int) {
+                (self.file, self.f16, self.files, self.budget) = (file, f16, files, budget)
+            }
+
+            public var name: String { "the format of \(file.declaration.name)" }
+            /// The ratio this Mac keeps under the block's key (`ThisMac.formats`); nil, never measured here.
+            public var ratio: Double? { (try? Format.key(file.declaration, files: files)).flatMap { ThisMac.current.formats?[$0] } }
+
+            /// **The ratio measured and kept, where this Mac has none under the block's key; then what `open` would
+            /// specialize in the format it gives** (`Block.prepare`) — the other format's functions never prepared.
+            public func run() async throws -> [Preparation] {
+                let key = try Format.key(file.declaration, files: files)
+                if ThisMac.current.formats?[key] == nil {
+                    guard let device = MTLCreateSystemDefaultDevice() else { throw Failure("no Metal device") }
+                    let ratio = try await Format.warmCycle(device, file.declaration, files: files, budget: budget)
+                        / Format.warmCycle(device, f16.declaration, files: files, budget: budget)
+                    try ThisMac.update { $0.formats = ($0.formats ?? [:]).merging([key: ratio]) { $1 } }
+                }
+                let c = Format.chosen(ratio: ThisMac.current.formats?[key]) == .f16 ? f16 : file
+                return try Block.prepare(c.declaration, files: files, budget: budget, share: c.share)
+            }
+        }
+
+        /// **A block's warm cycle on the GPU alone, in seconds**: opened as its client opens it, its cycle's groups run over
+        /// the passes their forms serve, its edges not called — the values in the arena whatever they are: the GPU's time
+        /// does not depend on them —, the fastest of its warm cycles, two at least (`Block.warmSeconds`: not its first, nor
+        /// one that climbed to a taller call): five cycles or six in all (a transformer of 28 layers at 4096 rows on the
+        /// M5 Pro, its codes: 0.64 s a cycle in the file's format, 0.80 under the guard, 01/12/2026). What the block keeps
+        /// on this Mac is its own, under its own keys.
+        static func warmCycle(_ device: MTLDevice, _ d: Declaration, files: [SafeTensors], budget: Int) async throws -> Double {
+            guard !d.cycle.isEmpty else { throw Failure("\(d.name): no cycle to time") }
+            let block = try await Block.open(device, d, files: files, budget: budget, share: .gpu)
+            do {
+                for _ in 0..<6 where block.warmSeconds.count < 2 {
+                    for g in d.cycle {
+                        let form = block.forms[block.groups[g]!.form]!
+                        for p in d.passes where p.serves(form) { try await block.run(g, p.name) }
+                    }
+                }
+            } catch {
+                await block.close()
+                throw error
+            }
+            await block.close()
+            guard let fastest = block.warmSeconds.min() else { throw Failure("\(d.name): no warm cycle in six") }
+            return fastest
         }
 
         /// How the GPU's functions of the Flow forms are written in it (`Declaration.emission`).

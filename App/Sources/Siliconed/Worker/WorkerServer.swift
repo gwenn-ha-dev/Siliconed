@@ -163,15 +163,16 @@ private final class Server: @unchecked Sendable {
     /// the render that needs it compiles it, or opens its stage of bands at its soberest, and says why. A function
     /// already in Core AI's cache compiles nothing, a stage read since it was queued reads nothing, and tells nothing.
     private func specialize() async {
-        let taken = lock.withLock { () -> (Queued, [String])? in
+        let taken = lock.withLock { () -> (Queued, [String], Bool)? in
             queued = false
-            guard calls.isEmpty, let next = pending.isEmpty ? background.isEmpty ? nil : background.removeFirst() : pending.removeFirst()
+            let form = !pending.isEmpty
+            guard calls.isEmpty, let next = form ? pending.removeFirst() : background.isEmpty ? nil : background.removeFirst()
             else { return nil }
             var after: [String] = []
             for q in pending + background where q.model != next.model || q.at == 1 { if after.last != q.model { after.append(q.model) } }
-            return (next, after)
+            return (next, after, form)
         }
-        guard let (next, after) = taken else { return }
+        guard let (next, after, form) = taken else { return }
         let out = out, told = WorkerPreparation(model: next.model, width: next.width, height: next.height, at: next.at, of: next.of, next: after)
         let observation = Stages.observe { event in
             switch event {
@@ -180,11 +181,25 @@ private final class Server: @unchecked Sendable {
             default: break
             }
         }
-        do { try await next.piece.run() } catch {
+        do {
+            let more = try await next.piece.run()
+            if !more.isEmpty { lock.withLock { form ? (pending = Self.following(next, more, pending)) : (background = Self.following(next, more, background)) } }
+        } catch {
             FileHandle.standardError.write(Data("silicore-worker: \(next.piece.name) not prepared: \(error)\n".utf8))
         }
         observation.cancel()
         specializeNext()
+    }
+
+    /// **What a piece gave to run after it** (a format measured: its block's preparation in that format), put among
+    /// what is left of its key at the front of `queue`, in the order a preparation runs (`Preparation.ordered`); the
+    /// key's places counted again.
+    private static func following(_ done: Queued, _ more: [Preparation], _ queue: [Queued]) -> [Queued] {
+        let same = queue.prefix { $0.model == done.model && $0.width == done.width && $0.height == done.height && $0.of == done.of }
+        let pieces = Preparation.ordered(more + same.map(\.piece)), of = done.of + more.count
+        return pieces.enumerated().map {
+            Queued(piece: $1, model: done.model, width: done.width, height: done.height, at: done.at + 1 + $0, of: of)
+        } + queue.dropFirst(same.count)
     }
 
     private func nextBlob() -> UInt32 { lock.withLock { blob &+= 1; return blob } }
