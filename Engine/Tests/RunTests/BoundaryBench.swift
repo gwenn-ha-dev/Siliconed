@@ -306,6 +306,69 @@ extension Runs {
         }
     }
 
+    // MARK: - A whole block
+
+    /// A transformer block's names: the stream, the tensors between its functions, the MLP's hidden `h` of `3 d`.
+    static func block(rows: Int, d: Int) -> [String: Argument] {
+        var t = synthetic(rows: rows, d: d)
+        for n in ["a", "a2", "o", "x1", "q0", "k0"] { t[n] = .rows(width: d, element: .bf16, count: rows, whole: false, factor: nil) }
+        t["h"] = .rows(width: 3 * d, element: .bf16, count: rows, whole: false, factor: nil)
+        t["wo"] = .weight(shape: [d, d], element: .bf16, transposed: false)
+        t["up"] = .weight(shape: [d, 3 * d], element: .bf16, transposed: false)
+        t["down"] = .weight(shape: [3 * d, d], element: .bf16, transposed: false)
+        for n in ["sc", "sh"] { t[n] = .tensor(bytes: d * 2) }
+        return t
+    }
+
+    /// **A whole block, cut two ways** (`banc-bloc-entier`): a DiT's block — the norm modulated, q k v, q and k normed
+    /// and rotated, the attention over every row, its projection added under a gate, the norm modulated, the MLP up, its
+    /// GELU, down, added under a gate — in two functions cut before the attention (as `main` cuts a block), or each
+    /// product alone with its elementwise tail, what lies between products in functions of their own, the attention
+    /// alone. Bar set before: products alone ≤ two functions − 1 % at 1024 and 4096 rows, ≤ + 1 % at 16 384.
+    @Test(.enabled(if: benchEnabled))
+    func benchAWholeBlock() async throws {
+        let bench = try await Bench()
+        try await Self.warm(bench)
+        let scale = 1 / Double(Self.hd).squareRoot()
+        for d in [2048, 3840] {
+            for rows in [1024, 4096, 16384] {
+                let args = Self.block(rows: rows, d: d)
+                func normed(_ f: Flow, _ x: Flow.Value) -> Flow.Value {
+                    f.modulate(f.rmsNorm(x, eps: 1e-6), scale: f.tensor("sc", [1, 1, d]), shift: f.tensor("sh", [1, 1, d]))
+                }
+                func attended(_ f: Flow, _ q: Flow.Value) -> Flow.Value {
+                    Self.rowsFirst(f, f.attention(Self.headsFirst(f, q, d: d), Self.keysFirst(f, f.rows("K", shape: [1, rows, d]), d: d),
+                                                  Self.keysFirst(f, f.rows("V", shape: [1, rows, d]), d: d), scale: scale, symbol: "sdpa"), d: d)
+                }
+                func gated(_ f: Flow, _ x: Flow.Value, _ delta: Flow.Value) -> Flow.Value { f.update(x, plus: delta, gate: Self.gate(f, d: d)) }
+                let two = try await Chain(bench, rows: rows, args: args, layers: 28, sets: 4, label: "block-2", [
+                    { f in
+                        let qkv = f.products(normed(f, f.rows("x")), ["wq", "wk", "wv"])
+                        f.write("q", Self.normRope(f, qkv[0], d: d)); f.write("k", Self.normRope(f, qkv[1], d: d)); f.write("v", qkv[2])
+                    },
+                    { f in
+                        let x1 = gated(f, f.rows("x"), f.product(attended(f, f.rows("q")), "wo"))
+                        let h = f.gelu(f.product(normed(f, x1), "up"))
+                        f.write("y", gated(f, x1, f.product(h, "down")))
+                    },
+                ])
+                let alone = try await Chain(bench, rows: rows, args: args, layers: 28, sets: 4, label: "block-alone", [
+                    { f in f.write("a", normed(f, f.rows("x"))) },
+                    { f in let qkv = f.products(f.rows("a"), ["wq", "wk", "wv"]); f.write("q0", qkv[0]); f.write("k0", qkv[1]); f.write("v", qkv[2]) },
+                    { f in f.write("q", Self.normRope(f, f.rows("q0"), d: d)); f.write("k", Self.normRope(f, f.rows("k0"), d: d)) },
+                    { f in f.write("o", attended(f, f.rows("q"))) },
+                    { f in f.write("x1", gated(f, f.rows("x"), f.product(f.rows("o"), "wo"))) },
+                    { f in f.write("a2", normed(f, f.rows("x1"))) },
+                    { f in f.write("h", f.gelu(f.product(f.rows("a2"), "up"))) },
+                    { f in f.write("y", gated(f, f.rows("x1"), f.product(f.rows("h", shape: [1, rows, 3 * d]), "down"))) },
+                ])
+                let (a, b) = (try await Self.perLayer(bench, two), try await Self.perLayer(bench, alone))
+                Self.report(["bench": "whole-block", "d": d, "rows": rows, "two_ms": a * 1e3, "alone_ms": b * 1e3, "alone_over_two": b / a - 1,
+                             "two_tflops": Double(two.flops) / a / 1e12])
+            }
+        }
+    }
+
     // MARK: - 2. The side of a cut a per-row op belongs to
 
     /// **Where a per-row tail goes, around a cut it does not force**: a product's output normed and rotated by heads
