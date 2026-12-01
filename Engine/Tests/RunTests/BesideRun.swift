@@ -116,7 +116,9 @@ extension Runs {
     /// otherwise than one across both): the block told one unit of 512 of 2048 rows, a turn run, then every count of
     /// units admitted under an unbounded B — one left out is one with no estimate —, the share of none taken, its ANE's
     /// functions let go, a turn run, one unit taken back, the ANE's loaded again, a turn run. The values against the
-    /// CPU's, under the same bar.
+    /// CPU's, under the same bar. After each move, Core AI's share read over the turn against the estimate it was taken on
+    /// (no reading kept: the bound from the share read before the move, `Block.sharedBound`): the bar, set before it ran,
+    /// no more.
     @Test(.enabled(if: metalEnabled))
     func everyShareBesideTheFilesFormatIsBoundedByTheShareRead() async throws {
         let bench = try await Bench()
@@ -133,15 +135,22 @@ extension Runs {
         let (admitted, admissible) = await (block.admitted, block.admissible)
         #expect(admissible == [1, 2, 3] && admitted == Set(admissible), "admitted \(String(describing: admitted)) of \(admissible)")
 
+        let read1 = block.stage.observe()
         #expect(try await block.move(units: 0, keep: false) != nil, "the share of none refused")
         let neural0 = await block.functions.keys.filter { $0.hasPrefix("ane-") }
         #expect(await block.units == 0 && neural0.isEmpty, "at none, the ANE's functions held: \(neural0)")
         try await turn()
+        let read0 = block.stage.observe()
 
         #expect(try await block.move(units: 1, keep: false) != nil, "one unit refused, back from none")
         let neural1 = await block.functions.keys.filter { $0.hasPrefix("ane-") }
         #expect(await block.units == 1 && !neural1.isEmpty, "back at one unit, the ANE's functions not loaded")
         try await turn()
+        let back = block.stage.observe()
+        print("Core AI's share: one unit \(read1) B, none \(read0) B, one unit again \(back) B")
+        let (bound0, bound1) = (Block.sharedBound(read1, from: 512, to: 0, shareable: 2048), Block.sharedBound(read0, from: 0, to: 512, shareable: 2048))
+        #expect(read0 <= bound0, "at none, \(read0) B past the \(bound0) B it was taken on")
+        #expect(back <= bound1, "back at one unit, \(back) B past the \(bound1) B it was taken on")
 
         let values = await block.values("x", rows: 0..<fixture.rows)
         await block.close()
