@@ -132,6 +132,33 @@ import Testing
         #expect(read?.description == "told, block.attention: q: read as a value, the name of a weight")
     }
 
+    /// **What another group or pass binds is told as what the trace reads**, under the guard: a cache the step `heads`
+    /// writes as a true value through `c`, bound by pass p to each group's own (`L.cache`, `M.cache`) and by pass p2 to
+    /// `cache2`, the attention reading both whole — each told in f16 without a factor, the second group's and the second
+    /// pass's, which the trace of the first group and pass alone left untold.
+    @Test func whatAnotherGroupOrPassBindsIsTold() throws {
+        var d = Self.declaration(.guarded(neural: false))
+        d.groups.append(Block.Group("M", form: "block", weights: Self.weights.map { ($0, "L.\($0).weight", .used) }))
+        d.cycle = ["L", "M"]
+        d.perRow += ["L.cache", "M.cache", "cache2"].map { .values($0, width: Self.w) }
+        d.passes = [Block.Pass("p", rows: 0..<Self.rows, shareable: 0..<Self.rows, bind: ["c": .rows("cache")]),
+                    Block.Pass("p2", rows: 0..<Self.rows, bind: ["c": .rows("cache2")])]
+        d.forms[0].steps[1] = .init("heads", on: .gpu) { f in
+            f.write("q", f.headNorm(f.rows("qh"), heads: Self.heads, eps: 1e-5, gain: .weight("q_norm")))
+            f.write("k", f.headNorm(f.rows("kh"), heads: Self.heads, eps: 1e-5, gain: .weight("k_norm")))
+            f.write("c", f.headNorm(f.rows("kh"), heads: Self.heads, eps: 1e-5, gain: .weight("k_norm")))
+        }
+        d.forms[0].steps[2] = .init("attention", on: .gpu, whole: ["k", "vh", "cache", "cache2"], bind: ["q": .rows("q"), "o": .rows("attended")]) { f in
+            _ = (f.rows("k"), f.rows("vh"), f.rows("cache"), f.rows("cache2"))
+            f.write("o", f.gelu(f.rows("q")))
+        }
+        let told = try Block.told(d, emission: .guarded(neural: false), files: [Self.file(codes: false)])
+        let rows = Dictionary(uniqueKeysWithValues: told.perRow.map { ($0.name, $0) })
+        for t in ["L.cache", "M.cache", "cache2"] {
+            #expect(rows[t]?.type == .float16 && rows[t]?.factor == nil && rows["\(t)_factor"] == nil, "\(t)")
+        }
+    }
+
     /// **A format's ratio is kept by the block's form** (`Block.Format.key`): the same key at another size and whatever
     /// the emission declared, another on the file's codes; the format chosen by this Mac's ratio under that key, the
     /// file's where none was measured.
