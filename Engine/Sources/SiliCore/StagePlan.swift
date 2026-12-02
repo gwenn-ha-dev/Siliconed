@@ -209,6 +209,7 @@ extension Stage {
         switch e.recipe {
         case .codes: file.tensors[e.key + ".weight"] != nil
         case .product(let joined): ([e.key] + joined).allSatisfy { file.tensors[$0 + ".weight"] != nil }
+        case .bfloatBiased(let bias): file.tensors[e.key] != nil && file.tensors[bias] != nil
         case .target: true
         default: file.tensors[e.key] != nil
         }

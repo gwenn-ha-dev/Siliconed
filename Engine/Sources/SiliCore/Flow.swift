@@ -60,10 +60,11 @@ extension Aicode {
         }
 
         /// **How a step uses an argument**, as it asks after it: rows or a tensor read, or written (`kept`: a value under
-        /// its factors, guarded); a weight a product reads, or one read as it is placed (a gain, a bias). What the engine
+        /// its factors, guarded); a weight a product reads (`biased`: with the bias of that name, in the plain emission), or
+        /// one read as it is placed (a gain, a bias), or a bias laid inside its product's weight (`joined`). What the engine
         /// tells the weights' recipes and the per-row tensors' factors by (`Block.flowing`).
         public enum Use: Sendable, Equatable {
-            case read, written(kept: Bool), product, weight
+            case read, written(kept: Bool), product, biased(String), weight, joined
             public var input: Bool { if case .written = self { false } else { true } }
         }
 

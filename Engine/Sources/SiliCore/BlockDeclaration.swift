@@ -199,7 +199,9 @@ extension Block {
         public internal(set) var beside = false
         /// The per-row tensors a step of either unit reads or writes, and the weights it reads, as its trace tells them
         /// (`Block.told`).
-        var touched: Set<String> = [], neuralWeights: Set<String> = []
+        var touched: Set<String> = []
+        /// The weights the ANE's steps read, by form ("" the residents'): two forms' weights of one name are two weights.
+        var neuralWeights: [String: Set<String>] = [:]
         /// **The float products the ANE reads from its own copy** beside a GPU in another format, by form (`copied`): bf16
         /// `[in, out]` on the GPU, f16 in its copy, written a stretch at a time as the codes' are (`Block.copy`).
         var neuralCopies: [String: Set<String>] = [:]

@@ -76,7 +76,7 @@ enum ZImageBlock {
     }
 
     /// `x · W + b`, the bias `<W>_bias`.
-    static func linear(_ f: Aicode.Flow, _ x: Value, _ w: String) -> Value { f.add(f.product(x, w), f.weight(w + "_bias")) }
+    static func linear(_ f: Aicode.Flow, _ x: Value, _ w: String) -> Value { f.product(x, w, bias: w + "_bias") }
 
     /// **A block's modulation** (one row), within a block's group: m = adaln · ada + b `[1, 1, 4d]`, its rows s₁ g₁ s₂ g₂
     /// — the scales 1 + m, the gates tanh m. `tapped`: m itself into the tap's tensor, f32.

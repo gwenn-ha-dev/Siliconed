@@ -284,4 +284,47 @@ import Testing
         #expect(d.beside)
         #expect(d.residents.map(\.name) == ["in", "out"] && d.residents.allSatisfy { $0.recipe == .bfloatTransposed })
     }
+
+    /// **A product's bias** (`Aicode.Flow.products`' `bias`): `embed` adds `in`'s bias `ib`. In the file's format the
+    /// bias is `in`'s last two rows of inputs, `[patch + 2, w]` (`Recipe.bfloatBiased`), with no place of its own; under the
+    /// guard each keeps its own, `in` in f16 `[in, out]` and its bias as it lies, in f16. A weight of the same name in
+    /// another form is another weight, told by its own use and read by the ANE's side only where its steps read it.
+    @Test func aProductsBiasIsItsLastRowInTheFilesFormat() throws {
+        let (w, patch) = (Self.w, Self.patch)
+        let edges: [(String, String, [Int], [UInt8])] = [("E.in.weight", "BF16", [w, patch], [UInt8](repeating: 0, count: w * patch * 2)),
+                                                         ("E.in.bias", "BF16", [w], [UInt8](repeating: 0, count: w * 2)),
+                                                         ("E.out.weight", "BF16", [patch, w], [UInt8](repeating: 0, count: w * patch * 2))]
+        let files = [try ToldBySteps.file(codes: false), try SafeTensors(safetensors("told-bias-\(UUID().uuidString).safetensors", edges))]
+        func declaration(_ emission: Aicode.Flow.Emission) -> Block.Declaration {
+            var d = Self.declaration(emission)
+            d.residents.append(("ib", "E.in.bias", .used))
+            d.flowEdges[0] = Block.Edge("embed", rows: Self.rows) { f in
+                f.write("x", f.product(f.rounded(f.tensor("patches", [1, Self.rows, Self.patch], .f32)), "in", bias: "ib"))
+            }
+            return d
+        }
+        let plain = try Block.told(declaration(.plain(.bf16)), emission: .plain(.bf16), files: files)
+        #expect(plain.residents.map(\.name) == ["in", "out"] && plain.residents[0].recipe == .bfloatBiased("E.in.bias"))
+        #expect(try Weights.layout([plain.residents[0]], in: files[1]).first?.shape == [patch + 2, w])
+        let embed = try Self.edge(try Block.flowing(declaration(.plain(.bf16)), files: files), "embed")
+        #expect(!embed.argumentNames.contains("ib"))
+        let guarded = try Block.told(declaration(.guarded(neural: false)), emission: .guarded(neural: false), files: files)
+        let r = Dictionary(uniqueKeysWithValues: guarded.residents.map { ($0.name, $0) })
+        #expect(r["in"]?.recipe == .halfTransposed && r["ib"]?.recipe == .half)
+
+        // Two forms' weights of one name are two weights: the block's `q` a product, group M's (form `side`) a biased one.
+        var two = declaration(.plain(.bf16))
+        two.forms.append(Block.Form("side", steps: []))
+        two.groups.append(Block.Group("M", form: "side", weights: [("q", "E.in.weight", .used), ("qb", "E.in.bias", .used)]))
+        two.flowEdges.append(Block.Edge("side", rows: 1, form: "side") { f in
+            f.write("gate", f.product(f.rounded(f.tensor("patches", [1, 1, patch], .f32)), "q", bias: "qb"))
+        })
+        let both = try Block.told(two, emission: .plain(.bf16), files: files)
+        let groups = Dictionary(uniqueKeysWithValues: both.groups.map { ($0.name, $0.weights) })
+        #expect(groups[two.groups[0].name]?.first { $0.name == "q" }?.recipe == .bfloatTransposed)
+        #expect(groups["M"]?.map(\.name) == ["q"] && groups["M"]?.first?.recipe == .bfloatBiased("E.in.bias"))
+        // Beside the ANE, its copy of the block's `q`, which its steps read, and none of M's, which an edge reads.
+        let beside = try Block.flowing(two, files: files)
+        #expect(beside.beside && beside.copied("block", "q") && !beside.copied("side", "q"))
+    }
 }

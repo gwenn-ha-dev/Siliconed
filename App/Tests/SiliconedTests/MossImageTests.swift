@@ -89,7 +89,7 @@ final class MossImageTests: XCTestCase {
 
     /// **The declaration is whole**: the text blocks in their own form of Flow steps over their own rows, the 42 in one form
     /// of Flow steps, their weights by their use (the steps tell the engine), the steps' values told by the engine, the GPU's
-    /// format the arithmetic's, block 0's boundaries only where a check listens, the edges each format reads.
+    /// format the arithmetic's, block 0's boundaries only where a check listens, the edges in Flow, written once.
     func testTheDeclarationIsWritten() {
         let g = MossDiT.Geometry(height: 32, width: 32, text: 100)
         for arithmetic in [Arithmetic.file(codes: false, .gpu), .file(codes: true, .inFlight), .shared(.codes, .gpu), .shared(.half, .told(512))] {
@@ -108,8 +108,11 @@ final class MossImageTests: XCTestCase {
                 for e in d.groups.flatMap(\.weights) { XCTAssertEqual(e.recipe, .used, "\(arithmetic): \(e.name)") }
                 XCTAssertEqual(d.passes.map(\.name), ["text", "sequence"])
                 XCTAssertEqual(d.passes[1].shareable, 0..<g.image)
-                XCTAssertEqual(Set(d.edges.keys), Set(["time", "gains", "embed-image", "embed-text", "final"] + (arithmetic.shared ? ["enter"] : [])))
-                XCTAssertEqual(Set(d.perRow.map(\.name)).isSuperset(of: MossImageBlock.taps.map(\.name)), tapped)
+                XCTAssertTrue(d.edges.isEmpty)
+                XCTAssertEqual(d.flowEdges.map(\.name), ["time", "embed-image", "embed-text", "final"])
+                XCTAssertEqual(d.flowEdges.map(\.rows), [1, g.image, g.palier, g.image])
+                XCTAssertEqual(Set(d.perRow.map(\.name)).isSuperset(of: MossImageBlock.taps.map(\.name) + ["final_norm_out"]), tapped)
+                for e in d.residents { XCTAssertEqual(e.recipe, .used, "\(arithmetic): \(e.name)") }
                 XCTAssertEqual(d.tensors.first { $0.name == "layers.41.qkv_down" }?.bytes, MossFunctions.d * 16 * 2)
             }
         }

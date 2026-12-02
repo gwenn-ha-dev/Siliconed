@@ -146,6 +146,13 @@ extension Block {
     /// `[in, out]` on the GPU, from the ANE's copy in f16 (`neuralCopies`). Nil where the ANE would read bf16, or a low-rank
     /// path.
     static func beside(_ gpu: Declaration, _ ane: Declaration, files: [SafeTensors]) throws -> Declaration? {
+        // The ANE's side takes what the ANE reads alone — the weights its steps read, form by form, their targets —: an
+        // edge's weights and those of the GPU's steps keep the GPU's recipe, told once.
+        func neural(_ e: Weights.Entry, form: String = "") -> Bool {
+            let read = ane.neuralWeights[form] ?? []
+            if case .target(let products) = e.recipe { return products.contains { read.contains($0) } }
+            return read.contains(e.name)
+        }
         // A low-rank path (`<product>_down`, `_up`) is written for the GPU's format alone: balanced for f16 it is not.
         let names = Set(gpu.tensors.map(\.name))
         if names.contains(where: { $0.hasSuffix("_down") && names.contains(String($0.dropLast(5)) + "_up") }) { return nil }
@@ -153,7 +160,7 @@ extension Block {
         // whose recipe their use tells.
         let told = Dictionary(uniqueKeysWithValues: ane.perRow.map { ($0.name, $0) })
         guard ane.touched.allSatisfy({ told[$0]?.type == .float16 }) else { return nil }
-        let read = (ane.residents + ane.groups.flatMap(\.weights)).filter { ane.neuralWeights.contains($0.name) }
+        let read = ane.residents.filter { neural($0) } + ane.groups.flatMap { g in g.weights.filter { neural($0, form: g.form) } }
         for (file, entries) in try Stage.byFile(read, files) {
             if try Weights.layout(entries, in: file).contains(where: { $0.type == .bfloat16 || $0.type == .float32 }) { return nil }
         }
@@ -164,15 +171,9 @@ extension Block {
             d.perRow[i].neuralFactor = a.factor
             if let f = a.factor, !d.perRow.contains(where: { $0.name == f }), let r = told[f] { d.perRow.append(r) }
         }
-        // The ANE's side takes what the ANE reads alone — the weights its steps read, their targets —: an edge's weights
-        // and those of the GPU's steps keep the GPU's recipe, told once.
-        func neural(_ e: Weights.Entry) -> Bool {
-            if case .target(let products) = e.recipe { return products.contains { ane.neuralWeights.contains($0) } }
-            return ane.neuralWeights.contains(e.name)
-        }
         func merged(_ mine: [Weights.Entry], _ theirs: [Weights.Entry], form: String = "") -> [Weights.Entry]? {
             var all = mine
-            for e in theirs where neural(e) {
+            for e in theirs where neural(e, form: form) {
                 guard let m = mine.first(where: { $0.name == e.name }) else { all.append(e); continue }
                 if m.key == e.key && m.recipe == e.recipe { continue }
                 // A float product: the ANE's copy of the GPU's `[in, out]`, rounded to f16.
@@ -197,14 +198,18 @@ extension Block {
     }
 
     /// **A weight's recipe by its use** (`Recipe.used`) in a GPU's format of `element` (`guarded`: f16 under the guard): a
-    /// product's on the file's codes or its float weight `[in, out]`, a gain's or a bias's as it lies (in f32 where the
-    /// file holds it so).
+    /// product's on the file's codes or its float weight `[in, out]` — in bf16 with its bias as its last row where it has
+    /// one (`bias`: the bias's key; `Recipe.bfloatBiased`) —, a gain's or a bias's as it lies (in f32 where the file holds
+    /// it so).
     static func recipe(_ e: Weights.Entry, _ use: Aicode.Flow.Use, guarded: Bool, element: NDArray.ScalarType,
-                       files: [SafeTensors]) throws -> Weights.Entry {
+                       files: [SafeTensors], bias: String? = nil) throws -> Weights.Entry {
         guard e.recipe == .used else { return e }
         guard let t = files.lazy.compactMap({ $0.tensors[e.key] }).first else { throw Failure("no file holds \(e.key)") }
         switch use {
-        case .product:
+        case .biased where t.dtype != "I8" && !guarded && element == .bfloat16:
+            guard let bias else { throw Failure("\(e.name): a biased product whose bias no declaration holds") }
+            return (e.name, e.key, .bfloatBiased(bias))
+        case .product, .biased:
             if t.dtype == "I8" {
                 guard e.key.hasSuffix(".weight") else { throw Failure("\(e.key): codes not named <module>.weight") }
                 return (e.name, String(e.key.dropLast(".weight".count)), .codes)
@@ -217,6 +222,8 @@ extension Block {
             // so added enters the sum unrounded (an embedding's product and its f32 bias, 3.63e-3 of the fp64 reference
             // as a bf16 copy, 2.55e-3 so, 02/12/2026 on the M5 Pro).
             return (e.name, e.key, guarded ? .half : element == .float32 || t.dtype == "F32" ? .float : .bfloat16(joined: []))
+        case .joined:
+            throw Failure("\(e.name): a bias laid in its product has no place of its own")
         case .read, .written:
             throw Failure("\(e.name): a weight read as rows or a tensor")
         }
@@ -269,10 +276,11 @@ extension Block {
 
         /// What the trace tells, the steps' contexts writing it as they ask.
         final class Told: @unchecked Sendable {
-            var uses: [String: Aicode.Flow.Use] = [:]
+            /// Each weight's use by its form and its name ("" the residents'): two forms' weights of one name are two weights.
+            var uses: [String: [String: Aicode.Flow.Use]] = [:]
             var factors: [String: Bool] = [:]
             var targets: [String: [[String]]] = [:]
-            var touched = Set<String>(), neuralWeights = Set<String>()
+            var touched = Set<String>(), neuralWeights: [String: Set<String>] = [:]
             var failures: [String] = []
             /// The step's names read as weights, those read or written as values (rows or a tensor), those refused.
             var weightNames = Set<String>(), valueNames = Set<String>(), refused = Set<String>()
@@ -347,13 +355,22 @@ extension Block {
                 case .weight(let w)?:
                     // A weight the group holds (`Group.held`, `<group>.<name>`) told by its own name: a form's groups hold theirs alike.
                     let kept = group.flatMap { g in g.held.first { "\(g.name).\($0.name)" == w } }
-                    guard let e = group?.weights.first(where: { $0.name == w }) ?? kept.map({ (w, $0.key, $0.recipe) }) ?? residents.first(where: { $0.name == w }) else { return nil }
+                    func entry(_ w: String) -> Weights.Entry? {
+                        group?.weights.first(where: { $0.name == w }) ?? group.flatMap { g in g.held.first { "\(g.name).\($0.name)" == w } }.map { (w, $0.key, $0.recipe) }
+                            ?? residents.first(where: { $0.name == w })
+                    }
+                    guard let e = entry(w) else { return nil }
                     let named = kept?.name ?? w
-                    if either { told.neuralWeights.insert(w) }
-                    if let u = told.uses[named], u != use { told.failures.append("\(named): a weight read by \(u) and by \(use)") }
-                    told.uses[named] = use
+                    let scope = group.flatMap { g in kept != nil || g.weights.contains { $0.name == w } ? g.form : nil } ?? ""
+                    if either { told.neuralWeights[scope, default: []].insert(w) }
+                    if let u = told.uses[scope]?[named], u != use { told.failures.append("\(named): a weight read by \(u) and by \(use)") }
+                    told.uses[scope, default: [:]][named] = use
+                    // A bias laid in its product's weight: no argument of its own.
+                    if use == .joined { return nil }
                     do {
-                        let r = try recipe(e, use, guarded: guarded, element: element, files: files)
+                        var bias: String?
+                        if case .biased(let b) = use { bias = entry(b)?.key }
+                        let r = try recipe(e, use, guarded: guarded, element: element, files: files, bias: bias)
                         guard let file = files.first(where: { Stage.holds(r, $0) }), let slot = try Weights.layout([r], in: file).first else { return nil }
                         return argument(slot, r.recipe)
                     } catch {
@@ -422,15 +439,22 @@ extension Block {
             d.perRow.append(Rows("\(r.name)_factor", width: 1, .float16, next: r.next.map { "\($0)_factor" }, rows: r.rows, apart: r.apart))
         }
 
-        // The weights told: each used by its use, the targets after the group's weights.
-        func resolved(_ es: [Weights.Entry], _ owner: String) throws -> [Weights.Entry] {
-            try es.map { e in
+        // The weights told: each used by its use, the targets after the group's weights; a bias laid in its product's
+        // weight has no place of its own.
+        func resolved(_ es: [Weights.Entry], _ owner: String, form: String) throws -> [Weights.Entry] {
+            try es.compactMap { e in
                 guard e.recipe == .used else { return e }
-                guard let use = told.uses[e.name] else { throw Failure("\(d.name): \(owner)\(e.name), a weight no Flow step reads") }
-                return try recipe(e, use, guarded: guarded, element: element, files: files)
+                guard let use = told.uses[form]?[e.name] else { throw Failure("\(d.name): \(owner)\(e.name), a weight no Flow step reads") }
+                if use == .joined { return nil }
+                var bias: String?
+                if case .biased(let b) = use {
+                    guard let key = (es + d.residents).first(where: { $0.name == b })?.key else { throw Failure("\(d.name): \(owner)\(e.name), its bias \(b) undeclared") }
+                    bias = key
+                }
+                return try recipe(e, use, guarded: guarded, element: element, files: files, bias: bias)
             }
         }
-        d.residents = try resolved(d.residents, "") + (told.targets[""] ?? []).map { (Aicode.Flow.target($0), "", .target($0)) }
+        d.residents = try resolved(d.residents, "", form: "") + (told.targets[""] ?? []).map { (Aicode.Flow.target($0), "", .target($0)) }
         for i in d.groups.indices {
             let g = d.groups[i]
             if (g.weights + g.held).contains(where: { if case .target = $0.recipe { true } else { false } }) {
@@ -442,8 +466,8 @@ extension Block {
                 let names = Set(es.map(\.name))
                 return (told.targets[g.form] ?? []).filter { $0.allSatisfy(names.contains) }.map { (Aicode.Flow.target($0), "", .target($0)) }
             }
-            d.groups[i].weights = try resolved(g.weights, g.name + ".") + targets(g.weights)
-            d.groups[i].held = try resolved(g.held, g.name + ".") + targets(g.held)
+            d.groups[i].weights = try resolved(g.weights, g.name + ".", form: g.form) + targets(g.weights)
+            d.groups[i].held = try resolved(g.held, g.name + ".", form: g.form) + targets(g.held)
         }
         return d
     }

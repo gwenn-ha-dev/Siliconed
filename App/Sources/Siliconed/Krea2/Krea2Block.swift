@@ -60,7 +60,7 @@ enum Krea2Block {
     }
 
     /// `x · W + b`, the bias `<W>_bias`.
-    static func linear(_ f: Aicode.Flow, _ x: Value, _ w: String) -> Value { f.add(f.product(x, w), f.weight(w + "_bias")) }
+    static func linear(_ f: Aicode.Flow, _ x: Value, _ w: String) -> Value { f.product(x, w, bias: w + "_bias") }
 
     /// **The edges over `image` rows**: the timestep from `t_freq` (f32), the embedding from `patches` (f32), the
     /// modulation within a block's group (its table `mod`), the final layer into `velocity` (f32).

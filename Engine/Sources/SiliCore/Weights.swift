@@ -41,6 +41,10 @@ public enum Weights {
             case .bfloatTransposed:
                 let t = try file.real(e.key)
                 return [(e.name, [t.shape[1], t.shape[0]], .bfloat16, t.shape[0] * t.shape[1] * 2)]
+            case .bfloatBiased(let bias):
+                let (t, b) = (try file.real(e.key), try file.real(bias))
+                guard t.shape.count == 2, b.shape == [t.shape[0]] else { throw Failure("\(e.name): a bias \(b.shape) for a weight \(t.shape)") }
+                return [(e.name, [t.shape[1] + 2, t.shape[0]], .bfloat16, (t.shape[1] + 2) * t.shape[0] * 2)]
             case .used:
                 preconditionFailure("\(e.name): a weight laid out before its use told its recipe (`Block.flowing`)")
             }
@@ -218,10 +222,20 @@ public enum Weights {
                 }
                 precondition(!products.isEmpty, "\(e.name): no product to take its target from")
                 place(e.name, [1, 1, 1]).assumingMemoryBound(to: Float16.self).pointee = Float16(e0)
-            case .bfloatTransposed:
+            case .bfloatTransposed, .bfloatBiased:
                 let t = try file.real(e.key)
                 let (out, inn) = (t.shape[0], t.shape[1])
-                let to = place(e.name, [inn, out]).assumingMemoryBound(to: UInt16.self)
+                let to: UnsafeMutablePointer<UInt16>
+                if case .bfloatBiased(let bias) = e.recipe {
+                    to = place(e.name, [inn + 2, out]).assumingMemoryBound(to: UInt16.self)
+                    let b = try file.floats(bias)
+                    for (o, v) in b.enumerated() {
+                        let hi = BFloat16Bits.rounded(v)
+                        (to[inn * out + o], to[(inn + 1) * out + o]) = (hi, BFloat16Bits.rounded(v - BFloat16Bits.widened(hi)))
+                    }
+                } else {
+                    to = place(e.name, [inn, out]).assumingMemoryBound(to: UInt16.self)
+                }
                 if try await narrow(t, of: file, transposed: true, into: to, staging: staging, BFloat16Bits.rounded) { continue }
                 try file.read(t, into: staging)
                 if t.dtype == "BF16" {

@@ -102,3 +102,57 @@ extension Runs {
         return b
     }
 }
+extension Runs {
+    /// **A product's bias added to its sum, one rounding** (`Aicode.Flow.products`' `bias`), as `nn.Linear` in bf16 adds
+    /// it: x a row of ones. `w`'s row o `[1, o · 2⁻¹⁶, 0…]` (exact in bf16), its bias −1 in bf16: the sum 1 + o · 2⁻¹⁶ is
+    /// no bf16, minus 1 it is — plain, the product rounded first would give 0 on most columns, one rounding gives each
+    /// column its own value, exactly; under the guard, the same values. `v`'s row o `[1, 0…]`, its bias −1 + o · 2⁻²⁰ in
+    /// f32, no bf16: plain, its head and rest (`Recipe.bfloatBiased`) give o · 2⁻²⁰ exactly, where the bias rounded to
+    /// bf16 would give 0.
+    @Test(.enabled(if: metalEnabled))
+    func aProductsBiasIsAddedToItsSum() async throws {
+        let bench = try await Bench()
+        let (rows, d) = (64, 64)
+        func bytes(_ v: [Float]) -> [UInt8] { v.flatMap { x -> [UInt8] in let b = BFloat16Bits.rounded(x); return [UInt8(b & 0xFF), UInt8(b >> 8)] } }
+        func floats(_ v: [Float]) -> [UInt8] { v.flatMap { x -> [UInt8] in withUnsafeBytes(of: x.bitPattern.littleEndian) { Array($0) } } }
+        let small = (0..<d).map { Float($0) * 0x1p-16 }, tiny = (0..<d).map { Float($0) * 0x1p-20 }
+        let w = (0..<d * d).map { i -> Float in i % d == 0 ? 1 : i % d == 1 ? small[i / d] : 0 }
+        let v = (0..<d * d).map { i -> Float in i % d == 0 ? 1 : 0 }
+        let file = try SafeTensors(try weightsFile("flow-bias.safetensors", [
+            ("B.weight", "BF16", [d, d], bytes(w)), ("B.bias", "BF16", [d], bytes([Float](repeating: -1, count: d))),
+            ("C.weight", "BF16", [d, d], bytes(v)), ("C.bias", "F32", [d], floats(tiny.map { -1 + $0 })),
+        ]))
+        func run(_ emission: Aicode.Flow.Emission) async throws -> (w: [Float], v: [Float]) {
+            var b = Block.Declaration("run-flow-bias", rows: rows)
+            b.emission = emission
+            b.perRow = [.values("x", width: d, next: "y")]
+            b.tensors = [Stage.Tensor("ones", bytes: rows * d * 4), Stage.Tensor("w-out", bytes: rows * d * 4, .apart),
+                         Stage.Tensor("v-out", bytes: rows * d * 4, .apart)]
+            b.residents = [("w", "B.weight", .used), ("b", "B.bias", .used), ("v", "C.weight", .used), ("c", "C.bias", .used)]
+            b.groups = [Block.Group("L", form: "id", weights: [])]
+            b.cycle = ["L"]
+            b.passes = [Block.Pass("p", rows: 0..<rows)]
+            b.forms = [Block.Form("id", steps: [.init("id") { f in f.write("y", f.rows("x")) }])]
+            b.flowEdges = [Block.Edge("linear", rows: rows) { f in
+                let ones = f.rounded(f.tensor("ones", [1, rows, d], .f32))
+                f.write("w-out", f.product(ones, "w", bias: "b"), as: .f32)
+                f.write("v-out", f.product(ones, "v", bias: "c"), as: .f32)
+            }]
+            let block = try await Block.open(bench.device, b, files: [file], budget: 1 << 40, share: .gpu)
+            defer { await block.close() }
+            let p = await block.pointer("ones")
+            [Float](repeating: 1, count: rows * d).withUnsafeBytes { p.copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
+            try await block.call("linear")
+            func read(_ name: String) async -> [Float] {
+                let y = await block.pointer(name).assumingMemoryBound(to: Float.self)
+                return (0..<rows * d).map { y[$0] }
+            }
+            return (await read("w-out"), await read("v-out"))
+        }
+        let (plain, guarded) = (try await run(.plain(.bf16)), try await run(.guarded(neural: false)))
+        print("flow bias: plain \(plain.w.prefix(4)) \(plain.v.prefix(4)), guarded \(guarded.w.prefix(4))")
+        #expect(plain.w == (0..<rows * d).map { small[$0 % d] })
+        #expect(plain.v == (0..<rows * d).map { tiny[$0 % d] })
+        #expect(guarded.w == (0..<rows * d).map { small[$0 % d] })
+    }
+}
