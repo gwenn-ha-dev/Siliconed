@@ -256,6 +256,27 @@ import Testing
         #expect(names["C"]?.contains("m_target") == false && names["C"]?.contains("q+k+v_target") == true)
     }
 
+    /// **A weight a group holds, told by its use** (`Group.held`): an edge within the form reads product `c`, which each
+    /// group holds once a prompt — under the guard in f16 `[in, out]`, its target among what the group holds, named under
+    /// the group among the stage's residents; in the file's format bf16, no target.
+    @Test func aHeldWeightIsToldByItsUseAndHoldsItsTarget() throws {
+        var d = Self.declaration(.guarded(neural: false))
+        let steps = d.groups[0].weights
+        d.groups = ["L", "M"].map { Block.Group($0, form: "block", weights: steps, held: [("c", "E.in.weight", .used)]) }
+        d.cycle = ["L", "M"]
+        d.flowEdges[1] = Block.Edge("context", rows: 1, form: "block") { f in f.write("gate", f.product(f.tensor("patches", [1, 1, Self.patch], .f32), "c")) }
+        let files = try Self.files()
+        let guarded = try Block.told(d, emission: .guarded(neural: false), files: files)
+        for g in guarded.groups {
+            #expect(g.held.map(\.name) == ["c", "c_target"] && g.held[0].recipe == .halfTransposed && g.held[1].recipe == .target(["c"]))
+            #expect(!g.weights.contains { $0.name == "c_target" })
+        }
+        #expect(Block.held(guarded.groups[1].held[1], of: "M") == ("M.c_target", "", .target(["M.c"])))
+        d.emission = .plain(.bf16)
+        let plain = try Block.told(d, emission: .plain(.bf16), files: files)
+        #expect(plain.groups.allSatisfy { $0.held.map(\.name) == ["c"] && $0.held[0].recipe == .bfloatTransposed })
+    }
+
     /// **Beside the ANE, in the file's format**: the ANE's side holds what its steps read, and nothing of the edges — the
     /// GPU's alone: their products keep the GPU's recipe, no copy nor target for the ANE beside them.
     @Test func besideTheANETheEdgesWeightsAreTheGPUsAlone() throws {

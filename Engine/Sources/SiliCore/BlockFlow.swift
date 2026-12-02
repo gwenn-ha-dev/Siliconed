@@ -345,11 +345,13 @@ extension Block {
                 case .tensor(let t, _)?:
                     return tensors[t].map { .tensor(bytes: $0) }
                 case .weight(let w)?:
-                    let held = group.flatMap { g in g.held.first { "\(g.name).\($0.name)" == w }.map { ("\(g.name).\($0.name)", $0.key, $0.recipe) } }
-                    guard let e = group?.weights.first(where: { $0.name == w }) ?? held ?? residents.first(where: { $0.name == w }) else { return nil }
+                    // A weight the group holds (`Group.held`, `<group>.<name>`) told by its own name: a form's groups hold theirs alike.
+                    let kept = group.flatMap { g in g.held.first { "\(g.name).\($0.name)" == w } }
+                    guard let e = group?.weights.first(where: { $0.name == w }) ?? kept.map({ (w, $0.key, $0.recipe) }) ?? residents.first(where: { $0.name == w }) else { return nil }
+                    let named = kept?.name ?? w
                     if either { told.neuralWeights.insert(w) }
-                    if let u = told.uses[w], u != use { told.failures.append("\(w): a weight read by \(u) and by \(use)") }
-                    told.uses[w] = use
+                    if let u = told.uses[named], u != use { told.failures.append("\(named): a weight read by \(u) and by \(use)") }
+                    told.uses[named] = use
                     do {
                         let r = try recipe(e, use, guarded: guarded, element: element, files: files)
                         guard let file = files.first(where: { Stage.holds(r, $0) }), let slot = try Weights.layout([r], in: file).first else { return nil }
@@ -431,15 +433,17 @@ extension Block {
         d.residents = try resolved(d.residents, "") + (told.targets[""] ?? []).map { (Aicode.Flow.target($0), "", .target($0)) }
         for i in d.groups.indices {
             let g = d.groups[i]
-            if g.held.contains(where: { $0.recipe == .used }) { throw Failure("\(d.name): \(g.name) holds a weight no Flow step reads") }
-            if g.weights.contains(where: { if case .target = $0.recipe { true } else { false } }) {
+            if (g.weights + g.held).contains(where: { if case .target = $0.recipe { true } else { false } }) {
                 throw Failure("\(d.name): \(g.name) declares a target its Flow steps tell")
             }
-            // A target where the group holds its products: an edge within the form may read one a group of it lacks (a
-            // block without modulation).
-            let held = Set(g.weights.map(\.name))
-            d.groups[i].weights = try resolved(g.weights, g.name + ".")
-                + (told.targets[g.form] ?? []).filter { $0.allSatisfy(held.contains) }.map { (Aicode.Flow.target($0), "", .target($0)) }
+            // A target where the group holds its products, among its weights or those it holds (what an edge reads before
+            // the cycles): an edge within the form may read one a group of it lacks (a block without modulation).
+            func targets(_ es: [Weights.Entry]) -> [Weights.Entry] {
+                let names = Set(es.map(\.name))
+                return (told.targets[g.form] ?? []).filter { $0.allSatisfy(names.contains) }.map { (Aicode.Flow.target($0), "", .target($0)) }
+            }
+            d.groups[i].weights = try resolved(g.weights, g.name + ".") + targets(g.weights)
+            d.groups[i].held = try resolved(g.held, g.name + ".") + targets(g.held)
         }
         return d
     }

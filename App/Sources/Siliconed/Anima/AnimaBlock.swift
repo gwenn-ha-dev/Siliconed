@@ -21,12 +21,30 @@ import SiliCore
 /// head norms RMS (ε = 10⁻⁵) with a gain; the RoPE by halves (`use_real_unbind_dim=-2`), in f32 rounded once; the exact
 /// GELU (erf); no bias, no sandwich norm. `out` holds the cross-attention's query too, since `cross` reads across rows.
 /// Block 0's branches (`attn1`, `attn2`, `ff`, each product's true value before its gate) are tapped in a check's run.
-enum AnimaBlock {
-    static let d = AnimaFunction.d, heads = AnimaFunction.heads, hd = AnimaFunction.hd
+///
+/// **The edges** (`edges`), written in Flow as the steps are and emitted by the engine in the same format, the GPU's; the
+/// reference computes them in bf16 as the blocks (`type_as(hidden_states)`: the timestep too):
+///
+///     time         one row       temb = linear₂(SiLU(linear₁ t)), embedded = RMS(t) · γ; the final layer's shift and
+///                                1 + scale = linear(linear(SiLU(embedded))) + temb[:2d]
+///     embed        the keys      latent → patchify (the padding mask's channel, zeros) · x_embedder: the stream, zeros past
+///                                the image's tokens
+///     modulation   one row       a block's shift, 1 + scale, gate of each sublayer = linear(linear(SiLU(embedded))) + temb,
+///                                a tensor `[1, 1, d]` each: what its steps read, the ANE's whole
+///     context      the context   the conditioner's context → a block's cross keys (their head norm) and values, heads first,
+///                                once a prompt, on the products its group holds (`Block.Group.held`)
+///     final        the image     LN · (1 + scale) + shift → final_layer.linear → unpatchify → velocity, f32
+///
+/// The modulation and the context are a block's, an edge each form (their products' targets the form's groups'); a LoRA
+/// lands on their products, its factors read beside them as a block's are.
+package enum AnimaBlock {
+    package static let d = 2048, heads = 16, hd = 128, hidden = 8192, low = 256, textDim = 1024, channels = 16, patch = 2
+    /// The patch's values: the latent's channels and the padding mask's (zeros), `patch²` each.
+    static let patchValues = (channels + 1) * patch * patch
 
     typealias Value = Aicode.Flow.Value
 
-    /// A sublayer's row of the modulation (`AnimaFunction`'s `modulation`).
+    /// A sublayer's row of the modulation (the modulation's edge writes it).
     static func row(_ f: Aicode.Flow, _ name: String) -> Value { f.tensor(name, [1, 1, d]) }
     /// LN(x) · (1 + s_k) + t_k.
     static func modulated(_ f: Aicode.Flow, _ x: Value, _ k: Int) -> Value {
@@ -38,6 +56,64 @@ enum AnimaBlock {
     }
     /// `[rows, heads, hd]` heads first, `[1, heads, rows, hd]`.
     static func headsFirst(_ f: Aicode.Flow, _ t: Value) -> Value { f.reshape(f.transpose(t, [1, 0, 2]), [1, heads, f.rows, hd]) }
+
+    /// The modulation's edge of a block of form `form`, and its context's.
+    static func modulation(_ form: String) -> String { "modulation " + form }
+    static func context(_ form: String) -> String { "context " + form }
+
+    /// **The edges of a render at `g`** (above), the modulation's and the context's of each of `forms`.
+    static func edges(_ g: AnimaEvaluation.Geometry, forms: [String]) -> [Block.Edge] {
+        let (h, w, p, tokens, keys, c) = (g.height, g.width, patch, g.tokens, g.keys, g.context), (hp, wp) = (h / patch, w / patch)
+        var edges = [
+            Block.Edge("time", rows: 1) { f in
+                let t = f.rounded(f.tensor("t_freq", [1, 1, d], .f32))
+                let temb = f.product(f.silu(f.product(t, "t1")), "t2")
+                let embedded = f.rmsNorm(t, eps: 1e-6, gain: .weight("t_norm"))
+                f.write("temb", temb)
+                f.write("embedded", embedded)
+                let m = f.add(f.product(f.product(f.silu(embedded), "f1"), "f2"), f.slice(temb, axis: 2, start: 0, size: 2 * d))
+                f.write("final_shift", f.slice(m, axis: 2, start: 0, size: d))
+                f.write("final_scale", f.shifted(f.slice(m, axis: 2, start: d, size: d), by: 1))
+            },
+            Block.Edge("embed", rows: keys) { f in
+                // `CosmosPatchEmbed`: "c (h ph) (w pw) → (h w) (c ph pw)", the padding mask's channel (zeros) appended.
+                let latent = f.rounded(f.tensor("latent", [channels, h, w], .f32))
+                let zeros = f.scaled(f.slice(latent, axis: 0, start: 0, size: 1), by: 0)
+                var patches = f.reshape(f.transpose(f.reshape(f.concat([latent, zeros], axis: 0), [channels + 1, hp, p, wp, p]), [1, 3, 0, 2, 4]),
+                                        [1, tokens, patchValues])
+                // The rows past the image's tokens zeros: a block's call computes them (its rows rounded up to 64), never NaN.
+                if keys > tokens {
+                    let zero = f.reshape(f.scaled(f.slice(patches, axis: 1, start: 0, size: 1), by: 0), [1, patchValues])
+                    patches = f.concat([patches, f.reshape(f.repeated(zero, keys - tokens), [1, keys - tokens, patchValues])], axis: 1)
+                }
+                f.write("x", f.product(patches, "xe"))
+            },
+            Block.Edge("final", rows: tokens) { f in
+                let n = f.modulate(f.layerNorm(f.rows("x"), eps: 1e-6), scale: f.tensor("final_scale", [1, 1, d]), shift: f.tensor("final_shift", [1, 1, d]))
+                // The rows `[h·w, p·p·c]` back to `[c, h·p, w·p]`: `(ph, pw, c)`-major.
+                let y = f.reshape(f.product(n, "fl"), [hp, wp, p, p, channels])
+                f.write("velocity", f.reshape(f.transpose(y, [4, 0, 2, 1, 3]), [channels, h, w]), as: .f32)
+            },
+        ]
+        for form in forms {
+            edges.append(Block.Edge(modulation(form), rows: 1, form: form) { f in
+                // Each sublayer's [shift, scale, gate] = linear(linear(SiLU(embedded))) + temb.
+                let (s, temb) = (f.silu(f.tensor("embedded", [1, 1, d])), f.tensor("temb", [1, 1, 3 * d]))
+                for (k, m) in ["sa", "ca", "ml"].enumerated() {
+                    let parts = f.add(f.product(f.product(s, m + "1"), m + "2"), temb)
+                    f.write("shift\(k + 1)", f.slice(parts, axis: 2, start: 0, size: d))
+                    f.write("scale\(k + 1)", f.shifted(f.slice(parts, axis: 2, start: d, size: d), by: 1))
+                    f.write("gate\(k + 1)", f.slice(parts, axis: 2, start: 2 * d, size: d))
+                }
+            })
+            edges.append(Block.Edge(context(form), rows: c, form: form) { f in
+                let kv = f.products(f.tensor("context", [1, c, textDim]), ["ck", "cv"])
+                f.write("ctx_k", headsFirst(f, f.rounded(f.headNorm(kv[0], heads: heads, eps: 1e-5, gain: .weight("ck_norm")))))
+                f.write("ctx_v", headsFirst(f, f.reshape(kv[1], [c, heads, hd])))
+            })
+        }
+        return edges
+    }
 
     /// RMS_head(t) · γ, then the RoPE by halves at the call's rows.
     static func roped(_ f: Aicode.Flow, _ t: String, _ gain: String) -> Value {

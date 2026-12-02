@@ -224,7 +224,7 @@ extension Block {
             }
             var s = Stage.Declaration("\(d.name), \(cut.map { "calls of \($0) rows at most" } ?? "a call a pass")\(units > 0 ? ", the ANE by \(unit)" : "")")
             s.tensors = tensors
-            s.residents = d.residents + d.groups.flatMap { g in g.held.map { ("\(g.name).\($0.name)", $0.key, $0.recipe) } }
+            s.residents = d.residents + d.groups.flatMap { g in g.held.map { e in held(e, of: g.name) } }
             for g in d.groups { s.groups[g.name] = g.weights }
             s.slot = d.slot ?? slot(layouts, order: d.cycle + d.once)
             (s.once, s.cycle, s.surfaces) = (d.once, d.cycle, surfaces)
@@ -245,6 +245,13 @@ extension Block {
     /// **A height of the calls**: the tallest a call may be (nil, a call a pass), the key of its functions on this Mac
     /// (`Stage.key`) and what they hold (`extent`).
     struct Height: Sendable { let cut: Int?, key: String, extent: Stage.Extent }
+
+    /// **A weight group `group` holds, among the stage's residents** (`Group.held`): under the group's name, a target
+    /// naming its products so.
+    static func held(_ e: Weights.Entry, of group: String) -> Weights.Entry {
+        guard case .target(let products) = e.recipe else { return ("\(group).\(e.name)", e.key, e.recipe) }
+        return ("\(group).\(e.name)", e.key, .target(products.map { "\(group).\($0)" }))
+    }
 
     /// **The ring's slots' group**: the first in `order` of the layout most groups share — a group laid out otherwise is
     /// kept (`Stage`), so that a few groups of their own layout (float weights beside codes) never take the slots'.

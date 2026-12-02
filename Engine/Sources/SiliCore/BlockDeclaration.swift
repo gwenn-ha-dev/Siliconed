@@ -131,6 +131,8 @@ extension Block {
 
     /// `held`: weights of the group kept whatever B (residents named `<group>.<name>`), bound by their own names in the
     /// group's calls — a `run`'s, or an edge's outside one (`call(_:group:)`): what a loop reads once, before its cycles.
+    /// Their recipes, as the group's weights', by their use in a Flow edge within the form (`Recipe.used`), their products'
+    /// targets among them.
     public struct Group: Sendable {
         public var name: String
         public var form: String

@@ -24,7 +24,7 @@ import Foundation
 ///   - an **exact GELU** FFN (`erf`), ungated — not a SwiGLU;
 ///   - patchify lays out the **slowest channel** (`c·4 + ph·2 + pw`), and it carries a seven-
 ///     teenth channel, the padding mask, zero for a whole image;
-///   - Cosmos RoPE is *split*: a pair is a head's two halves (`AnimaFunction.module`'s `rope`);
+///   - Cosmos RoPE is *split*: a pair is a head's two halves (`AnimaBlock`'s `heads`, `.halves`);
 ///   - that table is **bounded**: `max(max_size // patch_size)` = 128 positions per side, 2048 px —
 ///     the reference cannot compute past it, so `Format.maximumSide(for: .anima)` refuses it
 ///     (`Config.ropePositions`), where the formula alone would extrapolate without a word;

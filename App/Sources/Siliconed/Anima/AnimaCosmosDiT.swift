@@ -28,9 +28,8 @@ import Foundation
 ///     told `t` as the pipeline gives it, `bf16(bf16(σ·1000) / 1000)` (`AnimaRender.modelTime`).
 ///   - **diffusers' `RMSNorm`** (`normalization.py`: the normalized value rounded to bf16, then × γ) for the QK norms (ε = 10⁻⁵,
 ///     `Attention`'s default, not 10⁻⁶) and for `time_embed.norm` (10⁻⁶).
-///   - **The time path computes in f32 and rounds once, at its outputs** (`AnimaFunction`, `time` and `modulation`): its
-///     values are then the reference's taken further from rounding, not its bf16 products one by one. No product's
-///     rounding is forced.
+///   - **The time path computes in bf16 as the blocks** (`type_as(hidden_states)`: the sinusoid rounded, then every product
+///     and norm of `time_embed` and the modulations in bf16): an edge each, in the GPU's format (`AnimaBlock.edges`).
 ///   - **The RoPE is the split `rotate_half` of `apply_rotary_emb(use_real_unbind_dim=-2)`**, run in f32 and rounded once to
 ///     bf16: a head's pair `p` is `(x[p], x[64 + p])`, its two halves, not two neighbours. The table holds one angle per pair,
 ///     64 of them: time 22, height 21, width 21 (`CosmosRotaryPosEmbed`: `dim_t = 44`, `dim_h = dim_w = 42` at a head of 128;
