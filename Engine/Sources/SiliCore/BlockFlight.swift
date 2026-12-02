@@ -374,14 +374,18 @@ extension Block {
         if !key.isEmpty { warmRates = cycle.rates }
     }
 
-    /// **The trace's calls told** (`Stages.Trace.calls`): those recorded since the cycle under way began, the cycle's
-    /// under its ordinal; before the first cycle — groups run once, edges — or in a block that runs none, a run of its
+    /// **The trace's calls told** (`Stages.Trace.calls`): those recorded since the cycle under way began and the copies
+    /// written meanwhile, the cycle's under its ordinal; before the first cycle — groups run once, edges — or in a block that runs none, a run of its
     /// own, to its last call's end. The stream runs ahead of the calls put on it: a run whose GPU calls are not all done
     /// waits for the next one's telling, or the close (`toldLast`), its ends read then, never waited for.
     func told(until end: UInt64) {
         let cycle: Int? = begun == nil ? nil : traceCycles
         if begun != nil { traceCycles += 1 }
         if let p = pendingTrace { pendingTrace = nil; tell(p) }
+        // The copies the copier wrote since the last run told: steps of their own unit, the CPU's.
+        for c in tracedCopies?.take() ?? [] {
+            recorded.append(Recorded(call: Stages.Called(kind: .copy, step: "weights", group: 0, place: 0, start: c.start, end: c.end)))
+        }
         guard !recorded.isEmpty else { return }
         let run = PendingTrace(cycle: cycle, start: begun?.at, end: begun == nil ? nil : end, records: recorded)
         recorded = []

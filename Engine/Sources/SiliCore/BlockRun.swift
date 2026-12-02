@@ -76,9 +76,10 @@ extension Block {
         recorded.append(Recorded(call: Stages.Called(kind: kind, step: step, group: group, place: place, rows: rows, flops: flops),
                                  end: t.end, after: t.after, encoded: t.encoded))
     }
-    func trace(_ kind: Stages.Called.Kind, _ step: String, group: Int, place: Int, rows: Int, flops: Int, start: UInt64, end: UInt64) {
+    func trace(_ kind: Stages.Called.Kind, _ step: String, group: Int, place: Int, rows: Int, flops: Int, start: UInt64, end: UInt64,
+               waited: UInt64 = 0) {
         recorded.append(Recorded(call: Stages.Called(kind: kind, step: step, group: group, place: place, rows: rows, flops: flops,
-                                                     start: start, end: end)))
+                                                     start: start, end: end, waited: waited)))
     }
 
     /// **Edge `name`'s call** (`Declaration.edges`): its per-row arguments from row `row`, the group a run holds its
@@ -181,14 +182,17 @@ extension Block {
         }
         nonisolated(unsafe) let calls = made
         var record: [Timed] = []
-        var launched: [(step: String, index: Int, task: Task<(start: UInt64, end: UInt64), Error>)] = []
+        var launched: [(step: String, index: Int, task: Task<(start: UInt64, end: UInt64, waited: UInt64), Error>)] = []
         func drain() async throws {
             for l in launched {
-                let (start, end) = try await l.task.value
+                let (start, end, waited) = try await l.task.value
                 let phase = Self.phase(form, l.index), n = signatures[Self.neural(g.form, l.step, ane)]?.flops ?? 0
                 record.append(Timed(kind: .neural, step: l.step, phase: phase, rows: ane, seconds: Double(end &- start) / 1e9, flops: n))
                 lastEnd = max(lastEnd, end)
-                if traced { trace(.neural, l.step, group: ordinal, place: ordinal * Self.places + 2 * phase, rows: ane, flops: n, start: start, end: end) }
+                if traced {
+                    trace(.neural, l.step, group: ordinal, place: ordinal * Self.places + 2 * phase, rows: ane, flops: n, start: start, end: end,
+                          waited: waited)
+                }
             }
             launched = []
         }
@@ -197,15 +201,17 @@ extension Block {
             let previous = launched.last?.task, c = calls[u][s.name]!
             let function = c.function, ready = copied, n = signatures[Self.neural(g.form, s.name, ane)]?.flops ?? 0
             nonisolated(unsafe) let io = c.io
-            let task = Task { () async throws -> (start: UInt64, end: UInt64) in
+            let task = Task { () async throws -> (start: UInt64, end: UInt64, waited: UInt64) in
                 _ = try await previous?.value
                 _ = await gpu?.value
+                // What the call waits for its copies past the rest: the trace's (`Occupancy.copyWait`).
+                let r = DispatchTime.now().uptimeNanoseconds
                 _ = await ready?.value
                 let t = DispatchTime.now().uptimeNanoseconds
                 try await Run.neural(function, inputs: io.inputs, outputs: io.outputs)
                 let end = DispatchTime.now().uptimeNanoseconds
                 Stages.executed(n, neural: true, from: t, to: end)
-                return (t, end)
+                return (t, end, t - r)
             }
             launched.append((s.name, index, task))
         }
@@ -332,10 +338,10 @@ extension Block {
         // Only into a group of the same form: another form's codes bear other names, and its run copies its own.
         guard !names.isEmpty, let up = stage.ring?.group(next), groups[up]?.form == groups[held.group]!.form else { return done }
         ahead = (next, names)
-        let stage = self.stage
+        let (stage, traced) = (self.stage, tracedCopies)
         copier.add {
             guard let up = await stage.upcoming(next) else { return }
-            await Self.write(stage, up.weights, names)
+            await Self.write(stage, up.weights, names, traced: traced)
         }
         return done
     }
@@ -372,15 +378,18 @@ extension Block {
     /// The copy of `names` of `weights`, on the copier.
     private func enqueue(_ weights: [String: Placed], _ names: Set<String>) {
         guard !names.isEmpty else { return }
-        let stage = self.stage
-        copier.add { await Self.write(stage, weights, names) }
+        let (stage, traced) = (self.stage, tracedCopies)
+        copier.add { await Self.write(stage, weights, names, traced: traced) }
     }
 
     /// Each code of `names`, `[p, out, in / p]`, written `[1, in, out]` into its copy; each float product, bf16 `[in, out]`,
     /// rounded to f16 into its (`Weights.halves`: ≈ 1.9 ms a block of 117 MB at the codes' copy's rate on the mini, on paper).
     /// Of the stage, never of the block: a copy on the copier would hold the block past its owner. The stage outlives every
-    /// copy put on the copier: the block's `close` waits for them before it closes the stage.
-    private static func write(_ stage: Stage, _ weights: [String: Placed], _ names: Set<String>) async {
+    /// copy put on the copier: the block's `close` waits for them before it closes the stage. Its start and end kept for
+    /// the trace (`traced`).
+    private static func write(_ stage: Stage, _ weights: [String: Placed], _ names: Set<String>, traced: Stages.Copies?) async {
+        let start = DispatchTime.now().uptimeNanoseconds
+        defer { traced?.add(start, DispatchTime.now().uptimeNanoseconds) }
         for name in names.sorted() {
             let w = name.hasSuffix(".f16") ? String(name.dropLast(4)) : name
             guard let p = weights[w] ?? stage.residents[w] else { preconditionFailure("\(w): no codes to copy") }

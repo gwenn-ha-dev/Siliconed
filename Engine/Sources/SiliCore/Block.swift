@@ -99,8 +99,10 @@ public final class Block: @unchecked Sendable {
     var worked = Stages.Flops(), firstCall: UInt64?, lastEnd: UInt64 = 0
     /// **The trace** (`Stage.traced`, read at the opening): the calls recorded since the cycle under way began (before
     /// the first, since the opening), each GPU call's end and the one's before it as their waits write them; the groups
-    /// run so far, an ordinal each, and the one running; the cycles told; the last GPU call's end on the stream.
+    /// run so far, an ordinal each, and the one running; the cycles told; the last GPU call's end on the stream; the
+    /// copies of the ANE's weights the copier wrote.
     let traced: Bool
+    let tracedCopies: Stages.Copies?
     var recorded: [Recorded] = []
     var traceGroup = 0, groupRunning: Int?, traceCycles = 0
     var streamEnd: Stages.End?
@@ -379,6 +381,7 @@ public final class Block: @unchecked Sendable {
         self.fusions = fusions
         functions = stage.functions
         traced = stage.traced
+        tracedCopies = stage.traced ? Stages.Copies() : nil
         passes = Dictionary(uniqueKeysWithValues: d.passes.map { ($0.name, $0) })
         perRow = resolver.perRow
         for r in d.perRow where r.next != nil { current[r.name] = 0 }

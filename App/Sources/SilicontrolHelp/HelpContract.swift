@@ -493,7 +493,7 @@ extension RemoteControlHelp {
                                    "ane_tflops": 3.4, "gpu_tflops": 4.2,
                                    "occupancy": {"seconds": 8.39, "ane_busy": 4.7, "gpu_busy": 7.6,
                                                  "ane_idle": {"across_alone": 3.0, "at_groups": 0.4, "between": 0.1, "outside": 0.2},
-                                                 "gpu_idle": {…}, "unread": 0,
+                                                 "gpu_idle": {…}, "ane_waited_copies": 0, "unread": 0,
                                                  "steps": [{"unit": "ane", "name": "…", "calls": 90, "rows": 46080,
                                                             "seconds": 1.9, "tflops": 3.6}, …]}}, …]},
                       {"stage": "decoding", "work": […], "engine_stages": […]}]}
@@ -509,7 +509,9 @@ extension RemoteControlHelp {
                          layer, between two calls of one stretch, outside before its first call and after its last —;
                          each step's calls on each unit: "ane", "beside" (the GPU past the Neural Engine's rows),
                          "alone" (the GPU's own steps), "edge" and "ane edge" (a block's edges, the GPU's or the Neural
-                         Engine's); "unread", the calls whose end was not read.
+                         Engine's), "copy" (the CPU's copies of the Neural Engine's weights, neither unit's);
+                         ane_waited_copies, what the Neural Engine's calls waited for those copies once everything else
+                         they wait for was done; "unread", the calls whose end was not read.
         engine_stages  : under Debug Live, each engine stage's opening (its plan, the wait for the memory the stages
                          before let go where it waited, arena, residents, ring, functions) and close (let go), in
                          seconds, from "opened" and "closed" on the render's clock; its "runs", its calls outside the
@@ -537,7 +539,7 @@ extension RemoteControlHelp {
                                    "ane_tflops": 3.4, "gpu_tflops": 4.2,
                                    "occupancy": {"seconds": 8.39, "ane_busy": 4.7, "gpu_busy": 7.6,
                                                  "ane_idle": {"across_alone": 3.0, "at_groups": 0.4, "between": 0.1, "outside": 0.2},
-                                                 "gpu_idle": {…}, "unread": 0,
+                                                 "gpu_idle": {…}, "ane_waited_copies": 0, "unread": 0,
                                                  "steps": [{"unit": "ane", "name": "…", "calls": 90, "rows": 46080,
                                                             "seconds": 1.9, "tflops": 3.6}, …]}}, …]},
                       {"stage": "decoding", "work": […], "engine_stages": […]}]}
@@ -553,8 +555,10 @@ extension RemoteControlHelp {
                          at_groups au début d'une couche, between entre deux appels d'un même enchaînement, outside avant
                          son premier appel et après son dernier — ; les appels de chaque étape sur chaque unité : "ane",
                          "beside" (le GPU après les rangées du Neural Engine), "alone" (les étapes du GPU seul), "edge"
-                         et "ane edge" (les bords d'un bloc, du GPU ou du Neural Engine) ; "unread", les appels dont la
-                         fin n'a pas été lue.
+                         et "ane edge" (les bords d'un bloc, du GPU ou du Neural Engine), "copy" (les copies des poids du
+                         Neural Engine, faites par le CPU, d'aucune des deux unités) ; ane_waited_copies, ce que les appels
+                         du Neural Engine ont attendu ces copies une fois prêt tout le reste qu'ils attendent ; "unread",
+                         les appels dont la fin n'a pas été lue.
         engine_stages  : sous Debug live, l'ouverture de chaque étage du moteur (son plan, l'attente de la mémoire lâchée
                          par les étages d'avant là où il a attendu, arène, résidents, anneau, fonctions) et sa fermeture
                          (tout lâcher), en secondes, depuis "opened" et "closed" sur l'horloge du rendu ; ses "runs", ses
