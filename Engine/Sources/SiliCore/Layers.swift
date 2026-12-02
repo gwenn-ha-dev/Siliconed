@@ -184,9 +184,12 @@ extension Block {
             self.values[key] = value
             given[name] = value
         }
+        let spans = spans(io)
+        await ordered(spans)
         let left = try await Run.encode(functions[f]!, stage.stream, inputs: [:], chained: given, outputs: io.outputs)
         let n = signatures[f]?.flops ?? 0
         let timing = counted(f, flops: n)
+        if !spans.isEmpty { unordered.append((spans, timing.done)) }
         executed(gpu: n)
         if traced { trace(.edge, name, group: traceGroup, place: traceGroup * Self.places - 1, rows: 0, flops: n, timing) }
         return left

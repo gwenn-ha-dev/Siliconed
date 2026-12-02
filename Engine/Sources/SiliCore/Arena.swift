@@ -49,6 +49,8 @@ public final class Arena: @unchecked Sendable {
     private var placed: [Int: MTLBuffer] = [:]
     /// The parts made (`part`), by their first byte's key and their length; made during calls, under `lock`.
     private var parts: [Int: [Int: MTLBuffer]] = [:]
+    /// **Each buffer outside the heaps, where it lies** (`origin`): the tensor it is over and its first byte in it.
+    private var origins: [ObjectIdentifier: (key: Int, from: Int)] = [:]
     private let lock = NSLock()
     /// Each buffer's bytes, read once as it is taken (`pointer`): `contents()` retains and autoreleases its buffer
     /// (measured 19/11 on the M5 Pro), so a write by the CPU from a thread whose pool is not drained — the command
@@ -187,6 +189,7 @@ public final class Arena: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         let key = top
         placed[key] = b
+        origins[ObjectIdentifier(b)] = (key, 0)
         self.bytes[key] = autoreleasepool { b.contents() }
         (apart, top) = (apart + Self.aligned(bytes), top + Self.aligned(bytes))
         return key
@@ -219,6 +222,7 @@ public final class Arena: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         let key = top
         surfaces[key] = s; placed[key] = b; bytes[key] = base
+        origins[ObjectIdentifier(b)] = (key, 0)
         (apart, top) = (apart + Self.aligned(n), top + Self.aligned(n))
         return key
     }
@@ -248,6 +252,7 @@ public final class Arena: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         let key = top
         surfaces[key] = s; placed[key] = b; self.bytes[key] = base
+        origins[ObjectIdentifier(b)] = (key, 0)
         (apart, top) = (apart + held, top + held)
         return key
     }
@@ -291,8 +296,16 @@ public final class Arena: @unchecked Sendable {
             else { device.makeBuffer(bytesNoCopy: self.bytes[key]! + from, length: length, options: .storageModeShared, deallocator: nil) }
         guard let b = made else { preconditionFailure("no buffer of \(length) B over the tensor \(key) from \(from)") }
         parts[key + from, default: [:]][length] = b
+        if base.heap == nil { origins[ObjectIdentifier(b)] = (key, from) }
         return b
     }
+
+    /// **Where a buffer outside the heaps lies**: the tensor it is over (a surface's, a tensor apart's) and its first
+    /// byte in it, the buffer whole or a part of it (`part`); nil for a buffer of a heap, or of no tensor of the arena.
+    /// Metal orders two calls by the buffers they read and write: on a tracked heap (`descriptor`), a write to any buffer
+    /// delays every read and write of every other (`MTLHeap.h`); a buffer of the device is tracked alone, so two buffers
+    /// over the same bytes are not ordered against each other (`Block.ordered`).
+    public func origin(_ buffer: MTLBuffer) -> (key: Int, from: Int)? { lock.withLock { origins[ObjectIdentifier(buffer)] } }
 
     public func pointer(_ offset: Int) -> UnsafeMutableRawPointer { lock.withLock { bytes[offset]! } }
 }

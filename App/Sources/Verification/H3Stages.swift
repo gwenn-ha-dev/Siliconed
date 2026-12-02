@@ -464,7 +464,7 @@ enum H3Stages {
     /// a render from a start image has them.
     static let pace = Stage(
         model: model, name: "pace", proves: Pace.proves, sizes: ["1024x512", "896x512", "1344x768", "768x512"],
-        options: ["--renders", "--evaluations", "--keyframe"], oracle: nil, weights: ["DiT"], rule: Pace.rule
+        options: ["--renders", "--evaluations", "--keyframe", "--against"], oracle: nil, weights: ["DiT"], rule: Pace.rule
     ) { invocation in
         let path = try MapCheck.use(Library.processWide.map(Family.h3.ditMap(.compact)), golden: .eightBit)
         // The benches' 124 frames (5 s): 37 latent frames, 207 audio latents (`H3Render.Shape`).

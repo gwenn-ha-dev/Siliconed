@@ -127,7 +127,7 @@ package enum MossImageStages {
 
     static let pace = Stage(
         model: model, name: "pace", proves: Pace.proves + " (the DMD LoRA kept apart, as a render; with --variant compact, the Compact's)",
-        sizes: ["1024", "512"], options: ["--renders", "--evaluations", "--map", "--variant"],
+        sizes: ["1024", "512"], options: ["--renders", "--evaluations", "--map", "--variant", "--against"],
         oracle: nil, weights: ["DiT", "LoRA"], rule: Pace.rule
     ) { invocation in
         let compact = try invocation.compact()

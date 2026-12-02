@@ -144,7 +144,7 @@ enum Krea2Stages {
     // MARK: - The DiT's pace
 
     static let pace = Stage(
-        model: model, name: "pace", proves: Pace.proves, sizes: ["1024", "512"], options: ["--renders", "--evaluations", "--map", "--variant"],
+        model: model, name: "pace", proves: Pace.proves, sizes: ["1024", "512"], options: ["--renders", "--evaluations", "--map", "--variant", "--against"],
         oracle: nil, weights: ["DiT"], rule: Pace.rule
     ) { invocation in
         let compact = try invocation.compact()

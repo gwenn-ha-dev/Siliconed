@@ -205,7 +205,7 @@ enum ZImageStages {
 
     static let pace = Stage(
         model: model, name: "pace", proves: Pace.proves + " (with --variant compact, the Compact's)", sizes: ["1024", "512"],
-        options: ["--renders", "--evaluations", "--map", "--variant"],
+        options: ["--renders", "--evaluations", "--map", "--variant", "--against"],
         oracle: nil, weights: ["DiT"], rule: Pace.rule
     ) { invocation in
         let compact = try invocation.compact()

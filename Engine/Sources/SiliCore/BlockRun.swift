@@ -22,9 +22,12 @@ extension Block {
         // ahead, the call read it before the call before wrote it (measured 19/11 on the M5 Pro, a transformer's f16
         // outputs apart; the same bits once such a call waits for the stream).
         if (io.inputs.values.map { $0 } + io.outputs.map(\.1)).contains(where: { $0.offset % Arena.page != 0 }) { await settled() }
+        let spans = spans(io)
+        await ordered(spans)
         let left = try await Run.encode(functions[f]!, stage.stream, inputs: io.inputs, outputs: io.outputs)
         precondition(left.isEmpty, "\(f): outputs no view holds, \(left.keys.sorted())")
         let timing = counted(f, flops: flops)
+        if !spans.isEmpty { unordered.append((spans, timing.done)) }
         // And its result from off a page is copied back the same way, after the call: the next call reads it once it is, or
         // reads what the call before wrote (measured 19/11 on the mini, a shared form beside the ANE at 512², the rows past
         // the ANE's of a factor a row each, from byte 1024: the attention's gate and keys were the previous block's in
@@ -60,6 +63,42 @@ extension Block {
     /// Every call put on the stream, done; the last one's end the block's work's (`Stages.Work`).
     public func settled() async {
         if let end = await last?.value { lastEnd = max(lastEnd, end) }
+        unordered = []
+    }
+
+    /// **A call waits for what Metal does not order before it**: for the last call on the stream not known done that
+    /// reads or writes its bytes of a tensor outside the heaps through another view, one of the two writing (`Span`) —
+    /// that call done, every call put on before it is (`SerialStream.done`). Metal orders the calls on the arena's tracked
+    /// heap whatever their views (`Arena.origin`). Over a surface or a tensor apart, two calls through the same view are
+    /// ordered (every pass reads so what the call before wrote); two views that differ are not, even two offsets into one
+    /// buffer. Found 02/12 on the M1 Pro, a transformer's block of codes beside the file's format at 4096 rows, two units
+    /// of the ANE's or more: the attention's last call wrote its output over rows [1024, 2304), the next call read it over
+    /// [1024, 2560) before it was written, a band of the block's output wrong from the second turn on
+    /// (`theANEBesideTheFilesFormatWaitsForWhatMetalLeavesUnordered`).
+    func ordered(_ spans: [Span]) async {
+        guard !spans.isEmpty, let i = unordered.lastIndex(where: { $0.spans.contains { a in spans.contains(where: a.races) } }) else { return }
+        let end = await unordered[i].done.value
+        lastEnd = max(lastEnd, end)
+        unordered.removeFirst(i + 1)
+    }
+
+    /// **What a call reads or writes of a tensor outside the heaps** (`Arena.origin`): the tensor, its bytes in it, the
+    /// view it goes through, whether the call writes it.
+    struct Span {
+        let tensor: Int, bytes: Range<Int>, view: ValueKey, written: Bool
+        /// Left unordered against `other` by Metal: the same bytes through another view, one of the two written.
+        func races(_ other: Span) -> Bool { tensor == other.tensor && bytes.overlaps(other.bytes) && (written || other.written) && view != other.view }
+    }
+
+    /// A call's spans: what it reads (`inputs`) and writes (`outputs`) of the tensors outside the heaps.
+    func spans(_ io: (inputs: [String: View], outputs: [(String, View)])) -> [Span] {
+        func span(_ v: View, written: Bool) -> Span? {
+            guard let (tensor, from) = stage.arena.origin(v.buffer) else { return nil }
+            let start = from + v.offset
+            let view = ValueKey(buffer: ObjectIdentifier(v.buffer), offset: v.offset, type: v.type, shape: v.shape, strides: v.strides)
+            return Span(tensor: tensor, bytes: start..<start + v.extent, view: view, written: written)
+        }
+        return io.inputs.values.compactMap { span($0, written: false) } + io.outputs.compactMap { span($0.1, written: true) }
     }
 
     /// **What a call executes, counted** (`Signature.flops`): the cycle's (`flops`) and the block's since its opening

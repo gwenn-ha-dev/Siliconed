@@ -78,6 +78,9 @@ public final class Block: @unchecked Sendable {
     var zeroVisited = false
     /// The buffers a GPU call has read or written (`encode`).
     var seen = Set<ObjectIdentifier>()
+    /// **The calls Metal leaves unordered** (`ordered`): those put on the stream and not known done that read or wrote a
+    /// tensor outside the heaps, each its spans and the task done once it is.
+    var unordered: [(spans: [Span], done: Task<UInt64, Never>)] = []
     /// The cycle under way, told once done (`Stages.Event.cycle`): its start, the ANE's rows over it and their unit, whether
     /// it measures the share of none (`zero`), what its start loaded, whether its start's move to the share of none was refused under B;
     /// the calls of the cycle before, summed once timed (`rebalance`).
