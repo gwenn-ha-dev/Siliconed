@@ -242,6 +242,8 @@ extension Block {
             var targets: [String: [[String]]] = [:]
             var touched = Set<String>(), neuralWeights = Set<String>()
             var failures: [String] = []
+            /// The step's names read as weights, those read or written as values (rows or a tensor), those refused.
+            var weightNames = Set<String>(), valueNames = Set<String>(), refused = Set<String>()
         }
         let told = Told()
 
@@ -266,8 +268,27 @@ extension Block {
             for (form, group, pass) in firsts {
                 var targets: [[String]] = []
                 for step in form.steps {
+                    (told.weightNames, told.valueNames, told.refused) = ([], [], [])
                     let context = Aicode.Flow.Context { name, use in
-                        switch resolver.resolved(name, input: use.input, group: group, pass: pass, step: step, call: [:]) {
+                        // One name, one thing in a step: an input of a weight's name resolves to the weight (`Resolver`),
+                        // and a fused function meets a step's names in one space (`Aicode.Flow.Name`), where a value of a
+                        // weight's name takes the weight's place and fails far from its cause. Refused here by its step
+                        // and its name, the value resolved as such so that the trace runs on to the step's end.
+                        var target = resolver.resolved(name, input: use.input, group: group, pass: pass, step: step, call: [:])
+                        if case .weight? = target, use == .read,
+                           let value = resolver.resolved(name, input: false, group: group, pass: pass, step: step, call: [:]) {
+                            if told.refused.insert(name).inserted { told.failures.append("\(name): read as a value, the name of a weight") }
+                            target = value
+                        }
+                        switch target {
+                        case .weight?: told.weightNames.insert(name)
+                        case .rows?, .tensor?: told.valueNames.insert(name)
+                        case nil: break
+                        }
+                        if told.weightNames.contains(name) && told.valueNames.contains(name) && told.refused.insert(name).inserted {
+                            told.failures.append("\(name): a weight and a value of one name")
+                        }
+                        switch target {
                         case .rows(let t, let next, let all)?:
                             guard let r = resolver.perRow[t] else { return nil }
                             if step.unit == .either { told.touched.insert(t) }

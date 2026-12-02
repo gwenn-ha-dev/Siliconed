@@ -55,7 +55,7 @@ enum AnimaBlock {
                 let qkv = f.products(modulated(f, f.rows("x"), 1), ["q", "k", "v"])
                 f.write("qh", qkv[0])
                 f.write("kh", qkv[1])
-                f.write("v", qkv[2])
+                f.write("vh", qkv[2])
             },
             // k the rows first, `[1, rows, heads, hd]`: a call's rows a block of the sequence's, written whole, its heads taken
             // first inside the attention (measured 19/11 on Z: the same bits, the write twice faster). A step of its own, every
@@ -67,9 +67,9 @@ enum AnimaBlock {
                 f.write("k", f.reshape(roped(f, "kh", "k_norm"), [1, f.rows, heads, hd]))
             },
             // q bound: the block's product q would take the name first (a weight before a per-row tensor).
-            .init("attention", on: .gpu, whole: ["k", "v"], bind: ["q": .rows("q"), "o": .rows("attended")]) { f in
+            .init("attention", on: .gpu, whole: ["k", "vh"], bind: ["q": .rows("q"), "o": .rows("attended")]) { f in
                 func keys(_ t: String) -> Value { f.transpose(f.rows(t, shape: [1, k, heads, hd]), [0, 2, 1, 3]) }
-                let o = f.attention(f.rows("q", shape: [1, heads, f.rows, hd]), keys("k"), keys("v"), mask: f.tensor("mask", [1, k]),
+                let o = f.attention(f.rows("q", shape: [1, heads, f.rows, hd]), keys("k"), keys("vh"), mask: f.tensor("mask", [1, k]),
                                     scale: scale, symbol: "sdpa_self")
                 f.write("o", rowsFirst(f, o))
             },
