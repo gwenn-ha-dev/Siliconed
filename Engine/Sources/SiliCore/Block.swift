@@ -91,8 +91,6 @@ public final class Block: @unchecked Sendable {
     var flops = Stages.Flops()
     /// The last warm cycle's rates, kept on this Mac at the block's close (`keepMeasured`).
     var warmRates: Stages.Rates?
-    /// Every warm cycle's own seconds, in turn (`Block.Format.measured`: a block timed in each format).
-    var warmSeconds: [Double] = []
     /// The mixed streams' first rows in the ANE's format (`convert`): beside a GPU in another format, what the last pass
     /// shared.
     var besideRows = 0

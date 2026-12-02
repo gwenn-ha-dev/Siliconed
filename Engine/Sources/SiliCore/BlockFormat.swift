@@ -69,8 +69,8 @@ extension Block {
                 let key = try Format.key(file.declaration, files: files)
                 if ThisMac.current.formats?[key] == nil {
                     guard let device = MTLCreateSystemDefaultDevice() else { throw Failure("no Metal device") }
-                    let ratio = try await Format.warmCycle(device, file.declaration, files: files, budget: budget)
-                        / Format.warmCycle(device, f16.declaration, files: files, budget: budget)
+                    let ratio = try await Format.cycleSeconds(device, file.declaration, files: files, budget: budget)
+                        / Format.cycleSeconds(device, f16.declaration, files: files, budget: budget)
                     try ThisMac.update { $0.formats = ($0.formats ?? [:]).merging([key: ratio]) { $1 } }
                 }
                 let c = Format.chosen(ratio: ThisMac.current.formats?[key]) == .f16 ? f16 : file
@@ -78,20 +78,48 @@ extension Block {
             }
         }
 
-        /// **A block's warm cycle on the GPU alone, in seconds**: opened as its client opens it, its cycle's groups run over
-        /// the passes their forms serve, its edges not called — the values in the arena whatever they are: the GPU's time
-        /// does not depend on them —, the fastest of its warm cycles, two at least (`Block.warmSeconds`: not its first, nor
-        /// one that climbed to a taller call): five cycles or six in all (a transformer of 28 layers at 4096 rows on the
-        /// M5 Pro, its codes: 0.64 s a cycle in the file's format, 0.80 under the guard, 01/12/2026). What the block keeps
-        /// on this Mac is its own, under its own keys.
-        static func warmCycle(_ device: MTLDevice, _ d: Declaration, files: [SafeTensors], budget: Int) async throws -> Double {
+        /// **A block's cycle on the GPU alone, in seconds, from one group of each form its cycle uses**: a form's groups
+        /// compute the same functions over the same passes (the ratio's key is the form's steps), so one of them gives
+        /// every one's time, and the cycle is each form's time by its groups in the cycle. Opened with its `once` groups and,
+        /// of its cycle, those alone, and run in the loop's order — the `once` groups first, once, untimed; then
+        /// those of the cycle over and over —, so that the ring reads what the loop asks in turn and every value a step
+        /// writes keeps its writer; each group once a turn, as a loop runs it (each run is a use of the ring's order), over
+        /// the pass of most rows its form serves; its edges not called, the values in the arena whatever they are: the GPU's
+        /// time does not depend on them. A group's time: from its first call to its last one's end; the fastest of three
+        /// warm (not its first turn, which compiles and reads; not one over which the calls climbed to another height,
+        /// `climb`). Not the whole cycle: every group over every pass, three to six cycles a format, was
+        /// minutes of a preparation on the M1 Pro, where a transformer of 6 billion weights on its codes runs its client's
+        /// cycle in 19.3 s on the GPU alone in the file's format (02/12/2026), each group over one pass of three.
+        static func cycleSeconds(_ device: MTLDevice, _ d: Declaration, files: [SafeTensors], budget: Int) async throws -> Double {
             guard !d.cycle.isEmpty else { throw Failure("\(d.name): no cycle to time") }
-            let block = try await Block.open(device, d, files: files, budget: budget, share: .gpu)
+            let formOf = Dictionary(uniqueKeysWithValues: d.groups.map { ($0.name, $0.form) })
+            var picked: [String] = [], groupsOf: [String: Int] = [:]
+            for g in d.cycle {
+                let f = formOf[g]!
+                if groupsOf[f] == nil { picked.append(g) }
+                groupsOf[f, default: 0] += 1
+            }
+            var one = d
+            one.groups = d.groups.filter { d.once.contains($0.name) || picked.contains($0.name) }
+            (one.cycle, one.slot) = (picked, nil)
+            let block = try await Block.open(device, one, files: files, budget: budget, share: .gpu)
+            func pass(_ g: String) throws -> String {
+                let form = block.forms[block.groups[g]!.form]!
+                guard let p = one.passes.filter({ $0.serves(form) }).max(by: { $0.rows.count < $1.rows.count }) else {
+                    throw Failure("\(d.name): no pass serves \(g)'s form")
+                }
+                return p.name
+            }
+            var warm: [String: [Double]] = [:]
             do {
-                for _ in 0..<6 where block.warmSeconds.count < 2 {
-                    for g in d.cycle {
-                        let form = block.forms[block.groups[g]!.form]!
-                        for p in d.passes where p.serves(form) { try await block.run(g, p.name) }
+                for g in one.once { try await block.run(g, try pass(g)) }
+                for turn in 0..<8 where picked.contains(where: { warm[$0, default: []].count < 3 }) {
+                    for g in picked {
+                        let (p, height) = (try pass(g), block.height)
+                        let start = DispatchTime.now().uptimeNanoseconds
+                        try await block.run(g, p)
+                        await block.settled()
+                        if turn > 0 && block.height == height { warm[g, default: []].append(Functions.seconds(since: start)) }
                     }
                 }
             } catch {
@@ -99,8 +127,10 @@ extension Block {
                 throw error
             }
             await block.close()
-            guard let fastest = block.warmSeconds.min() else { throw Failure("\(d.name): no warm cycle in six") }
-            return fastest
+            return try picked.reduce(0) { sum, g in
+                guard let fastest = warm[g]?.min() else { throw Failure("\(d.name): \(g) never ran warm in eight turns") }
+                return sum + fastest * Double(groupsOf[formOf[g]!]!)
+            }
         }
 
         /// How the GPU's functions of the Flow forms are written in it (`Declaration.emission`).

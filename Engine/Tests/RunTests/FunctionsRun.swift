@@ -122,6 +122,8 @@ func weightsFile(_ name: String, _ tensors: [(String, String, [Int], [UInt8])]) 
         data += bytes; at += bytes.count
     }
     let json = try JSONSerialization.data(withJSONObject: header, options: [.sortedKeys])
+    // The caches may have been purged since the folder was last made (a bench's protocol empties them).
+    try FileManager.default.createDirectory(at: Functions.folder, withIntermediateDirectories: true)
     let url = Functions.folder.appendingPathComponent(name)
     try Data(withUnsafeBytes(of: UInt64(json.count).littleEndian, Array.init) + [UInt8](json) + data).write(to: url)
     return url.path
