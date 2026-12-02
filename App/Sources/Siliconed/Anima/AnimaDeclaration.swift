@@ -118,7 +118,7 @@ extension AnimaEvaluation {
         let (k, c, e) = (g.keys, g.context, factorElement(path)), (bytes, gainRow) = (Layout.element(e), AnimaFunction.gainRow)
         var n = Block.Declaration("Anima's DiT (\(arithmetic), \(g.height)×\(g.width), \(k) keys)", rows: k)
         n.emission = arithmetic.format.emission
-        n.perRow = [.values("x", width: d, next: "y")] + ["q", "k", "v", "qh", "kh", "attended", "mid", "mid2", "cqh"].map { .values($0, width: d) }
+        n.perRow = [.values("x", width: d, next: "y")] + ["q", "k", "qh", "kh", "vh", "attended", "mid", "mid2", "cqh"].map { .values($0, width: d) }
             + [.init("cos", width: hd / 2, .float32), .init("sin", width: hd / 2, .float32)]
         // The edges' stream of factors in f32 under the guard (`AnimaEvaluation.halve`).
         if path == .f16 { n.perRow.append(.init("f", width: 1, .float32, next: "f_next")) }

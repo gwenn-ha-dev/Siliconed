@@ -4,8 +4,8 @@ import Testing
 
 /// **What a form's Flow steps tell the engine** (`Block.told`): a declaration that names its weights by their file's keys
 /// (`Recipe.used`) and its per-row tensors of the steps' values (`Rows.values`), on four steps laid as a transformer
-/// block's — `pre` (either) the products of one input q, k, v into `qh`, `kh`, `v`; `heads` (GPU) their head norms into
-/// `q`, `k`; `attention` (GPU) reads `k` and `v` whole, writes `attended`; `out` (either) the stream's update through
+/// block's — `pre` (either) the products of one input q, k, v into `qh`, `kh`, `vh`; `heads` (GPU) their head norms into
+/// `q`, `k`; `attention` (GPU) reads `k` and `vh` whole, writes `attended`; `out` (either) the stream's update through
 /// product `o`. Built without Metal, on a file's header alone.
 @Suite struct ToldBySteps {
     static let (rows, w, heads) = (128, 256, 2)
@@ -28,10 +28,11 @@ import Testing
 
     static let weights = ["q", "k", "v", "o", "q_norm", "k_norm"]
 
-    static func declaration(_ emission: Aicode.Flow.Emission, weights: [String] = weights, rows: Int = rows) -> Block.Declaration {
+    /// `vh`: the name of v's rows.
+    static func declaration(_ emission: Aicode.Flow.Emission, weights: [String] = weights, rows: Int = rows, vh: String = "vh") -> Block.Declaration {
         var d = Block.Declaration("told", rows: rows)
         d.emission = emission
-        d.perRow = [.values("x", width: w, next: "y")] + ["qh", "kh", "v", "q", "k", "attended"].map { .values($0, width: w) }
+        d.perRow = [.values("x", width: w, next: "y")] + ["qh", "kh", vh, "q", "k", "attended"].map { .values($0, width: w) }
         d.tensors = [Stage.Tensor("gate", bytes: w * 2)]
         d.groups = [Block.Group("L", form: "block", weights: weights.map { ($0, "L.\($0).weight", .used) })]
         d.cycle = ["L"]
@@ -39,15 +40,15 @@ import Testing
         d.forms = [Block.Form("block", steps: [
             .init("pre") { f in
                 let qkv = f.products(f.layerNorm(f.rows("x"), eps: 1e-6), ["q", "k", "v"])
-                f.write("qh", qkv[0]); f.write("kh", qkv[1]); f.write("v", qkv[2])
+                f.write("qh", qkv[0]); f.write("kh", qkv[1]); f.write(vh, qkv[2])
             },
             .init("heads", on: .gpu) { f in
                 f.write("q", f.headNorm(f.rows("qh"), heads: heads, eps: 1e-5, gain: .weight("q_norm")))
                 f.write("k", f.headNorm(f.rows("kh"), heads: heads, eps: 1e-5, gain: .weight("k_norm")))
             },
             // q bound: the product q would take the name first (a weight before a per-row tensor).
-            .init("attention", on: .gpu, whole: ["k", "v"], bind: ["q": .rows("q"), "o": .rows("attended")]) { f in
-                _ = (f.rows("k"), f.rows("v"))
+            .init("attention", on: .gpu, whole: ["k", vh], bind: ["q": .rows("q"), "o": .rows("attended")]) { f in
+                _ = (f.rows("k"), f.rows(vh))
                 f.write("o", f.gelu(f.rows("q")))
             },
             .init("out") { f in
@@ -66,7 +67,7 @@ import Testing
     }
 
     /// **Under the guard**: a factor where a step writes a kept value and no step reads it whole — the stream (its other
-    /// buffer's beside), q̂ and k̂ —, none on what the attention reads whole (v, kept) nor on true values (q, k after their
+    /// buffer's beside), q̂ and k̂ —, none on what the attention reads whole (v̂, kept) nor on true values (q, k after their
     /// norms, the attention's output); the values in f16; the products' float weights in f16 `[in, out]`, the gains in
     /// f16; a target for each set of products of one input, after the weights.
     @Test func underTheGuardTheStepsTellFactorsRecipesAndTargets() throws {
@@ -74,9 +75,9 @@ import Testing
         let rows = Dictionary(uniqueKeysWithValues: d.perRow.map { ($0.name, $0) })
         #expect(rows["x"]?.factor == "x_factor" && rows["x_factor"]?.next == "y_factor")
         #expect(rows["qh"]?.factor == "qh_factor" && rows["kh"]?.factor == "kh_factor")
-        for t in ["v", "q", "k", "attended"] { #expect(rows[t]?.factor == nil && rows["\(t)_factor"] == nil, "\(t)") }
+        for t in ["vh", "q", "k", "attended"] { #expect(rows[t]?.factor == nil && rows["\(t)_factor"] == nil, "\(t)") }
         #expect(d.perRow.allSatisfy { !$0.values })
-        #expect(["x", "qh", "kh", "v", "q", "k", "attended"].allSatisfy { rows[$0]?.type == .float16 })
+        #expect(["x", "qh", "kh", "vh", "q", "k", "attended"].allSatisfy { rows[$0]?.type == .float16 })
         let r = Self.recipes(d)
         for p in ["q", "k", "v", "o"] { #expect(r[p]?.recipe == .halfTransposed && r[p]?.key == "L.\(p).weight", "\(p)") }
         #expect(r["q_norm"]?.recipe == .half && r["k_norm"]?.recipe == .half)
@@ -114,6 +115,21 @@ import Testing
         var d = Self.declaration(.guarded(neural: false))
         d.groups[0].weights.append(("o_target", "", .target(["o"])))
         #expect(throws: Failure.self) { try Block.told(d, emission: .guarded(neural: false), files: [file]) }
+    }
+
+    /// **One name, one thing in a step**: a step that reads weight v and writes rows `v`, or reads rows `q` under weight
+    /// q's name (unbound), is refused at the opening, by its step and the name.
+    @Test func aWeightAndAValueOfOneNameAreRefused() throws {
+        let file = try Self.file(codes: false)
+        let written = #expect(throws: Failure.self) { try Block.told(Self.declaration(.plain(.bf16), vh: "v"), emission: .plain(.bf16), files: [file]) }
+        #expect(written?.description == "told, block.pre: v: a weight and a value of one name")
+        var d = Self.declaration(.plain(.bf16))
+        d.forms[0].steps[2] = .init("attention", on: .gpu, whole: ["k", "vh"], bind: ["o": .rows("attended")]) { f in
+            _ = (f.rows("k"), f.rows("vh"))
+            f.write("o", f.gelu(f.rows("q")))
+        }
+        let read = #expect(throws: Failure.self) { try Block.told(d, emission: .plain(.bf16), files: [file]) }
+        #expect(read?.description == "told, block.attention: q: read as a value, the name of a weight")
     }
 
     /// **A format's ratio is kept by the block's form** (`Block.Format.key`): the same key at another size and whatever
