@@ -6,8 +6,9 @@ import SiliCore
 /// **Where a keyframe is anchored** (`build_packed_sequence`'s `keyframe_anchors`): the first latent frame or the last.
 package enum H3Anchor: String, Equatable, Sendable, CaseIterable { case first, last }
 
-/// **MiniMax H3's DiT entire** (Wuli's 8-step turbo in sandpies' int8 file): its functions at fixed shapes
-/// (`MiniMaxH3Block`, the three modalities), declared to the engine as a block, the loop in Swift.
+/// **MiniMax H3's DiT entire** (Wuli's 8-step turbo in sandpies' int8 file): its block in Flow steps and its edges'
+/// functions at fixed shapes (`MiniMaxH3Block`, the three modalities), declared to the engine as a block, in the GPU's
+/// format the engine fixed for the render (`Arithmetic.format`), the loop in Swift.
 ///
 ///     once a prompt     the refined text's rows (`MiniMaxH3Refiner`), kept aside in the stream's form
 ///     an evaluation     embed (video, audio) · the text put back · (modulation · block) ×50 · final (video, audio)
@@ -81,7 +82,7 @@ final class H3Session {
     // MARK: - What the DiT needs
 
     /// **The DiT's declaration** (`MiniMaxH3Block.declaration`): the two streams' patches and velocities and the text
-    /// kept aside besides the shared tensors, the two heads resident; the video's rows the ANE's share. `taps`: block 0's
+    /// kept aside besides the block's tensors, the two heads resident; the video's rows the ANE's share. `taps`: block 0's
     /// attention and feed-forward values too (a check's).
     static func declaration(_ g: Geometry, _ a: Arithmetic, rank: Int, ranks: [String: Int] = [:], taps: Bool) -> Block.Declaration {
         let (n, r, p) = (g.video, g.audioRows, g.palier)
@@ -105,8 +106,8 @@ final class H3Session {
 
     static let marker = MiniMaxH3Block.marker
 
-    /// **The DiT of `file` at `geometry` under `budget`**, in the shared forms under the Neural Engine switch
-    /// (`Arithmetic.block`), opened from what `admit` judged (judged here where nothing was), the LoRAs' factors and its
+    /// **The DiT of `file` at `geometry` under `budget`**, in the GPU's format the engine fixes for the map, the ANE's share
+    /// under the Neural Engine switch (`Arithmetic.block`), opened from what `admit` judged (judged here where nothing was), the LoRAs' factors and its
     /// tables written.
     static func open(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false, budget: Int, pending: Int = 0,
                      admitted: Arithmetic.Admitted? = nil) async throws -> H3Session {
@@ -118,7 +119,7 @@ final class H3Session {
         let (block, arithmetic) = try await Arithmetic.block(admitted ?? admit(file: file, geometry: geometry, loras: loras, taps: taps, budget: budget, pending: pending),
                                                              pending: pending)
         let session = H3Session(block, geometry: geometry, streams: streams(rank, geometry), arithmetic: arithmetic)
-        try MiniMaxH3Block.writeLowRank(loras, on: .h3, ranks: ranks, into: block.stage)
+        try MiniMaxH3Block.writeLowRank(loras, on: .h3, ranks: ranks, arithmetic: arithmetic, into: block.stage)
         await session.writeTables()
         return session
     }
@@ -230,8 +231,7 @@ final class H3Session {
             let condition = await block.rows("tag_condition").assumingMemoryBound(to: Float16.self)
             for r in 0..<g.keys { condition[r] = r < g.condition ? 1 : 0 }
         }
-        let m = await block.pointer("mask").assumingMemoryBound(to: Float16.self)
-        for j in 0..<g.keys { m[j] = j < g.sequence ? 0 : -1e4 }
+        await MiniMaxH3Block.writeMask(block, keys: g.keys, sequence: g.sequence, guarded: arithmetic.shared)
     }
 
     // MARK: - The text, once a prompt
@@ -239,7 +239,7 @@ final class H3Session {
     /// The refined text's rows `[T, d]` kept aside in the stream's form (`MiniMaxH3Block.setText`).
     func setText(_ text: [Float]) async {
         precondition(text.count == g.text * Self.d, "h3: \(text.count) values of text for \(g.text) rows")
-        await MiniMaxH3Block.setText(block, text)
+        await MiniMaxH3Block.setText(block, text, guarded: arithmetic.shared)
     }
 
     /// **The keyframes' rows, once an image**: each keyframe's condition latent `[24, 1, h, w]` in packed order
@@ -310,8 +310,7 @@ final class H3Session {
             await block.values("x", rows: 0..<n, into: taps[.videoIn]!)
             await block.values("x", rows: n..<(n + r), into: taps[.audioIn]!)
         }
-        memcpy(await block.rows("x", from: g.textStart), await block.pointer("saved"), g.palier * d * 2)
-        memcpy(await block.rows("x_factor", from: g.textStart), await block.pointer("saved-factors"), g.palier * 2)
+        await MiniMaxH3Block.putText(block, from: g.textStart, palier: g.palier, guarded: arithmetic.shared)
         let modulate: () async throws -> Void = { try await self.block.call("modulation") }
         for (i, b) in MiniMaxH3Block.blocks.enumerated() {
             let listening = taps != nil && i == 0
@@ -323,13 +322,7 @@ final class H3Session {
                 await referenceOrder("feed", into: taps[.block0Feed]!)
             }
         }
-        if let out = taps?[.modulation] {
-            // The last block's rows, as its modulation wrote them, in the gains' order.
-            for (row, name) in streams.gains.enumerated() {
-                let p = await block.pointer(name).assumingMemoryBound(to: Float16.self)
-                for j in 0..<d { out[row * d + j] = Float(p[j]) }
-            }
-        }
+        if let out = taps?[.modulation] { await MiniMaxH3Block.gainValues(block, streams, guarded: arithmetic.shared, into: out) }
         try await block.call("final")
         try await block.call("final-audio", from: n)
         // The video rows `[(t h w), (c p1 p2)]` back to `[c, t, h·2, w·2]`; the audio's as they are.

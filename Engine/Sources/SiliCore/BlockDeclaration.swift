@@ -201,6 +201,6 @@ extension Block {
         }
     }
 
-    /// The ANE's share: none; a control's rows (0, the shared forms on the GPU alone); found in flight.
+    /// The ANE's share: none; a control's rows (0, the GPU alone); found in flight.
     public enum Share: Sendable, Equatable { case gpu, told(Int), inFlight }
 }

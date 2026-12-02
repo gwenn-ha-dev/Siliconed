@@ -115,10 +115,6 @@ extension Aicode.Block {
         return sum!
     }
 
-    /// The input of a product of `weights`: x rotated (`rotation`) where the weights are ConvRot's codes, as it is where
-    /// they are halves.
-    public func rotation(_ x: Int, of weights: SharedWeights) -> Int { weights.isCodes ? rotation(x) : x }
-
     /// The RMS norm of the true value t · F along the last axis (no gain), t brought to 1 by its peak: only the eps
     /// reads the size. `factors`: F's, each `[1, rows, 1]` (none: F = 1). √eps is divided by each in turn, so that no
     /// product of them leaves f16 (past it, eps is nothing and the quotient 0).

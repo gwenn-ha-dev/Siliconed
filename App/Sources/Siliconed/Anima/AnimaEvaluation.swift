@@ -108,7 +108,7 @@ package final class AnimaEvaluation {
                               pending: Int = 0) throws -> Arithmetic.Admitted {
         let file = try Self.file(path)
         let quantized = blocks.indices.map { Self.quantized($0, in: file) }, ranks = ranks(loras)
-        return try Arithmetic.admit(file: file, codes: codesMarker, flow: true, budget: budget, pending: pending) {
+        return try Arithmetic.admit(file: file, codes: codesMarker, budget: budget, pending: pending) {
             declaration(geometry, $0, quantized: quantized, taps: taps, ranks: ranks)
         }
     }
@@ -117,7 +117,7 @@ package final class AnimaEvaluation {
     package static func prepare(_ path: String, geometry: Geometry, loras: LoRAStack = .none, budget: Int) throws -> [Preparation] {
         let file = try Self.file(path)
         let quantized = blocks.indices.map { Self.quantized($0, in: file) }, ranks = ranks(loras)
-        return try Arithmetic.prepare(file: file, codes: codesMarker, flow: true, budget: budget) {
+        return try Arithmetic.prepare(file: file, codes: codesMarker, budget: budget) {
             declaration(geometry, $0, quantized: quantized, taps: false, ranks: ranks)
         }
     }

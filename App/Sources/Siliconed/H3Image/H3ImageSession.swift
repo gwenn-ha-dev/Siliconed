@@ -3,13 +3,16 @@ import Foundation
 import Metal
 import SiliCore
 
-/// **MiniMax-H3-Image's DiT entire, and its loop**: its functions at fixed shapes (`MiniMaxH3Block`), declared to the
-/// engine as a block (`Block`: its stage under B, its calls bound and put ahead, the ANE's share), the loop in Swift.
+/// **MiniMax-H3-Image's DiT entire, and its loop**: its block in Flow steps and its edges' functions at fixed shapes
+/// (`MiniMaxH3Block`), declared to the engine as a block (`Block`: its stage under B, its calls bound and put ahead, the
+/// ANE's share), the loop in Swift.
 ///
 ///     once a prompt     the refined text's rows (`MiniMaxH3Refiner`), kept aside in the stream's form
 ///     an evaluation     embed · the text put back · (modulation · block) ×50 on the sequence · final with the step's head
 ///
-/// **The Compact alone** (`H3ImagePublished`): the shared forms whatever the switch, on the GPU alone or beside the ANE.
+/// **The Compact alone** (`H3ImagePublished`), in the GPU's format the engine fixed for the render (`Arithmetic.format`):
+/// the file's (its codes under bf16 activations) or f16 under the guard; with the Neural Engine on, the ANE takes units of
+/// the image's first rows, f16 under the guard beside a GPU in either.
 ///
 /// **The rows**: `[references | image | text | the text's palier]`, every row a key at batch 1. The reference orders them
 /// text first (`build_image_packed_sequence`: `[text | references | image]`); the attention reads its keys in any order
@@ -87,7 +90,7 @@ final class H3ImageSession {
     // MARK: - What the DiT needs
 
     /// **The DiT's declaration** (`MiniMaxH3Block.declaration`): the image's patches, the step's head and the text kept
-    /// aside besides the shared tensors; the image's rows the ANE's share. `taps`: block 0's attention and feed-forward
+    /// aside besides the block's tensors; the image's rows the ANE's share. `taps`: block 0's attention and feed-forward
     /// values too (a check's).
     static func declaration(_ g: Geometry, _ a: Arithmetic, rank: Int, ranks: [String: Int] = [:], taps: Bool) -> Block.Declaration {
         let (n, p) = (g.image, g.palier)
@@ -107,8 +110,8 @@ final class H3ImageSession {
 
     static let marker = MiniMaxH3Block.marker
 
-    /// **The DiT of `file` at `geometry` under `budget`**, in the shared forms under the Neural Engine switch
-    /// (`Arithmetic.block`), opened from what `admit` judged (judged here where nothing was), the LoRAs' factors and its
+    /// **The DiT of `file` at `geometry` under `budget`**, in the GPU's format the engine fixes for the map, the ANE's share
+    /// under the Neural Engine switch (`Arithmetic.block`), opened from what `admit` judged (judged here where nothing was), the LoRAs' factors and its
     /// tables written.
     static func open(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false, budget: Int, pending: Int = 0,
                      admitted: Arithmetic.Admitted? = nil) async throws -> H3ImageSession {
@@ -122,7 +125,7 @@ final class H3ImageSession {
         let (block, arithmetic) = try await Arithmetic.block(admitted ?? admit(file: file, geometry: geometry, loras: loras, taps: taps, budget: budget, pending: pending),
                                                              pending: pending)
         let session = H3ImageSession(block, geometry: geometry, streams: streams(rank, geometry), arithmetic: arithmetic, bank: bank)
-        try MiniMaxH3Block.writeLowRank(loras, on: .h3Image, ranks: ranks, into: block.stage)
+        try MiniMaxH3Block.writeLowRank(loras, on: .h3Image, ranks: ranks, arithmetic: arithmetic, into: block.stage)
         await session.writeTables()
         return session
     }
@@ -164,8 +167,7 @@ final class H3ImageSession {
             let condition = await block.rows("tag_condition").assumingMemoryBound(to: Float16.self)
             for r in 0..<g.keys { condition[r] = r < g.condition ? 1 : 0 }
         }
-        let m = await block.pointer("mask").assumingMemoryBound(to: Float16.self)
-        for j in 0..<g.keys { m[j] = j < g.sequence ? 0 : -1e4 }
+        await MiniMaxH3Block.writeMask(block, keys: g.keys, sequence: g.sequence, guarded: arithmetic.shared)
     }
 
     /// **Step `step`'s head** into `head` `[5376, 96]` (as the final layer reads it, `[in, out]`) and `head_bias`: the
@@ -187,7 +189,7 @@ final class H3ImageSession {
     /// The refined text's rows `[T, d]` kept aside in the stream's form (`MiniMaxH3Block.setText`).
     func setText(_ text: [Float]) async {
         precondition(text.count == g.text * Self.d, "h3-image: \(text.count) values of text for \(g.text) rows")
-        await MiniMaxH3Block.setText(block, text)
+        await MiniMaxH3Block.setText(block, text, guarded: arithmetic.shared)
     }
 
     // MARK: - The references, once a session
@@ -248,8 +250,7 @@ final class H3ImageSession {
         Self.patchify(latent, height: g.height, width: g.width, into: patches + g.condition * Self.patch)
         try await block.call("embed")
         if let taps { await block.values("x", rows: 0..<n, into: taps[.imgIn]!) }
-        memcpy(await block.rows("x", from: n), await block.pointer("saved"), g.palier * d * 2)
-        memcpy(await block.rows("x_factor", from: n), await block.pointer("saved-factors"), g.palier * 2)
+        await MiniMaxH3Block.putText(block, from: n, palier: g.palier, guarded: arithmetic.shared)
         let modulate: () async throws -> Void = { try await self.block.call("modulation") }
         for (i, b) in MiniMaxH3Block.blocks.enumerated() {
             let listening = taps != nil && i == 0
@@ -261,13 +262,7 @@ final class H3ImageSession {
                 await referenceOrder("feed", into: taps[.block0Feed]!)
             }
         }
-        if let out = taps?[.modulation] {
-            // The last block's rows, as its modulation wrote them, in the gains' order.
-            for (r, name) in streams.gains.enumerated() {
-                let p = await block.pointer(name).assumingMemoryBound(to: Float16.self)
-                for j in 0..<d { out[r * d + j] = Float(p[j]) }
-            }
-        }
+        if let out = taps?[.modulation] { await MiniMaxH3Block.gainValues(block, streams, guarded: arithmetic.shared, into: out) }
         try await block.call("final")
         // The generated rows `[h·w, c·4]` back to `[c, h·2, w·2]`; the references' are never read.
         let y = await block.pointer("velocity").assumingMemoryBound(to: Float.self) + g.condition * Self.patch

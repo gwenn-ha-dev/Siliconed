@@ -97,7 +97,7 @@ package enum ZImageLayerZero {
         let file = try ZImageDiT.file(path)
         let g = try ZImageTransformer.Geometry(latentHeight: h, latentWidth: w, capLength: capLength)
         // The GPU's format a render takes, on the GPU alone (a tapped run's).
-        let arithmetic = try Arithmetic.taken(file: file, codes: ZImageDiT.codesMarker, flow: true) { ZImageTransformer.declaration(g, $0) }
+        let arithmetic = try Arithmetic.taken(file: file, codes: ZImageDiT.codesMarker) { ZImageTransformer.declaration(g, $0) }
         let form = ZImageFunctions.Form(arithmetic)
         let (rows, d, c) = (g.sequence, ZImageBlock.d, ZImageDiT.Config.published)
         precondition(x.count == rows * d && adaln.count == c.adalnDim, "x of \(x.count) values for \(rows) rows, adaln of \(adaln.count)")
