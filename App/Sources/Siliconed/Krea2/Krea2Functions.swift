@@ -90,7 +90,7 @@ package enum Krea2Functions {
         func linear(_ x: Int, _ w: String) -> Int { b.binary(.add, mm(x, w), a(w + "_bias")) }
         /// `Krea2RMSNorm`: f32 statistics, `1 + w` in f32, the result f32 (its caller rounds it once).
         func normed(_ x: Int, _ gain: String, axis: Int) -> Int {
-            b.binary(.mul, b.rmsNorm(b.castUnlessSame(x, to: .f32), axes: [axis], eps: eps), b.scale("add", a(gain), 1))
+            b.timesOnePlus(b.rmsNorm(b.castUnlessSame(x, to: .f32), axes: [axis], eps: eps), a(gain))
         }
         func bf16(_ x: Int) -> Int { b.castUnlessSame(x, to: .bf16) }
 
@@ -128,7 +128,7 @@ package enum Krea2Functions {
         case ("final", true):
             // The stream (x̂, X) read in f32, eps over X² (`epsilon`); then as the file's format, its LoRA beside.
             let wide = b.cast(b.reshape(a("x"), [rows, d]), to: .f32), f = b.cast(b.reshape(a("x_factor"), [rows, 1]), to: .f32)
-            let n = b.binary(.mul, b.rmsNorm(wide, axes: [1], epsilon: b.epsilon(f, eps)), b.scale("add", a("last_norm"), 1))
+            let n = b.timesOnePlus(b.rmsNorm(wide, axes: [1], epsilon: b.epsilon(f, eps)), a("last_norm"))
             let mod = b.binary(.add, a("last_mod"), a("temb"))
             let scale = b.slice(mod, axis: 0, start: 0, size: 1), shift = b.slice(mod, axis: 0, start: 1, size: 1)
             let y = linear(b.binary(.add, b.binary(.mul, b.scale("add", scale, 1), bf16(n)), shift), "last_linear")

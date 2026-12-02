@@ -299,7 +299,7 @@ package enum QwenImage21Functions {
                          ("final_scale", b.binary(.add, one, f32(s, "norm_out")))]
         case ("embed-prefix", _):
             // txt_in: the zero-centred RMSNorm in f32 (`x · rrms · (1 + w)`), Linear, GELU tanh, Linear.
-            let n = b.binary(.mul, b.rmsNorm(a("text"), axes: [1], eps: eps), b.scale("add", a("txt_norm"), 1))
+            let n = b.timesOnePlus(b.rmsNorm(a("text"), axes: [1], eps: eps), a("txt_norm"))
             let u = f32(n, "txt_in1")
             let inner = b.scale("mul", b.binary(.add, u, b.scale("mul", b.binary(.mul, b.binary(.mul, u, u), u), 0.044715)), (2 / Double.pi).squareRoot())
             let gelu = b.binary(.mul, b.scale("mul", u, 0.5), b.scale("add", b.tanh(inner), 1))

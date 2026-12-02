@@ -185,11 +185,7 @@ package struct Qwen3VLVision {
         let qkv = b.reshape(w.linear(w.layerNorm(x, "norm1", axis: 1), "qkv"), [n, 3, c.heads, d])
         func part(_ i: Int) -> Int { b.reshape(b.slice(qkv, axis: 1, start: i, size: 1), [n, c.heads, d]) }
         // x · cos + rotate_half(x) · sin on [N, H, D], in f32, rounded once.
-        func rotated(_ t: Int) -> Int {
-            let wide = b.cast(t, to: .f32)
-            let half = b.concat([b.scale("mul", b.slice(wide, axis: 2, start: d / 2, size: d / 2), -1), b.slice(wide, axis: 2, start: 0, size: d / 2)], axis: 2)
-            return b.cast(b.binary(.add, b.binary(.mul, wide, cos), b.binary(.mul, half, sin)), to: .bf16)
-        }
+        func rotated(_ t: Int) -> Int { b.rotateHalf(t, cos: cos, sin: sin, in: .f32) }
         func headsFirst(_ t: Int) -> Int { b.reshape(b.transpose(t, [1, 0, 2]), [1, c.heads, n, d]) }
         let o = b.attention([headsFirst(rotated(part(0))), headsFirst(rotated(part(1))), headsFirst(part(2))],
                             scale: 1 / Double(d).squareRoot(), symbol: "sdpa_qwen3vl_vision")

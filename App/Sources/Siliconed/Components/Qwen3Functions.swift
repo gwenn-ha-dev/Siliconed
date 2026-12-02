@@ -137,19 +137,11 @@ extension Qwen3Encoder {
                                    scale: scale, symbol: "sdpa_qwen3_cached")
             }
         }
-        /// `rotate_half`: x · cos + (−x₂, x₁) · sin over `[rows, n, hd]`.
-        func rotatedHalves(_ t: Int, in element: Aicode.Element) -> Int {
-            let w = b.castUnlessSame(t, to: element)
-            let cs = b.castUnlessSame(arg("cos"), to: element), sn = b.castUnlessSame(arg("sin"), to: element)
-            let half = b.concat([b.scale("mul", b.slice(w, axis: 2, start: hd / 2, size: hd / 2), -1), b.slice(w, axis: 2, start: 0, size: hd / 2)], axis: 2)
-            return b.binary(.add, b.binary(.mul, w, cs), b.binary(.mul, half, sn))
-        }
-
         let outputs: [(String, Int)]
         if a.half {
-            outputs = f16Layer(b, a, rows: rows, arg: arg, attend: attend, rotatedHalves: rotatedHalves)
+            outputs = f16Layer(b, a, rows: rows, arg: arg, attend: attend)
         } else {
-            outputs = bf16Layer(b, a, rows: rows, arg: arg, attend: attend, rotatedHalves: rotatedHalves)
+            outputs = bf16Layer(b, a, rows: rows, arg: arg, attend: attend)
         }
         m.outputs = outputs.filter { cache || !["k", "v"].contains($0.0) || isDecode(attending) }
         return m
@@ -159,8 +151,7 @@ extension Qwen3Encoder {
 
     /// **The f16 layer**: the stream (x̂, X), each product's input under its own target, a
     /// rotated file's input rotated first (`convrot`: x · Wᵀ = (x · R) · (q · s)ᵀ). Outputs y, y_factor, k, v.
-    private func f16Layer(_ b: Aicode.Block, _ a: Qwen3Arithmetic, rows: Int, arg: (String) -> Int, attend: (Int, Int, Int) -> Int,
-                          rotatedHalves: (Int, Aicode.Element) -> Int) -> [(String, Int)] {
+    private func f16Layer(_ b: Aicode.Block, _ a: Qwen3Arithmetic, rows: Int, arg: (String) -> Int, attend: (Int, Int, Int) -> Int) -> [(String, Int)] {
         let c = config, hd = c.headDim, eps = c.eps
         var constants = Aicode.ScalingConstants()
         func product(_ x: Int, _ name: String) -> Int { b.w8a8(x, codes: arg(name), scale: arg(name + "_scale"), constants: &constants) }
@@ -175,7 +166,8 @@ extension Qwen3Encoder {
         func part(_ start: Int, _ n: Int) -> Int { b.reshape(b.slice(all, axis: 1, start: start * hd, size: n * hd), [rows, n, hd]) }
         let e = b.reshape(b.epsilon(f, eps), [rows, 1, 1])
         func headNormed(_ t: Int, _ gain: String) -> Int { b.binary(.mul, b.rmsNorm(t, axes: [2], epsilon: e), arg(gain)) }
-        func rotated(_ t: Int) -> Int { b.cast(rotatedHalves(t, .f32), to: .f16) }
+        /// `rotate_half` in f32 on the f32 tables, rounded once to f16.
+        func rotated(_ t: Int) -> Int { b.rotateHalf(t, cos: arg("cos"), sin: arg("sin"), in: .f32) }
         let q = headsFirst(b, rotated(headNormed(part(0, c.heads), "q_norm")), c.heads, rows)
         let k = rotated(headNormed(part(c.heads, c.kvHeads), "k_norm"))
         let v = b.binary(.mul, part(c.heads + c.kvHeads, c.kvHeads), b.reshape(b.cast(f, to: .f16), [rows, 1, 1]))
@@ -196,16 +188,17 @@ extension Qwen3Encoder {
 
     /// **The bf16 layer**, transformers' roundings op by op: RMSNorm's normalized value rounded, then × γ; RoPE in bf16 on
     /// tables brought to bf16 (`cos.to(x.dtype)`); SiLU in f32, rounded once (torch's kernel); every sum in bf16.
-    private func bf16Layer(_ b: Aicode.Block, _ a: Qwen3Arithmetic, rows: Int, arg: (String) -> Int, attend: (Int, Int, Int) -> Int,
-                           rotatedHalves: (Int, Aicode.Element) -> Int) -> [(String, Int)] {
+    private func bf16Layer(_ b: Aicode.Block, _ a: Qwen3Arithmetic, rows: Int, arg: (String) -> Int, attend: (Int, Int, Int) -> Int) -> [(String, Int)] {
         let c = config, hd = c.headDim, eps = c.eps
         func product(_ x: Int, _ name: String) -> Int { b.linear(x, arg(name)) }
         func rms(_ t: Int, _ gain: String, axis: Int) -> Int { b.binary(.mul, b.rmsNorm(t, axes: [axis], eps: eps), arg(gain)) }
         let x = arg("x")
         let all = product(rms(x, "norm1", axis: 1), "qkv")
         func part(_ start: Int, _ n: Int) -> Int { b.reshape(b.slice(all, axis: 1, start: start * hd, size: n * hd), [rows, n, hd]) }
-        let q = headsFirst(b, rotatedHalves(rms(part(0, c.heads), "q_norm", axis: 2), .bf16), c.heads, rows)
-        let k = rotatedHalves(rms(part(c.heads, c.kvHeads), "k_norm", axis: 2), .bf16)
+        /// `rotate_half` in bf16, each op rounded, the tables rounded to bf16.
+        func rotated(_ t: Int) -> Int { b.rotateHalf(t, cos: arg("cos"), sin: arg("sin")) }
+        let q = headsFirst(b, rotated(rms(part(0, c.heads), "q_norm", axis: 2)), c.heads, rows)
+        let k = rotated(rms(part(c.heads, c.kvHeads), "k_norm", axis: 2))
         let v = part(c.heads + c.kvHeads, c.kvHeads)
         let o = attend(q, k, v)
         let rowsFirst = b.reshape(b.transpose(b.reshape(o, [c.heads, rows, hd]), [1, 0, 2]), [rows, c.heads * hd])
