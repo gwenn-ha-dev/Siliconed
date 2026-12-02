@@ -147,13 +147,13 @@ final class MossDiT {
     static func admit(file: SafeTensors, geometry g: Geometry, budget: Int, pending: Int = 0, tapped: Bool = false,
                       loras: LoRAStack = .none) throws -> Arithmetic.Admitted {
         let ranks = Self.ranks(loras)
-        return try Arithmetic.admit(file: file, codes: marker, flow: true, budget: budget, pending: pending) { declaration(g, $0, tapped: tapped, ranks: ranks) }
+        return try Arithmetic.admit(file: file, codes: marker, budget: budget, pending: pending) { declaration(g, $0, tapped: tapped, ranks: ranks) }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.
     static func prepare(file: SafeTensors, geometry g: Geometry, budget: Int, loras: LoRAStack = .none) throws -> [Preparation] {
         let ranks = Self.ranks(loras)
-        return try Arithmetic.prepare(file: file, codes: marker, flow: true, budget: budget) { declaration(g, $0, tapped: false, ranks: ranks) }
+        return try Arithmetic.prepare(file: file, codes: marker, budget: budget) { declaration(g, $0, tapped: false, ranks: ranks) }
     }
 
     /// The product whose element says the Compact (`Arithmetic.codes`).

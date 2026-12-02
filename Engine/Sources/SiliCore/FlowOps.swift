@@ -71,14 +71,6 @@ extension Aicode.Flow {
         return Value(emission.isGuarded ? block.gelu16(x.unit) : block.gelu(x.unit, tanh: false))
     }
 
-    /// GELU's tanh form, on the true value (clipped to ±16 guarded, where it is flat).
-    public func geluTanh(_ v: Value) -> Value {
-        let x = real(v)
-        guard emission.isGuarded else { return Value(block.gelu(x.unit, tanh: true)) }
-        let clipped = block.scale("minimum", block.scale("maximum", x.unit, -16), 16)
-        return Value(block.binary(.add, block.gelu(clipped, tanh: true), block.scale("maximum", block.scale("sub", x.unit, 16), 0)))
-    }
-
     public func sigmoid(_ v: Value) -> Value { Value(block.sigmoid(clipped(v, at: 16).unit), bounded: true) }
     public func tanh(_ v: Value) -> Value { Value(block.tanh(real(v).unit), bounded: true) }
     public func silu(_ v: Value) -> Value { Value(block.silu(clipped(v, at: 16).unit)) }

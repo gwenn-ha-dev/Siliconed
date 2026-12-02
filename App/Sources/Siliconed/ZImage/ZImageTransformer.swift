@@ -174,14 +174,14 @@ final class ZImageTransformer {
     static func admit(file: SafeTensors, geometry g: Geometry, loras: LoRAStack = .none,
                       budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0) throws -> Arithmetic.Admitted {
         let ranks = ZImageDiT.loraRanks(loras)
-        return try Arithmetic.admit(file: file, codes: ZImageDiT.codesMarker, flow: true, budget: budget, pending: pending) { declaration(g, $0, ranks: ranks) }
+        return try Arithmetic.admit(file: file, codes: ZImageDiT.codesMarker, budget: budget, pending: pending) { declaration(g, $0, ranks: ranks) }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.
     static func prepare(file: SafeTensors, geometry g: Geometry, loras: LoRAStack = .none,
                         budget: Int = MemoryBudget.machineCeiling()) throws -> [Preparation] {
         let ranks = ZImageDiT.loraRanks(loras)
-        return try Arithmetic.prepare(file: file, codes: ZImageDiT.codesMarker, flow: true, budget: budget) { declaration(g, $0, ranks: ranks) }
+        return try Arithmetic.prepare(file: file, codes: ZImageDiT.codesMarker, budget: budget) { declaration(g, $0, ranks: ranks) }
     }
 
     private init(_ block: Block, _ g: Geometry, _ arithmetic: Arithmetic, ranks: [String: Int]) async throws {

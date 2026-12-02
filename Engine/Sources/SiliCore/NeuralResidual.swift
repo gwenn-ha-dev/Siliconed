@@ -12,7 +12,7 @@ extension Aicode.Block {
     }
 }
 
-/// **The shared forms' residual where no norm bounds the update** (`residual16(_:_:plus:)`, above, reads Δ as a true value
+/// **The guarded residual where no norm bounds the update** (`residual16(_:_:plus:)`, above, reads Δ as a true value
 /// in f16, which a transformer without a sandwich norm leaves: its update is a product's result under its target, times
 /// the factors of every input it came from). Δ is kept as (Δ̂, G), G = ∏ Gᵢ, each Gᵢ a power of two `[1, rows, 1]`
 /// in f16 (`ranged16`'s). The product of the Gᵢ is never formed: a feed-forward's five factors can leave f16 on the way

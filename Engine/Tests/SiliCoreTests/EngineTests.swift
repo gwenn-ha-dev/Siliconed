@@ -110,31 +110,6 @@ extension Weights {
     }
 }
 
-/// **A shared form's product, by its weights**: the arguments its GPU function declares are the slots its entry lays in
-/// the arena — the codes by pieces `[p, out, in / p]`, their scales `[1, 1, out]` — the ANE's the copy `[1, in, out]`
-/// (`Block`'s); the Standard's weight `<key>.weight` rounded to f16 `[in, out]`, a leading 1 before it.
-@Test func aSharedProductsArgumentsAreItsEntrysSlots() throws {
-    let (out, inn) = (96, 64)
-    let path = try safetensors("shared-weights.safetensors", [
-        ("p.weight", "I8", [out, inn], [UInt8](repeating: 1, count: out * inn)),
-        ("p.weight_scale", "F32", [out, 1], bytes([Float](repeating: 0.01, count: out))),
-        ("q.weight", "BF16", [out, inn], bytes([UInt16](repeating: bf16(0.5), count: out * inn))),
-    ])
-    let file = try SafeTensors(path)
-    #expect(SharedWeights.codes.isCodes && !SharedWeights.half.isCodes)
-    for (weights, key, neural, shape) in [(SharedWeights.codes, "p", false, [1, out, inn]), (.codes, "p", true, [1, inn, out]), (.half, "q", false, [1, inn, out])] {
-        let entry = weights.entry("w", key: key)
-        #expect(entry.name == "w" && entry.key == (weights.isCodes ? key : key + ".weight") && entry.recipe == (weights.isCodes ? .codes : .halfTransposed))
-        let arguments = weights.arguments("w", inn: inn, out: out, neural: neural)
-        let slots = try Weights.layout([entry], in: file)
-        #expect(arguments.map(\.name) == slots.map(\.name), "\(weights)")
-        #expect(arguments[0].shape == shape, "\(weights)")
-        if !neural { #expect(arguments.map(\.shape) == slots.map { $0.shape.count == 1 ? [1, 1] + $0.shape : $0.shape.count == 2 ? [1] + $0.shape : $0.shape }, "\(weights)") }
-        #expect(arguments.map(\.element) == (weights.isCodes ? [.si8, .f16] : [.f16]), "\(weights)")
-        #expect(slots.map(\.type) == (weights.isCodes ? [.int8, .float16] : [.float16]), "\(weights)")
-    }
-}
-
 /// **The codes by pieces of k**: k cut in equal pieces of at most 4096, a multiple of 64 each (one piece where k is no
 /// wider), every row's piece i after every row's piece i − 1, the parts of a joined product side by side in each; the
 /// ANE's copy of them, `[k, out]`, the transpose of the file's rows (`Weights.transposedPieces`).

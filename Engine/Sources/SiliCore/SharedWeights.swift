@@ -2,7 +2,7 @@ import CoreAI
 import Foundation
 import Metal
 
-/// **What the shared forms' products read**: ConvRot's int8 codes and their scales, the input rotated by groups of 256
+/// **What a product under the guard reads** (`Aicode.Flow.products`): ConvRot's int8 codes and their scales, the input rotated by groups of 256
 /// (the Compact), or f16 weights `[in, out]` (the Standard beside the ANE: the publisher's bf16 rounded once to f16 as
 /// they are read, `Recipe.halfTransposed`; the input as it is, `product16`). The ANE takes no bf16 at its borders, so the
 /// Standard's rows there are f16 under the guard, the GPU's beside them the same functions on the same bytes: one copy
@@ -24,19 +24,4 @@ public enum SharedWeights: Sendable, Hashable {
     /// The weights are the Compact's int8 codes.
     public var isCodes: Bool { self == .codes }
 
-    /// A product's arguments: the codes by pieces `[p, out, in / p]` on the GPU, the ANE's copy `[1, in, out]` (`neural`),
-    /// and their scales `[1, 1, out]`; or the f16 weight `[1, in, out]`.
-    public func arguments(_ name: String, inn: Int, out: Int, neural: Bool) -> [(name: String, shape: [Int], element: Aicode.Element)] {
-        switch self {
-        case .codes:
-            return [(name, neural ? [1, inn, out] : Weights.codesShape(inn: inn, out: out), .si8), (name + "_scale", [1, 1, out], .f16)]
-        case .half: return [(name, [1, inn, out], .f16)]
-        }
-    }
-
-    /// A product's entry from its file's key (`<key>.weight`, `[out, in]`): its codes and scales (`Recipe.codes`), or the
-    /// weight rounded to f16 `[in, out]` (`Recipe.halfTransposed`).
-    public func entry(_ name: String, key: String) -> Weights.Entry {
-        isCodes ? (name, key, .codes) : (name, key + ".weight", .halfTransposed)
-    }
 }

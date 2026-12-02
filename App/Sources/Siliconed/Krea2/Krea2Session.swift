@@ -148,13 +148,13 @@ final class Krea2Session {
     static func admit(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false, budget: Int,
                       pending: Int = 0) throws -> Arithmetic.Admitted {
         let ranks = Self.ranks(loras)
-        return try Arithmetic.admit(file: file, codes: marker, flow: true, budget: budget, pending: pending) { declaration(geometry, $0, ranks: ranks, taps: taps) }
+        return try Arithmetic.admit(file: file, codes: marker, budget: budget, pending: pending) { declaration(geometry, $0, ranks: ranks, taps: taps) }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.
     static func prepare(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, budget: Int) throws -> [Preparation] {
         let ranks = Self.ranks(loras)
-        return try Arithmetic.prepare(file: file, codes: marker, flow: true, budget: budget) { declaration(geometry, $0, ranks: ranks, taps: false) }
+        return try Arithmetic.prepare(file: file, codes: marker, budget: budget) { declaration(geometry, $0, ranks: ranks, taps: false) }
     }
 
     private init(_ block: Block, geometry: Geometry, arithmetic: Arithmetic, ranks: [String: Int]) {

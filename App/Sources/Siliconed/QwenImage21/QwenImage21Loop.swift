@@ -154,14 +154,14 @@ package final class QwenImage21Loop {
     package static func admit(map: String, sequence: QwenImage21DiT.Sequence, loras: LoRAStack = .none, tapped: Bool = false,
                               budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0) throws -> Arithmetic.Admitted {
         let g = Geometry(sequence), ranks = QwenImage21Functions.ranks(loras)
-        return try Arithmetic.admit(file: try Self.file(map), codes: marker, flow: true, budget: budget, pending: pending) { declaration(g, $0, ranks: ranks, tapped: tapped) }
+        return try Arithmetic.admit(file: try Self.file(map), codes: marker, budget: budget, pending: pending) { declaration(g, $0, ranks: ranks, tapped: tapped) }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.
     package static func prepare(map: String, sequence: QwenImage21DiT.Sequence, loras: LoRAStack = .none,
                                 budget: Int = MemoryBudget.machineCeiling()) throws -> [Preparation] {
         let g = Geometry(sequence), ranks = QwenImage21Functions.ranks(loras)
-        return try Arithmetic.prepare(file: try Self.file(map), codes: marker, flow: true, budget: budget) { declaration(g, $0, ranks: ranks, tapped: false) }
+        return try Arithmetic.prepare(file: try Self.file(map), codes: marker, budget: budget) { declaration(g, $0, ranks: ranks, tapped: false) }
     }
 
     /// The product whose element says the Compact (`Arithmetic.codes`).
