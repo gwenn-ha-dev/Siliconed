@@ -83,9 +83,9 @@ extension QwenImage21Stages {
             try await loop.prompt(text: textRows, references: references)
             // The bf16 reference is told its timestep in bf16 (`timestep.to(hidden_states.dtype)`).
             let velocity = try await loop.evaluate(latent, time: BFloat.round(timestep[0]))
-            let normed = await loop.floats("normed", count: s * d)
-            let temb = await loop.floats("temb", count: d) + (await loop.floats("temb0", count: d))
-            let modulation = await loop.floats("modulation", count: 4 * d) + (await loop.floats("modulation0", count: 4 * d))
+            let normed = await loop.normed(count: s * d)
+            let temb = await loop.values("temb", count: d) + (await loop.values("temb0", count: d))
+            let modulation = await loop.values("mod", count: 4 * d) + (await loop.values("mod0", count: 4 * d))
             loop.observe = nil
             return UncheckedSendable((prefix, target, velocity, normed, temb, modulation))
         }().value
