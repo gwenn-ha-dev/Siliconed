@@ -3,8 +3,9 @@ import Foundation
 import Metal
 import SiliCore
 
-/// **Qwen-Image-2.1's DiT and its loop**: its functions (`QwenImage21Functions`) at fixed shapes, declared to the engine as
-/// a block (`Block`: its stage under B, its calls bound and put ahead, the ANE's share), the loop in Swift.
+/// **Qwen-Image-2.1's DiT and its loop**: its edges' functions at fixed shapes (`QwenImage21Functions`) and its 32 layers
+/// in Flow steps (`QwenImage21Block`), declared to the engine as a block (`Block`: its stage under B, its calls bound and
+/// put ahead, the ANE's share), the loop in Swift.
 ///
 ///     once a render     timestep(0) · embed-prefix · layers ×32 on the prefix's rows: each layer's keys and values
 ///                       of the prefix kept (`<layer>.kp`, `<layer>.vp`)
@@ -22,18 +23,16 @@ import SiliCore
 ///
 /// **The rows**: the prefix's real rows `P` within a palier of 256 keys (no prompt within it asks for a new shape), the
 /// target's `S = h·w` within a multiple of 64; each pass is the engine's calls over its rows. The rows past the real ones
-/// are computed and masked as keys (−10⁴). The residual stream is two buffers in turn: f32 on the Standard's path; in
-/// the shared forms f16, beside their row factors in f16.
+/// are computed and masked as keys (−10⁴). The residual stream is two buffers in turn, in the GPU's format the engine
+/// fixed for the render (`Arithmetic.format`): the file's (bf16 rows) or f16 under the guard, beside the rows' factors.
 ///
-/// **With the ANE's share** (the shared forms, `QwenImage21Shared` — the Compact's whatever the switch, the Standard's
-/// weights in f16 with the Neural Engine on —, the switch on): the ANE the target's first rows by the engine's unit, told
-/// (`--neural-engine`) or found in flight; the prefix's pass is the GPU's.
+/// **With the Neural Engine on**, the ANE takes units of the target's first rows (`Block.Share`: a control's rows, or
+/// found in flight), f16 under the guard beside a GPU in either format; the prefix's pass is the GPU's.
 ///
 /// **Under a LoRA**: the factors of every product it adapts in the stage's tensors, `<product>_down`, `_up` outside the
-/// layers, `<layer>.<product>_…` in them, written once the stage is opened (`LoRAStack.write`); the functions at their
-/// ranks (`QwenImage21Functions.Ranks`).
+/// layers (f32), `<layer>.<product>_…` in them (the layers' element), written once the stage is opened
+/// (`LoRAStack.write`); the edges at their ranks (`QwenImage21Functions.Ranks`).
 package final class QwenImage21Loop {
-    package typealias Path = QwenImage21Functions.Path
     package typealias Ranks = QwenImage21Functions.Ranks
 
     package struct Geometry: Sendable {
@@ -57,10 +56,6 @@ package final class QwenImage21Loop {
 
     package enum Pass: Sendable { case prefix, target }
 
-    /// **The path of a DiT's arithmetic** (`Arithmetic`): the Standard's bf16; the shared forms otherwise, on the
-    /// Compact's codes (beside the ANE or on the GPU alone) or the Standard's weights in f16.
-    static func path(_ a: Arithmetic) -> Path { a.shared ? .shared : .bfloat }
-
     static let layers = QwenImage21DiT.Config.published.layers
     static let d = QwenImage21Functions.d, hd = QwenImage21Functions.hd, heads = QwenImage21Functions.heads
     static let context = QwenImage21DiT.Config.published.context, channels = QwenImage21DiT.Config.published.channels
@@ -72,7 +67,6 @@ package final class QwenImage21Loop {
     let block: Block
     /// The LoRAs' ranks the functions were built at; none without a LoRA.
     let ranks: Ranks
-    var path: Path { Self.path(arithmetic) }
     var stage: SiliCore.Stage { block.stage }
     private var prompted = false
     /// Called after each pass's embedding (`-1`) and after each of its layers, the stream readable (`streamRows`); when
@@ -81,88 +75,69 @@ package final class QwenImage21Loop {
 
     // MARK: - What the DiT needs
 
-    /// The modulation's rows of a pass: `scale1`, `gate1`, `scale2`, `gate2`, each a row of `mod` (a page of its own).
-    private static func gains(_ mod: String) -> [String: Block.Bind] {
-        ["scale1": .row(mod, 0), "gate1": .row(mod, 1), "scale2": .row(mod, 2), "gate2": .row(mod, 3)]
-    }
+    /// The prefix's modulation rows: `scale1`, `gate1`, `scale2`, `gate2`, each a row of `mod0` (a page of its own).
+    private static let prefixGains: [String: Block.Bind] = Dictionary(uniqueKeysWithValues: QwenImage21Block.gains.enumerated().map { ($1, .row("mod0", $0)) })
 
     /// The rows each outer function is built for: the timestep's one, the prefix's keys, the target's.
     private static func edgeRows(_ f: String, _ g: Geometry) -> Int { f == "timestep" ? 1 : f == "embed-prefix" ? g.prefixKeys : g.targetKeys }
 
-    /// **The factors' tensors**: the outer products' in f32, each layer's under its group (`<layer>.<product>_down`).
-    static func lowRankTensors(_ ranks: Ranks, path: Path) -> [SiliCore.Stage.Tensor] {
+    /// **The factors' tensors**: the outer products' in f32, each layer's under its group (`<layer>.<product>_down`) in
+    /// the layers' element.
+    static func lowRankTensors(_ ranks: Ranks, element: NDArray.ScalarType) -> [SiliCore.Stage.Tensor] {
         guard !ranks.isEmpty else { return [] }
         return LoRAStack.tensors(QwenImage21Functions.outerLoRA(), ranks: ranks, element: .float32)
-            + (0..<layers).flatMap { LoRAStack.tensors(QwenImage21Functions.layerLoRA($0), ranks: ranks, element: path.scalar, prefix: groups[$0] + ".") }
+            + (0..<layers).flatMap { LoRAStack.tensors(QwenImage21Functions.layerLoRA($0), ranks: ranks, element: element, prefix: groups[$0] + ".") }
     }
 
-    /// **The DiT's declaration**: its per-row tensors (the stream, its factors, q, the layer's keys and values and the
-    /// RoPE tables of each pass, the mask; in the shared forms the steps' own), its other tensors, the outer weights read
-    /// once, a group a layer — used by the prefix's pass once, then by every evaluation —, its forms and passes.
-    /// `tapped`: the head's norm kept beside the velocity, for the check (`QwenImage21Functions.module`).
+    /// **The DiT's declaration**: its per-row tensors (the steps' values, whose element and factors the engine tells from
+    /// the steps — the stream's `x_factor` the edges read and write under the guard —, the layer's prefix keys and values
+    /// a pair per group at the prefix's rows, the target's at its own; each pass's RoPE tables and mask), its other
+    /// tensors, the outer weights read once, a group a layer — used by the prefix's pass once, then by every evaluation —,
+    /// one form of Flow steps (`QwenImage21Block`) in the GPU's format the engine fixed (`Arithmetic.format`), its two
+    /// passes and its edges. `tapped`: the head's norm kept beside the velocity, for the check (`QwenImage21Functions.module`).
     static func declaration(_ g: Geometry, _ arithmetic: Arithmetic, ranks: Ranks = [:], tapped: Bool = false) -> Block.Declaration {
-        let path = Self.path(arithmetic), weights = arithmetic.weights, (w, e, k) = (Self.d, path.scalar, g.keys)
-        var n = Block.Declaration("Qwen-Image-2.1's DiT (\(path.rawValue), \(g.target) rows, \(g.prefixKeys) prefix keys)", rows: g.rows)
-        switch path {
-        case .bfloat: n.perRow = [.init("x", width: w, .float32, next: "y")]
-        case .shared: n.perRow = [.init("x", width: w, .float16, next: "y", factor: "x_factor"), .init("x_factor", width: 1, .float16, next: "y_factor")]
+        let guarded = arithmetic.shared, (w, k, pk, tk) = (Self.d, g.keys, g.prefixKeys, g.targetKeys)
+        var n = Block.Declaration("Qwen-Image-2.1's DiT (\(arithmetic), \(g.target) rows, \(pk) prefix keys)", rows: g.rows)
+        n.emission = arithmetic.format.emission
+        func values(_ name: String, rows: Int? = nil, next: String? = nil) -> Block.Rows {
+            var r = Block.Rows.values(name, width: w, next: next)
+            r.rows = rows
+            return r
         }
-        n.perRow += [.init("q", width: w, e), .init("kt", width: w, e, rows: g.targetKeys), .init("vt", width: w, e, rows: g.targetKeys),
-                     .init("cos", width: hd, .float32, rows: g.prefixKeys), .init("sin", width: hd, .float32, rows: g.prefixKeys),
-                     .init("cos_t", width: hd, .float32, rows: g.targetKeys), .init("sin_t", width: hd, .float32, rows: g.targetKeys),
-                     .init("mask", width: k, e, rows: g.prefixKeys)]
-        n.perRow += groups.flatMap { l in ["kp", "vp"].map { Block.Rows("\(l).\($0)", width: w, e, rows: g.prefixKeys) } }
-        if path == .shared {
-            n.perRow += ["qh", "kh", "vh", "o", "mid"].map { .init($0, width: w, .float16) } + ["qkv_factor", "mid_factor"].map { .init($0, width: 1, .float16) }
-        }
+        n.perRow = [values("x", next: "y")] + ["qh", "kh", "vh", "q", "o", "mid"].map { values($0) }
+            + ["kt", "vt"].map { values($0, rows: tk) } + groups.flatMap { l in ["kp", "vp"].map { values("\(l).\($0)", rows: pk) } }
+            + [("cos", pk), ("sin", pk), ("cos_t", tk), ("sin_t", tk)].map { Block.Rows($0.0, width: hd / 2, .float32, rows: $0.1) }
+            + [("mask", pk), ("mask-target", tk)].map { Block.Rows($0.0, width: k, .float16, rows: $0.1) }
+        // The target's gains, tensors of their own (the ANE reads each as a surface).
         let t: [(String, Int)] = [("t_freq", 256 * 4), ("temb", w * 4), ("modulation", 4 * w * 4), ("temb0", w * 4), ("modulation0", 4 * w * 4),
-                                  ("final_scale", w * 4), ("text", g.prefixKeys * context * 4), ("references", g.prefixKeys * channels * 4),
-                                  ("which", g.prefixKeys * 4), ("tokens", g.targetKeys * channels * 4), ("mask-target", g.targetKeys * k * Layout.element(e)),
-                                  ("mod", 4 * path.gainBytes), ("mod0", 4 * path.gainBytes)]
-        // The target's gains in the shared forms are tensors of their own (the ANE reads each as a surface).
-        let rows = path == .shared ? QwenImage21Shared.gains.map { ($0, w * 2) } : []
-        n.tensors = (t + rows).map { SiliCore.Stage.Tensor($0.0, bytes: $0.1) }
-            + [SiliCore.Stage.Tensor("velocity", bytes: g.targetKeys * channels * 4, .apart)]
-            + (tapped ? [SiliCore.Stage.Tensor("normed", bytes: g.targetKeys * w * 4, .apart)] : [])
-            + lowRankTensors(ranks, path: path)
+                                  ("final_scale", w * 4), ("text", pk * context * 4), ("references", pk * channels * 4),
+                                  ("which", pk * 4), ("tokens", tk * channels * 4),
+                                  ("mod", 4 * QwenImage21Functions.gainBytes), ("mod0", 4 * QwenImage21Functions.gainBytes)]
+            + QwenImage21Block.gains.map { ($0, w * 2) }
+        n.tensors = t.map { SiliCore.Stage.Tensor($0.0, bytes: $0.1) }
+            + [SiliCore.Stage.Tensor("velocity", bytes: tk * channels * 4, .apart)]
+            + (tapped ? [SiliCore.Stage.Tensor("normed", bytes: tk * w * 4, .apart)] : [])
+            + lowRankTensors(ranks, element: arithmetic.element)
         n.residents = QwenImage21Functions.others()
-        let form = path.rawValue
-        n.groups = groups.enumerated().map { Block.Group($1, form: form, weights: QwenImage21Functions.layer($0, path: path, weights: weights)) }
+        n.groups = groups.enumerated().map { Block.Group($1, form: "layer", weights: QwenImage21Functions.layer($0)) }
         (n.once, n.cycle) = (groups, groups)
-        let (pk, tk) = (g.prefixKeys, g.targetKeys)
-        let keys: Set<String> = ["kp", "vp", "kt", "vt"]
-        let module: @Sendable (String, Block.Build) -> Aicode.Module = { step, b in
-            QwenImage21Functions.module(step, path: path, weights: weights, rows: b.rows, prefix: pk, target: tk, ranks: ranks,
-                                        neural: b.neural)
-        }
-        if path == .shared {
-            n.forms = [Block.Form(form, steps: [.init("pre"), .init("heads", on: .gpu), .init("attention", on: .gpu, whole: keys),
-                                                .init("out", bind: ["y": .rows("mid"), "y_factor": .rows("mid_factor")]),
-                                                .init("ffn", bind: ["x": .rows("mid"), "x_factor": .rows("mid_factor")])], module: module)]
-        } else {
-            n.forms = [Block.Form(form, steps: [.init("pre", on: .gpu), .init("post", on: .gpu, whole: keys)], module: module)]
-        }
+        n.forms = [Block.Form("layer", steps: QwenImage21Block.steps(prefix: pk, target: tk))]
         let prefixPass: [String: Block.Bind] = ["k": .rows("kp"), "v": .rows("vp")]
-        let targetPass: [String: Block.Bind] = ["k": .rows("kt"), "v": .rows("vt"), "cos": .rows("cos_t"), "sin": .rows("sin_t"), "mask": .tensor("mask-target")]
-        n.passes = [Block.Pass("prefix", rows: 0..<g.prefix, limit: pk, bind: prefixPass.merging(gains("mod0")) { a, _ in a }),
-                    Block.Pass("target", rows: 0..<g.target, shareable: 0..<g.target, limit: tk,
-                               bind: path == .shared ? targetPass : targetPass.merging(gains("mod")) { a, _ in a })]
-        for f in ["timestep", "embed-prefix", "embed-target", "final"] {
+        let targetPass: [String: Block.Bind] = ["k": .rows("kt"), "v": .rows("vt"), "cos": .rows("cos_t"), "sin": .rows("sin_t"), "mask": .rows("mask-target")]
+        n.passes = [Block.Pass("prefix", rows: 0..<g.prefix, limit: pk, bind: prefixPass.merging(prefixGains) { a, _ in a }),
+                    Block.Pass("target", rows: 0..<g.target, shareable: 0..<g.target, limit: tk, bind: targetPass)]
+        for f in QwenImage21Functions.edges {
             let rows = edgeRows(f, g)
-            n.edges[f] = { b in
-                QwenImage21Functions.module(f, path: path, weights: weights, rows: rows, prefix: pk, target: tk, ranks: ranks, tapped: tapped)
-            }
+            n.edges[f] = { _ in QwenImage21Functions.module(f, guarded: guarded, rows: rows, ranks: ranks, tapped: tapped) }
         }
         return n
     }
 
     // MARK: - Opening
 
-    /// **The DiT of the file at `map` for `sequence`, under B**: its arithmetic read from the file and the Neural Engine
-    /// switch (`Arithmetic.block`): int8 codes, the Compact, always in the shared forms — on the GPU alone with the switch
-    /// off, beside the ANE with it on (its rows a control's or found in flight), or alone where that is faster; bf16, the
-    /// Standard. Opened from what `admit` judged (judged here where nothing was). Under `loras`, their factors written
-    /// before the first call.
+    /// **The DiT of the file at `map` for `sequence`, under B**, in the GPU's format the engine fixes for the map, the
+    /// ANE's share under the Neural Engine switch (`Arithmetic.block`), opened from what `admit` judged (judged here where
+    /// nothing was). Under `loras`, their factors written before the first call.
     package static func open(map: String, sequence: QwenImage21DiT.Sequence, loras: LoRAStack = .none, tapped: Bool = false,
                              budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0,
                              admitted: Arithmetic.Admitted? = nil) async throws -> QwenImage21Loop {
@@ -179,25 +154,25 @@ package final class QwenImage21Loop {
     package static func admit(map: String, sequence: QwenImage21DiT.Sequence, loras: LoRAStack = .none, tapped: Bool = false,
                               budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0) throws -> Arithmetic.Admitted {
         let g = Geometry(sequence), ranks = QwenImage21Functions.ranks(loras)
-        return try Arithmetic.admit(file: try Self.file(map), codes: marker, budget: budget, pending: pending) { declaration(g, $0, ranks: ranks, tapped: tapped) }
+        return try Arithmetic.admit(file: try Self.file(map), codes: marker, flow: true, budget: budget, pending: pending) { declaration(g, $0, ranks: ranks, tapped: tapped) }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.
     package static func prepare(map: String, sequence: QwenImage21DiT.Sequence, loras: LoRAStack = .none,
                                 budget: Int = MemoryBudget.machineCeiling()) throws -> [Preparation] {
         let g = Geometry(sequence), ranks = QwenImage21Functions.ranks(loras)
-        return try Arithmetic.prepare(file: try Self.file(map), codes: marker, budget: budget) { declaration(g, $0, ranks: ranks, tapped: false) }
+        return try Arithmetic.prepare(file: try Self.file(map), codes: marker, flow: true, budget: budget) { declaration(g, $0, ranks: ranks, tapped: false) }
     }
 
     /// The product whose element says the Compact (`Arithmetic.codes`).
     private static let marker = "transformer_blocks.0.attn.to_q.weight"
 
-    /// The DiT's file in the map, its products of an element a path reads.
+    /// The DiT's file in the map, its products of an element the DiT reads.
     private static func file(_ map: String) throws -> SafeTensors {
         let file = try MapWeights.dit(map, marker: "img_in.weight")
         guard let probe = file.tensors[marker] else { throw ProgramError("\(map): not Qwen-Image-2.1's DiT") }
         guard ["I8", "BF16", "F32"].contains(probe.dtype) else {
-            throw ProgramError("\(map): its products are \(probe.dtype), which no path of the DiT reads")
+            throw ProgramError("\(map): its products are \(probe.dtype), which the DiT does not read")
         }
         return file
     }
@@ -211,7 +186,7 @@ package final class QwenImage21Loop {
         guard !ranks.isEmpty else { return }
         try loras.write(QwenImage21Functions.outerLoRA(), on: .qwenImage21, ranks: ranks, element: .float32) { stage.pointer($0) }
         for i in 0..<Self.layers {
-            try loras.write(QwenImage21Functions.layerLoRA(i), on: .qwenImage21, ranks: ranks, element: path.scalar, prefix: Self.groups[i] + ".") { stage.pointer($0) }
+            try loras.write(QwenImage21Functions.layerLoRA(i), on: .qwenImage21, ranks: ranks, element: arithmetic.element, prefix: Self.groups[i] + ".") { stage.pointer($0) }
         }
     }
 
@@ -240,26 +215,22 @@ package final class QwenImage21Loop {
                 row += 1
             }
         }
-        // RoPE: the sequence's angles, the prefix's rows at keys [0, P), the target's at [Pk, Pk + S) (its own tables from
-        // their row 0); each pair's angle twice, the sine's sign (−sin, sin); the rows past them at angle 0.
-        let rope = QwenImage21Transformer(sequence: s).rope(), half = Self.hd / 2, hd = Self.hd
+        // RoPE: the sequence's angles, a pair's a column (`Aicode.Flow.Rotary.pairs`), the prefix's rows at keys [0, P), the
+        // target's at [Pk, Pk + S) (its own tables from their row 0); the rows past them at angle 0.
+        let rope = QwenImage21Transformer(sequence: s).rope(), half = Self.hd / 2
         let (cp, sp) = (await block.rows("cos").assumingMemoryBound(to: Float.self), await block.rows("sin").assumingMemoryBound(to: Float.self))
         let (ct, st) = (await block.rows("cos_t").assumingMemoryBound(to: Float.self), await block.rows("sin_t").assumingMemoryBound(to: Float.self))
-        for key in 0..<pk { for j in 0..<hd { cp[key * hd + j] = 1; sp[key * hd + j] = 0 } }
-        for key in 0..<tk { for j in 0..<hd { ct[key * hd + j] = 1; st[key * hd + j] = 0 } }
+        for key in 0..<pk { for j in 0..<half { cp[key * half + j] = 1; sp[key * half + j] = 0 } }
+        for key in 0..<tk { for j in 0..<half { ct[key * half + j] = 1; st[key * half + j] = 0 } }
         for i in 0..<s.rows {
             let (cs, sn, key) = i < g.prefix ? (cp, sp, i) : (ct, st, i - g.prefix)
-            for j in 0..<half {
-                let (c, sine) = (rope.cos[i * half + j], rope.sin[i * half + j])
-                cs[key * hd + 2 * j] = c; cs[key * hd + 2 * j + 1] = c
-                sn[key * hd + 2 * j] = -sine; sn[key * hd + 2 * j + 1] = sine
-            }
+            for j in 0..<half { (cs[key * half + j], sn[key * half + j]) = (rope.cos[i * half + j], rope.sin[i * half + j]) }
         }
-        // The masks, additive: a prefix row sees the keys up to itself in a text segment, those before its picture's end
-        // in a picture; the target's rows every real key. The target's keys are zero while the prefix runs.
+        // The masks, additive, a row each: a prefix row sees the keys up to itself in a text segment, those before its
+        // picture's end in a picture; the target's rows every real key. The target's keys are zero while the prefix runs.
         let ends = s.segments.flatMap { seg in (seg.start..<seg.end).map { seg.isText ? $0 + 1 : seg.end } }
-        await writeMask(await block.rows("mask"), rows: pk) { i, key in key < self.g.prefix && key < (i < self.g.prefix ? ends[i] : self.g.prefix) }
-        await writeMask(await block.pointer("mask-target"), rows: tk) { _, key in key < self.g.prefix || (key >= pk && key < pk + self.g.target) }
+        writeMask(await block.rows("mask"), rows: pk) { i, key in key < self.g.prefix && key < (i < self.g.prefix ? ends[i] : self.g.prefix) }
+        writeMask(await block.rows("mask-target"), rows: tk) { _, key in key < self.g.prefix || (key >= pk && key < pk + self.g.target) }
 
         try await timestep(0, prefix: true)
         try await block.call("embed-prefix")
@@ -267,20 +238,15 @@ package final class QwenImage21Loop {
         for i in 0..<Self.layers {
             // The last layer's output reaches nothing: its keys and values, the steps up to them.
             let keysOnly = i == Self.layers - 1 && observe == nil
-            try await block.run(Self.groups[i], "prefix", until: keysOnly ? (path == .shared ? "heads" : "pre") : nil)
+            try await block.run(Self.groups[i], "prefix", until: keysOnly ? "heads" : nil)
             try await observe?(.prefix, i)
         }
     }
 
-    private func writeMask(_ base: UnsafeMutableRawPointer, rows: Int, _ visible: (Int, Int) -> Bool) async {
-        let k = g.keys
-        if path != .bfloat {
-            let m = base.assumingMemoryBound(to: Float16.self)
-            for i in 0..<rows { for key in 0..<k { m[i * k + key] = visible(i, key) ? 0 : -1e4 } }
-        } else {
-            let m = base.assumingMemoryBound(to: UInt16.self), masked = UInt16(Float(-1e4).bitPattern >> 16)
-            for i in 0..<rows { for key in 0..<k { m[i * k + key] = visible(i, key) ? 0 : masked } }
-        }
+    /// A mask in f16, whatever the layers' format: the attention reads it in its own element (−10⁴ is −9984 in bf16).
+    private func writeMask(_ base: UnsafeMutableRawPointer, rows: Int, _ visible: (Int, Int) -> Bool) {
+        let k = g.keys, m = base.assumingMemoryBound(to: Float16.self)
+        for i in 0..<rows { for key in 0..<k { m[i * k + key] = visible(i, key) ? 0 : -1e4 } }
     }
 
     /// The modulation's rows at `time` (the sampler's, in [0, 1], × 1000 in the sinusoid): the prefix's (`prefix`, t = 0)
@@ -291,9 +257,9 @@ package final class QwenImage21Loop {
         try await block.call("timestep", prefix ? ["temb": .tensor("temb0"), "modulation": .tensor("modulation0"), "mod": .tensor("mod0")] : [:])
         // The ANE reads each of the target's rows as a surface of its own `[1, 1, d]` (it read a view at an offset into
         // one wrong: Z's, measured 17/11 on the M1 Pro).
-        if path == .shared, !prefix {
+        if !prefix {
             let mod = await block.pointer("mod")
-            for (k, gain) in QwenImage21Shared.gains.enumerated() { memcpy(await block.pointer(gain), mod + k * path.gainBytes, Self.d * 2) }
+            for (k, gain) in QwenImage21Block.gains.enumerated() { memcpy(await block.pointer(gain), mod + k * QwenImage21Functions.gainBytes, Self.d * 2) }
         }
     }
 
@@ -323,7 +289,7 @@ package final class QwenImage21Loop {
 
     /// What the DiT is: its arithmetic, its plan under B, and the ANE's rows in the shared forms.
     package var described: String {
-        "\(arithmetic), " + block.stage.plan.line + (path == .shared ? "; the ANE the target's first \(block.units * block.unit) rows of \(g.target)" : "")
+        "\(arithmetic), " + block.stage.plan.line + (arithmetic.share == .gpu ? "" : "; the ANE the target's first \(block.units * block.unit) rows of \(g.target)")
     }
 
     /// The stream's rows `0 ..< n` as true values, `[n, 4096]` f32.

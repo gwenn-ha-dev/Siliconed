@@ -201,7 +201,8 @@ extension Block {
         return .weight(shape: slot.shape, element: Aicode.Flow.scalarElement(slot.type), transposed: file && slot.type != .int8 && slot.shape.count == 2)
     }
 
-    /// **What the Flow steps tell of `d`** in `emission`, read from their trace at 64 rows, each form on its first group:
+    /// **What the Flow steps tell of `d`** in `emission`, read from their trace at 64 rows, each form on its first group
+    /// over every pass that serves it (a group's own tensors, `<group>.<name>`, told as the first group's):
     ///
     ///     a weight `used`    its recipe by its use (`Recipe.used`): a product's on the file's codes, or its float weight
     ///                        in the GPU's format; a gain's or a bias's as it is placed in it
@@ -247,18 +248,21 @@ extension Block {
         }
         let told = Told()
 
-        // What a step reads whole, by its per-row tensor: no factor goes there.
+        // Each form traced on its first group, over every pass that serves it: a pass may bind a step's names to tensors
+        // of its own (a cache it alone writes). What a step reads whole, by its per-row tensor: no factor goes there.
         var whole = Set<String>()
         let used = d.used.filter(\.flows)
         var firsts: [(Form, Group, Pass?)] = []
         for form in used {
             guard let group = d.groups.first(where: { $0.form == form.name }) else { continue }
-            let pass = d.passes.first { $0.serves(form) }
-            firsts.append((form, group, pass))
-            for step in form.steps {
-                let bound = Set(step.bind.keys).union(pass?.bind.keys ?? [:].keys).union(form.bind.keys)
-                for name in step.whole.union(bound) {
-                    if case .rows(let t, _, true)? = resolver.resolved(name, input: true, group: group, pass: pass, step: step, call: [:]) { whole.insert(t) }
+            let passes = d.passes.filter { $0.serves(form) }
+            for pass in passes.isEmpty ? [nil] : passes.map(Optional.some) {
+                firsts.append((form, group, pass))
+                for step in form.steps {
+                    let bound = Set(step.bind.keys).union(pass?.bind.keys ?? [:].keys).union(form.bind.keys)
+                    for name in step.whole.union(bound) {
+                        if case .rows(let t, _, true)? = resolver.resolved(name, input: true, group: group, pass: pass, step: step, call: [:]) { whole.insert(t) }
+                    }
                 }
             }
         }
@@ -266,7 +270,7 @@ extension Block {
         let wholes = whole, residents = d.residents
         func trace(frozen: Bool) throws {
             for (form, group, pass) in firsts {
-                var targets: [[String]] = []
+                var targets = told.targets[form.name] ?? []
                 for step in form.steps {
                     (told.weightNames, told.valueNames, told.refused) = ([], [], [])
                     let context = Aicode.Flow.Context { name, use in
@@ -341,6 +345,17 @@ extension Block {
         }
         try trace(frozen: false)
         try trace(frozen: true)
+        // A group's own per-row tensor (`<group>.<name>`, a layer's cache) told as its form's first group's, which the
+        // trace read: a form's groups are laid alike.
+        for (form, first, _) in firsts {
+            for g in d.groups where g.form == form.name && g.name != first.name {
+                for r in d.perRow where r.values && r.name.hasPrefix(g.name + ".") {
+                    let twin = first.name + r.name.dropFirst(g.name.count)
+                    if told.factors[r.name] == nil, let f = told.factors[twin] { told.factors[r.name] = f }
+                    if told.touched.contains(twin) { told.touched.insert(r.name) }
+                }
+            }
+        }
         (d.touched, d.neuralWeights) = (told.touched, told.neuralWeights)
 
         // The per-row tensors told: each factor beside its tensor, a stream's beside its other buffer.
