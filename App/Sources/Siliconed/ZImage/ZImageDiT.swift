@@ -2,8 +2,8 @@ import Foundation
 import SiliCore
 
 /// **Z-Image Turbo's DiT**: one evaluation, from the latent to the velocity, as diffusers'
-/// `ZImageTransformer2DModel` (0.41) runs it. The configuration is `Config` (`ZImage.swift`); the functions are
-/// `ZImageFunctions.swift`, the loop `ZImageTransformer.swift`.
+/// `ZImageTransformer2DModel` (0.41) runs it. The configuration is `Config` (`ZImage.swift`); its block and edges are
+/// written in Flow (`ZImageBlock.swift`), the loop is `ZImageTransformer.swift`.
 /// **Its weights are read as published** (Comfy-Org's single files, the original names): a block's `attention.qkv`
 /// `[3d, d]` is one product whose result is cut in three, where diffusers runs `to_q`, `to_k`, `to_v`.
 ///

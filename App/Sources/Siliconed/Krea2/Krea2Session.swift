@@ -208,7 +208,7 @@ final class Krea2Session {
     /// session opened with `taps`).
     func evaluate(_ latent: [Float], time: Float, into velocity: inout [Float],
                   taps: Krea2Render.Denoiser.Taps? = nil) async throws {
-        let (n, d, c) = (g.image, Self.d, 16)
+        let (n, c) = (g.image, 16)
         precondition(latent.count == c * g.height * g.width && velocity.count == latent.count)
         let tf = Krea2Transformer.timestepFrequencies(time, config: .published), p = await block.pointer("t_freq").assumingMemoryBound(to: Float.self)
         for i in 0..<tf.count { p[i] = tf[i] }

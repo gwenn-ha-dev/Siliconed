@@ -242,6 +242,20 @@ import Testing
         #expect(try Self.elements(Self.edge(flowing, "final")) == [.f32])
     }
 
+    /// **A target only where a group holds its products**: an edge within the form reads product `m`, which one of its
+    /// groups lacks (a block without modulation): that group takes the steps' targets alone.
+    @Test func aGroupWithoutAnEdgesProductTakesNotItsTarget() throws {
+        var d = Self.declaration(.guarded(neural: false))
+        let steps = d.groups[0].weights
+        d.groups = [Block.Group("L", form: "block", weights: steps + [("m", "E.in.weight", .used)]), Block.Group("C", form: "block", weights: steps)]
+        d.cycle = ["L", "C"]
+        d.flowEdges[1] = Block.Edge("modulate", rows: 1, form: "block") { f in f.write("gate", f.product(f.tensor("patches", [1, 1, Self.patch], .f32), "m")) }
+        let told = try Block.told(d, emission: .guarded(neural: false), files: try Self.files())
+        let names = Dictionary(uniqueKeysWithValues: told.groups.map { ($0.name, Set($0.weights.map(\.name))) })
+        #expect(names["L"]?.contains("m_target") == true && names["L"]?.contains("q+k+v_target") == true)
+        #expect(names["C"]?.contains("m_target") == false && names["C"]?.contains("q+k+v_target") == true)
+    }
+
     /// **Beside the ANE, in the file's format**: the ANE's side holds what its steps read, and nothing of the edges — the
     /// GPU's alone: their products keep the GPU's recipe, no copy nor target for the ANE beside them.
     @Test func besideTheANETheEdgesWeightsAreTheGPUsAlone() throws {

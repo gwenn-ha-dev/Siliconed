@@ -58,6 +58,8 @@ extension Aicode.Flow {
         let x = real(v)
         return Value(block.slice(x.unit, axis: axis, start: start, size: size), bounded: x.bounded)
     }
+    /// Row `[1, n]` of `v` repeated `count` times, `[count, n]` (a learned row on every padding row).
+    public func repeated(_ v: Value, _ count: Int) -> Value { let x = real(v); return Value(block.repeated(x.unit, count), bounded: x.bounded) }
     public func concat(_ vs: [Value], axis: Int) -> Value {
         let xs = vs.map(real), e = elementOf(xs[0])
         return Value(block.concat(xs.map { castUnlessSame($0.unit, to: e) }, axis: axis), bounded: xs.allSatisfy(\.bounded))
@@ -82,7 +84,13 @@ extension Aicode.Flow {
 
     public func sigmoid(_ v: Value) -> Value { Value(block.sigmoid(clipped(v, at: 16).unit), bounded: true) }
     public func tanh(_ v: Value) -> Value { Value(block.tanh(real(v).unit), bounded: true) }
-    public func silu(_ v: Value) -> Value { Value(block.silu(clipped(v, at: 16).unit)) }
+    /// SiLU: guarded, on the value clipped to ±16 (below, 0 in f16), the part above 16 added back: past it, the identity.
+    public func silu(_ v: Value) -> Value {
+        let x = real(v)
+        guard emission.isGuarded else { return Value(block.silu(x.unit)) }
+        let clipped = block.scale("minimum", block.scale("maximum", x.unit, -16), 16)
+        return Value(block.binary(.add, block.silu(clipped), block.scale("maximum", block.scale("sub", x.unit, 16), 0)))
+    }
 
     /// **Guarded, v's true value clipped to ±`limit`**, where what reads it is flat in f16 past it (a logistic: sigmoid(16)
     /// is 1; a client's activation at its own bound), so that no exponential leaves its range and no inf reaches it; plain,
@@ -286,9 +294,14 @@ extension Aicode.Flow {
         let w = argument(name, Aicode.tensor(shape, .si8)), s = argument(name + "_scale", Aicode.tensor([1, 1, out], .f16))
         let xs = Aicode.shape(block.types[x]).shape, rows = xs.dropLast().reduce(1, *)
         let x3 = block.reshape(x, [1, rows, inn])
-        var y = block.reshape(block.w8a8(block.rotation(x3), codes: part(w, columns, axis: 1), scale: part(s, columns), constants: &constants), [rows, columns?.count ?? out])
-        if let path = lowRank(name, inn: inn, out: out) { y = block.lowRank(y, block.reshape(x, [rows, inn]), down: path.down, up: part(path.up, columns)) }
-        return block.reshape(y, Array(xs.dropLast()) + [columns?.count ?? out])
+        var y = block.w8a8(block.rotation(x3), codes: part(w, columns, axis: 1), scale: part(s, columns), constants: &constants)
+        let n = columns?.count ?? out
+        if let path = lowRank(name, inn: inn, out: out) {
+            // The change added to the product as it comes (`guardedProduct`): every factor zero, the bits of no factor.
+            let change = block.lowRankChange(block.reshape(x, [rows, inn]), down: path.down, up: part(path.up, columns))
+            y = block.binary(.add, y, castUnlessSame(block.reshape(change, [1, rows, n]), to: Aicode.shape(block.types[y]).element))
+        }
+        return block.reshape(block.reshape(y, [rows, n]), Array(xs.dropLast()) + [n])
     }
 
     /// The guarded product of `name` on the unit x `[1, rows, in]`: its codes and scales
@@ -308,9 +321,12 @@ extension Aicode.Flow {
             y = block.product16(x, weight: part(argument(name, Aicode.tensor([1, inn, out], .f16)), columns))
         }
         guard let path = lowRank(name, inn: inn, out: out) else { return y }
+        // The change reshaped to the product's shape and added to it as it comes: a reshape of the product between it and
+        // the sum broke what Core AI fuses after it (a row's factor and a bias, one rounding without a path), every factor
+        // zero against no factor 2 567 values of a modulation's 15 360 (a one-row edge in f16, 02/12/2026 on the M5 Pro).
         let ys = Aicode.shape(block.types[y]).shape, n = ys.last!, rows = ys.reduce(1, *) / n
-        let low = block.lowRank(block.reshape(y, [rows, n]), block.reshape(input, [rows, inn]), down: path.down, up: part(path.up, columns))
-        return block.reshape(low, ys)
+        let change = block.lowRankChange(block.reshape(input, [rows, inn]), down: path.down, up: part(path.up, columns))
+        return block.binary(.add, y, castUnlessSame(block.reshape(change, ys), to: Aicode.shape(block.types[y]).element))
     }
 
     // MARK: - The stream

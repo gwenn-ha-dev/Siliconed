@@ -435,8 +435,11 @@ extension Block {
             if g.weights.contains(where: { if case .target = $0.recipe { true } else { false } }) {
                 throw Failure("\(d.name): \(g.name) declares a target its Flow steps tell")
             }
+            // A target where the group holds its products: an edge within the form may read one a group of it lacks (a
+            // block without modulation).
+            let held = Set(g.weights.map(\.name))
             d.groups[i].weights = try resolved(g.weights, g.name + ".")
-                + (told.targets[g.form] ?? []).map { (Aicode.Flow.target($0), "", .target($0)) }
+                + (told.targets[g.form] ?? []).filter { $0.allSatisfy(held.contains) }.map { (Aicode.Flow.target($0), "", .target($0)) }
         }
         return d
     }
