@@ -276,7 +276,7 @@ enum H3ImageStages {
     /// The DiT as a render opens it, alone, at the family's smallest canvas (2048², `min_generation_area`): the refiner
     /// on seeded rows of 48 tokens (a palier of 512), then the evaluations, each the step its index says (`e mod 6`).
     static let pace = Stage(
-        model: model, name: "pace", proves: Pace.proves, sizes: ["2048", "512"], options: ["--renders", "--evaluations"],
+        model: model, name: "pace", proves: Pace.proves, sizes: ["2048", "512"], options: ["--renders", "--evaluations", "--against"],
         oracle: nil, weights: ["DiT"], rule: Pace.rule
     ) { invocation in
         let path = try MapCheck.use(Library.processWide.map(Family.h3Image.ditMap(.compact)), golden: .eightBit)

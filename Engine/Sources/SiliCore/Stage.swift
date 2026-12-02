@@ -309,8 +309,7 @@ public final class Stage: @unchecked Sendable {
         let buffer = arena.buffer(key), steps = strides.isEmpty ? Layout.rowMajor(shape) : strides
         // A surface's rows lie packed (`Arena.take(surface:)`): a view of it reads them so or not at all.
         precondition(arena.surface(key) == nil || steps == Layout.rowMajor(shape), "\(name): a surface viewed with strides \(steps)")
-        // Its rows padded, the last one's padding too: what Core AI asks of it (`minimumByteCount`).
-        let extent = max((zip(shape, steps).map { ($0 - 1) * $1 }.reduce(0, +) + 1), (shape.first ?? 1) * (steps.first ?? 1)) * Layout.element(type)
+        let extent = View.extent(shape, steps, type)
         // A surface's part (`Arena.part`) keeps the surface from its start: the GPU reads the part, the ANE the surface.
         if offset + extent < buffer.length || offset > 0, let part = arena.part(key, from: offset, bytes: extent) {
             return View(buffer: part, type: type, shape: shape, strides: strides, surface: offset == 0 ? arena.surface(key) : nil)

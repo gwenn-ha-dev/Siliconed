@@ -19,6 +19,14 @@ public struct View {
         self.buffer = buffer; self.offset = offset; self.type = type; self.shape = trimmed; self.surface = surface
         self.strides = strides.isEmpty ? [] : Array(strides.prefix(trimmed.count))
     }
+
+    /// The bytes it spans from `offset`: to its last element's end, its rows padded, the last one's padding too (what
+    /// Core AI asks of it, `minimumByteCount`).
+    public var extent: Int { Self.extent(shape, strides, type) }
+    static func extent(_ shape: [Int], _ strides: [Int], _ type: NDArray.ScalarType) -> Int {
+        let steps = strides.isEmpty ? Layout.rowMajor(shape) : strides
+        return max(zip(shape, steps).map { ($0 - 1) * $1 }.reduce(0, +) + 1, (shape.first ?? 1) * (steps.first ?? 1)) * Layout.element(type)
+    }
 }
 
 public enum Run {

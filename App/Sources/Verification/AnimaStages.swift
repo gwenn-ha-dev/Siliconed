@@ -171,7 +171,7 @@ enum AnimaStages {
 
     static let pace = Stage(
         model: model, name: "pace", proves: Pace.proves + " (with --variant compact, the Compact's)", sizes: ["1024", "512"],
-        options: ["--renders", "--evaluations", "--map", "--variant"], oracle: nil, weights: ["DiT"], rule: Pace.rule
+        options: ["--renders", "--evaluations", "--map", "--variant", "--against"], oracle: nil, weights: ["DiT"], rule: Pace.rule
     ) { invocation in
         let compact = try invocation.compact()
         let path = try invocation.ditMap(ditMap, compactMap, compact: compact)
