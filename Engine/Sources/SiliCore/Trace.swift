@@ -27,11 +27,14 @@ extension Stages {
     /// stood idle within the run — between two calls a step of the GPU alone lies between (its calls wait for every
     /// ANE call before them, and the ANE has nothing in flight until they are done), between two calls of two groups,
     /// between two calls of one stretch, before its first call and after its last —; each step's calls on each unit
-    /// (`Calls.Step`); the calls whose end was not read (a GPU call not done when the run was told).
+    /// (`Calls.Step`); the calls whose end was not read (a GPU call not done when the run was told). Of the ANE's idle,
+    /// what its calls waited for their copies of the weights once everything else they wait for was done (`copyWait`);
+    /// the copies themselves, the CPU's, are steps of their own unit (`copy`), counted on neither unit.
     public struct Occupancy: Sendable, Equatable {
         public let start, end: UInt64
         public let ane, gpu: Double
         public let aneIdle, gpuIdle: Idle
+        public let copyWait: Double
         public let steps: [Calls.Step]
         public let unread: Int
         public var seconds: Double { Double(end &- start) / 1e9 }
@@ -45,15 +48,18 @@ extension Stages {
     /// **A call as the trace saw it**: its unit's kind (the ANE's at a step; the GPU's past the ANE's rows, of a step of
     /// its own, an edge's; an edge of the ANE's), its step, the group it ran in (an ordinal over the block's life) and
     /// its place there — 2 × the `gpu` steps before it, + 1 a call of a `gpu` step, so that a `gpu` step's calls lie
-    /// between the stretches of the ANE around them —, its rows and FLOP, its start and its end (0: not read).
+    /// between the stretches of the ANE around them —, its rows and FLOP, its start and its end (0: not read); an ANE
+    /// call's wait for its copies past everything else it waits for (`waited`). A copy of the ANE's weights, the CPU's
+    /// (`copy`), is neither unit's call.
     struct Called: Equatable {
-        enum Kind: String { case neural = "ane", past = "beside", fixed = "alone", edge = "edge", neuralEdge = "ane edge" }
+        enum Kind: String { case neural = "ane", past = "beside", fixed = "alone", edge = "edge", neuralEdge = "ane edge", copy = "copy" }
         var kind: Kind
         var step: String
         var group: Int
         var place: Int
         var rows = 0, flops = 0
         var start: UInt64 = 0, end: UInt64 = 0
+        var waited: UInt64 = 0
         var neural: Bool { kind == .neural || kind == .neuralEdge }
     }
 
@@ -86,17 +92,26 @@ extension Stages {
             return (busy, idle)
         }
         let ane = read.filter(\.neural).sorted { $0.start < $1.start }
-        let gpu = read.filter { !$0.neural }.sorted { $0.start < $1.start }
+        let gpu = read.filter { !$0.neural && $0.kind != .copy }.sorted { $0.start < $1.start }
         let a = idle(ane) { p, c in fixed.contains { $0 > p.place && $0 < c.place } }
         let g = idle(gpu) { p, c in c.kind == .fixed && p.kind != .fixed }
         var steps: [String: Calls.Step] = [:]
         for c in read { steps["\(c.kind.rawValue) \(c.step)", default: .init(name: c.step, unit: c.kind.rawValue)].add(rows: c.rows, seconds: seconds(c.start, c.end), flops: c.flops) }
-        return Occupancy(start: start, end: end, ane: a.busy, gpu: g.busy, aneIdle: a.idle, gpuIdle: g.idle,
+        let waited = ane.reduce(0.0) { $0 + Double($1.waited) / 1e9 }
+        return Occupancy(start: start, end: end, ane: a.busy, gpu: g.busy, aneIdle: a.idle, gpuIdle: g.idle, copyWait: waited,
                          steps: steps.values.sorted { ($0.unit, $0.name) < ($1.unit, $1.name) }, unread: calls.count - read.count)
     }
 
     /// **A GPU call's end, as its wait task reads it** (`SerialStream.done`): written there, read once the run is told.
     final class End: Sendable {
         let value = Atomic<UInt64>(0)
+    }
+
+    /// **The copies of the ANE's weights as the copier wrote them** (`Block.copier`), each one's start and end, taken
+    /// once a run is told: the copier holds the stage, never the block.
+    final class Copies: Sendable {
+        private let spans = Mutex<[(start: UInt64, end: UInt64)]>([])
+        func add(_ start: UInt64, _ end: UInt64) { spans.withLock { $0.append((start, end)) } }
+        func take() -> [(start: UInt64, end: UInt64)] { spans.withLock { s in defer { s = [] }; return s } }
     }
 }

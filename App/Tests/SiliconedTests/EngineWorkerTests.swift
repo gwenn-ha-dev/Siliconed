@@ -134,7 +134,7 @@ final class EngineWorkerTests: XCTestCase {
         (held.groups, held.kept, held.compilation, held.compiling, held.neuralEngine) = (30, 12, 4.5, true, 0.375)
         var occupancy = Engine.Occupancy(seconds: 2.25, ane: 1.5, gpu: 2)
         (occupancy.aneIdle.acrossAlone, occupancy.aneIdle.atGroups, occupancy.aneIdle.between, occupancy.aneIdle.outside) = (0.25, 0.125, 0.0625, 0.5)
-        (occupancy.gpuIdle.between, occupancy.unread) = (0.03125, 3)
+        (occupancy.gpuIdle.between, occupancy.copyWait, occupancy.unread) = (0.03125, 0.015625, 3)
         occupancy.steps = [.init(unit: "ane", name: "ffn", calls: 30, rows: 61_440, seconds: 1.25, tflops: 7.5),
                            .init(unit: "alone", name: "heads", calls: 30, rows: 0, seconds: 0.5, tflops: 2.25)]
         held.cycles = [Engine.Cycle(rows: 2560, shareable: 4096, unit: 512, seconds: 2.25, tflops: 6.1, neuralEngine: 3.4, gpu: 4.2,

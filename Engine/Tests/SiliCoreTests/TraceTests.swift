@@ -32,6 +32,20 @@ import Testing
         #expect(q?.calls == 2 && q?.rows == 128 && q.map { near($0.seconds, 0.015) } == true)
     }
 
+    /// A copy of the ANE's weights is the CPU's: a step of its own unit, neither unit's busy nor idle; what the ANE's
+    /// calls waited for their copies is summed apart.
+    @Test func aCopyIsNeitherUnitsAndItsWaitIsSummed() {
+        var calls = Self.calls
+        calls[0].waited = Self.ms(1.5)
+        calls[5].waited = Self.ms(0.5)
+        calls.append(Stages.Called(kind: .copy, step: "weights", group: 0, place: 0, start: Self.ms(12), end: Self.ms(19)))
+        let o = Stages.occupancy(calls, start: 0, end: Self.ms(40)), plain = Stages.occupancy(Self.calls, start: 0, end: Self.ms(40))
+        #expect(o.ane == plain.ane && o.gpu == plain.gpu && o.aneIdle == plain.aneIdle && o.gpuIdle == plain.gpuIdle)
+        #expect(abs(o.copyWait - 0.002) < 1e-9 && plain.copyWait == 0)
+        let copy = o.steps.first { $0.unit == "copy" }
+        #expect(copy?.calls == 1 && copy.map { abs($0.seconds - 0.007) < 1e-9 } == true)
+    }
+
     /// A call whose end was not read is left out and counted; a unit with no call stood idle the whole run.
     @Test func anUnreadCallIsCountedApart() {
         var calls = Self.calls.filter { !$0.neural }

@@ -94,14 +94,14 @@ final class StageWatchTests: XCTestCase {
     private let second: UInt64 = 1_000_000_000
 
     /// A run of `seconds` from `start`: a step of the ANE at 6 TFLOP/s (3 TFLOP in 0.5 s), a step whose calls were not
-    /// timed, idle seconds on each unit, two calls unread.
+    /// timed, idle seconds on each unit, a wait for the ANE's copies, two calls unread.
     private func run(from start: UInt64, seconds: Double) -> SiliCore.Stages.Occupancy {
         var ffn = SiliCore.Stages.Calls.Step(name: "ffn", unit: "ane")
         ffn.add(rows: 2048, seconds: 0.5, flops: 3_000_000_000_000)
         var aneIdle = SiliCore.Stages.Occupancy.Idle(), gpuIdle = SiliCore.Stages.Occupancy.Idle()
         (aneIdle.acrossAlone, aneIdle.atGroups, aneIdle.between, aneIdle.outside) = (0.25, 0.125, 0.0625, 0.5)
         gpuIdle.between = 0.03125
-        return .init(start: start, end: start + UInt64(seconds * 1e9), ane: 0.5, gpu: 0.75, aneIdle: aneIdle, gpuIdle: gpuIdle,
+        return .init(start: start, end: start + UInt64(seconds * 1e9), ane: 0.5, gpu: 0.75, aneIdle: aneIdle, gpuIdle: gpuIdle, copyWait: 0.015625,
                      steps: [ffn, .init(name: "heads", unit: "alone")], unread: 2)
     }
 
@@ -110,14 +110,15 @@ final class StageWatchTests: XCTestCase {
               moved: nil, climbed: nil, calls: nil, refused: false, flops: .init(gpu: 1_000_000_000_000))
     }
 
-    /// **An occupancy as a render tells it**: its seconds and each unit's, the idle seconds where they stood, the unread
-    /// calls, and each step's TFLOP/s over its calls' seconds — none where they were not timed.
+    /// **An occupancy as a render tells it**: its seconds and each unit's, the idle seconds where they stood, the wait for
+    /// the ANE's copies, the unread calls, and each step's TFLOP/s over its calls' seconds — none where they were not timed.
     func testAnOccupancyIsToldWithEachStepsRate() {
         let o = StageWatch.occupancy(run(from: 5 * second, seconds: 2.25))
         XCTAssertEqual(o.seconds, 2.25, accuracy: 1e-9)
         XCTAssertEqual([o.ane, o.gpu], [0.5, 0.75])
         XCTAssertEqual([o.aneIdle.acrossAlone, o.aneIdle.atGroups, o.aneIdle.between, o.aneIdle.outside], [0.25, 0.125, 0.0625, 0.5])
         XCTAssertEqual([o.gpuIdle.acrossAlone, o.gpuIdle.atGroups, o.gpuIdle.between, o.gpuIdle.outside], [0, 0, 0.03125, 0])
+        XCTAssertEqual(o.copyWait, 0.015625)
         XCTAssertEqual(o.unread, 2)
         XCTAssertEqual(o.steps, [.init(unit: "ane", name: "ffn", calls: 1, rows: 2048, seconds: 0.5, tflops: 6),
                                  .init(unit: "alone", name: "heads", calls: 0, rows: 0, seconds: 0, tflops: 0)])

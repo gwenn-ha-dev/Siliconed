@@ -88,20 +88,23 @@ package final class Engine: Sendable {
     /// **Where a run's seconds went, unit by unit** (`SiliCore.Stages.Occupancy`, the debug live switch): its seconds,
     /// each unit's busy seconds, where each stood idle — between two of its calls with a step of the GPU alone between
     /// them, at the start of a group, between two calls of one stretch, before its first call and after its last —,
-    /// each step's calls on each unit, the calls whose end was not read.
+    /// what the Neural Engine's calls waited for their copies of the weights past the rest, each step's calls on each
+    /// unit, the calls whose end was not read.
     package struct Occupancy: Sendable, Codable, Equatable {
         package struct Idle: Sendable, Codable, Equatable {
             package var acrossAlone = 0.0, atGroups = 0.0, between = 0.0, outside = 0.0
             package init() {}
         }
         package struct Step: Sendable, Codable, Equatable {
-            /// `ane`, `beside` (the GPU past the Neural Engine's rows), `alone` (the GPU's own step), `edge`, `ane edge`.
+            /// `ane`, `beside` (the GPU past the Neural Engine's rows), `alone` (the GPU's own step), `edge`, `ane edge`,
+            /// `copy` (the CPU's copies of the Neural Engine's weights).
             package var unit, name: String
             package var calls, rows: Int
             package var seconds, tflops: Double
         }
         package var seconds, ane, gpu: Double
         package var aneIdle = Idle(), gpuIdle = Idle()
+        package var copyWait = 0.0
         package var steps: [Step] = []
         package var unread = 0
         package init(seconds: Double, ane: Double, gpu: Double) { (self.seconds, self.ane, self.gpu) = (seconds, ane, gpu) }

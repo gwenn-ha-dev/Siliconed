@@ -374,7 +374,7 @@ package final class StageWatch: @unchecked Sendable {
             return x
         }
         var x = Engine.Occupancy(seconds: o.seconds, ane: o.ane, gpu: o.gpu)
-        (x.aneIdle, x.gpuIdle, x.unread) = (idle(o.aneIdle), idle(o.gpuIdle), o.unread)
+        (x.aneIdle, x.gpuIdle, x.copyWait, x.unread) = (idle(o.aneIdle), idle(o.gpuIdle), o.copyWait, o.unread)
         x.steps = o.steps.map { s in
             Engine.Occupancy.Step(unit: s.unit, name: s.name, calls: s.calls, rows: s.rows, seconds: s.seconds,
                                   tflops: s.seconds > 0 ? Double(s.flops) / s.seconds / 1e12 : 0)

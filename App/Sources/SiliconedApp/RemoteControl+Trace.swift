@@ -53,14 +53,15 @@ extension RemoteControl {
         return o
     }
 
-    /// An occupancy: its seconds, each unit's busy seconds, where each stood idle, each step's calls on each unit.
+    /// An occupancy: its seconds, each unit's busy seconds, where each stood idle, what the ANE waited for its copies,
+    /// each step's calls on each unit.
     static func occupancyJSON(_ x: Engine.Occupancy) -> [String: Any] {
         func idle(_ i: Engine.Occupancy.Idle) -> [String: Any] {
             ["across_alone": Response.number(i.acrossAlone, 4), "at_groups": Response.number(i.atGroups, 4),
              "between": Response.number(i.between, 4), "outside": Response.number(i.outside, 4)]
         }
         return ["seconds": Response.number(x.seconds, 4), "ane_busy": Response.number(x.ane, 4), "gpu_busy": Response.number(x.gpu, 4),
-                "ane_idle": idle(x.aneIdle), "gpu_idle": idle(x.gpuIdle), "unread": x.unread,
+                "ane_idle": idle(x.aneIdle), "gpu_idle": idle(x.gpuIdle), "ane_waited_copies": Response.number(x.copyWait, 4), "unread": x.unread,
                 "steps": x.steps.map { s -> [String: Any] in
                     ["unit": s.unit, "name": s.name, "calls": s.calls, "rows": s.rows,
                      "seconds": Response.number(s.seconds, 5), "tflops": Response.number(s.tflops, 3)]
