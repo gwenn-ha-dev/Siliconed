@@ -164,9 +164,15 @@ extension Block {
             d.perRow[i].neuralFactor = a.factor
             if let f = a.factor, !d.perRow.contains(where: { $0.name == f }), let r = told[f] { d.perRow.append(r) }
         }
+        // The ANE's side takes what the ANE reads alone — the weights its steps read, their targets —: an edge's weights
+        // and those of the GPU's steps keep the GPU's recipe, told once.
+        func neural(_ e: Weights.Entry) -> Bool {
+            if case .target(let products) = e.recipe { return products.contains { ane.neuralWeights.contains($0) } }
+            return ane.neuralWeights.contains(e.name)
+        }
         func merged(_ mine: [Weights.Entry], _ theirs: [Weights.Entry], form: String = "") -> [Weights.Entry]? {
             var all = mine
-            for e in theirs {
+            for e in theirs where neural(e) {
                 guard let m = mine.first(where: { $0.name == e.name }) else { all.append(e); continue }
                 if m.key == e.key && m.recipe == e.recipe { continue }
                 // A float product: the ANE's copy of the GPU's `[in, out]`, rounded to f16.
@@ -207,7 +213,9 @@ extension Block {
         case .weight:
             // A gain or a bias the file holds in f32, read in f32 in the file's format: the reference keeps it so
             // (`_keep_in_fp32_modules`) and computes with it in f32 (a norm's `1 + w` in f32 before one rounding);
-            // a step that computes in its element casts it there, the same bits as a bf16 copy rounded at loading.
+            // a step that computes in its element casts it there. Not the bits of a bf16 copy rounded at loading: a bias
+            // so added enters the sum unrounded (an embedding's product and its f32 bias, 3.63e-3 of the fp64 reference
+            // as a bf16 copy, 2.55e-3 so, 02/12/2026 on the M5 Pro).
             return (e.name, e.key, guarded ? .half : element == .float32 || t.dtype == "F32" ? .float : .bfloat16(joined: []))
         case .read, .written:
             throw Failure("\(e.name): a weight read as rows or a tensor")

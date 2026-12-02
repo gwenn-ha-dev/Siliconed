@@ -241,4 +241,12 @@ import Testing
         #expect(try Self.elements(Self.edge(flowing, "modulate")) == [.bf16])
         #expect(try Self.elements(Self.edge(flowing, "final")) == [.f32])
     }
+
+    /// **Beside the ANE, in the file's format**: the ANE's side holds what its steps read, and nothing of the edges — the
+    /// GPU's alone: their products keep the GPU's recipe, no copy nor target for the ANE beside them.
+    @Test func besideTheANETheEdgesWeightsAreTheGPUsAlone() throws {
+        let d = try Block.flowing(Self.declaration(.plain(.bf16)), files: try Self.files())
+        #expect(d.beside)
+        #expect(d.residents.map(\.name) == ["in", "out"] && d.residents.allSatisfy { $0.recipe == .bfloatTransposed })
+    }
 }

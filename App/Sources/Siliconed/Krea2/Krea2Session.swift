@@ -3,11 +3,10 @@ import Foundation
 import Metal
 import SiliCore
 
-/// **Krea 2's DiT entire, and its loop**: its edges' functions at fixed shapes (`Krea2Functions`), its block in Flow steps
-/// (`Krea2Block`), declared to the engine as a block (`Block`: its stage under B, its calls bound and put ahead, the ANE's
-/// share), the loop in Swift.
+/// **Krea 2's DiT entire, and its loop**: its block and its edges in Flow steps (`Krea2Block`), declared to the engine as a
+/// block (`Block`: its stage under memmax, its calls bound and put ahead, the ANE's share), the loop in Swift.
 ///
-///     once a prompt     the fused text's rows (`Krea2Fusion`), kept aside in the stream's form
+///     once a prompt     the fused text's rows (`Krea2Fusion`), set aside in `saved`, the steps' values
 ///     an evaluation     timestep · embed · the text put back · blocks ×28 on the sequence · final
 ///
 /// **The rows**: `[image | text | the text's palier]`, every row a key at batch 1. The reference orders them text first;
@@ -16,18 +15,18 @@ import SiliCore
 /// by 512): no prompt up to it asks for a new shape; the keys past the text are masked (−10⁴). A block is one pass over
 /// the sequence (`Block`'s calls).
 ///
-/// **The residual stream** `x` is two buffers in turn (a step reads one and writes the other, `y`): in the file's format
-/// bf16, or under the guard f16 beside a power of two a row (the engine's `x_factor`, which the edges read and write).
+/// **The residual stream** `x` is two buffers in turn (a step reads one and writes the other, `y`), the steps' values: its
+/// element and its factors the engine's. The CPU writes and reads them through the engine (`Block.write`, `values`).
 ///
-/// **The block** is one form of Flow steps (`Krea2Block`), emitted by the engine in the GPU's format it fixed for the
+/// **The block** is one form of Flow steps and its edges (`Krea2Block`), emitted by the engine in the GPU's format it fixed for the
 /// render (`Arithmetic.format`): the file's (the Standard's bf16, the Compact's codes under bf16 activations) or f16 under
 /// the guard; with the Neural Engine on, the ANE takes units of the image's first rows, f16 under the guard beside a GPU
 /// in either.
 ///
 /// **A LoRA** lands on each block's products (`ranks`, the same in every block): its factors held all along, block i's
 /// `blocks.<i>.<argument>_down` and `_up` (`Block`: the group's own tensors) in the stream's element, written once the
-/// block is open; and on the timestep's and the final layer's products, their factors `<argument>_down` and `_up`, bf16
-/// in both formats.
+/// block is open; and on the timestep's and the final layer's products, their factors `<argument>_down` and `_up`, in the
+/// same element.
 ///
 /// **A check listening inside block 0** (`taps`): its attention and feed-forward values, written by the steps that tap
 /// (`Block.Step.taps`) in a run the GPU alone makes (`Block.run`'s `tapped`).
@@ -58,8 +57,6 @@ final class Krea2Session {
     let block: Block
     /// The LoRAs' ranks by product (`ranks(_:)`): none, the functions as they are.
     let ranks: [String: Int]
-    /// Under the guard of f16: the stream beside its row factors.
-    var guarded: Bool { arithmetic.shared }
     var stage: SiliCore.Stage { block.stage }
 
     // MARK: - What the DiT needs
@@ -70,43 +67,35 @@ final class Krea2Session {
         loras.ranks(blocks.indices.flatMap(loraProducts) + Krea2Functions.edgeProducts.flatMap(\.products), on: .krea2)
     }
 
-    /// An edge's function, the edge taking its own ranks of the stack's (`ranks(_:)`): the timestep's bf16 in both formats;
-    /// the others meet the stream or the steps, under the guard as they read them (`Krea2Functions.module`'s `guarded`).
-    static func module(_ f: String, _ g: Geometry, _ a: Arithmetic, ranks: [String: Int] = [:]) -> Aicode.Module {
-        Krea2Functions.module(f, rows: g.image, keys: g.keys, ranks: Krea2Functions.edgeRanks(f, ranks), guarded: a.shared && f != "timestep")
-    }
-
     /// **The DiT's declaration**: its per-row tensors (the steps' values, whose element and factors the engine tells from
-    /// the steps — the stream's `x_factor` the edges read and write under the guard —; the RoPE tables), its other tensors,
-    /// the edges' weights read once, a group a block in the order the loop uses them, one form of Flow steps
-    /// (`Krea2Block`) in the GPU's format the engine fixed (`Arithmetic.format`), its pass. `taps`: block 0's attention and
-    /// feed-forward values too (a check's).
+    /// the steps, the text set aside among them; the RoPE tables), its tensors (the steps' values: the timestep's, the
+    /// modulation's rows, the mask; the loop's in f32), the edges' weights resident, a group a block in the order the loop
+    /// uses them, one form of Flow steps and the edges (`Krea2Block`) in the GPU's format the engine fixed
+    /// (`Arithmetic.format`), its pass. `taps`: block 0's attention and feed-forward values too (a check's).
     static func declaration(_ g: Geometry, _ a: Arithmetic, ranks: [String: Int], taps: Bool) -> Block.Declaration {
         let (k, n, p, patch) = (g.keys, g.image, g.palier, Krea2Functions.patch)
         var d = Block.Declaration("Krea 2's DiT (\(a), \(g.height)×\(g.width), \(g.keys) keys)", rows: k)
         d.emission = a.format.emission
         d.perRow = [.values("x", width: Self.d, next: "y")] + [("qh", Self.d), ("kh", kvd), ("vh", kvd), ("gh", Self.d), ("q", Self.d), ("k", kvd),
                                                               ("v", kvd), ("o", Self.d), ("mid", Self.d)].map { .values($0.0, width: $0.1) }
-            + [.init("cos", width: hd / 2, .float32), .init("sin", width: hd / 2, .float32)]
+            + [.values("saved", width: Self.d, rows: p), .init("cos", width: hd / 2, .float32), .init("sin", width: hd / 2, .float32)]
         if taps { d.perRow += Krea2Block.taps.map { .init($0, width: Self.d, .float32) } }
-        let t: [(String, Int)] = [("patches", n * patch * 4), ("t_freq", Krea2Functions.timeDim * 4), ("temb", Self.d * 2), ("temb_mod", 6 * Self.d * 2),
-                                  ("mask", k * 2), ("saved", p * Self.d * 2), ("saved-factors", p * 2)]
         // The modulation's six rows, a tensor each (the ANE reads them so).
-        d.tensors = (t + Krea2Block.gains.map { ($0, Self.d * 2) }).map { SiliCore.Stage.Tensor($0.0, bytes: $0.1) }
-            + [SiliCore.Stage.Tensor("velocity", bytes: n * patch * 4, .apart)]
+        let values = [("temb", Self.d), ("temb_mod", 6 * Self.d), ("mask", k)] + Krea2Block.gains.map { ($0, Self.d) }
+        d.tensors = values.map { SiliCore.Stage.Tensor.values($0.0, count: $0.1) }
+            + [SiliCore.Stage.Tensor("patches", bytes: n * patch * 4), SiliCore.Stage.Tensor("t_freq", bytes: Krea2Functions.timeDim * 4),
+               SiliCore.Stage.Tensor("velocity", bytes: n * patch * 4, .apart)]
         for (i, b) in blocks.enumerated() {
             d.tensors += LoRAStack.tensors(loraProducts(i), ranks: ranks, element: a.element, prefix: b + ".")
         }
-        d.tensors += LoRAStack.tensors(Krea2Functions.edgeProducts.flatMap(\.products), ranks: ranks, element: .bfloat16)
+        d.tensors += LoRAStack.tensors(Krea2Functions.edgeProducts.flatMap(\.products), ranks: ranks, element: a.element)
         d.residents = Krea2Functions.others
         d.groups = blocks.map { Block.Group($0, form: "block", weights: Krea2Functions.block($0 + ".")) }
         d.cycle = blocks
         d.tapped = taps
         d.forms = [Block.Form("block", steps: Krea2Block.steps(keys: k, taps: taps))]
         d.passes = [Block.Pass("sequence", rows: 0..<g.sequence, shareable: 0..<n)]
-        for f in ["timestep", "embed", "modulation", "final"] {
-            d.edges[f] = { _ in module(f, g, a, ranks: ranks) }
-        }
+        d.flowEdges = Krea2Block.edges(image: n)
         return d
     }
 
@@ -167,7 +156,7 @@ final class Krea2Session {
         for (i, b) in Self.blocks.enumerated() {
             try loras.write(Self.loraProducts(i), on: .krea2, ranks: ranks, element: arithmetic.element, prefix: b + ".", into: stage.pointer)
         }
-        try loras.write(Krea2Functions.edgeProducts.flatMap(\.products), on: .krea2, ranks: ranks, element: .bfloat16, into: stage.pointer)
+        try loras.write(Krea2Functions.edgeProducts.flatMap(\.products), on: .krea2, ranks: ranks, element: arithmetic.element, into: stage.pointer)
     }
 
     /// Everything let go, and the footprint waited for (`Stage.close`).
@@ -178,7 +167,7 @@ final class Krea2Session {
 
     /// The RoPE tables in the rows' order, `[keys, 64]` each, a pair's angle a column (the pairs adjacent,
     /// `Aicode.Flow.Rotary.pairs`); the image's rows at (0, row, column), the text's at (0, 0, 0) (`Krea2RotaryPosEmbed`'s
-    /// positions and angles, f64 rounded to f32); the mask.
+    /// positions and angles, f64 rounded to f32); the mask, the keys past the sequence at −10⁴.
     private func writeTables() async {
         let c = await block.rows("cos").assumingMemoryBound(to: Float.self), s = await block.rows("sin").assumingMemoryBound(to: Float.self)
         let (axes, theta) = (Krea2DiT.Config.published.axes, Krea2DiT.Config.published.theta)
@@ -194,32 +183,15 @@ final class Krea2Session {
                 }
             }
         }
-        let m = await block.pointer("mask").assumingMemoryBound(to: UInt16.self)
-        let masked = guarded ? Float16(-1e4).bitPattern : BFloat16Bits.rounded(-1e4)
-        for j in 0..<g.keys { m[j] = j < g.sequence ? 0 : masked }
+        await block.write(tensor: "mask", values: (0..<g.keys).map { $0 < g.sequence ? 0 : -1e4 })
     }
 
     // MARK: - The text, once a prompt
 
-    /// The fused text's rows `[T, d]` (bf16 values, `Krea2Fusion`) kept aside in the stream's form: bf16, or under the guard
-    /// f16 beside a row's factor, its largest in (2¹³, 2¹⁴] (`ranged16`'s rule on the CPU; a bf16 under a power of two is
-    /// exact in f16), the factor f16 within [2⁻¹³, 2¹⁵].
+    /// The fused text's rows `[T, d]` (bf16 values, `Krea2Fusion`) set aside, as the stream holds them (`Block.write`).
     func setText(_ text: [Float]) async {
         precondition(text.count == g.text * Self.d, "krea2: \(text.count) values of text for \(g.text) rows")
-        let d = Self.d
-        let saved = await block.pointer("saved")
-        guard guarded else {
-            let x = saved.assumingMemoryBound(to: UInt16.self)
-            for i in 0..<text.count { x[i] = BFloat16Bits.rounded(text[i]) }
-            return
-        }
-        let x = saved.assumingMemoryBound(to: Float16.self), factors = await block.pointer("saved-factors").assumingMemoryBound(to: Float16.self)
-        for r in 0..<g.text {
-            // The guard's rule (`ranged16`): p in (2^m, 2^(m+1)] to (2¹³, 2¹⁴], e = m + 1 − 14.
-            let (unit, factor) = RowExponent.split(text[(r * d)..<((r + 1) * d)], .ranged16)
-            factors[r] = Float16(factor)
-            for (c, v) in unit.enumerated() { x[r * d + c] = Float16(v) }
-        }
+        await block.write("saved", values: text)
     }
 
     // MARK: - One evaluation
@@ -248,12 +220,13 @@ final class Krea2Session {
         } } } } }
         try await block.call("embed")
         if let taps {
-            await bfloats("temb", into: taps[.temb]!)
-            await bfloats("temb_mod", into: taps[.tembMod]!)
+            for (tap, name) in [(Krea2Transformer.Tap.temb, "temb"), (.tembMod, "temb_mod")] {
+                let out = taps[tap]!
+                _ = out.update(fromContentsOf: await block.values(tensor: name, count: out.count))
+            }
             await block.values("x", rows: 0..<n, into: taps[.imgIn]!)
         }
-        memcpy(await block.rows("x", from: n), await block.pointer("saved"), g.palier * d * 2)
-        if guarded { memcpy(await block.rows("x_factor", from: n), await block.pointer("saved-factors"), g.palier * 2) }
+        await block.copy("saved", rows: 0..<g.palier, to: "x", at: n)
         for (i, b) in Self.blocks.enumerated() {
             let listening = taps != nil && i == 0
             try await block.run(b, "sequence", before: { try await self.block.call("modulation") }, tapped: listening)
@@ -275,11 +248,6 @@ final class Krea2Session {
     }
 
     // MARK: - Reading back
-
-    private func bfloats(_ name: String, into out: UnsafeMutableBufferPointer<Float>) async {
-        let p = await block.pointer(name).assumingMemoryBound(to: UInt16.self)
-        for i in 0..<out.count { out[i] = Float(bitPattern: UInt32(p[i]) << 16) }
-    }
 
     /// Per-row tensor `name`'s `[image | text]` rows as the reference orders them, `[text | image]`.
     private func referenceOrder(_ name: String, into out: UnsafeMutableBufferPointer<Float>) async {

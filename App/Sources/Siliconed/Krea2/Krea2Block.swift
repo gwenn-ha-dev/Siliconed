@@ -5,8 +5,8 @@ import SiliCore
 /// engine emits it as written in the file's format on the GPU alone (the Standard's bf16, diffusers' arithmetic: every op
 /// of bf16 operands rounded, a norm's statistics and its `1 + w` in f32 rounded once, the RoPE in f32 rounded once; the
 /// Compact's codes under bf16 activations), or under the guard of f16 (both units, or the ANE's beside a GPU in the file's
-/// format). Five steps, the modulation an edge before them (`Krea2Functions`, its six rows each a tensor `[1, 1, d]`: the
-/// ANE reads no row of a tensor):
+/// format). Five steps, the modulation an edge before them (its six rows each a tensor `[1, 1, d]`: the ANE reads no row
+/// of a tensor):
 ///
 ///     pre        either  h = (1 + s₁) · RMS₁(x) + t₁ → q k v g = h · Wq, Wk, Wv, Wg
 ///     heads      GPU     q, k: RoPE(RMS_head(·) · (1 + γ)) by adjacent pairs; q heads first, k and v the rows first
@@ -25,6 +25,18 @@ import SiliCore
 /// **The keys and values the rows first**, `[1, rows, 12, 128]`: a call's a block of the sequence's, written whole, their
 /// heads taken first inside the attention (measured 19/11 on Z: the same bits, the write twice faster). The keys past the
 /// sequence's length are masked by an additive −10⁴ (`[1, keys]`).
+///
+/// **The edges** (`edges`), written in Flow as the steps are and emitted by the engine in the same format, the GPU's:
+///
+///     timestep    one row     temb = tmlp₂(GELU(tmlp₀ t_freq)), temb_mod = tproj(GELU(temb)) `[6, d]`, GELU's tanh form
+///     embed       the image   first · patches + b: the stream's image rows
+///     modulation  one row     a block's temb_mod + mod.lin: its six rows, 1 + scale, shift, gate, `[1, 1, d]` each
+///     final       the image   (1 + scale) · RMS(x) · (1 + γ) + shift, last · + b: the velocity's patches, f32
+///
+/// What a port by analogy would miss: **the modulation is shared** — `temb_mod` once an evaluation, each block adding its
+/// own table `mod.lin` `[6 · d]`. Every sum of an edge in the GPU's element, as the reference sums them: the file's tables
+/// and biases in f32 (the Standard's) are read in f32 and cast to the value they are added to, the value first. A LoRA lands on the timestep's three
+/// products and the final layer's (`Krea2Functions.edgeProducts`), its factors read beside them as a block's are.
 ///
 /// `taps`: block 0's attention (`o · Wo`, before its gate) and feed-forward (`down`'s product), true values in f32,
 /// written by a check's tapped run — what `siliconed check krea2 dit` reads.
@@ -45,6 +57,39 @@ enum Krea2Block {
     /// `Krea2RMSNorm`: RMS(x) · (1 + γ) in f32, rounded once (the reference's `F.rms_norm(x.float(), weight = 1 + w)`).
     static func normed(_ f: Aicode.Flow, _ x: Value, _ gain: String) -> Value {
         f.rounded(f.rmsNorm(f.wide(x), eps: eps, gain: .onePlus(gain)))
+    }
+
+    /// `x · W + b`, the bias `<W>_bias`.
+    static func linear(_ f: Aicode.Flow, _ x: Value, _ w: String) -> Value { f.add(f.product(x, w), f.weight(w + "_bias")) }
+
+    /// **The edges over `image` rows**: the timestep from `t_freq` (f32), the embedding from `patches` (f32), the
+    /// modulation within a block's group (its table `mod`), the final layer into `velocity` (f32).
+    static func edges(image n: Int) -> [Block.Edge] {
+        let (timeDim, patch) = (Krea2Functions.timeDim, Krea2Functions.patch)
+        return [
+            Block.Edge("timestep", rows: 1) { f in
+                let t = f.rounded(f.tensor("t_freq", [1, 1, timeDim], .f32))
+                let temb = linear(f, f.geluTanh(linear(f, t, "tmlp0")), "tmlp2")
+                f.write("temb", temb)
+                f.write("temb_mod", linear(f, f.geluTanh(temb), "tproj"))
+            },
+            Block.Edge("embed", rows: n) { f in
+                f.write("x", linear(f, f.rounded(f.tensor("patches", [1, n, patch], .f32)), "first"))
+            },
+            Block.Edge("modulation", rows: 1, form: "block") { f in
+                let parts = f.add(f.tensor("temb_mod", [6, d]), f.reshape(f.weight("mod"), [6, d]))
+                for (i, name) in gains.enumerated() {
+                    let p = f.reshape(f.slice(parts, axis: 0, start: i, size: 1), [1, 1, d])
+                    f.write(name, i % 3 == 0 ? f.shifted(p, by: 1) : p)
+                }
+            },
+            Block.Edge("final", rows: n) { f in
+                let mod = f.add(f.tensor("temb", [1, d]), f.weight("last_mod"))
+                let (scale, shift) = (f.slice(mod, axis: 0, start: 0, size: 1), f.slice(mod, axis: 0, start: 1, size: 1))
+                let h = f.modulate(normed(f, f.rows("x"), "last_norm"), scale: f.shifted(scale, by: 1), shift: shift)
+                f.write("velocity", linear(f, h, "last_linear"), as: .f32)
+            },
+        ]
     }
 
     /// The steps over `keys` rows of the attention's keys; `taps`: out and ffn tapped (a check's block 0).
