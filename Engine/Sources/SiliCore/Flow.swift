@@ -278,8 +278,9 @@ extension Aicode {
 
         /// **`v` written to `name`**: rows of a per-row tensor in its element — guarded, with its factor where the tensor is
         /// declared with one (the unit, the factors' product; a true value brought under 2¹⁴ first), its true value
-        /// otherwise —, or a tensor.
-        public func write(_ name: String, _ v: Value) {
+        /// otherwise —, or a tensor: its true value in the flow's element (`as`: the element the loop reads it in, an
+        /// output of the block's own, f32).
+        public func write(_ name: String, _ v: Value, as tensorElement: Aicode.Element? = nil) {
             switch declared(name, .written(kept: !v.isTrue)) {
             case .rows(let width, let element, _, _, let factor):
                 if let b = context.beside(name), b.rows > 0 {
@@ -299,7 +300,7 @@ extension Aicode {
                 output(name, cu)
                 output(factor, cf)
             case .tensor:
-                output(name, real(v).unit)
+                output(name, castUnlessSame(real(v).unit, to: tensorElement ?? element))
             case .weight:
                 preconditionFailure("\(name): a weight written")
             }

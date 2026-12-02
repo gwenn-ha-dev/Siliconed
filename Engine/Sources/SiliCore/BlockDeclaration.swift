@@ -69,6 +69,23 @@ extension Block {
         }
     }
 
+    /// **An edge written in Flow** (`Declaration.flowEdges`): a function the loop calls apart from a pass (`call`) — the
+    /// stream's entry, its exit, a block's modulation —, its module the engine's, emitted in the GPU's format of the block
+    /// as its steps are (`Block.flowing`), over `rows` rows. `form`: the form of the groups it is called within (`run`'s
+    /// `before`, or `call`'s `group`), their weights read by their names; `bind`: its arguments' bindings, as a step's.
+    /// The GPU's alone. Its writes to the steps' values tell nothing of their factors: under the guard, a value it writes
+    /// is held as the steps hold it (`Aicode.Flow.write`).
+    public struct Edge: Sendable {
+        public var name: String
+        public var rows: Int
+        public var form: String?
+        public var bind: [String: Bind]
+        public var body: @Sendable (Aicode.Flow) throws -> Void
+        public init(_ name: String, rows: Int, form: String? = nil, bind: [String: Bind] = [:], _ body: @escaping @Sendable (Aicode.Flow) throws -> Void) {
+            self.name = name; self.rows = rows; self.form = form; self.bind = bind; self.body = body
+        }
+    }
+
     /// What a function is built for: its rows (a call's, a unit's; an edge's 0), its unit.
     public struct Build: Sendable {
         public let rows: Int
@@ -162,6 +179,8 @@ extension Block {
         public var forms: [Form] = []
         public var passes: [Pass] = []
         public var edges: [String: @Sendable (Build) throws -> Aicode.Module] = [:]
+        /// The edges written in Flow (`Edge`), their modules the engine's: `edges` once the block is told (`flowing`).
+        public var flowEdges: [Edge] = []
         /// The edges the ANE computes (`call` runs them there, every GPU call before them done): their tensors surfaces
         /// as declared, the weights surfaces.
         public var neuralEdges: Set<String> = []

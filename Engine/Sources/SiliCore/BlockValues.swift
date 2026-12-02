@@ -20,13 +20,81 @@ extension Block {
     public func rowBytes(_ name: String) -> Int { perRow[name]!.rowBytes }
 
     /// **Rows `range` of per-row tensor `name` copied into per-row tensor `to` from its row `row`** (a stream's current
-    /// buffer each, `to`'s other under `next`), every call done: rows a pass computed set where another pass reads them.
+    /// buffer each, `to`'s other under `next`), every call done: rows a pass computed set where another pass reads them,
+    /// rows the CPU set aside. Their factors with them: both have one, or neither.
     public func copy(_ name: String, rows range: Range<Int>, to: String, at row: Int, next: Bool = false) async {
-        let (from, into) = Self.copied(perRow[name]!, rows: range, to: perRow[to]!, at: row, block: declaration.rows)
+        let (a, b) = (perRow[name]!, perRow[to]!)
+        precondition((a.factor == nil) == (b.factor == nil), "\(name) to \(to): one has a factor, the other none")
+        let (from, into) = Self.copied(a, rows: range, to: b, at: row, block: declaration.rows)
         await plain(name)
         await plain(to)
         await settled()
         memcpy(stage.pointer(tensor(to, next: next)) + into.lowerBound, stage.pointer(tensor(name, next: false)) + from.lowerBound, from.count)
+        if let fa = a.factor, let fb = b.factor { await copy(fa, rows: range, to: fb, at: row, next: next) }
+    }
+
+    /// **Rows from `row` of per-row tensor `name` set to `values`** (true values, `width` a row), every call done: in its
+    /// element, and where it has a factor as the guard holds rows — a row's largest brought under 2¹⁴ by its power of two
+    /// (`RowExponent`, `ranged16`'s rule: the rows a function would have written itself).
+    public func write(_ name: String, from row: Int = 0, values: [Float]) async {
+        let r = perRow[name]!, n = values.count / r.width
+        precondition(n * r.width == values.count && row + n <= r.rows ?? declaration.rows, "\(name): \(values.count) values from row \(row)")
+        let base = await rows(name, from: row)
+        guard let f = r.factor else {
+            values.withUnsafeBufferPointer { Self.narrow($0, r.type, into: base) }
+            return
+        }
+        let factors = await rows(f, from: row), ft = perRow[f]!.type
+        for i in 0..<n {
+            let (unit, factor) = RowExponent.split(values[(i * r.width)..<((i + 1) * r.width)], .ranged16)
+            unit.withUnsafeBufferPointer { Self.narrow($0, r.type, into: base + i * r.rowBytes) }
+            [factor].withUnsafeBufferPointer { Self.narrow($0, ft, into: factors + i * Layout.element(ft)) }
+        }
+    }
+
+    /// **Tensor `name` of the steps' values set to `values`** (`Stage.Tensor.values`), in the element of the GPU's format
+    /// the steps are emitted in, every call done.
+    public func write(tensor name: String, values: [Float]) async {
+        let e = valueElement(name, values.count)
+        let base = await pointer(name)
+        values.withUnsafeBufferPointer { Self.narrow($0, e, into: base) }
+    }
+
+    /// **`count` values of tensor `name` of the steps' values**, widened to f32, every call done.
+    public func values(tensor name: String, count: Int) async -> [Float] {
+        let e = valueElement(name, count)
+        let base = await pointer(name)
+        return (0..<count).map { Self.wide(base, e, $0) }
+    }
+
+    /// The element of tensor `name` of the steps' values, which holds `count` of them.
+    private func valueElement(_ name: String, _ count: Int) -> NDArray.ScalarType {
+        guard let t = declaration.tensors.first(where: { $0.name == name }), let held = t.values else { preconditionFailure("\(name): no tensor of the steps' values") }
+        precondition(count <= held, "\(name): \(count) values of \(held)")
+        return switch declaration.emission {
+        case .plain(let e)?: Self.scalar(e)
+        case .guarded?: .float16
+        case nil: preconditionFailure("\(name): values and no emission")
+        }
+    }
+
+    /// `values` written from `base` in `type`: f32, f16, or bf16 rounded to nearest even.
+    static func narrow(_ values: UnsafeBufferPointer<Float>, _ type: NDArray.ScalarType, into base: UnsafeMutableRawPointer) {
+        switch type {
+        case .float32: base.copyMemory(from: values.baseAddress!, byteCount: values.count * 4)
+        case .float16: let p = base.assumingMemoryBound(to: Float16.self); for i in values.indices { p[i] = Float16(values[i]) }
+        case .bfloat16: let p = base.assumingMemoryBound(to: UInt16.self); for i in values.indices { p[i] = BFloat16Bits.rounded(values[i]) }
+        default: preconditionFailure("values written in \(type)")
+        }
+    }
+
+    /// Value `i` from `p` in `type`, widened to f32.
+    static func wide(_ p: UnsafeMutableRawPointer, _ type: NDArray.ScalarType, _ i: Int) -> Float {
+        switch type {
+        case .float32: p.assumingMemoryBound(to: Float.self)[i]
+        case .float16: Float(p.assumingMemoryBound(to: Float16.self)[i])
+        default: Float(bitPattern: UInt32(p.assumingMemoryBound(to: UInt16.self)[i]) << 16)
+        }
     }
 
     /// The bytes a `copy` reads and writes: rows of the same width and type, within both tensors' rows.
@@ -68,15 +136,8 @@ extension Block {
 
     private func widen(_ name: String, _ base: UnsafeMutableRawPointer, _ factor: UnsafeMutableRawPointer?, into out: UnsafeMutableBufferPointer<Float>) {
         let r = perRow[name]!
-        func value(_ p: UnsafeMutableRawPointer, _ type: NDArray.ScalarType, _ i: Int) -> Float {
-            switch type {
-            case .float32: p.assumingMemoryBound(to: Float.self)[i]
-            case .float16: Float(p.assumingMemoryBound(to: Float16.self)[i])
-            default: Float(bitPattern: UInt32(p.assumingMemoryBound(to: UInt16.self)[i]) << 16)
-            }
-        }
         let ft = r.factor.map { perRow[$0]!.type }
-        for i in 0..<out.count { out[i] = value(base, r.type, i) * (factor.map { value($0, ft!, i / r.width) } ?? 1) }
+        for i in 0..<out.count { out[i] = Self.wide(base, r.type, i) * (factor.map { Self.wide($0, ft!, i / r.width) } ?? 1) }
     }
 
     /// **Its first call**, at `at`: the span of its work starts there, and its stage says it runs (`Stages.Event.calling`).

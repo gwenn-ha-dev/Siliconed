@@ -174,3 +174,71 @@ import Testing
         #expect(try Block.Format.chosen(Self.declaration(.plain(.bf16)), files: [codes], measured: mac) == .file)
     }
 }
+
+/// **What the edges written in Flow tell, and are told** (`Block.Edge`): the block of `ToldBySteps` with three edges — `embed`
+/// (patches `[rows, 16]` in f32 through the resident product `in`, written to the stream as a true value), `modulate`
+/// (within the block's groups: their gains q_norm, k_norm written to the gate, a tensor of the steps' values) and `final`
+/// (the stream's norm through the resident product `out`, written to `velocity` in f32) —, and `saved`, rows of the
+/// steps' values no step writes.
+@Suite struct ToldByEdges {
+    static let (rows, w, patch) = (ToldBySteps.rows, ToldBySteps.w, 16)
+
+    static func files(codes: Bool = false) throws -> [SafeTensors] {
+        let edges: [(String, String, [Int], [UInt8])] = [("E.in.weight", "BF16", [w, patch], [UInt8](repeating: 0, count: w * patch * 2)),
+                                                         ("E.out.weight", "BF16", [patch, w], [UInt8](repeating: 0, count: w * patch * 2))]
+        return [try ToldBySteps.file(codes: codes), try SafeTensors(safetensors("told-edges-\(UUID().uuidString).safetensors", edges))]
+    }
+
+    static func edge(_ d: Block.Declaration, _ name: String) throws -> Aicode.Module {
+        let build = try #require(d.edges[name])
+        return try build(Block.Build(rows: 0))
+    }
+
+    static func elements(_ m: Aicode.Module) -> [Aicode.Element] {
+        m.outputs.map { o -> Aicode.Element in Aicode.shape(m.body.types[o.value]).element }
+    }
+
+    static func declaration(_ emission: Aicode.Flow.Emission) -> Block.Declaration {
+        var d = ToldBySteps.declaration(emission)
+        d.tensors = [.values("gate", count: w), Stage.Tensor("patches", bytes: rows * patch * 4), Stage.Tensor("velocity", bytes: rows * patch * 4)]
+        d.perRow.append(.values("saved", width: w))
+        d.residents = [("in", "E.in.weight", .used), ("out", "E.out.weight", .used)]
+        d.flowEdges = [
+            Block.Edge("embed", rows: rows) { f in f.write("x", f.product(f.tensor("patches", [1, rows, patch], .f32), "in")) },
+            Block.Edge("modulate", rows: 1, form: "block") { f in f.write("gate", f.concat([f.weight("q_norm"), f.weight("k_norm")], axis: 0)) },
+            Block.Edge("final", rows: rows) { f in f.write("velocity", f.product(f.rmsNorm(f.rows("x"), eps: 1e-6), "out"), as: .f32) },
+        ]
+        return d
+    }
+
+    /// **Under the guard**: the stream keeps the factor the steps tell, though `embed` writes it a true value; `saved`,
+    /// which no step writes, takes one; the edges' products' weights in f16 `[in, out]` with a target each among the
+    /// residents; the gate's bytes f16's; the edges' functions made, the stream read with its factor.
+    @Test func underTheGuardTheEdgesTakeTheStepsFactorsAndTellTheirWeights() throws {
+        let files = try Self.files()
+        let d = try Block.told(Self.declaration(.guarded(neural: false)), emission: .guarded(neural: false), files: files)
+        let rows = Dictionary(uniqueKeysWithValues: d.perRow.map { ($0.name, $0) })
+        #expect(rows["x"]?.factor == "x_factor" && rows["saved"]?.factor == "saved_factor" && rows["saved_factor"]?.type == .float16)
+        let r = Dictionary(uniqueKeysWithValues: d.residents.map { ($0.name, $0) })
+        #expect(r["in"]?.recipe == .halfTransposed && r["out"]?.recipe == .halfTransposed)
+        #expect(r["in_target"]?.recipe == .target(["in"]) && r["out_target"]?.recipe == .target(["out"]))
+        #expect(d.tensors.first { $0.name == "gate" }?.bytes == Self.w * 2)
+        let flowing = try Block.flowing(Self.declaration(.guarded(neural: false)), files: files)
+        let final = try Self.edge(flowing, "final"), embed = try Self.edge(flowing, "embed")
+        #expect(Set(["x", "x_factor", "out_target"]).isSubset(of: Set(final.argumentNames)))
+        #expect(Set(embed.outputs.map(\.name)) == ["x", "x_factor"])
+    }
+
+    /// **In the file's format**: no factor anywhere, `saved` included; the edges' weights bf16 `[in, out]`, no target;
+    /// the gate in bf16, `velocity` in f32 as the edge says.
+    @Test func inTheFilesFormatTheEdgesAreThePlainOnes() throws {
+        let files = try Self.files()
+        let d = try Block.told(Self.declaration(.plain(.bf16)), emission: .plain(.bf16), files: files)
+        #expect(d.perRow.allSatisfy { $0.factor == nil })
+        let r = Dictionary(uniqueKeysWithValues: d.residents.map { ($0.name, $0) })
+        #expect(r["in"]?.recipe == .bfloatTransposed && r["out"]?.recipe == .bfloatTransposed && d.residents.count == 2)
+        let flowing = try Block.flowing(Self.declaration(.plain(.bf16)), files: files)
+        #expect(try Self.elements(Self.edge(flowing, "modulate")) == [.bf16])
+        #expect(try Self.elements(Self.edge(flowing, "final")) == [.f32])
+    }
+}
