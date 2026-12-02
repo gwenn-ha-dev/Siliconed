@@ -163,4 +163,14 @@ import Testing
         _ = try? await ring.acquire(0, "a")
         await #expect(throws: Failure.self) { try await ring.acquire(1, "bad") }
     }
+
+    /// **A use out of the loop's order stops the process, named, as it is asked**: here the cycle's first group asked as
+    /// use 0, where the order begins with a group read into its own place — a use no read ever matches, which the loop
+    /// would otherwise wait for with nothing running (a block timed over its cycle alone, its `once` skipped, 02/12/2026).
+    @Test func aUseOutOfTheLoopsOrderStops() async {
+        await #expect(processExitsWith: .failure) {
+            let ring = Rings.ring(depth: 2, once: ["first"], cycle: ["a", "b"], bound: ["first"], log: Rings.Log())
+            _ = try? await ring.acquire(0, "a")
+        }
+    }
 }

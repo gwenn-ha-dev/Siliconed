@@ -138,12 +138,12 @@ public final class Ring: @unchecked Sendable {
     /// **The loop's use m, `group`'s, once read** (suspended until then): a slot the reader read it into (its ring use,
     /// to `release`), or the group's own place.
     public func acquire(_ m: Int, _ group: String) async throws -> (weights: [String: Placed], use: Int?) {
-        try await waiters.until { [self] () throws -> (weights: [String: Placed], use: Int?)? in
+        // Checked as it is asked, not once read: a use out of the loop's order matches no read whether its group rides the
+        // ring or was read into its own place, and the loop would wait for it with nothing running.
+        precondition(self.group(m) == group, "the loop's use \(m) is \(self.group(m) ?? "past its end")'s, not \(group)'s")
+        return try await waiters.until { [self] () throws -> (weights: [String: Placed], use: Int?)? in
             if let failure { throw failure }
-            if let r = resolved[m] {
-                precondition(r.group == group, "the loop's use \(m) is \(r.group)'s, not \(group)'s")
-                return (slots[r.use % depth], r.use)
-            }
+            if let r = resolved[m] { return (slots[r.use % depth], r.use) }
             if read.contains(group) { return (places[group]!, nil) }
             precondition(!finished, "\(group): the loop's use \(m), past what the reader read")
             return nil
