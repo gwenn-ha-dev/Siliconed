@@ -130,12 +130,7 @@ package struct AnimaConditioner {
             b.cast(b.binary(.mul, b.rmsNorm(b.cast(x, to: .f32), axes: [axis], eps: eps), b.cast(a(gain), to: .f32)), to: .bf16)
         }
         /// `x · cos + rotate_half(x) · sin`, each operation a bf16 rounding.
-        func rotated(_ x: Int, _ cos: String, _ sin: String) -> Int {
-            let half = hd / 2
-            let x0 = b.slice(x, axis: 2, start: 0, size: half), x1 = b.slice(x, axis: 2, start: half, size: half)
-            let turned = b.concat([b.scale("mul", x1, -1), x0], axis: 2)
-            return b.binary(.add, b.binary(.mul, x, a(cos)), b.binary(.mul, turned, a(sin)))
-        }
+        func rotated(_ x: Int, _ cos: String, _ sin: String) -> Int { b.rotateHalf(x, cos: a(cos), sin: a(sin)) }
         func headsFirst(_ x: Int, _ l: Int) -> Int { b.reshape(b.transpose(x, [1, 0, 2]), [1, heads, l, hd]) }
         func attention(_ x: Int, _ p: String, source: Int?, _ l: Int) -> Int {
             let (src, lk) = source.map { ($0, s) } ?? (x, t)

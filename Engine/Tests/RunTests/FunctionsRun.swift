@@ -82,6 +82,53 @@ extension Runs {
         #expect(e < 2e-3, "relative error \(e)")
     }
 
+    /// **`rotate_half` on a head's first channels** (`Aicode.Block.rotateHalf`): f16 heads `[rows, heads, 128]`, their
+    /// first 96 channels rotated in f32 on f32 tables `[rows, 1, 96]` and rounded once to f16, the last 32 passed. The
+    /// bars, written before the run: within 2e-3 of the CPU's in f64 (one f16 rounding, ~5e-4), the passed channels bit
+    /// for bit; a wrong half, sign or axis gives errors of order 1.
+    @Test(.enabled(if: metalEnabled))
+    func aRotateHalfIsTheCPUs() async throws {
+        let bench = try await Bench()
+        let (rows, heads, hd, dims) = (64, 4, 128, 96)
+        var rng = Seeded(state: 7)
+        let arena = try Arena(bench.device, bytes: 2 * Arena.aligned(rows * heads * hd * 2) + 2 * Arena.aligned(rows * dims * 4))
+        let x = arena.take(rows * heads * hd * 2), c = arena.take(rows * dims * 4), s = arena.take(rows * dims * 4)
+        let y = arena.take(rows * heads * hd * 2)
+        let xs = arena.write(rng.uniform(rows * heads * hd, -4...4), at: x)
+        let angles = rng.uniform(rows * dims, -3...3)
+        let (cs, sn) = (angles.map { Foundation.cos($0) }, angles.map { Foundation.sin($0) })
+        cs.withUnsafeBytes { arena.pointer(c).copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
+        sn.withUnsafeBytes { arena.pointer(s).copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
+
+        var m = Aicode.Module(arguments: [("x", Aicode.tensor([rows, heads, hd], .f16)), ("cos", Aicode.tensor([rows, 1, dims], .f32)),
+                                          ("sin", Aicode.tensor([rows, 1, dims], .f32))])
+        m.outputs = [("y", m.body.rotateHalf(m.argument("x"), cos: m.argument("cos"), sin: m.argument("sin"), dims: dims, in: .f32))]
+        let f = try await Functions.load(try Functions.asset(m, "run-rotate-half"))
+        try await Run.call(f, bench.stream, inputs: ["x": View(buffer: arena.buffer(x), type: .float16, shape: [rows, heads, hd]),
+                                                     "cos": View(buffer: arena.buffer(c), type: .float32, shape: [rows, 1, dims]),
+                                                     "sin": View(buffer: arena.buffer(s), type: .float32, shape: [rows, 1, dims])],
+                           outputs: [("y", View(buffer: arena.buffer(y), type: .float16, shape: [rows, heads, hd]))])
+
+        var want = [Float](repeating: 0, count: rows * heads * hd)
+        for r in 0..<rows {
+            for h in 0..<heads {
+                let o = (r * heads + h) * hd
+                for i in 0..<hd {
+                    guard i < dims else { want[o + i] = xs[o + i]; continue }
+                    let turned = i < dims / 2 ? -Double(xs[o + i + dims / 2]) : Double(xs[o + i - dims / 2])
+                    want[o + i] = Float(Double(xs[o + i]) * Double(cs[r * dims + i]) + turned * Double(sn[r * dims + i]))
+                }
+            }
+        }
+        let got = arena.halves(y, rows * heads * hd)
+        let passed = (0..<rows * heads).allSatisfy { row in (dims..<hd).allSatisfy { got[row * hd + $0] == want[row * hd + $0] } }
+        let rotated = (0..<rows * heads).flatMap { row in (0..<dims).map { row * hd + $0 } }
+        let e = relative(rotated.map { got[$0] }, rotated.map { want[$0] })
+        print(String(format: "rotate_half %d of %d channels: relative error %.2e, passed bit for bit: %@", dims, hd, e, passed ? "yes" : "no"))
+        #expect(e < 2e-3, "relative error \(e)")
+        #expect(passed, "the channels past \(dims) changed")
+    }
+
     /// A tiny attention, `softmax(q · kᵀ / √d) · v` over `[1, heads, rows, d]`, through Core AI's composite.
     @Test(.enabled(if: metalEnabled))
     func aTinyAttentionIsTheCPUs() async throws {

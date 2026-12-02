@@ -122,7 +122,7 @@ extension Aicode.Flow {
         switch gain {
         case .none: return n
         case .weight(let g): return block.binary(.mul, n, castUnlessSame(read(g), to: e))
-        case .onePlus(let g): return block.binary(.mul, n, block.scale("add", castUnlessSame(read(g), to: e), 1))
+        case .onePlus(let g): return block.timesOnePlus(n, read(g))
         }
     }
 
@@ -372,11 +372,7 @@ extension Aicode.Flow {
             let (first, second) = rotate(b.slice(paired, axis: axis + 1, start: 0, size: 1), b.slice(paired, axis: axis + 1, start: 1, size: 1), c2, s2)
             r = b.reshape(b.concat([first, second], axis: axis + 1), s)
         case .rotateHalf(let dims):
-            let head = dims == hd ? t : b.slice(t, axis: axis, start: 0, size: dims)
-            let x1 = b.slice(head, axis: axis, start: 0, size: dims / 2), x2 = b.slice(head, axis: axis, start: dims / 2, size: dims / 2)
-            let turned = b.concat([b.scale("mul", x2, -1), x1], axis: axis)
-            let rotated = b.binary(.add, b.binary(.mul, head, c), b.binary(.mul, turned, sn))
-            r = dims == hd ? rotated : b.concat([rotated, b.slice(t, axis: axis, start: dims, size: hd - dims)], axis: axis)
+            r = b.rotateHalf(t, cos: c, sin: sn, dims: dims)
         }
         return Value(castUnlessSame(r, to: emission.isGuarded ? .f16 : e0))
     }

@@ -80,11 +80,11 @@ extension Qwen35Encoder {
         func f32(_ x: Int) -> Int { b.castUnlessSame(x, to: .f32) }
         /// A factor argument `[1, rows]` as the rows' column.
         func column(_ name: String) -> Int { b.reshape(a(name), [rows, 1]) }
-        /// A zero-centred norm's gain `1 + w`, rounded once to f16.
-        func gain(_ name: String) -> Int { b.cast(b.scale("add", f32(a(name)), 1), to: .f16) }
+        /// `n` times a zero-centred norm's gain `1 + w`, the sum in f32 rounded once to f16.
+        func centred(_ n: Int, _ gain: String) -> Int { b.timesOnePlus(n, a(gain), in: .f32) }
         /// `Qwen3_5RMSNorm` of x̂ kept under X along `axis`: F leaves nothing but its eps.
         func normed(_ x: Int, _ xf: Int, _ gain: String) -> Int {
-            b.binary(.mul, b.rmsNorm(x, axes: [1], epsilon: b.epsilon(xf, eps)), self.gain(gain))
+            centred(b.rmsNorm(x, axes: [1], epsilon: b.epsilon(xf, eps)), gain)
         }
         /// `t` (f16 or f32) rotated as the codes were, then brought under the smallest target of the products that read it.
         func entering(_ t: Int, _ products: [String]) -> (unit: Int, factor: Int) {
@@ -127,14 +127,9 @@ extension Qwen35Encoder {
         let k0 = b.reshape(g.product(u, "k"), [n, c.kvHeads, hd])
         let v = b.binary(.mul, b.reshape(g.product(u, "v"), [n, c.kvHeads, hd]), b.reshape(b.cast(f, to: .f16), [n, 1, 1]))
         let e = b.reshape(b.epsilon(f, c.eps), [n, 1, 1])
-        func headNormed(_ t: Int, _ gain: String) -> Int { b.binary(.mul, b.rmsNorm(t, axes: [2], epsilon: e), g.gain(gain)) }
+        func headNormed(_ t: Int, _ gain: String) -> Int { g.centred(b.rmsNorm(t, axes: [2], epsilon: e), gain) }
         // RoPE on the first 64 of each head, in f32 on the f32 tables, rounded once.
-        func rotated(_ t: Int) -> Int {
-            let t32 = g.f32(t)
-            let rot = b.slice(t32, axis: 2, start: 0, size: r), pass = b.slice(t, axis: 2, start: r, size: hd - r)
-            let half = b.concat([b.scale("mul", b.slice(rot, axis: 2, start: r / 2, size: r / 2), -1), b.slice(rot, axis: 2, start: 0, size: r / 2)], axis: 2)
-            return b.concat([b.cast(b.binary(.add, b.binary(.mul, rot, cos), b.binary(.mul, half, sin)), to: .f16), pass], axis: 2)
-        }
+        func rotated(_ t: Int) -> Int { b.rotateHalf(t, cos: cos, sin: sin, dims: r, in: .f32) }
         func headsFirst(_ t: Int, _ heads: Int) -> Int { b.reshape(b.transpose(t, [1, 0, 2]), [1, heads, n, hd]) }
         func repeated(_ t: Int) -> Int { b.reshape(b.binary(.add, b.reshape(t, [1, c.kvHeads, 1, n, hd]), zeros), [1, c.heads, n, hd]) }
         let q = headsFirst(rotated(headNormed(q0, "q_norm")), c.heads)

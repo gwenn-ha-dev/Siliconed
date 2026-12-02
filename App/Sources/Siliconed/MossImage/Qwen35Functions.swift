@@ -56,7 +56,7 @@ extension Qwen35Encoder {
         func bf16(_ x: Int) -> Int { b.castUnlessSame(x, to: .bf16) }
         /// `Qwen3_5RMSNorm` along `axis`: `norm(x.float()) * (1.0 + weight.float())`, rounded once.
         func zeroCentred(_ x: Int, _ gain: Int, axis: Int) -> Int {
-            bf16(b.binary(.mul, b.rmsNorm(f32(x), axes: [axis], eps: eps), b.scale("add", f32(gain), 1)))
+            bf16(b.timesOnePlus(b.rmsNorm(f32(x), axes: [axis], eps: eps), gain))
         }
         /// `act(x)` of a bf16 value as torch computes it: in f32, rounded once.
         func silu(_ x: Int) -> Int { bf16(b.silu(f32(x))) }
@@ -105,11 +105,7 @@ extension Qwen35Encoder {
         func part(_ start: Int) -> Int { b.reshape(b.slice(all, axis: 1, start: start, size: c.kvHeads * hd), [n, c.kvHeads, hd]) }
         let k0 = part(2 * c.heads * hd), v = part(2 * c.heads * hd + c.kvHeads * hd)
         // `apply_rotary_pos_emb` on the first 64 of each head, bf16 throughout.
-        func rotated(_ t: Int) -> Int {
-            let rot = b.slice(t, axis: 2, start: 0, size: r), pass = b.slice(t, axis: 2, start: r, size: hd - r)
-            let half = b.concat([b.scale("mul", b.slice(rot, axis: 2, start: r / 2, size: r / 2), -1), b.slice(rot, axis: 2, start: 0, size: r / 2)], axis: 2)
-            return b.concat([b.binary(.add, b.binary(.mul, rot, cos), b.binary(.mul, half, sin)), pass], axis: 2)
-        }
+        func rotated(_ t: Int) -> Int { b.rotateHalf(t, cos: cos, sin: sin, dims: r) }
         func headsFirst(_ t: Int, _ heads: Int) -> Int { b.reshape(b.transpose(t, [1, 0, 2]), [1, heads, n, hd]) }
         func repeated(_ t: Int) -> Int { b.reshape(b.binary(.add, b.reshape(t, [1, c.kvHeads, 1, n, hd]), zeros), [1, c.heads, n, hd]) }
         let q = headsFirst(rotated(w.zeroCentred(q0, w.a("q_norm"), axis: 2)), c.heads)

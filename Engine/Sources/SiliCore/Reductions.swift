@@ -124,6 +124,13 @@ extension Aicode.Block {
     /// for a row held under a factor F, whose true norm reads eps / F² (the guard of f16).
     public func rmsNorm(_ x: Int, axes: [Int], epsilon: Int) -> Int { rmsNorm(x, axes: axes, eps: 0, epsilon: epsilon) }
 
+    /// **`n · (1 + w)`**, a zero-centred norm's gain: `1 + w` in `element` (n's unless told: w cast to it), rounded to
+    /// n's element, then the product in n's.
+    public func timesOnePlus(_ n: Int, _ w: Int, in element: Aicode.Element? = nil) -> Int {
+        let own = Aicode.shape(types[n]).element
+        return binary(.mul, n, castUnlessSame(scale("add", castUnlessSame(w, to: element ?? own), 1), to: own))
+    }
+
     private func rmsNorm(_ x: Int, axes: [Int], eps: Double, epsilon given: Int?) -> Int {
         let (shape, element) = Aicode.shape(types[x])
         let kept = Aicode.tensor(shape.indices.map { axes.contains($0) ? 1 : shape[$0] }, .f32)
