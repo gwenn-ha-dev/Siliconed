@@ -12,7 +12,7 @@ final class ZImageFamilyTests: XCTestCase {
         let g = try ZImageTransformer.Geometry(latentHeight: 62, latentWidth: 62, capLength: 37)
         XCTAssertEqual([g.tokens, g.image, g.caption, g.keys], [961, 992, 512, 992 + 512])
         for arithmetic in [Arithmetic.file(codes: false, .gpu), .file(codes: true, .inFlight), .shared(.codes, .gpu), .shared(.half, .told(512))] {
-            let ranks = ["x_embedder": 16, "ada": 32, "w2": 32]
+            let ranks = ["x_embedder": LowRank.Layout(rank: 16), "ada": LowRank.Layout(rank: 32), "w2": LowRank.Layout(rank: 32)]
             let d = ZImageTransformer.declaration(g, arithmetic, ranks: ranks)
             XCTAssertEqual(d.emission, arithmetic.format.emission)
             XCTAssertTrue(d.edges.isEmpty)

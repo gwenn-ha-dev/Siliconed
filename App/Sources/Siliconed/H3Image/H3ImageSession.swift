@@ -90,7 +90,7 @@ final class H3ImageSession {
     /// **The DiT's declaration** (`MiniMaxH3Block.declaration`): the image's patches and velocity besides the block's
     /// tensors, the bank of the steps' heads resident, the embedding and each step's final an edge; the image's rows the
     /// ANE's share. `taps`: block 0's attention and feed-forward values too (a check's).
-    static func declaration(_ g: Geometry, _ a: Arithmetic, rank: Int, ranks: [String: Int] = [:], taps: Bool) -> Block.Declaration {
+    static func declaration(_ g: Geometry, _ a: Arithmetic, rank: Int, ranks: [String: LowRank.Layout] = [:], taps: Bool) -> Block.Declaration {
         let n = g.image, s = streams(rank, g)
         let held = g.references.isEmpty ? "" : ", \(g.references.count) reference\(g.references.count > 1 ? "s" : "")"
         return MiniMaxH3Block.declaration("MiniMax-H3-Image's DiT (\(a), \(g.height)×\(g.width)\(held), \(g.keys) keys)", s, a,

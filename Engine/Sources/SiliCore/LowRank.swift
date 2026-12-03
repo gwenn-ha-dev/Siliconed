@@ -18,21 +18,44 @@ import Foundation
 extension Aicode.Block {
     /// `y + (x · down) · up`: x `[rows, in]` as the product reads it (an input kept under a factor gives a change kept
     /// under the same), down `[in, r]`, up `[r, out]`, y `[rows, out]`.
-    public func lowRank(_ y: Int, _ x: Int, down: Int, up: Int) -> Int {
-        binary(.add, y, castUnlessSame(lowRankChange(x, down: down, up: up), to: Aicode.shape(types[y]).element))
+    public func lowRank(_ y: Int, _ x: Int, down: Int, up: Int, bands: Int = 1) -> Int {
+        binary(.add, y, castUnlessSame(lowRankChange(x, down: down, up: up, bands: bands), to: Aicode.shape(types[y]).element))
     }
 
     /// The change `(x · down) · up` alone, `[rows, out]`, in the factors' inner element (f16 or f32): what a product of
-    /// another shape than `[rows, out]` adds to itself, the change reshaped to it (`Aicode.Flow`).
-    public func lowRankChange(_ x: Int, down: Int, up: Int) -> Int {
+    /// another shape than `[rows, out]` adds to itself, the change reshaped to it (`Aicode.Flow`). In `bands`
+    /// (`LowRank.Layout`): up `[R, out / bands]`, band b's change `(x · down)[:, b R/B ..< (b+1) R/B] · up[b R/B ..< (b+1) R/B]`
+    /// on its columns of the product, the bands side by side.
+    public func lowRankChange(_ x: Int, down: Int, up: Int, bands: Int = 1) -> Int {
         let factors = Aicode.shape(types[down]).element, inner: Aicode.Element = factors == .f16 ? .f16 : .f32
-        let rows = Aicode.shape(types[x]).shape[0], r = Aicode.shape(types[down]).shape[1], out = Aicode.shape(types[up]).shape[1]
+        let rows = Aicode.shape(types[x]).shape[0], r = Aicode.shape(types[down]).shape[1], n = Aicode.shape(types[up]).shape[1]
         let t = matmul(castUnlessSame(x, to: inner), castUnlessSame(down, to: inner), result: Aicode.tensor([rows, r], inner))
-        return matmul(t, castUnlessSame(up, to: inner), result: Aicode.tensor([rows, out], inner))
+        let u = castUnlessSame(up, to: inner)
+        guard bands > 1 else { return matmul(t, u, result: Aicode.tensor([rows, n], inner)) }
+        let rb = r / bands
+        return concat((0..<bands).map { b in
+            matmul(slice(t, axis: 1, start: b * rb, size: rb), slice(u, axis: 0, start: b * rb, size: rb), result: Aicode.tensor([rows, n], inner))
+        }, axis: 1)
     }
 }
 
 public enum LowRank {
+    /// **How a product's factors lie**: down `[in, rank]`, up `[rank, out / bands]`. A product whose changes land on
+    /// disjoint equal bands of its columns (a fused `qkv` adapted by its thirds) keeps a block of rank R/B a band, its up
+    /// rows on that band's columns alone: one up `[R, out]` there was block-diagonal, (B − 1)/B of it zeros, held and
+    /// multiplied at every call (189 MiB, ⅔ zeros, on a 42-layer `qkv` at rank 3 · 128). `bands` 1: the dense path.
+    public struct Layout: Sendable, Hashable, CustomStringConvertible {
+        public let rank, bands: Int
+        public init(rank: Int, bands: Int = 1) {
+            precondition(rank > 0 && bands > 0 && rank % bands == 0, "a rank of \(rank) in \(bands) bands")
+            (self.rank, self.bands) = (rank, bands)
+        }
+        /// The factors' shapes on a product of `inn` × `out`.
+        public func shapes(inn: Int, out: Int) -> (down: [Int], up: [Int]) { ([inn, rank], [rank, out / bands]) }
+        /// An asset's word for it: `rank`, or `rank`x`bands`.
+        public var description: String { bands == 1 ? "\(rank)" : "\(rank)x\(bands)" }
+    }
+
     /// **The rank a function is written at**: `rank` rounded up to 32, so that a row of `down` (`r` elements) is a
     /// multiple of 64 bytes in f16 as in f32 — what Core AI's GPU binds as it lies (`Arena.aligned`). The columns past
     /// the rank are zeros: they add nothing.
@@ -92,9 +115,9 @@ public enum LowRank {
         }
     }
 
-    /// What the factors of a product of `inn` × `out` take at rank R in `element`: `[in, R]` and `[R, out]`.
-    public static func bytes(inn: Int, out: Int, rank R: Int, element: NDArray.ScalarType) -> (down: Int, up: Int) {
-        let size = element == .float32 ? 4 : 2
-        return (inn * R * size, R * out * size)
+    /// What the factors of a product of `inn` × `out` take in `layout` and `element` (`Layout.shapes`).
+    public static func bytes(inn: Int, out: Int, _ layout: Layout, element: NDArray.ScalarType) -> (down: Int, up: Int) {
+        let size = element == .float32 ? 4 : 2, s = layout.shapes(inn: inn, out: out)
+        return (s.down.reduce(size, *), s.up.reduce(size, *))
     }
 }

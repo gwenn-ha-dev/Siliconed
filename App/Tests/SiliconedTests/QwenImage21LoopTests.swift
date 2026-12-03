@@ -47,7 +47,7 @@ final class QwenImage21LoopTests: XCTestCase {
     func testTheDeclarationOfEachArithmetic() {
         let g = Loop.Geometry(QwenImage21DiT.Sequence(text: 19, height: 32, width: 32))
         for arithmetic in [Arithmetic.file(codes: false, .gpu), .file(codes: true, .inFlight), .shared(.codes, .gpu), .shared(.half, .told(512))] {
-            let d = Loop.declaration(g, arithmetic, ranks: ["gate_up": 16])
+            let d = Loop.declaration(g, arithmetic, ranks: ["gate_up": LowRank.Layout(rank: 16)])
             XCTAssertEqual(d.emission, arithmetic.format.emission)
             XCTAssertEqual(d.forms.map(\.name), ["layer"])
             XCTAssertEqual(d.forms[0].steps.map(\.name), ["pre", "heads", "attention", "out", "ffn"])
@@ -85,7 +85,7 @@ final class QwenImage21LoopTests: XCTestCase {
     /// the layers by their names, a layer's under its group.
     func testEveryProductHasItsFactors() {
         let g = Loop.Geometry(QwenImage21DiT.Sequence(text: 19, height: 32, width: 32))
-        let every = Dictionary(uniqueKeysWithValues: (F.outerLoRA() + F.layerLoRA(0)).map { ($0.name, 32) })
+        let every = Dictionary(uniqueKeysWithValues: (F.outerLoRA() + F.layerLoRA(0)).map { ($0.name, LowRank.Layout(rank: 32)) })
         for ranks in [F.Ranks(), every] {
             for arithmetic in [Arithmetic.file(codes: false, .gpu), .shared(.codes, .gpu)] {
                 let d = Loop.declaration(g, arithmetic, ranks: ranks, tapped: true)

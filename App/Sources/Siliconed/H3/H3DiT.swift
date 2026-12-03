@@ -84,7 +84,7 @@ final class H3Session {
     /// **The DiT's declaration** (`MiniMaxH3Block.declaration`): the two streams' patches and velocities besides the
     /// block's tensors, the two heads resident, each stream's embedding and head an edge; the video's rows the ANE's share.
     /// `taps`: block 0's attention and feed-forward values too (a check's).
-    static func declaration(_ g: Geometry, _ a: Arithmetic, rank: Int, ranks: [String: Int] = [:], taps: Bool) -> Block.Declaration {
+    static func declaration(_ g: Geometry, _ a: Arithmetic, rank: Int, ranks: [String: LowRank.Layout] = [:], taps: Bool) -> Block.Declaration {
         let (n, r) = (g.video, g.audioRows), s = streams(rank, g)
         let heads: [Weights.Entry] = [("head", "final_layer.video_out.weight"), ("head_bias", "final_layer.video_out.bias"),
                                       ("audio_head", "final_layer.audio_out.weight"), ("audio_head_bias", "final_layer.audio_out.bias")].map { ($0.0, $0.1, .used) }

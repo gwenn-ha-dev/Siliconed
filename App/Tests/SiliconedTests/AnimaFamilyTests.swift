@@ -16,7 +16,7 @@ final class AnimaFamilyTests: XCTestCase {
         let compact = (0..<28).map { i -> Set<String> in i == 0 || i == 27 ? [] : i < 4 ? all.subtracting(["m1", "m2"]) : all }
         for (arithmetic, quantized) in [(Arithmetic.file(codes: false, .gpu), [Set<String>](repeating: [], count: 28)), (.file(codes: true, .inFlight), compact),
                                          (.shared(.codes, .gpu), compact), (.shared(.half, .told(512)), [Set<String>](repeating: [], count: 28))] {
-            let d = AnimaEvaluation.declaration(g, arithmetic, quantized: quantized, taps: false, ranks: ["sa2": 16, "ck": 32, "m1": 32])
+            let d = AnimaEvaluation.declaration(g, arithmetic, quantized: quantized, taps: false, ranks: ["sa2": LowRank.Layout(rank: 16), "ck": LowRank.Layout(rank: 32), "m1": LowRank.Layout(rank: 32)])
             XCTAssertEqual(d.emission, arithmetic.format.emission)
             XCTAssertTrue(d.edges.isEmpty)
             let forms = Set(d.groups.map(\.form)).sorted()

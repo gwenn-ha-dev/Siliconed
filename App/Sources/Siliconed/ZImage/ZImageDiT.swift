@@ -133,7 +133,7 @@ package struct ZImageDiT {
 
     /// **The ranks of a stack's low-rank paths**, by product name: the largest any block's takes (one function serves
     /// every block, `LoRAStack.rank`), an edge's its own; none for an empty stack.
-    static func loraRanks(_ loras: LoRAStack, _ c: Config = .published) -> [String: Int] {
+    static func loraRanks(_ loras: LoRAStack, _ c: Config = .published) -> [String: LowRank.Layout] {
         loras.ranks(loraProducts(nil, c) + blocks(c).flatMap { loraProducts($0, c) }, on: .zImage)
     }
 

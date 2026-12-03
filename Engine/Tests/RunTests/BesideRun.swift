@@ -54,7 +54,7 @@ private struct Beside {
         b.perRow = [.values("x", width: d, next: "y"), .values("n", width: d), .values("a", width: d)] + (attending ? [.values("k", width: d)] : [])
         b.tensors = [Stage.Tensor("gate", bytes: d * 2), Stage.Tensor("scale", bytes: d * 2)]
         if lowRank {
-            let bytes = LowRank.bytes(inn: d, out: d, rank: LowRank.padded(Self.rank), element: .bfloat16)
+            let bytes = LowRank.bytes(inn: d, out: d, LowRank.Layout(rank: LowRank.padded(Self.rank)), element: .bfloat16)
             b.tensors += ["L", "B"].flatMap { [Stage.Tensor("\($0).w_down", bytes: bytes.down), Stage.Tensor("\($0).w_up", bytes: bytes.up)] }
         }
         b.groups = ["L", "B"].map { g in Block.Group(g, form: g == "L" ? "codes" : "float", weights: [("w", "\(g).w.weight", .used), ("g", "\(g).g", .used)]) }

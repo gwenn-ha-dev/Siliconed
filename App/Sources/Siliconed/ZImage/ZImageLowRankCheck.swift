@@ -57,7 +57,7 @@ package enum ZImageLowRankCheck {
     static func count(_ t: Tap) -> Int { (t == .adaln ? 1 : rows) * width(t) }
     static let shapes = Dictionary(uniqueKeysWithValues: ZImageDiT.products("layers.0").map { ($0.name, (inn: $0.inn, out: $0.out)) })
     /// Every product of layer 0 at the check's rank: the render's ranks for a LoRA that lands on all of them.
-    static let ranks = shapes.mapValues { _ in rank }
+    static let ranks = shapes.mapValues { _ in LowRank.Layout(rank: rank) }
 
     /// **The check on the map at `path`**: its block's steps in the GPU's format a render takes (`Arithmetic.taken`). `x`: the oracle's stream `[sequence, d]` for a latent `[16, h, w]` and a
     /// caption of `capLength` tokens, `adaln` its `[256]`.
@@ -153,7 +153,7 @@ package enum ZImageLowRankCheck {
             zero = outputs.mapValues { kept.floats($0.count) }
             let element = arithmetic.element
             written = shapes.mapValues { s in
-                let b = LowRank.bytes(inn: s.inn, out: s.out, rank: rank, element: element)
+                let b = LowRank.bytes(inn: s.inn, out: s.out, LowRank.Layout(rank: rank), element: element)
                 return (down: kept.bytes(b.down), up: kept.bytes(b.up))
             }
             units = Self.neural(arithmetic) ? Dictionary(uniqueKeysWithValues: ["gpu-base", "gpu-lora", "ane-base", "ane-lora"].flatMap { run in
@@ -248,13 +248,13 @@ package enum ZImageLowRankCheck {
 
         /// **The render's layer 0 at `ranks`** (`ZImageTransformer.declaration`, `part`) opened on `share` at the session's
         /// height alone, every factor zero, `body` run on it, then let go.
-        func opened(ranks: [String: Int], part: ZImageTransformer.Part, share: Block.Share, _ body: (Block) async throws -> Void) async throws {
+        func opened(ranks: [String: LowRank.Layout], part: ZImageTransformer.Part, share: Block.Share, _ body: (Block) async throws -> Void) async throws {
             var d = ZImageTransformer.declaration(g, arithmetic, ranks: ranks, part: part)
             d.calls = .fixed(cut)
             let block = try await Block.open(device, d, files: [file], budget: MemoryBudget.machineCeiling(), share: share)
             defer { await block.close() }
             for (p, r) in ranks {
-                let b = LowRank.bytes(inn: shapes[p]!.inn, out: shapes[p]!.out, rank: r, element: element)
+                let b = LowRank.bytes(inn: shapes[p]!.inn, out: shapes[p]!.out, r, element: element)
                 memset(await block.pointer(factor(p, "down")), 0, b.down)
                 memset(await block.pointer(factor(p, "up")), 0, b.up)
             }

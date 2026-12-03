@@ -66,7 +66,7 @@ final class MossDiT {
 
     /// **The ranks of a stack's low-rank paths**, by product (`loraProducts`): the largest any block's takes,
     /// so that one function serves the 42 (`LoRAStack.rank`); none for an empty stack.
-    static func ranks(_ loras: LoRAStack) -> [String: Int] { loras.ranks((0..<layers).flatMap(Self.loraProducts), on: .mossImage) }
+    static func ranks(_ loras: LoRAStack) -> [String: LowRank.Layout] { loras.ranks((0..<layers).flatMap(Self.loraProducts), on: .mossImage) }
 
     /// **The DiT's file**, read under the prefix it keeps the DiT's names under (a checkpoint saved whole keeps
     /// `model.diffusion_model.`), found where it puts `final_norm_video.weight`, a tensor of the DiT alone (`MapWeights.dit`).
@@ -80,7 +80,7 @@ final class MossDiT {
     /// a block — the text blocks' used once a prompt, the 42 at every evaluation —, the text blocks' form and one form of
     /// Flow steps (`MossImageBlock`) in the GPU's format the engine fixed (`Arithmetic.format`), its two passes and its
     /// edges.
-    static func declaration(_ g: Geometry, _ arithmetic: Arithmetic, tapped: Bool, ranks: [String: Int] = [:]) -> Block.Declaration {
+    static func declaration(_ g: Geometry, _ arithmetic: Arithmetic, tapped: Bool, ranks: [String: LowRank.Layout] = [:]) -> Block.Declaration {
         let (d, hd, k, p, tp) = (Self.d, Self.hd, g.keys, g.palier, g.textRows)
         let latent = MossImageBlock.channels * g.image * 4
         var n = Block.Declaration("MOSS-Image's DiT (\(arithmetic), \(g.height)×\(g.width), \(k) keys)", rows: k)

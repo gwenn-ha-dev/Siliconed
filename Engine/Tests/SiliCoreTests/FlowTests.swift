@@ -90,7 +90,7 @@ import Testing
             let el: Aicode.Element = e.isGuarded ? .f16 : .bf16
             var t: [String: Argument] = ["x": .rows(width: 256, element: el, count: 64, whole: false, factor: e.isGuarded ? "x_factor" : nil),
                                          "p": .weight(shape: [256, 256], element: el, transposed: false),
-                                         "p_down": .tensor(bytes: 256 * 32 * 2),
+                                         "p_down": .tensor(bytes: 256 * 32 * 2), "p_up": .tensor(bytes: 32 * 256 * 2),
                                          "q": .rows(width: 256, element: el, count: 64, whole: false, factor: e.isGuarded ? "q_factor" : nil)]
             if e.isGuarded {
                 t["x_factor"] = .rows(width: 1, element: .f16, count: 64, whole: false, factor: nil)

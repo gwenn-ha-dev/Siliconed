@@ -48,7 +48,7 @@ package enum MiniMaxH3Refiner {
     }
 
     /// The ranks of the block function, by argument: none without a family's stack.
-    static func ranks(_ loras: LoRAStack, on family: Family?) -> [String: Int] {
+    static func ranks(_ loras: LoRAStack, on family: Family?) -> [String: LowRank.Layout] {
         family.map { loras.ranks(blocks.indices.flatMap(loraProducts), on: $0) } ?? [:]
     }
 
@@ -62,7 +62,7 @@ package enum MiniMaxH3Refiner {
     typealias Argument = (name: String, shape: [Int], element: Aicode.Element)
 
     /// The arguments of `function` over `rows`, in the order it declares them.
-    static func arguments(_ function: String, rows: Int, ranks: [String: Int] = [:]) -> [Argument] {
+    static func arguments(_ function: String, rows: Int, ranks: [String: LowRank.Layout] = [:]) -> [Argument] {
         let d = width, inner = heads * hd
         switch function {
         case "embed": return [("text", [rows, text], .bf16), ("condition", [d, text], .bf16), ("condition_bias", [d], .bf16)]
@@ -70,14 +70,14 @@ package enum MiniMaxH3Refiner {
             return [("x", [rows, d], .bf16), ("mask", [1, rows], .bf16), ("norm1", [d], .f32), ("qkv", [3 * inner, d], .bf16),
                     ("q_norm", [hd], .f32), ("k_norm", [hd], .f32), ("o", [d, inner], .bf16), ("norm2", [d], .f32),
                     ("fc1", [2 * hidden, d], .bf16), ("fc2", [d, hidden], .bf16)]
-                + adapted.flatMap { p in ranks[p.name].map { [(p.name + "_down", [p.inn, $0], .bf16), (p.name + "_up", [$0, p.out], .bf16)] } ?? [] }
+                + adapted.flatMap { p in ranks[p.name].map { l in let s = l.shapes(inn: p.inn, out: p.out); return [(p.name + "_down", s.down, .bf16), (p.name + "_up", s.up, .bf16)] } ?? [] }
         case "final": return [("x", [rows, d], .bf16), ("final_norm", [d], .f32)]
         default: preconditionFailure("MiniMax-H3 refiner: no function \(function)")
         }
     }
 
     /// `function` written op by op over `rows`.
-    static func module(_ function: String, rows: Int, ranks: [String: Int] = [:]) -> Aicode.Module {
+    static func module(_ function: String, rows: Int, ranks: [String: LowRank.Layout] = [:]) -> Aicode.Module {
         var m = Aicode.Module(arguments: arguments(function, rows: rows, ranks: ranks).map { ($0.name, Aicode.tensor($0.shape, $0.element)) })
         let b = m.body, names = m.argumentNames
         func a(_ name: String) -> Int { names.firstIndex(of: name)! }
@@ -90,7 +90,7 @@ package enum MiniMaxH3Refiner {
         /// `x · Wᵀ`, its LoRA beside where the stack adapts `name`.
         func linear(_ x: Int, _ name: String) -> Int {
             let y = b.linear(x, a(name))
-            return ranks[name] == nil ? y : b.lowRank(y, x, down: a(name + "_down"), up: a(name + "_up"))
+            return ranks[name].map { b.lowRank(y, x, down: a(name + "_down"), up: a(name + "_up"), bands: $0.bands) } ?? y
         }
         switch function {
         case "embed":
@@ -134,7 +134,7 @@ package enum MiniMaxH3Refiner {
     /// **What the refiner needs** over palier `p`: the text's rows and the stream's, the refined rows apart (what the
     /// stage's last call writes), the mask, a LoRA's factors at `ranks`; the two blocks a group each, the edges' weights
     /// resident.
-    static func declaration(rows p: Int, ranks: [String: Int] = [:]) -> Layers.Declaration {
+    static func declaration(rows p: Int, ranks: [String: LowRank.Layout] = [:]) -> Layers.Declaration {
         var d = Layers.Declaration("MiniMax-H3's text refiner on \(p) rows", rows: p)
         d.perRow = [.init("text", width: text, .bfloat16), .init("x", width: width, .bfloat16, next: "y"),
                     .init("refined", width: width, .bfloat16, apart: true)]

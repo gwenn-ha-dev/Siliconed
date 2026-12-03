@@ -56,14 +56,14 @@ final class Krea2Session {
     let arithmetic: Arithmetic
     let block: Block
     /// The LoRAs' ranks by product (`ranks(_:)`): none, the functions as they are.
-    let ranks: [String: Int]
+    let ranks: [String: LowRank.Layout]
     var stage: SiliCore.Stage { block.stage }
 
     // MARK: - What the DiT needs
 
     /// **The LoRAs' ranks by product** (`LoRAStack.ranks`): a block's, the same in every block, and each edge's own (their
     /// names apart from the blocks'), none where nothing lands.
-    static func ranks(_ loras: LoRAStack) -> [String: Int] {
+    static func ranks(_ loras: LoRAStack) -> [String: LowRank.Layout] {
         loras.ranks(blocks.indices.flatMap(loraProducts) + Self.edgeProducts.flatMap(\.products), on: .krea2)
     }
 
@@ -72,7 +72,7 @@ final class Krea2Session {
     /// modulation's rows, the mask; the loop's in f32), the edges' weights resident, a group a block in the order the loop
     /// uses them, one form of Flow steps and the edges (`Krea2Block`) in the GPU's format the engine fixed
     /// (`Arithmetic.format`), its pass. `taps`: block 0's attention and feed-forward values too (a check's).
-    static func declaration(_ g: Geometry, _ a: Arithmetic, ranks: [String: Int], taps: Bool) -> Block.Declaration {
+    static func declaration(_ g: Geometry, _ a: Arithmetic, ranks: [String: LowRank.Layout], taps: Bool) -> Block.Declaration {
         let (k, n, p, patch) = (g.keys, g.image, g.palier, Krea2Block.patch)
         var d = Block.Declaration("Krea 2's DiT (\(a), \(g.height)×\(g.width), \(g.keys) keys)", rows: k)
         d.emission = a.format.emission
@@ -146,7 +146,7 @@ final class Krea2Session {
         return try Arithmetic.prepare(file: file, codes: marker, budget: budget) { declaration(geometry, $0, ranks: ranks, taps: false) }
     }
 
-    private init(_ block: Block, geometry: Geometry, arithmetic: Arithmetic, ranks: [String: Int]) {
+    private init(_ block: Block, geometry: Geometry, arithmetic: Arithmetic, ranks: [String: LowRank.Layout]) {
         (self.block, g, self.arithmetic, self.ranks) = (block, geometry, arithmetic, ranks)
     }
 

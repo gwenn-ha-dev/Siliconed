@@ -9,7 +9,7 @@ extension QwenImage21Loop {
     static let c = QwenImage21DiT.Config.published
 
     /// The rank of each adapted product's factors, by its argument's name (`ranks(_:)`); none: no LoRA.
-    package typealias Ranks = [String: Int]
+    package typealias Ranks = [String: LowRank.Layout]
 
     // MARK: - The LoRAs
 

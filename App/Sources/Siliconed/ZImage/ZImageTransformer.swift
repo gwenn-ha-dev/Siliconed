@@ -59,7 +59,7 @@ final class ZImageTransformer {
     let arithmetic: Arithmetic
     let block: Block
     /// The ranks of the LoRAs' low-rank paths, by product (`ZImageDiT.loraRanks`); none without a LoRA.
-    let ranks: [String: Int]
+    let ranks: [String: LowRank.Layout]
     var stage: SiliCore.Stage { block.stage }
     private var prompted = false
 
@@ -90,7 +90,7 @@ final class ZImageTransformer {
 
     /// **The factors' tensors**, in the stream's element: the edges', each of `blocks`' under its prefix (`<block>.`, the
     /// block's own: `Block`).
-    static func lowRankTensors(_ ranks: [String: Int], _ a: Arithmetic, blocks: [String] = allBlocks) -> [SiliCore.Stage.Tensor] {
+    static func lowRankTensors(_ ranks: [String: LowRank.Layout], _ a: Arithmetic, blocks: [String] = allBlocks) -> [SiliCore.Stage.Tensor] {
         guard !ranks.isEmpty else { return [] }
         return LoRAStack.tensors(ZImageDiT.loraProducts(nil), ranks: ranks, element: a.element)
             + blocks.flatMap { LoRAStack.tensors(ZImageDiT.loraProducts($0), ranks: ranks, element: a.element, prefix: "\($0).") }
@@ -120,7 +120,7 @@ final class ZImageTransformer {
     /// evaluation), one form of Flow steps and the edges (`ZImageBlock`), its passes; its steps in the GPU's format the
     /// engine fixed (`Arithmetic.format`). `part`: a check's layer 0 alone (`Part`), what the whole declares less what
     /// layer 0's pass does not read.
-    static func declaration(_ g: Geometry, _ arithmetic: Arithmetic, ranks: [String: Int] = [:], part: Part = .whole) -> Block.Declaration {
+    static func declaration(_ g: Geometry, _ arithmetic: Arithmetic, ranks: [String: LowRank.Layout] = [:], part: Part = .whole) -> Block.Declaration {
         let (d, cap) = (Self.d, g.caption), latent = c.channels * g.height * g.width * 4
         let whole = part == .whole, blocks = whole ? allBlocks : ["layers.0"]
         var n = Block.Declaration("Z-Image's DiT (\(arithmetic), \(g.height)×\(g.width), \(g.keys) keys)" + (whole ? "" : ", layer 0 \(part)"), rows: g.keys)
@@ -177,7 +177,7 @@ final class ZImageTransformer {
         return try Arithmetic.prepare(file: file, codes: ZImageDiT.codesMarker, budget: budget) { declaration(g, $0, ranks: ranks) }
     }
 
-    private init(_ block: Block, _ g: Geometry, _ arithmetic: Arithmetic, ranks: [String: Int]) async throws {
+    private init(_ block: Block, _ g: Geometry, _ arithmetic: Arithmetic, ranks: [String: LowRank.Layout]) async throws {
         (self.block, self.g, self.arithmetic, self.ranks) = (block, g, arithmetic, ranks)
         // The context refiner's scales and gates, 1 (its steps read the modulation's rows so).
         await block.write(tensor: "one", values: [Float](repeating: 1, count: Self.d))

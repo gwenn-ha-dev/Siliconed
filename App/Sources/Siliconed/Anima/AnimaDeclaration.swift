@@ -48,7 +48,7 @@ extension AnimaEvaluation {
     }
 
     /// Each adapted product's rank: the same in every block (`LoRAStack.rank`), none where nothing lands.
-    static func ranks(_ loras: LoRAStack) -> [String: Int] { loras.ranks(blocks.indices.flatMap { loraProducts(block: $0) }, on: .anima) }
+    static func ranks(_ loras: LoRAStack) -> [String: LowRank.Layout] { loras.ranks(blocks.indices.flatMap { loraProducts(block: $0) }, on: .anima) }
 
     // MARK: - The weights
 
@@ -87,7 +87,7 @@ extension AnimaEvaluation {
     /// edges' weights resident, a group a block (its context's products held), a form of Flow steps (`AnimaBlock`) a set
     /// of products on codes, the image's pass, the edges (`AnimaBlock.edges`); its steps in the GPU's format the engine
     /// fixed (`Arithmetic.format`).
-    static func declaration(_ g: Geometry, _ arithmetic: Arithmetic, quantized: [Set<String>], taps: Bool, ranks: [String: Int]) -> Block.Declaration {
+    static func declaration(_ g: Geometry, _ arithmetic: Arithmetic, quantized: [Set<String>], taps: Bool, ranks: [String: LowRank.Layout]) -> Block.Declaration {
         let (k, c) = (g.keys, g.context)
         var n = Block.Declaration("Anima's DiT (\(arithmetic), \(g.height)×\(g.width), \(k) keys)", rows: k)
         n.emission = arithmetic.format.emission

@@ -268,15 +268,32 @@ extension Aicode.Flow {
         return block.slice(t, axis: axis ?? Aicode.shape(block.types[t]).shape.count - 1, start: columns.lowerBound, size: columns.count)
     }
 
-    /// The low-rank path's factors of product `name` (`[in, r]`, `[r, out]`), where the declaration holds them, written
-    /// in the flow's element (`LowRank.write`): under the guard in f16, balanced so that `x · down` holds in f16, the
-    /// path computed in f16; plain in bf16, the path computed in f32 (`Aicode.Block.lowRank`).
-    private func lowRank(_ name: String, inn: Int, out: Int) -> (down: Int, up: Int)? {
+    /// The low-rank path's factors of product `name` (`[in, r]`, `[r, out / bands]`, `LowRank.Layout`), where the
+    /// declaration holds them, written in the flow's element (`LowRank.write`): under the guard in f16, balanced so that
+    /// `x · down` holds in f16, the path computed in f16; plain in bf16, the path computed in f32 (`Aicode.Block.lowRank`).
+    /// Its bands told by the bytes the declaration gives each factor.
+    private func lowRank(_ name: String, inn: Int, out: Int) -> (down: Int, up: Int, bands: Int)? {
         guard case .tensor(let bytes, let lies)? = context.argument(name + "_down", .read) else { return nil }
         precondition(lies == nil, "\(name): a low-rank path written in another format than the function's")
         let r = bytes / (inn * element.size)
         precondition(r > 0 && r * inn * element.size == bytes, "\(name)_down: \(bytes) bytes for \(inn) inputs")
-        return (argument(name + "_down", Aicode.tensor([inn, r], element)), argument(name + "_up", Aicode.tensor([r, out], element)))
+        guard case .tensor(let upBytes, _)? = context.argument(name + "_up", .read) else { preconditionFailure("\(name)_up: not declared") }
+        let n = upBytes / (r * element.size), bands = out / max(n, 1)
+        precondition(n > 0 && n * r * element.size == upBytes && bands * n == out && r % bands == 0,
+                     "\(name)_up: \(upBytes) bytes for a rank of \(r) over \(out) outputs")
+        return (argument(name + "_down", Aicode.tensor([inn, r], element)), argument(name + "_up", Aicode.tensor([r, n], element)), bands)
+    }
+
+    /// **The change of `path` on the product's `columns`** (all when nil), x `[rows, in]`: dense, up's columns; in bands,
+    /// the bands those columns cover — a part of a fused product is cut on its bands, never through one.
+    private func lowRankChange(_ x: Int, _ path: (down: Int, up: Int, bands: Int), columns: Range<Int>?) -> Int {
+        guard path.bands > 1 else { return block.lowRankChange(x, down: path.down, up: part(path.up, columns)) }
+        guard let columns else { return block.lowRankChange(x, down: path.down, up: path.up, bands: path.bands) }
+        let n = Aicode.shape(block.types[path.up]).shape[1], rb = Aicode.shape(block.types[path.down]).shape[1] / path.bands
+        precondition(columns.lowerBound % n == 0 && columns.count % n == 0, "columns \(columns) through a low-rank band of \(n)")
+        let (first, count) = (columns.lowerBound / n, columns.count / n)
+        return block.lowRankChange(x, down: block.slice(path.down, axis: 1, start: first * rb, size: count * rb),
+                                   up: block.slice(path.up, axis: 0, start: first * rb, size: count * rb), bands: count)
     }
 
     /// `bias` (`products`): in bf16 the weight's last two rows against two columns of ones, else added to the result in f32.
@@ -311,7 +328,7 @@ extension Aicode.Flow {
         let ones = joined ? block.constant(Aicode.dense(Aicode.roundedScalar(1, xe), splat: true), Aicode.tensor([rows, 2], xe)) : 0
         var y = transposed ? block.linear(x2, part(wx, columns, axis: 0))
             : block.matmul(joined ? block.concat([x2, ones], axis: 1) : x2, part(wx, columns), result: Aicode.tensor([rows, n], xe))
-        if let path = lowRank(name, inn: inn, out: out) { y = block.lowRank(y, x2, down: path.down, up: part(path.up, columns)) }
+        if let path = lowRank(name, inn: inn, out: out) { y = block.binary(.add, y, castUnlessSame(lowRankChange(x2, path, columns: columns), to: xe)) }
         return block.reshape(biased(y), Array(xs.dropLast()) + [n])
     }
 
@@ -327,7 +344,7 @@ extension Aicode.Flow {
         let n = columns?.count ?? out
         if let path = lowRank(name, inn: inn, out: out) {
             // The change added to the product as it comes (`guardedProduct`): every factor zero, the bits of no factor.
-            let change = block.lowRankChange(block.reshape(x, [rows, inn]), down: path.down, up: part(path.up, columns))
+            let change = lowRankChange(block.reshape(x, [rows, inn]), path, columns: columns)
             y = block.binary(.add, y, castUnlessSame(block.reshape(change, [1, rows, n]), to: Aicode.shape(block.types[y]).element))
         }
         return block.reshape(y, Array(xs.dropLast()) + [n])
@@ -354,7 +371,7 @@ extension Aicode.Flow {
         // the sum broke what Core AI fuses after it (a row's factor and a bias, one rounding without a path), every factor
         // zero against no factor 2 567 values of a modulation's 15 360 (a one-row edge in f16, 02/12/2026 on the M5 Pro).
         let ys = Aicode.shape(block.types[y]).shape, n = ys.last!, rows = ys.reduce(1, *) / n
-        let change = block.lowRankChange(block.reshape(input, [rows, inn]), down: path.down, up: part(path.up, columns))
+        let change = lowRankChange(block.reshape(input, [rows, inn]), path, columns: columns)
         return block.binary(.add, y, castUnlessSame(block.reshape(change, ys), to: Aicode.shape(block.types[y]).element))
     }
 

@@ -15,7 +15,7 @@ final class Krea2FamilyTests: XCTestCase {
     /// The text fusion's, bf16 on both files: 32 tokens' twelve taps a tile, the palier for the refiners and `txtmlp`.
     func testTheFusionsFunctionsAreWritten() {
         let (w, t, p) = (Krea2Functions.textWidth, Krea2Functions.tokens, 512)
-        for ranks in [[:], ["wq": 32, "up": 64]] as [[String: Int]] {
+        for ranks in [[:], ["wq": LowRank.Layout(rank: 32), "up": LowRank.Layout(rank: 64)]] as [[String: LowRank.Layout]] {
             XCTAssertEqual(outputs(Krea2Functions.module("layerwise", rows: 12 * t, keys: 12 * t, ranks: ranks)), ["y": [12 * t, w]])
             XCTAssertEqual(outputs(Krea2Functions.module("refiner", rows: p, keys: p, ranks: ranks)), ["y": [p, w]])
         }
@@ -34,7 +34,7 @@ final class Krea2FamilyTests: XCTestCase {
             case .codes, .product, .halfTransposed, .floatTransposed, .bfloatTransposed, .bfloatBiased, .used: false
             }
         }
-        for ranks in [[:], ["wq": 32, "down": 32]] as [[String: Int]] {
+        for ranks in [[:], ["wq": LowRank.Layout(rank: 32), "down": LowRank.Layout(rank: 32)]] as [[String: LowRank.Layout]] {
             for arithmetic in [Arithmetic.file(codes: false, .gpu), .file(codes: true, .inFlight), .shared(.codes, .gpu), .shared(.half, .told(512))] {
                 let d = Krea2Session.declaration(g, arithmetic, ranks: ranks, taps: false)
                 for e in d.residents + d.groups.flatMap(\.weights) { XCTAssertEqual(e.recipe, .used, "\(arithmetic): \(e.name): \(e.recipe)") }
@@ -52,7 +52,7 @@ final class Krea2FamilyTests: XCTestCase {
         XCTAssertEqual(g.keys, 1024 + 512)
         for arithmetic in [Arithmetic.file(codes: false, .gpu), .shared(.codes, .gpu), .shared(.half, .inFlight)] {
             for taps in [false, true] {
-                let ranks = ["wq": 32, "down": 32]
+                let ranks = ["wq": LowRank.Layout(rank: 32), "down": LowRank.Layout(rank: 32)]
                 let d = Krea2Session.declaration(g, arithmetic, ranks: ranks, taps: taps)
                 XCTAssertEqual(d.tapped, taps)
                 XCTAssertEqual(d.emission, arithmetic.format.emission)
@@ -79,7 +79,7 @@ final class Krea2FamilyTests: XCTestCase {
     /// An asset's name says its LoRA's ranks, in one order.
     func testAnAssetNamesItsRanks() {
         XCTAssertEqual(Krea2Functions.named([:]), "")
-        XCTAssertEqual(Krea2Functions.named(["wq": 32, "down": 64]), "-lora-down64-wq32")
+        XCTAssertEqual(Krea2Functions.named(["wq": LowRank.Layout(rank: 32), "down": LowRank.Layout(rank: 64)]), "-lora-down64-wq32")
     }
 
     /// The published names: the blocks' and the fusion's blocks' products are adapted, the timestep's and the final

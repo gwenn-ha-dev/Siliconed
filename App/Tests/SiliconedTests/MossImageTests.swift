@@ -1,4 +1,5 @@
 import XCTest
+import SiliCore
 @testable import Siliconed
 
 /// **MOSS-Image's DiT, without a byte of weights**: the scheduler's sigmas against the reference's
@@ -94,7 +95,7 @@ final class MossImageTests: XCTestCase {
         let g = MossDiT.Geometry(height: 32, width: 32, text: 100)
         for arithmetic in [Arithmetic.file(codes: false, .gpu), .file(codes: true, .inFlight), .shared(.codes, .gpu), .shared(.half, .told(512))] {
             for tapped in [false, true] {
-                let d = MossDiT.declaration(g, arithmetic, tapped: tapped, ranks: ["qkv": 16])
+                let d = MossDiT.declaration(g, arithmetic, tapped: tapped, ranks: ["qkv": LowRank.Layout(rank: 16)])
                 XCTAssertEqual(d.emission, arithmetic.format.emission)
                 XCTAssertEqual(d.tapped, tapped)
                 XCTAssertEqual(d.forms.map(\.name), ["text", "block"])

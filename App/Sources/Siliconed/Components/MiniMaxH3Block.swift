@@ -84,13 +84,13 @@ package enum MiniMaxH3Block {
     }
 
     /// The ranks the blocks' functions are written at, by argument (`LoRAStack.ranks`): none for an empty stack.
-    static func ranks(_ loras: LoRAStack, on family: Family) -> [String: Int] {
+    static func ranks(_ loras: LoRAStack, on family: Family) -> [String: LowRank.Layout] {
         loras.ranks(blocks.indices.flatMap(loraProducts), on: family)
     }
 
     /// The LoRAs' factors written into every block's tensors (`<block>.<name>_down`, `_up`), at the ranks it was opened with,
     /// in the stream's element (`Arithmetic.element`).
-    static func writeLowRank(_ loras: LoRAStack, on family: Family, ranks: [String: Int], arithmetic: Arithmetic, into stage: SiliCore.Stage) throws {
+    static func writeLowRank(_ loras: LoRAStack, on family: Family, ranks: [String: LowRank.Layout], arithmetic: Arithmetic, into stage: SiliCore.Stage) throws {
         for (i, b) in blocks.enumerated() {
             try loras.write(loraProducts(i), on: family, ranks: ranks, element: arithmetic.element, prefix: b + ".", into: stage.pointer)
         }
@@ -287,7 +287,7 @@ package enum MiniMaxH3Block {
     /// its pass: the sequence's rows `0..<sequence`, the ANE's share among `0..<shareable` (the visual rows first), every
     /// row up to `keys` a key. `taps`: block 0's attention and feed-forward values too (a check's).
     static func declaration(_ name: String, _ s: Streams, _ a: Arithmetic, keys k: Int, sequence: Int, shareable n: Int, palier: Int,
-                            tensors: [SiliCore.Stage.Tensor], residents: [Weights.Entry], edges: [Block.Edge], ranks: [String: Int] = [:],
+                            tensors: [SiliCore.Stage.Tensor], residents: [Weights.Entry], edges: [Block.Edge], ranks: [String: LowRank.Layout] = [:],
                             taps: Bool) -> Block.Declaration {
         var d = Block.Declaration(name, rows: k)
         d.emission = a.format.emission

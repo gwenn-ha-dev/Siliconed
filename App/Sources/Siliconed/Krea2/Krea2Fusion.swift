@@ -26,7 +26,7 @@ enum Krea2Fusion {
         [("a", p * taps * width * 2), ("b", p * taps * width * 2), ("c", p * width * 2), ("d", p * width * 2), ("mask", p * 2)]
     }
 
-    static func asset(_ kind: String, rows: Int, ranks: [String: Int]) -> String { "krea2-\(kind)-\(rows)-bf16" + Krea2Functions.named(ranks) }
+    static func asset(_ kind: String, rows: Int, ranks: [String: LowRank.Layout]) -> String { "krea2-\(kind)-\(rows)-bf16" + Krea2Functions.named(ranks) }
 
     /// The blocks of a kind of function: the layerwise's or the refiners'.
     static func blocks(_ kind: String) -> [String] { kind == "layerwise" ? layerwise : kind == "refiner" ? refiners : [] }
@@ -41,7 +41,7 @@ enum Krea2Fusion {
     }
 
     /// Each kind of block's ranks: the largest landing on one of its blocks' products, by argument (`LoRAStack.ranks`).
-    static func ranks(_ loras: LoRAStack) -> [String: [String: Int]] {
+    static func ranks(_ loras: LoRAStack) -> [String: [String: LowRank.Layout]] {
         Dictionary(uniqueKeysWithValues: ["layerwise", "refiner"].map { kind in (kind, loras.ranks(blocks(kind).flatMap(loraProducts), on: .krea2)) })
     }
 
@@ -53,7 +53,7 @@ enum Krea2Fusion {
 
     /// **What the fusion needs** (`Stage.Declaration`): its activations, `txtmlp`'s output apart, every weight resident
     /// (four blocks of 2560 and `txtmlp`, read once a prompt: no ring to plan).
-    static func declaration(palier p: Int, ranks: [String: [String: Int]]) -> SiliCore.Stage.Declaration {
+    static func declaration(palier p: Int, ranks: [String: [String: LowRank.Layout]]) -> SiliCore.Stage.Declaration {
         var d = SiliCore.Stage.Declaration("Krea 2's text fusion")
         d.tensors = activations(palier: p).map { SiliCore.Stage.Tensor($0.0, bytes: $0.1) }
             + [SiliCore.Stage.Tensor("out", bytes: p * Krea2Functions.d * 2, .apart)]
@@ -122,7 +122,7 @@ enum Krea2Fusion {
     /// (`block`) or the others.
     struct Run {
         let stage: SiliCore.Stage
-        let ranks: [String: [String: Int]]
+        let ranks: [String: [String: LowRank.Layout]]
 
         func call(_ kind: String, block: String = layerwise[0], rows: Int, from: String, to: String,
                   bytes: Int = 0, out: Int = 0) async throws {

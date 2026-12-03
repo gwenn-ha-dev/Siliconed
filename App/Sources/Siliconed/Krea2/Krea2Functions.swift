@@ -27,9 +27,9 @@ package enum Krea2Functions {
 
     /// The arguments of `function` in the order it declares them. `rows`: a tile's or the text's palier; `keys`: the
     /// sequence's length the attention reads; `ranks`: the LoRAs' by product (none: the function as it is).
-    package static func arguments(_ function: String, rows: Int, keys: Int, ranks: [String: Int] = [:]) -> [Argument] {
+    package static func arguments(_ function: String, rows: Int, keys: Int, ranks: [String: LowRank.Layout] = [:]) -> [Argument] {
         func product(_ name: String, _ inn: Int, _ out: Int) -> [Argument] {
-            [(name, [out, inn], .bf16)] + (ranks[name].map { [(name + "_down", [inn, $0], .bf16), (name + "_up", [$0, out], .bf16)] } ?? [])
+            [(name, [out, inn], .bf16)] + (ranks[name].map { l in let s = l.shapes(inn: inn, out: out); return [(name + "_down", s.down, .bf16), (name + "_up", s.up, .bf16)] } ?? [])
         }
         switch function {
         case "layerwise", "refiner":
@@ -50,7 +50,7 @@ package enum Krea2Functions {
     // MARK: - The functions
 
     /// `function` written op by op. `layerwise`'s rows are its tokens' taps (`taps` · `tokens`), `projector`'s its tokens.
-    package static func module(_ function: String, rows: Int, keys: Int, ranks: [String: Int] = [:]) -> Aicode.Module {
+    package static func module(_ function: String, rows: Int, keys: Int, ranks: [String: LowRank.Layout] = [:]) -> Aicode.Module {
         let arguments = arguments(function, rows: rows, keys: keys, ranks: ranks)
         var m = Aicode.Module(arguments: arguments.map { ($0.name, Aicode.tensor($0.shape, $0.element)) })
         let b = m.body
@@ -61,7 +61,7 @@ package enum Krea2Functions {
         /// `x · Wᵀ`, bf16, x `[rows, in]`, W `[out, in]` as the file lays it (`Recipe.bfloat16`), its LoRA beside.
         func mm(_ x: Int, _ w: String) -> Int {
             let y = b.matmul(x, b.transpose(a(w), [1, 0]), result: Aicode.tensor([shape(x)[0], shape(a(w))[0]], .bf16))
-            return ranks[w] == nil ? y : b.lowRank(y, x, down: a(w + "_down"), up: a(w + "_up"))
+            return ranks[w].map { b.lowRank(y, x, down: a(w + "_down"), up: a(w + "_up"), bands: $0.bands) } ?? y
         }
         func linear(_ x: Int, _ w: String) -> Int { b.binary(.add, mm(x, w), a(w + "_bias")) }
         /// `Krea2RMSNorm`: f32 statistics, `1 + w` in f32, the result f32 (its caller rounds it once).
@@ -103,7 +103,7 @@ package enum Krea2Functions {
     // MARK: - The weights
 
     /// An asset's name for the LoRAs' ranks of its function: none, nothing.
-    package static func named(_ ranks: [String: Int]) -> String {
+    package static func named(_ ranks: [String: LowRank.Layout]) -> String {
         ranks.isEmpty ? "" : "-lora" + ranks.sorted { $0.key < $1.key }.map { "-\($0.key)\($0.value)" }.joined()
     }
 

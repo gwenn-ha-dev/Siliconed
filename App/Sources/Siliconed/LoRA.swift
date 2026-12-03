@@ -24,9 +24,10 @@ import SiliCore
 //   - for each product a LoRA may adapt (`LoRAProduct`: the function's argument, the file's key), its function gains two
 //     arguments, `<argument>_down` `[in, R]` and `<argument>_up` `[R, out]`, and computes `b.lowRank(y, x, down:, up:)`
 //     after the product, x as the product reads it before any rotation of the Compact's codes (the factors are in the
-//     model's own basis); R the same for every layer the function is called on (`rank(of:on:)`), 0 when the stack
-//     adapts none of them: the function as it is, no argument added. A function with a path is another asset: its name
-//     says the ranks;
+//     model's own basis); R the same for every layer the function is called on (`ranks`, a `LowRank.Layout` an
+//     argument: modules landing on disjoint equal bands of a fused product's rows, a block of the rank a band), none when
+//     the stack adapts none of them: the function as it is, no argument added. A function with a path is another asset:
+//     its name says the ranks;
 //   - its stage declares their tensors (`LoRAStack.tensors`, a prefix a layer), held all along: a rank of 32 on a
 //     6-billion transformer is ~150 MB in f16, what P counts as any tensor; and fills them (`write`, through
 //     `Stage.pointer`) before the first call.
@@ -281,71 +282,88 @@ extension LoRAStack {
         }
     }
 
-    /// **The rank a function is written at for the products `keys`** — the same argument in every layer that calls it:
-    /// the largest sum of the ranks landing on one of them, padded (`LowRank.padded`); 0 when none is adapted.
-    package func rank(of keys: [String], on family: Family) -> Int { rank(of: keys, modules: Self.modules(of: family)) }
-
-    func rank(of keys: [String], modules: [String: Shape]) -> Int {
-        LowRank.padded(keys.map { landings(on: $0, modules: modules).reduce(0) { $0 + $1.module.rank } }.max() ?? 0)
+    /// **The bands of `p` its landings lie on**: modules all of one width under the product's, each on a band of that
+    /// width (a fused `qkv` adapted by its thirds), the product's width over theirs; 1 otherwise — a module on the whole
+    /// product, or of mixed widths: the dense path.
+    func bands(_ p: LoRAProduct, _ landings: [Landing]) -> Int {
+        let widths = Set(landings.map(\.module.out))
+        guard widths.count == 1, let n = widths.first, n < p.out, p.out % n == 0, landings.allSatisfy({ $0.row % n == 0 }) else { return 1 }
+        return p.out / n
     }
 
-    /// **The ranks a DiT's functions are written at**, by argument: each name of `products` (a block's, every block's;
-    /// an edge's, its own) at the rank over every product of that name (`rank(of:on:)`); none where nothing lands.
-    package func ranks(_ products: [LoRAProduct], on family: Family) -> [String: Int] {
+    /// The ranks landing on each of `bands` bands of `p`.
+    func bandRanks(_ p: LoRAProduct, _ landings: [Landing], bands: Int) -> [Int] {
+        landings.reduce(into: [Int](repeating: 0, count: bands)) { r, l in r[bands == 1 ? 0 : l.row / (p.out / bands)] += l.module.rank }
+    }
+
+    /// **The layout a function is written at for the products `same`** (one argument, every layer that calls it): their
+    /// bands where every one adapted lies on the same, else 1; a band's rank the largest sum landing on one, padded
+    /// (`LowRank.padded`). Nil when none is adapted.
+    func layout(of same: [LoRAProduct], modules: [String: Shape]) -> LowRank.Layout? {
+        let adapted = same.map { ($0, landings(on: $0.key, modules: modules)) }.filter { !$0.1.isEmpty }
+        guard !adapted.isEmpty else { return nil }
+        let each = Set(adapted.map { bands($0.0, $0.1) }), b = each.count == 1 ? each.first! : 1
+        let rank = adapted.map { bandRanks($0.0, $0.1, bands: b).max()! }.max()!
+        return LowRank.Layout(rank: b * LowRank.padded(rank), bands: b)
+    }
+
+    /// **The layouts a DiT's functions are written at**, by argument: each name of `products` (a block's, every block's;
+    /// an edge's, its own) at the layout over every product of that name (`layout(of:modules:)`); none where nothing lands.
+    package func ranks(_ products: [LoRAProduct], on family: Family) -> [String: LowRank.Layout] {
         guard !isEmpty else { return [:] }
         let modules = Self.modules(of: family)
-        return Dictionary(grouping: products, by: \.name).compactMapValues { same in
-            let r = rank(of: same.map(\.key), modules: modules)
-            return r > 0 ? r : nil
-        }
+        return Dictionary(grouping: products, by: \.name).compactMapValues { layout(of: $0, modules: modules) }
     }
 
-    /// **The tensors of the factors** of `products` at their function's ranks (`ranks`, by the argument's name; a rank
-    /// of 0 has none), for the stage's declaration (`Stage.Declaration.tensors`): `<prefix><name>_down` `[in, R]` and
-    /// `<prefix><name>_up` `[R, out]` in `element`, `prefix` telling a layer's from another's.
-    package static func tensors(_ products: [LoRAProduct], ranks: [String: Int], element: NDArray.ScalarType,
+    /// **The tensors of the factors** of `products` in their function's layouts (`ranks`, by the argument's name; none
+    /// has no tensor), for the stage's declaration (`Stage.Declaration.tensors`): `<prefix><name>_down` `[in, R]` and
+    /// `<prefix><name>_up` `[R, out / bands]` in `element`, `prefix` telling a layer's from another's.
+    package static func tensors(_ products: [LoRAProduct], ranks: [String: LowRank.Layout], element: NDArray.ScalarType,
                                 prefix: String = "") -> [SiliCore.Stage.Tensor] {
         products.flatMap { p -> [SiliCore.Stage.Tensor] in
-            let r = ranks[p.name] ?? 0
-            guard r > 0 else { return [] }
-            let b = LowRank.bytes(inn: p.inn, out: p.out, rank: r, element: element)
+            guard let layout = ranks[p.name] else { return [] }
+            let b = LowRank.bytes(inn: p.inn, out: p.out, layout, element: element)
             return [.init(prefix + p.name + "_down", bytes: b.down), .init(prefix + p.name + "_up", bytes: b.up)]
         }
     }
 
-    /// **The factors of `products` written into their tensors** (`tensors`, the same ranks, element and prefix; their
-    /// bytes by `pointer`, the stage's): each module landing on a product side by side along the rank, its up rows at its
-    /// own rows of the product, times its scale — a product nothing lands on, zeros. Before the first call.
-    package func write(_ products: [LoRAProduct], on family: Family, ranks: [String: Int], element: NDArray.ScalarType,
+    /// **The factors of `products` written into their tensors** (`tensors`, the same layouts, element and prefix; their
+    /// bytes by `pointer`, the stage's): each module landing on a product side by side along its band's rank, its up rows
+    /// at its own rows of the band, times its scale — a product nothing lands on, zeros. Before the first call.
+    package func write(_ products: [LoRAProduct], on family: Family, ranks: [String: LowRank.Layout], element: NDArray.ScalarType,
                        prefix: String = "", into pointer: (String) -> UnsafeMutableRawPointer) throws {
         try write(products, modules: Self.modules(of: family), ranks: ranks, element: element, prefix: prefix, into: pointer)
     }
 
-    func write(_ products: [LoRAProduct], modules: [String: Shape], ranks: [String: Int], element: NDArray.ScalarType,
+    func write(_ products: [LoRAProduct], modules: [String: Shape], ranks: [String: LowRank.Layout], element: NDArray.ScalarType,
                prefix: String = "", into pointer: (String) -> UnsafeMutableRawPointer) throws {
         for p in products {
-            let places = ranks[p.name] ?? 0
-            guard places > 0 else { continue }
+            guard let layout = ranks[p.name] else { continue }
             let landings = landings(on: p.key, modules: modules)
-            let rank = landings.reduce(0) { $0 + $1.module.rank }
-            guard rank <= places else { throw ProgramError("\(p.key): the LoRAs add a rank of \(rank) to a place of \(places)") }
-            // One element at least: a product nothing lands on still writes its zeros through a pointer.
-            var down = [Float](repeating: 0, count: max(1, rank * p.inn)), up = [Float](repeating: 0, count: max(1, p.out * rank))
-            var column = 0
+            let (R, bands) = (layout.rank, layout.bands), place = R / bands, n = p.out / bands
+            let laid = bandRanks(p, landings, bands: bands)
+            guard bands == 1 || self.bands(p, landings) == bands || landings.isEmpty, let most = laid.max(), most <= place else {
+                throw ProgramError("\(p.key): the LoRAs add a rank of \(laid.max() ?? 0) to a place of \(place)")
+            }
+            // down [R, in] and up [n, R], as a file stores its factors: band b's modules side by side in its columns
+            // b · R/B ..< (b + 1) · R/B, each module's up rows at its own rows of the band.
+            var down = [Float](repeating: 0, count: R * p.inn), up = [Float](repeating: 0, count: n * R)
+            var used = [Int](repeating: 0, count: bands)
             for l in landings {
                 let m = l.module
                 guard let d = l.file.map.floats(m.down), let u = l.file.map.floats(m.up), l.row + m.out <= p.out, m.inn == p.inn else {
                     throw EngineError.unsupportedLoRA(file: (l.file.path as NSString).lastPathComponent, reason: .inconsistent)
                 }
+                let band = bands == 1 ? 0 : l.row / n, row = l.row - band * n, column = band * place + used[band]
                 for j in 0..<m.rank { for k in 0..<p.inn { down[(column + j) * p.inn + k] = d[j * m.inn + k] } }
                 let s = Float(l.scale)
-                for i in 0..<m.out { for j in 0..<m.rank { up[(l.row + i) * rank + column + j] = s * u[i * m.rank + j] } }
-                column += m.rank
+                for i in 0..<m.out { for j in 0..<m.rank { up[(row + i) * R + column + j] = s * u[i * m.rank + j] } }
+                used[band] += m.rank
             }
             try down.withUnsafeBufferPointer { d in
                 try up.withUnsafeBufferPointer { u in
-                    try LowRank.write(down: d.baseAddress!, up: u.baseAddress!, rank: rank, inn: p.inn, out: p.out,
-                                      into: pointer(prefix + p.name + "_down"), pointer(prefix + p.name + "_up"), rank: places,
+                    try LowRank.write(down: d.baseAddress!, up: u.baseAddress!, rank: R, inn: p.inn, out: n,
+                                      into: pointer(prefix + p.name + "_down"), pointer(prefix + p.name + "_up"), rank: R,
                                       element: element)
                 }
             }
