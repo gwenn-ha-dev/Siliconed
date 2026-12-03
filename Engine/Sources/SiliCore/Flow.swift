@@ -60,11 +60,12 @@ extension Aicode {
         }
 
         /// **How a step uses an argument**, as it asks after it: rows or a tensor read, or written (`kept`: a value under
-        /// its factors, guarded); a weight a product reads (`biased`: with the bias of that name, in the plain emission), or
-        /// one read as it is placed (a gain, a bias), or a bias laid inside its product's weight (`joined`). What the engine
-        /// tells the weights' recipes and the per-row tensors' factors by (`Block.flowing`).
+        /// its factors, guarded); a weight a product reads (`biased`: with the bias of that name, in the plain emission;
+        /// `wide`: of an f32 input, in the plain emission, where the model computes in f32), or one read as it is placed (a
+        /// gain, a bias), or a bias laid inside its product's weight (`joined`). What the engine tells the weights' recipes
+        /// and the per-row tensors' factors by (`Block.flowing`).
         public enum Use: Sendable, Equatable {
-            case read, written(kept: Bool), product, biased(String), weight, joined
+            case read, written(kept: Bool), product, biased(String), wide, weight, joined
             public var input: Bool { if case .written = self { false } else { true } }
         }
 
@@ -284,6 +285,7 @@ extension Aicode {
         public func write(_ name: String, _ v: Value, as tensorElement: Aicode.Element? = nil) {
             switch declared(name, .written(kept: !v.isTrue)) {
             case .rows(let width, let element, _, _, let factor):
+                precondition(tensorElement == nil, "\(name): rows written in their own element, not as \(tensorElement!)")
                 if let b = context.beside(name), b.rows > 0 {
                     writeBeside(name, real(v).unit, b, width: width, element: element)
                     return

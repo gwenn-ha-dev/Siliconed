@@ -22,7 +22,7 @@ extension Block {
             self.forms = forms
             perRow = Dictionary(uniqueKeysWithValues: d.perRow.map { ($0.name, $0) })
             nextOf = Dictionary(uniqueKeysWithValues: d.perRow.compactMap { r in r.next.map { ($0, r.name) } })
-            factorOf = Dictionary(d.perRow.compactMap { r in r.factor.map { ($0, r.name) } }) { a, _ in a }
+            factorOf = Dictionary(uniqueKeysWithValues: d.perRow.compactMap { r in r.factor.map { ($0, r.name) } })
             tensorNames = Set(d.tensors.map(\.name))
             weightNames = weights
             heldNames = held

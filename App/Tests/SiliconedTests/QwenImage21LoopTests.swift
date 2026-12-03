@@ -5,7 +5,7 @@ import XCTest
 
 /// Qwen-Image-2.1's DiT on the engine, without a map: what it reads, how its rows are laid out, what its stage declares.
 final class QwenImage21LoopTests: XCTestCase {
-    typealias F = QwenImage21Functions
+    typealias F = QwenImage21Loop
     typealias Loop = QwenImage21Loop
 
     /// Every key the DiT reads is a tensor of the published DiT, and every tensor is read.

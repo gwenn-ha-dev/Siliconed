@@ -45,8 +45,9 @@ import SiliCore
 ///     text-pre   GPU     n = RMS₁(x) · γ₁ → qkv = n · Wqkv + b; q, k: RoPE(RMS_head(·) · γ); heads first, the rows first
 ///     text-post  GPU     x₁ = x + sdpa(q, K, V, mask) · Wp + b;  y = x₁ + W_down(SITU(h, g)) + b,  h, g = W_up, W_gate(RMS₂(x₁) · γ₂) + b
 enum MossImageBlock {
-    static let d = MossFunctions.d, heads = MossFunctions.heads, hd = MossFunctions.hd, hidden = MossFunctions.hidden
-    static let eps = MossFunctions.eps
+    /// The reference's dimensions (`pipeline_moss_image.py`, `MossImageDiTProgram`'s notes).
+    static let d = 3072, heads = 24, hd = 128, hidden = 8192, timeDim = 256, textDim = 4096, channels = 128
+    static let eps = 1e-6
     /// The modulation's six rows the steps read, by their names (the edge `time` writes them): shift, scale (its
     /// 1 + added here), gate of the attention's half, then of the feed-forward's.
     static let gains = ["shift1", "scale1", "gate1", "shift2", "scale2", "gate2"]
@@ -84,10 +85,10 @@ enum MossImageBlock {
     /// (f32, `[128, h, w]`), the text's from `text` (f32, the palier's rows), the head into `velocity` (f32). `tapped`: the
     /// head's norm too (`final_norm_out`, a check's).
     static func edges(_ g: MossDiT.Geometry, tapped: Bool) -> [Block.Edge] {
-        let (n, h, w, p, c) = (g.image, g.height, g.width, g.palier, MossFunctions.channels)
+        let (n, h, w, p, c) = (g.image, g.height, g.width, g.palier, channels)
         return [
             Block.Edge("time", rows: 1) { f in
-                let time = linear(f, f.silu(f.wide(linear(f, f.tensor("t", [1, 1, MossFunctions.timeDim], .f32), "t0"))), "t2")
+                let time = linear(f, f.silu(f.wide(linear(f, f.tensor("t", [1, 1, timeDim], .f32), "t0"))), "t2")
                 f.write("time", time)
                 let modulation = linear(f, time, "mod"), head = linear(f, time, "head")
                 for (i, name) in gains.enumerated() { f.write(name, f.slice(modulation, axis: 2, start: i * d, size: d)) }
@@ -98,7 +99,7 @@ enum MossImageBlock {
                 f.write("x", linear(f, tokens, "video"))
             },
             Block.Edge("embed-text", rows: p) { f in
-                f.write("text-x", linear(f, f.tensor("text", [1, p, MossFunctions.textDim], .f32), "text_proj"))
+                f.write("text-x", linear(f, f.tensor("text", [1, p, textDim], .f32), "text_proj"))
             },
             Block.Edge("final", rows: n) { f in
                 let normed = normed(f, f.rows("x"), "norm")

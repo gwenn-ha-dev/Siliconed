@@ -43,10 +43,10 @@ package struct QwenImage21Transformer {
     }
 
     /// Every tensor the DiT reads, by the name its published file gives it: what a file is recognized against.
-    package static func tensors() -> [String: [Int]] { QwenImage21Functions.tensors() }
+    package static func tensors() -> [String: [Int]] { QwenImage21Loop.tensors() }
 
     /// **Every module a LoRA may adapt**: each product of the DiT, by its published name.
-    package static func loraModules() -> [String: LoRAStack.Shape] { QwenImage21Functions.loraModules() }
+    package static func loraModules() -> [String: LoRAStack.Shape] { QwenImage21Loop.loraModules() }
 
     // MARK: - The CPU's tables
 

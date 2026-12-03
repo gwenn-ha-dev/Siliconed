@@ -44,6 +44,11 @@ extension Aicode.Flow {
     /// `v + c`, a constant, on its true value.
     public func shifted(_ v: Value, by c: Double) -> Value { let x = real(v); return Value(block.scale("add", x.unit, c), bounded: x.bounded) }
 
+    /// **Zeros of `shape`** in the GPU's element, a true value: a padding a model appends (a channel, rows past its own).
+    public func zeros(_ shape: [Int]) -> Value {
+        Value(block.constant(Aicode.dense(Aicode.scalar(0, element), splat: true), Aicode.tensor(shape, element)), bounded: true)
+    }
+
     // MARK: - Shapes (true values)
 
     public func reshape(_ v: Value, _ shape: [Int]) -> Value { let x = real(v); return Value(block.reshape(x.unit, shape), bounded: x.bounded) }
@@ -73,23 +78,20 @@ extension Aicode.Flow {
         return Value(emission.isGuarded ? block.gelu16(x.unit) : block.gelu(x.unit, tanh: false))
     }
 
-    /// GELU's tanh form, on the true value: guarded, on the value clipped to ±16, past which it is the identity (above)
-    /// or 0 (below) in f16, the part above 16 added back.
-    public func geluTanh(_ v: Value) -> Value {
-        let x = real(v)
-        guard emission.isGuarded else { return Value(block.gelu(x.unit, tanh: true)) }
-        let clipped = block.scale("minimum", block.scale("maximum", x.unit, -16), 16)
-        return Value(block.binary(.add, block.gelu(clipped, tanh: true), block.scale("maximum", block.scale("sub", x.unit, 16), 0)))
-    }
+    /// GELU's tanh form, on the true value (`identityPast16`).
+    public func geluTanh(_ v: Value) -> Value { identityPast16(v) { block.gelu($0, tanh: true) } }
 
     public func sigmoid(_ v: Value) -> Value { Value(block.sigmoid(clipped(v, at: 16).unit), bounded: true) }
     public func tanh(_ v: Value) -> Value { Value(block.tanh(real(v).unit), bounded: true) }
-    /// SiLU: guarded, on the value clipped to ±16 (below, 0 in f16), the part above 16 added back: past it, the identity.
-    public func silu(_ v: Value) -> Value {
+    /// SiLU, on the true value (`identityPast16`).
+    public func silu(_ v: Value) -> Value { identityPast16(v) { block.silu($0) } }
+
+    /// **`activation` of v's true value, one that f16 reads as the identity past 16 and 0 below −16**: guarded, on the
+    /// value clipped to ±16, the part above 16 added back; plain, as it is.
+    private func identityPast16(_ v: Value, _ activation: (Int) -> Int) -> Value {
         let x = real(v)
-        guard emission.isGuarded else { return Value(block.silu(x.unit)) }
-        let clipped = block.scale("minimum", block.scale("maximum", x.unit, -16), 16)
-        return Value(block.binary(.add, block.silu(clipped), block.scale("maximum", block.scale("sub", x.unit, 16), 0)))
+        guard emission.isGuarded else { return Value(activation(x.unit)) }
+        return Value(block.binary(.add, activation(clipped(x, at: 16).unit), block.scale("maximum", block.scale("sub", x.unit, 16), 0)))
     }
 
     /// **Guarded, v's true value clipped to ±`limit`**, where what reads it is flat in f16 past it (a logistic: sigmoid(16)
@@ -278,9 +280,12 @@ extension Aicode.Flow {
     }
 
     /// `bias` (`products`): in bf16 the weight's last two rows against two columns of ones, else added to the result in f32.
+    /// **An f32 input** (`wide`: the model computes the product in f32): its float weight as the file keeps it, widened in
+    /// the function, its bias added in f32.
     private func plainProduct(_ x: Int, _ name: String, columns: Range<Int>?, bias: String?) -> Int {
-        let (shape, e, transposed) = weightArgument(name, bias.map { .biased($0) } ?? .product)
-        let xe = Aicode.shape(block.types[x]).element, joined = bias != nil && e == .bf16 && !transposed
+        let xe = Aicode.shape(block.types[x]).element, wide = xe == .f32
+        let (shape, e, transposed) = weightArgument(name, wide ? .wide : bias.map { .biased($0) } ?? .product)
+        let joined = !wide && bias != nil && e == .bf16 && !transposed
         func biased(_ y: Int) -> Int {
             guard let bias, !joined else { return y }
             return castUnlessSame(block.binary(.add, castUnlessSame(y, to: .f32), castUnlessSame(weight(bias).unit, to: .f32)), to: xe)
@@ -325,7 +330,7 @@ extension Aicode.Flow {
             let change = block.lowRankChange(block.reshape(x, [rows, inn]), down: path.down, up: part(path.up, columns))
             y = block.binary(.add, y, castUnlessSame(block.reshape(change, [1, rows, n]), to: Aicode.shape(block.types[y]).element))
         }
-        return block.reshape(block.reshape(y, [rows, n]), Array(xs.dropLast()) + [n])
+        return block.reshape(y, Array(xs.dropLast()) + [n])
     }
 
     /// The guarded product of `name` on the unit x `[1, rows, in]`: its codes and scales

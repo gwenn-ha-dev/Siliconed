@@ -3,12 +3,12 @@ import Foundation
 import Metal
 import SiliCore
 
-/// **MiniMax-H3-Image's DiT entire, and its loop**: its block in Flow steps and its edges' functions at fixed shapes
-/// (`MiniMaxH3Block`), declared to the engine as a block (`Block`: its stage under B, its calls bound and put ahead, the
-/// ANE's share), the loop in Swift.
+/// **MiniMax-H3-Image's DiT entire, and its loop**: its block and its edges in Flow steps (`MiniMaxH3Block`), declared to
+/// the engine as a block (`Block`: its stage under memmax, its calls bound and put ahead, the ANE's share), the loop in
+/// Swift; the CPU writes and reads the steps' values through the engine.
 ///
-///     once a prompt     the refined text's rows (`MiniMaxH3Refiner`), kept aside in the stream's form
-///     an evaluation     embed · the text put back · (modulation · block) ×50 on the sequence · final with the step's head
+///     once a prompt     the refined text's rows (`MiniMaxH3Refiner`), set aside in `saved`, the steps' values
+///     an evaluation     embed · the text put back · (modulation · block) ×50 on the sequence · the step's final
 ///
 /// **The Compact alone** (`H3ImagePublished`), in the GPU's format the engine fixed for the render (`Arithmetic.format`):
 /// the file's (its codes under bf16 activations) or f16 under the guard; with the Neural Engine on, the ANE takes units of
@@ -30,8 +30,8 @@ import SiliCore
 /// rows alone. A text with pictures tags their vision blocks image too (`MiniMaxH3ImageEditTextEncoderStep`).
 ///
 /// **A step's head** (PDD, ComfyUI's `_pdd_head` on the fused bank `final_layer.video_out` `[6 · 96, 5376]`): step 0's is
-/// the bank's first block, step i's the first plus the i-th, in f32 — written on the CPU into the head the final layer
-/// reads, before the evaluation's first call.
+/// the bank's first block, step i's the first plus the i-th, in f32 — an edge a step (`final-<i>`), the bank resident,
+/// the two blocks' products summed (the reference sums the blocks before its product: the same in f32 to its rounding).
 ///
 /// **A check listening inside block 0** (`taps`): its attention and feed-forward values, written by the steps that tap
 /// (`Block.Step.taps`) in a run the GPU alone makes (`Block.run`'s `tapped`).
@@ -83,24 +83,41 @@ final class H3ImageSession {
     let streams: MiniMaxH3Block.Streams
     let arithmetic: Arithmetic
     let block: Block
-    /// The bank of the steps' heads (`final_layer.video_out`), f32 `[6 · 96, 5376]` and `[6 · 96]`, read once.
-    private let bank: (weight: [Float], bias: [Float])
     var stage: SiliCore.Stage { block.stage }
 
     // MARK: - What the DiT needs
 
-    /// **The DiT's declaration** (`MiniMaxH3Block.declaration`): the image's patches, the step's head and the text kept
-    /// aside besides the block's tensors; the image's rows the ANE's share. `taps`: block 0's attention and feed-forward
-    /// values too (a check's).
+    /// **The DiT's declaration** (`MiniMaxH3Block.declaration`): the image's patches and velocity besides the block's
+    /// tensors, the bank of the steps' heads resident, the embedding and each step's final an edge; the image's rows the
+    /// ANE's share. `taps`: block 0's attention and feed-forward values too (a check's).
     static func declaration(_ g: Geometry, _ a: Arithmetic, rank: Int, ranks: [String: Int] = [:], taps: Bool) -> Block.Declaration {
-        let (n, p) = (g.image, g.palier)
-        let t: [(String, Int)] = [("patches", n * patch * 4), ("head", Self.d * patch * 4), ("head_bias", patch * 4),
-                                  ("saved", p * Self.d * 2), ("saved-factors", p * 2)]
+        let n = g.image, s = streams(rank, g)
         let held = g.references.isEmpty ? "" : ", \(g.references.count) reference\(g.references.count > 1 ? "s" : "")"
-        return MiniMaxH3Block.declaration("MiniMax-H3-Image's DiT (\(a), \(g.height)×\(g.width)\(held), \(g.keys) keys)", streams(rank, g), a,
-                                          keys: g.keys, sequence: g.sequence, shareable: n,
-                                          tensors: t.map { SiliCore.Stage.Tensor($0.0, bytes: $0.1) } + [SiliCore.Stage.Tensor("velocity", bytes: n * patch * 4, .apart)],
-                                          residents: [], edges: ["embed": n, "final": n], ranks: ranks, taps: taps)
+        return MiniMaxH3Block.declaration("MiniMax-H3-Image's DiT (\(a), \(g.height)×\(g.width)\(held), \(g.keys) keys)", s, a,
+                                          keys: g.keys, sequence: g.sequence, shareable: n, palier: g.palier,
+                                          tensors: [SiliCore.Stage.Tensor("patches", bytes: n * patch * 4), SiliCore.Stage.Tensor("velocity", bytes: n * patch * 4, .apart)],
+                                          residents: [("head", "final_layer.video_out.weight", .used), ("head_bias", "final_layer.video_out.bias", .used)],
+                                          edges: [MiniMaxH3Block.embed("embed", "patches", "embed", rows: n, width: patch)] + (0..<heads).map { final($0, s, rows: n) },
+                                          ranks: ranks, taps: taps)
+    }
+
+    /// **Step `step`'s final** (`final-<step>`): the bank's first head, plus its `step`-th past step 0 (`_pdd_head` at
+    /// weight 1), each a product of its columns of the resident bank, its bias beside; on what a head reads
+    /// (`MiniMaxH3Block.headInput`), in f32 in the file's format, into `velocity` (f32).
+    static func final(_ step: Int, _ s: MiniMaxH3Block.Streams, rows: Int) -> Block.Edge {
+        Block.Edge("final-\(step)", rows: rows) { f in
+            let x = MiniMaxH3Block.headInput(f, s, curve: "curve"), bias = f.weight("head_bias")
+            func head(_ k: Int) -> Range<Int> { (k * patch)..<((k + 1) * patch) }
+            func b(_ k: Int) -> Aicode.Flow.Value { f.slice(bias, axis: 0, start: k * patch, size: patch) }
+            let y: Aicode.Flow.Value
+            if step == 0 {
+                y = f.add(f.product(x, "head", columns: head(0)), b(0))
+            } else {
+                let p = f.products(x, ["head", "head"], columns: [head(0), head(step)])
+                y = f.add(f.add(p[0], p[1]), f.add(b(0), b(step)))
+            }
+            f.write("velocity", y, as: .f32)
+        }
     }
 
     /// The image's DiT: its file's rank, no audio; the references' stream where it holds some.
@@ -116,15 +133,13 @@ final class H3ImageSession {
     static func open(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false, budget: Int, pending: Int = 0,
                      admitted: Arithmetic.Admitted? = nil) async throws -> H3ImageSession {
         let rank = try MiniMaxH3Curve.rank(file)
-        // The heads' bank read before the block is planned, so that the floor it plans over holds it.
-        let bank = (try file.floats("final_layer.video_out.weight"), try file.floats("final_layer.video_out.bias"))
-        guard bank.0.count == heads * patch * d, bank.1.count == heads * patch else {
-            throw ProgramError("h3-image: final_layer.video_out holds \(bank.1.count) outputs, not \(heads) heads of \(patch)")
+        guard file.tensors["final_layer.video_out.weight"]?.shape == [heads * patch, d] else {
+            throw ProgramError("h3-image: final_layer.video_out is not \(heads) heads of \(patch)")
         }
         let ranks = MiniMaxH3Block.ranks(loras, on: .h3Image)
         let (block, arithmetic) = try await Arithmetic.block(admitted ?? admit(file: file, geometry: geometry, loras: loras, taps: taps, budget: budget, pending: pending),
                                                              pending: pending)
-        let session = H3ImageSession(block, geometry: geometry, streams: streams(rank, geometry), arithmetic: arithmetic, bank: bank)
+        let session = H3ImageSession(block, geometry: geometry, streams: streams(rank, geometry), arithmetic: arithmetic)
         try MiniMaxH3Block.writeLowRank(loras, on: .h3Image, ranks: ranks, arithmetic: arithmetic, into: block.stage)
         await session.writeTables()
         return session
@@ -145,8 +160,8 @@ final class H3ImageSession {
         return try Arithmetic.prepare(file: file, codes: marker, budget: budget) { declaration(geometry, $0, rank: rank, ranks: ranks, taps: false) }
     }
 
-    private init(_ block: Block, geometry: Geometry, streams: MiniMaxH3Block.Streams, arithmetic: Arithmetic, bank: (weight: [Float], bias: [Float])) {
-        (self.block, g, self.streams, self.arithmetic, self.bank) = (block, geometry, streams, arithmetic, bank)
+    private init(_ block: Block, geometry: Geometry, streams: MiniMaxH3Block.Streams, arithmetic: Arithmetic) {
+        (self.block, g, self.streams, self.arithmetic) = (block, geometry, streams, arithmetic)
     }
 
     /// Everything let go, and the footprint waited for (`Stage.close`).
@@ -167,29 +182,15 @@ final class H3ImageSession {
             let condition = await block.rows("tag_condition").assumingMemoryBound(to: Float16.self)
             for r in 0..<g.keys { condition[r] = r < g.condition ? 1 : 0 }
         }
-        await MiniMaxH3Block.writeMask(block, keys: g.keys, sequence: g.sequence, guarded: arithmetic.shared)
-    }
-
-    /// **Step `step`'s head** into `head` `[5376, 96]` (as the final layer reads it, `[in, out]`) and `head_bias`: the
-    /// bank's first block, plus its `step`-th past step 0 (`_pdd_head` at weight 1), in f32.
-    private func writeHead(_ step: Int) async {
-        let (d, p) = (Self.d, Self.patch)
-        let w = await block.pointer("head").assumingMemoryBound(to: Float.self), b = await block.pointer("head_bias").assumingMemoryBound(to: Float.self)
-        for o in 0..<p {
-            for i in 0..<d {
-                let first = bank.weight[o * d + i]
-                w[i * p + o] = step == 0 ? first : first + bank.weight[(step * p + o) * d + i]
-            }
-            b[o] = step == 0 ? bank.bias[o] : bank.bias[o] + bank.bias[step * p + o]
-        }
+        await MiniMaxH3Block.writeMask(block, keys: g.keys, sequence: g.sequence)
     }
 
     // MARK: - The text, once a prompt
 
-    /// The refined text's rows `[T, d]` kept aside in the stream's form (`MiniMaxH3Block.setText`).
+    /// The refined text's rows `[T, d]` set aside (`MiniMaxH3Block.setText`).
     func setText(_ text: [Float]) async {
         precondition(text.count == g.text * Self.d, "h3-image: \(text.count) values of text for \(g.text) rows")
-        await MiniMaxH3Block.setText(block, text, guarded: arithmetic.shared)
+        await MiniMaxH3Block.setText(block, text)
     }
 
     // MARK: - The references, once a session
@@ -239,18 +240,17 @@ final class H3ImageSession {
     /// diffusers' sense), into `velocity` (`latent.count` values). `taps`: the boundaries a check reads too (the session
     /// opened with `taps`).
     func evaluate(_ latent: [Float], step: Int, curve: [Float], into velocity: inout [Float], taps: Taps? = nil) async throws {
-        let (n, d, c) = (g.image, Self.d, Self.channels)
+        let (n, c) = (g.image, Self.channels)
         precondition(latent.count == c * g.height * g.width && velocity.count == latent.count && curve.count == streams.rank)
         precondition((0..<Self.heads).contains(step), "h3-image: step \(step) has no head")
         let e = await block.pointer("curve").assumingMemoryBound(to: Float.self)
         for i in 0..<curve.count { e[i] = curve[i] }
-        await writeHead(step)
         // The generated rows after the references'.
         let (h2, w2) = (g.height / 2, g.width / 2), patches = await block.pointer("patches").assumingMemoryBound(to: Float.self)
         Self.patchify(latent, height: g.height, width: g.width, into: patches + g.condition * Self.patch)
         try await block.call("embed")
         if let taps { await block.values("x", rows: 0..<n, into: taps[.imgIn]!) }
-        await MiniMaxH3Block.putText(block, from: n, palier: g.palier, guarded: arithmetic.shared)
+        await MiniMaxH3Block.putText(block, from: n, palier: g.palier)
         let modulate: () async throws -> Void = { try await self.block.call("modulation") }
         for (i, b) in MiniMaxH3Block.blocks.enumerated() {
             let listening = taps != nil && i == 0
@@ -262,8 +262,8 @@ final class H3ImageSession {
                 await referenceOrder("feed", into: taps[.block0Feed]!)
             }
         }
-        if let out = taps?[.modulation] { await MiniMaxH3Block.gainValues(block, streams, guarded: arithmetic.shared, into: out) }
-        try await block.call("final")
+        if let out = taps?[.modulation] { await MiniMaxH3Block.gainValues(block, streams, into: out) }
+        try await block.call("final-\(step)")
         // The generated rows `[h·w, c·4]` back to `[c, h·2, w·2]`; the references' are never read.
         let y = await block.pointer("velocity").assumingMemoryBound(to: Float.self) + g.condition * Self.patch
         velocity.withUnsafeMutableBufferPointer { v in

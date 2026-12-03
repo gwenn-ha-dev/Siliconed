@@ -175,7 +175,7 @@ package enum ZImageLowRankCheck {
                 // Every factor zero: the same bits, function by function.
                 try await layer(block, tapped: true)
                 await keep(block, into: zero)
-                _ = held.update(fromContentsOf: await block.values(tensor: "adaln", count: held.count))
+                await block.values(tensor: "adaln", into: held)
                 for f in functions where !(ZImageLowRankCheck.adapted[f] ?? []).isEmpty {
                     let differing = Self.outputs(rows: g.sequence).filter { $0.value.function == f }.keys.reduce(0) { $0 + differ(plain[$1]!, zero[$1]!) }
                     results.append(Result(name: "\(format) \(f), every factor zero", value: Double(differing), bar: nil, note: "against the function of no factor"))
@@ -269,7 +269,7 @@ package enum ZImageLowRankCheck {
         func keep(_ block: Block, into: [String: UnsafeMutableBufferPointer<Float>]) async {
             for (name, o) in Self.outputs(rows: g.sequence) {
                 if o.perRow { await block.values(name, rows: 0..<g.sequence, into: into[name]!) }
-                else { _ = into[name]!.update(fromContentsOf: await block.values(tensor: name, count: o.count)) }
+                else { await block.values(tensor: name, into: into[name]!) }
             }
         }
 
@@ -340,18 +340,18 @@ package enum ZImageLowRankCheck {
             return Float(sum.squareRoot())
         }
 
-        /// A factor's element `i` widened to f32.
-        func element(_ p: UnsafeMutableRawPointer, _ i: Int) -> Float {
+        /// A factor's value `i`, in the stream's element, widened to f32.
+        func widened(_ p: UnsafeMutableRawPointer, _ i: Int) -> Float {
             let bits = p.assumingMemoryBound(to: UInt16.self)[i]
-            return element == .bfloat16 ? Float(bitPattern: UInt32(bits) << 16) : Float(Float16(bitPattern: bits))
+            return element == .bfloat16 ? BFloat16Bits.widened(bits) : Float(Float16(bitPattern: bits))
         }
 
         /// **The change the function made against the CPU's**: (lora − base) at the product's result, against
         /// x · down · up with the factors as the function read them (`downPlace`, `upPlace`); and ‖Δ‖ / ‖y‖.
         func compare(_ c: Case, _ downPlace: UnsafeMutableRawPointer, _ upPlace: UnsafeMutableRawPointer, _ inn: Int, _ out: Int) -> (error: Double, size: Double) {
             // The factors as written, widened: `[in, R]`, `[R, out]`.
-            for i in 0..<(inn * rank) { down[i] = element(downPlace, i) }
-            for i in 0..<(rank * out) { up[i] = element(upPlace, i) }
+            for i in 0..<(inn * rank) { down[i] = widened(downPlace, i) }
+            for i in 0..<(rank * out) { up[i] = widened(upPlace, i) }
             let (b, l) = (c.output.map { base[$0]! }, c.output.map { lora[$0]! })
             let w = width(c.output[0])
             var (error, change, result) = (0.0, 0.0, 0.0)

@@ -32,8 +32,6 @@ import SiliCore
 /// **Under a LoRA**: the factors of every product it adapts in the stage's tensors, in the layers' element, `<product>_down`,
 /// `_up` outside the layers, `<layer>.<product>_…` in them, written once the stage is opened (`LoRAStack.write`).
 package final class QwenImage21Loop {
-    package typealias Ranks = QwenImage21Functions.Ranks
-
     package struct Geometry: Sendable {
         package let sequence: QwenImage21DiT.Sequence
         /// The prefix's real rows and its keys; the target's and its keys.
@@ -56,7 +54,7 @@ package final class QwenImage21Loop {
     package enum Pass: Sendable { case prefix, target }
 
     static let layers = QwenImage21DiT.Config.published.layers
-    static let d = QwenImage21Functions.d, hd = QwenImage21Functions.hd, heads = QwenImage21Functions.heads
+    static let d = c.dim, hd = c.headDim, heads = c.heads
     static let context = QwenImage21DiT.Config.published.context, channels = QwenImage21DiT.Config.published.channels
     /// A layer's group, and the order the loop uses them in (the prefix's pass once, then every evaluation's).
     static let groups = (0..<layers).map { "layer.\($0)" }
@@ -81,8 +79,8 @@ package final class QwenImage21Loop {
     /// (`<layer>.<product>_down`).
     static func lowRankTensors(_ ranks: Ranks, element: NDArray.ScalarType) -> [SiliCore.Stage.Tensor] {
         guard !ranks.isEmpty else { return [] }
-        return LoRAStack.tensors(QwenImage21Functions.outerLoRA(), ranks: ranks, element: element)
-            + (0..<layers).flatMap { LoRAStack.tensors(QwenImage21Functions.layerLoRA($0), ranks: ranks, element: element, prefix: groups[$0] + ".") }
+        return LoRAStack.tensors(Self.outerLoRA(), ranks: ranks, element: element)
+            + (0..<layers).flatMap { LoRAStack.tensors(Self.layerLoRA($0), ranks: ranks, element: element, prefix: groups[$0] + ".") }
     }
 
     /// **The DiT's declaration**: its per-row tensors (the steps' values, whose element and factors the engine tells from
@@ -108,8 +106,8 @@ package final class QwenImage21Loop {
             + [SiliCore.Stage.Tensor("velocity", bytes: tk * channels * 4, .apart)]
             + (tapped ? [SiliCore.Stage.Tensor("normed", bytes: tk * w * 4, .apart)] : [])
             + lowRankTensors(ranks, element: arithmetic.element)
-        n.residents = QwenImage21Functions.others()
-        n.groups = groups.enumerated().map { Block.Group($1, form: "layer", weights: QwenImage21Functions.layer($0)) }
+        n.residents = Self.others()
+        n.groups = groups.enumerated().map { Block.Group($1, form: "layer", weights: Self.layer($0)) }
         (n.once, n.cycle) = (groups, groups)
         n.forms = [Block.Form("layer", steps: QwenImage21Block.steps(prefix: pk, target: tk))]
         let prefixPass: [String: Block.Bind] = ["k": .rows("kp"), "v": .rows("vp")]
@@ -128,7 +126,7 @@ package final class QwenImage21Loop {
     package static func open(map: String, sequence: QwenImage21DiT.Sequence, loras: LoRAStack = .none, tapped: Bool = false,
                              budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0,
                              admitted: Arithmetic.Admitted? = nil) async throws -> QwenImage21Loop {
-        let g = Geometry(sequence), ranks = QwenImage21Functions.ranks(loras)
+        let g = Geometry(sequence), ranks = Self.ranks(loras)
         let (block, arithmetic) = try await Arithmetic.block(admitted ?? admit(map: map, sequence: sequence, loras: loras, tapped: tapped, budget: budget, pending: pending),
                                                              pending: pending)
         let loop = QwenImage21Loop(block, g, arithmetic, ranks: ranks)
@@ -140,14 +138,14 @@ package final class QwenImage21Loop {
     /// floor the process comes back to, nothing allocated nor read; what `open` opens.
     package static func admit(map: String, sequence: QwenImage21DiT.Sequence, loras: LoRAStack = .none, tapped: Bool = false,
                               budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0) throws -> Arithmetic.Admitted {
-        let g = Geometry(sequence), ranks = QwenImage21Functions.ranks(loras)
+        let g = Geometry(sequence), ranks = Self.ranks(loras)
         return try Arithmetic.admit(file: try Self.file(map), codes: marker, budget: budget, pending: pending) { declaration(g, $0, ranks: ranks, tapped: tapped) }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.
     package static func prepare(map: String, sequence: QwenImage21DiT.Sequence, loras: LoRAStack = .none,
                                 budget: Int = MemoryBudget.machineCeiling()) throws -> [Preparation] {
-        let g = Geometry(sequence), ranks = QwenImage21Functions.ranks(loras)
+        let g = Geometry(sequence), ranks = Self.ranks(loras)
         return try Arithmetic.prepare(file: try Self.file(map), codes: marker, budget: budget) { declaration(g, $0, ranks: ranks, tapped: false) }
     }
 
@@ -171,9 +169,9 @@ package final class QwenImage21Loop {
     /// The factors of `loras` into their tensors (`LoRAStack.write`), each layer's under its group.
     private func write(_ loras: LoRAStack) throws {
         guard !ranks.isEmpty else { return }
-        try loras.write(QwenImage21Functions.outerLoRA(), on: .qwenImage21, ranks: ranks, element: arithmetic.element) { stage.pointer($0) }
+        try loras.write(Self.outerLoRA(), on: .qwenImage21, ranks: ranks, element: arithmetic.element) { stage.pointer($0) }
         for i in 0..<Self.layers {
-            try loras.write(QwenImage21Functions.layerLoRA(i), on: .qwenImage21, ranks: ranks, element: arithmetic.element, prefix: Self.groups[i] + ".") { stage.pointer($0) }
+            try loras.write(Self.layerLoRA(i), on: .qwenImage21, ranks: ranks, element: arithmetic.element, prefix: Self.groups[i] + ".") { stage.pointer($0) }
         }
     }
 

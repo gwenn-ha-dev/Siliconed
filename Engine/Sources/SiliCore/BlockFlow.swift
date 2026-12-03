@@ -17,7 +17,7 @@ extension Block {
     /// alike, and a pass binds nothing a Flow form reads differently.
     static func flowing(_ declared: Declaration, files: [SafeTensors]) throws -> Declaration {
         guard declared.forms.contains(where: \.flows) || !declared.flowEdges.isEmpty else {
-            if declared.perRow.contains(where: \.values) || (declared.residents + declared.groups.flatMap { $0.weights + $0.held }).contains(where: { $0.recipe == .used }) {
+            if declared.perRow.contains(where: \.values) || declared.tensors.contains(where: { $0.values != nil }) || (declared.residents + declared.groups.flatMap { $0.weights + $0.held }).contains(where: { $0.recipe == .used }) {
                 throw Failure("\(declared.name): values and weights the Flow steps tell, and no form of Flow steps")
             }
             return declared
@@ -119,7 +119,7 @@ extension Block {
         }
         // The edges: the GPU's, in its format, the stream in it (`call` converts what the ANE held first).
         for edge in d.flowEdges {
-            precondition(d.edges[edge.name] == nil && !d.neuralEdges.contains(edge.name), "\(d.name): edge \(edge.name) twice, or the ANE's")
+            guard flowing.edges[edge.name] == nil && !d.neuralEdges.contains(edge.name) else { throw Failure("\(d.name): edge \(edge.name) twice, or the ANE's") }
             let group = edge.form.flatMap { f in d.groups.first { $0.form == f } }
             let context = Aicode.Flow.Context { name, use in
                 switch resolver.resolved(name, input: use.input, group: group, pass: nil, step: nil, call: edge.bind) {
@@ -215,6 +215,14 @@ extension Block {
                 return (e.name, String(e.key.dropLast(".weight".count)), .codes)
             }
             return (e.name, e.key, guarded ? .halfTransposed : element == .float32 ? .floatTransposed : .bfloatTransposed)
+        case .wide:
+            // A product the model computes in f32 (an edge's, on weights the file keeps in f32 or f16): its weight as the
+            // file keeps it, not the bits of a bf16 copy — exact in f32 as the function widens it, never wider than the file.
+            if t.dtype == "I8" { return try recipe(e, .product, guarded: guarded, element: element, files: files) }
+            if guarded { return (e.name, e.key, .halfTransposed) }
+            // An f16 tensor is listed as f32 read from f16 (`SafeTensors.Tensor.stored`).
+            if t.stored == .f16 { return (e.name, e.key, .halfTransposed) }
+            return (e.name, e.key, t.dtype == "F32" || element == .float32 ? .floatTransposed : .bfloatTransposed)
         case .weight:
             // A gain or a bias the file holds in f32, read in f32 in the file's format: the reference keeps it so
             // (`_keep_in_fp32_modules`) and computes with it in f32 (a norm's `1 + w` in f32 before one rounding);
@@ -355,11 +363,10 @@ extension Block {
                 case .weight(let w)?:
                     // A weight the group holds (`Group.held`, `<group>.<name>`) told by its own name: a form's groups hold theirs alike.
                     let kept = group.flatMap { g in g.held.first { "\(g.name).\($0.name)" == w } }
-                    func entry(_ w: String) -> Weights.Entry? {
-                        group?.weights.first(where: { $0.name == w }) ?? group.flatMap { g in g.held.first { "\(g.name).\($0.name)" == w } }.map { (w, $0.key, $0.recipe) }
-                            ?? residents.first(where: { $0.name == w })
+                    func declared(_ w: String) -> Weights.Entry? {
+                        group?.weights.first(where: { $0.name == w }) ?? residents.first(where: { $0.name == w })
                     }
-                    guard let e = entry(w) else { return nil }
+                    guard let e = kept.map({ (w, $0.key, $0.recipe) }) ?? declared(w) else { return nil }
                     let named = kept?.name ?? w
                     let scope = group.flatMap { g in kept != nil || g.weights.contains { $0.name == w } ? g.form : nil } ?? ""
                     if either { told.neuralWeights[scope, default: []].insert(w) }
@@ -369,7 +376,7 @@ extension Block {
                     if use == .joined { return nil }
                     do {
                         var bias: String?
-                        if case .biased(let b) = use { bias = entry(b)?.key }
+                        if case .biased(let b) = use { bias = declared(b)?.key }
                         let r = try recipe(e, use, guarded: guarded, element: element, files: files, bias: bias)
                         guard let file = files.first(where: { Stage.holds(r, $0) }), let slot = try Weights.layout([r], in: file).first else { return nil }
                         return argument(slot, r.recipe)
@@ -406,11 +413,11 @@ extension Block {
             for edge in edges {
                 (told.weightNames, told.valueNames, told.refused) = ([], [], [])
                 let group = edge.form.flatMap { f in d.groups.first { $0.form == f } }
-                if edge.form != nil && group == nil { throw Failure("\(d.name), edge \(edge.name): no group of form \(edge.form!)") }
+                if let f = edge.form, group == nil { throw Failure("\(d.name), edge \(edge.name): no group of form \(f)") }
                 let c = context("edge \(edge.name)", either: false, edge: true, group: group, pass: nil, step: nil, bind: edge.bind, frozen: frozen)
                 let module = try Aicode.Flow.module(rows: edge.rows, emission: emission, context: c) { try edge.body($0) }
                 if !told.failures.isEmpty { throw Failure("\(d.name), edge \(edge.name): " + told.failures.joined(separator: "; ")) }
-                targeted(module, group.map { _ in edge.form! } ?? "")
+                targeted(module, edge.form ?? "")
             }
         }
         try trace(frozen: false)

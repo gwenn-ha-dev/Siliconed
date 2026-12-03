@@ -51,7 +51,7 @@ final class MossDiT {
         }
     }
 
-    static let d = MossFunctions.d, heads = MossFunctions.heads, hd = MossFunctions.hd, layers = 42
+    static let d = MossImageBlock.d, heads = MossImageBlock.heads, hd = MossImageBlock.hd, layers = 42
     static let allBlocks = (0..<layers).map { "layers.\($0)" }
     static let textBlocks = ["text0", "text1"]
 
@@ -64,9 +64,9 @@ final class MossDiT {
     /// The boundaries a tapped evaluation read, by the reference's names.
     private(set) var boundaries: [String: [Float]] = [:]
 
-    /// **The ranks of a stack's low-rank paths**, by product (`MossFunctions.adapted`): the largest any block's takes,
+    /// **The ranks of a stack's low-rank paths**, by product (`loraProducts`): the largest any block's takes,
     /// so that one function serves the 42 (`LoRAStack.rank`); none for an empty stack.
-    static func ranks(_ loras: LoRAStack) -> [String: Int] { loras.ranks((0..<layers).flatMap(MossFunctions.loraProducts), on: .mossImage) }
+    static func ranks(_ loras: LoRAStack) -> [String: Int] { loras.ranks((0..<layers).flatMap(Self.loraProducts), on: .mossImage) }
 
     /// **The DiT's file**, read under the prefix it keeps the DiT's names under (a checkpoint saved whole keeps
     /// `model.diffusion_model.`), found where it puts `final_norm_video.weight`, a tensor of the DiT alone (`MapWeights.dit`).
@@ -82,7 +82,7 @@ final class MossDiT {
     /// edges.
     static func declaration(_ g: Geometry, _ arithmetic: Arithmetic, tapped: Bool, ranks: [String: Int] = [:]) -> Block.Declaration {
         let (d, hd, k, p, tp) = (Self.d, Self.hd, g.keys, g.palier, g.textRows)
-        let latent = MossFunctions.channels * g.image * 4
+        let latent = MossImageBlock.channels * g.image * 4
         var n = Block.Declaration("MOSS-Image's DiT (\(arithmetic), \(g.height)×\(g.width), \(k) keys)", rows: k)
         n.emission = arithmetic.format.emission
         n.perRow = [.values("x", width: d, next: "y"), .values("qkvh", width: 3 * d)] + ["q", "k", "v", "attended", "mid"].map { .values($0, width: d) }
@@ -93,12 +93,12 @@ final class MossDiT {
         // The modulation's six rows and the head's two, a tensor each (the ANE reads them so).
         let values = [("time", d), ("mask", k), ("text-mask", p)] + (MossImageBlock.gains + MossImageBlock.head).map { ($0, d) }
         n.tensors = values.map { SiliCore.Stage.Tensor.values($0.0, count: $0.1) }
-            + [SiliCore.Stage.Tensor("latent", bytes: latent), SiliCore.Stage.Tensor("t", bytes: MossFunctions.timeDim * 4),
-               SiliCore.Stage.Tensor("text", bytes: p * MossFunctions.textDim * 4), SiliCore.Stage.Tensor("velocity", bytes: latent, .apart)]
-            + (0..<layers).flatMap { LoRAStack.tensors(MossFunctions.loraProducts($0), ranks: ranks, element: arithmetic.element, prefix: "layers.\($0).") }
-        n.residents = MossFunctions.others
-        n.groups = (0..<2).map { Block.Group(textBlocks[$0], form: "text", weights: MossFunctions.textBlock($0)) }
-            + allBlocks.enumerated().map { i, b in Block.Group(b, form: "block", weights: MossFunctions.layer(i)) }
+            + [SiliCore.Stage.Tensor("latent", bytes: latent), SiliCore.Stage.Tensor("t", bytes: MossImageBlock.timeDim * 4),
+               SiliCore.Stage.Tensor("text", bytes: p * MossImageBlock.textDim * 4), SiliCore.Stage.Tensor("velocity", bytes: latent, .apart)]
+            + (0..<layers).flatMap { LoRAStack.tensors(Self.loraProducts($0), ranks: ranks, element: arithmetic.element, prefix: "layers.\($0).") }
+        n.residents = Self.others
+        n.groups = (0..<2).map { Block.Group(textBlocks[$0], form: "text", weights: Self.textBlock($0)) }
+            + allBlocks.enumerated().map { i, b in Block.Group(b, form: "block", weights: Self.layer(i)) }
         (n.once, n.cycle) = (textBlocks, allBlocks)
         n.tapped = tapped
 
@@ -123,7 +123,7 @@ final class MossDiT {
         let (block, arithmetic) = try await Arithmetic.block(admitted ?? admit(file: file, geometry: g, budget: budget, pending: pending, tapped: tapped, loras: loras),
                                                              pending: pending)
         for i in 0..<layers where !ranks.isEmpty {
-            try loras.write(MossFunctions.loraProducts(i), on: .mossImage, ranks: ranks, element: arithmetic.element, prefix: "layers.\(i).") {
+            try loras.write(Self.loraProducts(i), on: .mossImage, ranks: ranks, element: arithmetic.element, prefix: "layers.\(i).") {
                 block.stage.pointer($0)
             }
         }
@@ -173,9 +173,9 @@ final class MossDiT {
     /// blocks over its own rows; the sequence's RoPE tables and mask, of its length.
     func prompt(_ text: [Float]) async throws {
         let (t, p, k) = (g.text, g.palier, g.keys)
-        precondition(text.count == t * MossFunctions.textDim, "a text of \(text.count / MossFunctions.textDim) rows for \(t)")
+        precondition(text.count == t * MossImageBlock.textDim, "a text of \(text.count / MossImageBlock.textDim) rows for \(t)")
         let input = await block.pointer("text").assumingMemoryBound(to: Float.self)
-        for i in 0..<p * MossFunctions.textDim { input[i] = i < text.count ? text[i] : 0 }
+        for i in 0..<p * MossImageBlock.textDim { input[i] = i < text.count ? text[i] : 0 }
         let table = MossImageDiTProgram(latentHeight: g.height, latentWidth: g.width, textLength: t).rope()
         tables(table, rows: 0..<g.sequence, into: await block.rows("cos"), await block.rows("sin"))
         tables(table, rows: g.image..<g.sequence, into: await block.rows("text-cos"), await block.rows("text-sin"))

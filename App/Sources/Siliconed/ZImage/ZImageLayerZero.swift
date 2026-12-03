@@ -48,9 +48,8 @@ package enum ZImageLayerZero {
         await block.write("x", values: x)
         await block.write(tensor: "adaln", values: adaln)
         let rope = g.dit.rope(rows: k)
-        let (cos, sin) = (await block.rows("cos"), await block.rows("sin"))
-        _ = rope.cos.withUnsafeBytes { memcpy(cos, $0.baseAddress!, $0.count) }
-        _ = rope.sin.withUnsafeBytes { memcpy(sin, $0.baseAddress!, $0.count) }
+        await block.write("cos", values: rope.cos)
+        await block.write("sin", values: rope.sin)
         await block.write(tensor: "mask-sequence", values: (0..<k).map { $0 < g.sequence ? 0 : -1e4 })
     }
 

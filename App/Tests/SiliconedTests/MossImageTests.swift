@@ -113,7 +113,7 @@ final class MossImageTests: XCTestCase {
                 XCTAssertEqual(d.flowEdges.map(\.rows), [1, g.image, g.palier, g.image])
                 XCTAssertEqual(Set(d.perRow.map(\.name)).isSuperset(of: MossImageBlock.taps.map(\.name) + ["final_norm_out"]), tapped)
                 for e in d.residents { XCTAssertEqual(e.recipe, .used, "\(arithmetic): \(e.name)") }
-                XCTAssertEqual(d.tensors.first { $0.name == "layers.41.qkv_down" }?.bytes, MossFunctions.d * 16 * 2)
+                XCTAssertEqual(d.tensors.first { $0.name == "layers.41.qkv_down" }?.bytes, MossDiT.d * 16 * 2)
             }
         }
     }

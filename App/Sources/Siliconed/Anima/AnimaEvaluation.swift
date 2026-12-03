@@ -116,9 +116,8 @@ package final class AnimaEvaluation {
         await block.write(tensor: "ctx_mask", values: (0..<g.context).map { $0 < rows ? 0 : -1e4 })
         await block.write(tensor: "mask", values: (0..<g.keys).map { $0 < g.tokens ? 0 : -1e4 })
         let rope = AnimaCosmosDiT(config: .published, latentHeight: g.height, latentWidth: g.width).rope()
-        let (cos, sin) = (await block.rows("cos"), await block.rows("sin"))
-        _ = rope.cos.withUnsafeBytes { memcpy(cos, $0.baseAddress!, $0.count) }
-        _ = rope.sin.withUnsafeBytes { memcpy(sin, $0.baseAddress!, $0.count) }
+        await block.write("cos", values: rope.cos)
+        await block.write("sin", values: rope.sin)
         for (i, b) in Self.blocks.enumerated() { try await block.call(AnimaBlock.context(forms[i]), group: b) }
     }
 

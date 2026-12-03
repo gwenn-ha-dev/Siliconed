@@ -1,15 +1,12 @@
 import Foundation
 import SiliCore
 
-/// **Qwen-Image-2.1's DiT, what it reads**: its dimensions, its weights by the file's keys — every one told by its use in
-/// the steps and the edges (`QwenImage21Block`) —, the tensors a file is recognized against, and the products a LoRA
-/// adapts, their factors read beside them as the steps and edges read a product's (`Aicode.Flow.product`: outside the
-/// layers `<product>_down`, `_up`, a layer's under its group), in the layers' element.
-package enum QwenImage21Functions {
+/// **Qwen-Image-2.1's DiT, what it reads**: its weights by the file's keys — every one told by its use in the steps and
+/// the edges (`QwenImage21Block`) —, the tensors a file is recognized against, and the products a LoRA adapts, their
+/// factors read beside them as the steps and edges read a product's (`Aicode.Flow.product`: outside the layers
+/// `<product>_down`, `_up`, a layer's under its group), in the layers' element.
+extension QwenImage21Loop {
     static let c = QwenImage21DiT.Config.published
-    static var d: Int { c.dim }
-    static var heads: Int { c.heads }
-    static var hd: Int { c.headDim }
 
     /// The rank of each adapted product's factors, by its argument's name (`ranks(_:)`); none: no LoRA.
     package typealias Ranks = [String: Int]
@@ -33,7 +30,7 @@ package enum QwenImage21Functions {
         return products.map { LoRAProduct(name: $0.0, key: "transformer_blocks.\(i).\($0.1)", inn: shapes[$0.0]!.0, out: shapes[$0.0]!.1) }
     }
 
-    /// **The ranks `stack` asks of the functions**: each product's, the largest landing on it in any layer.
+    /// **The ranks `stack` asks of the DiT**: each product's, the largest landing on it in any layer.
     package static func ranks(_ stack: LoRAStack) -> Ranks { stack.ranks(outerLoRA() + (0..<c.layers).flatMap(layerLoRA), on: .qwenImage21) }
 
     // MARK: - The weights

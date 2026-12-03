@@ -1,13 +1,9 @@
 import Foundation
 import SiliCore
 
-/// **MOSS-Image's DiT, what its block and its edges share** (both written in Flow, `MossImageBlock`; `MossImageTransformer.swift`
-/// declares them to the engine and holds the loop): the reference's dimensions (`pipeline_moss_image.py`,
-/// `MossImageDiTProgram`'s notes), the products a LoRA reaches, the weights by their file's keys.
-enum MossFunctions {
-    static let d = 3072, heads = 24, hd = 128, hidden = 8192, timeDim = 256, textDim = 4096, channels = 128
-    static let eps = 1e-6
-
+/// **MOSS-Image's DiT, what it reads**: the products a LoRA reaches and the weights by their file's keys, whose recipes
+/// its block and its edges tell (`MossImageBlock`).
+extension MossDiT {
     // MARK: - The low-rank path (`LoRA.swift`)
 
     /// Each adapted product's key in the published file, block i's.
@@ -16,7 +12,7 @@ enum MossFunctions {
     }
     /// The 42 blocks' products a LoRA may adapt, block i's: its argument, its in, its out.
     static func loraProducts(_ i: Int) -> [LoRAProduct] {
-        [("qkv", d, 3 * d), ("o", d, d), ("up_gate", d, 2 * hidden), ("down", hidden, d)].map {
+        [("qkv", d, 3 * d), ("o", d, d), ("up_gate", d, 2 * MossImageBlock.hidden), ("down", MossImageBlock.hidden, d)].map {
             LoRAProduct(name: $0.0, key: key($0.0, i), inn: $0.1, out: $0.2)
         }
     }

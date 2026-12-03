@@ -2,8 +2,7 @@ import Foundation
 import SiliCore
 
 /// **Krea 2's text fusion's functions** (`Krea2Transformer2DModel`, read in `transformer_krea2.py`), each a Core AI
-/// function of fixed shapes written op by op, its weights arguments read from the arena, called by `Krea2Fusion`; and the
-/// DiT's weights, whose block and edges are written in Flow (`Krea2Block`), its loop `Krea2Session`.
+/// function of fixed shapes written op by op, its weights arguments read from the arena, called by `Krea2Fusion`.
 ///
 ///     layerwise   32 tokens   the fusion's first stage: a block whose sequence is one token's 12 taps (batch 32, length 12)
 ///     projector   32 tokens   the 12 taps summed by their weights, a feature at a time
@@ -17,8 +16,9 @@ import SiliCore
 /// **A LoRA beside a product** (`ranks`, by argument: `LoRA.swift`): `<name>_down` `[in, R]` and `<name>_up` `[R, out]` in
 /// bf16, `y + (x · down) · up` on x as the product reads it (`Aicode.Block.lowRank`).
 package enum Krea2Functions {
-    package static let d = 6144, heads = 48, kvHeads = 12, hd = 128, hidden = 16384, timeDim = 256, patch = 64, eps = 1e-5
     package static let textWidth = 2560, textHeads = 20, textHidden = 6912, taps = 12
+    /// A head's width, the norms' ε, and the width the fused text lands in: the DiT's (`Krea2Block`).
+    package static let hd = textWidth / textHeads, eps = Krea2Block.eps, d = Krea2Block.d
     /// A tile of the fusion's first stage, in tokens.
     static let tokens = 32
     package typealias Argument = (name: String, shape: [Int], element: Aicode.Element)
@@ -102,50 +102,17 @@ package enum Krea2Functions {
 
     // MARK: - The weights
 
-    /// **A transformer block's**: (argument, key, recipe), `blocks.<i>.` its prefix. Its steps' products and norms by their
-    /// file's keys, whose recipes the steps tell the engine by their use (`Recipe.used`: the products on the Compact's codes
-    /// or in the GPU's format, the norms in f32 as the file holds them in its format, `_keep_in_fp32_modules`), and the
-    /// table its modulation's edge reads.
-    static func block(_ prefix: String) -> [Weights.Entry] {
-        products.map { ($0.0, prefix + $0.1 + ".weight", Recipe.used) } + norms(prefix, .used) + [("mod", prefix + "mod.lin", .used)]
-    }
-
     /// An asset's name for the LoRAs' ranks of its function: none, nothing.
     package static func named(_ ranks: [String: Int]) -> String {
         ranks.isEmpty ? "" : "-lora" + ranks.sorted { $0.key < $1.key }.map { "-\($0.key)\($0.value)" }.joined()
     }
 
-    /// A block's products: (argument, module), the module as the file and a LoRA name it.
-    static let products = [("wq", "attn.wq"), ("wk", "attn.wk"), ("wv", "attn.wv"), ("gate", "attn.gate"), ("wo", "attn.wo"),
-                           ("up", "mlp.up"), ("mgate", "mlp.gate"), ("down", "mlp.down")]
-
-    /// **The edges' products a LoRA reaches** (`Krea2Block.edges`), by the edge computing each: the timestep's three, the
-    /// final layer's. Their factors in the GPU's element, as a block's.
-    static let edgeProducts: [(function: String, products: [LoRAProduct])] = {
-        let shapes = Krea2Transformer.products()
-        func p(_ name: String, _ key: String) -> LoRAProduct { LoRAProduct(name: name, key: key, inn: shapes[key]!.inn, out: shapes[key]!.out) }
-        return [("timestep", [p("tmlp0", "tmlp.0"), p("tmlp2", "tmlp.2"), p("tproj", "tproj.1")]), ("final", [p("last_linear", "last.linear")])]
-    }()
-
     /// A block of the text fusion, `txtfusion.layerwise_blocks.<i>.` or `txtfusion.refiner_blocks.<i>.`: bf16 in both files.
     static func fusionBlock(_ prefix: String) -> [Weights.Entry] {
         ["wq", "wk", "wv", "gate", "wo"].map { ($0, prefix + "attn.\($0).weight", Recipe.bfloat16(joined: [])) }
             + [("up", prefix + "mlp.up.weight", .bfloat16(joined: [])), ("mgate", prefix + "mlp.gate.weight", .bfloat16(joined: [])),
-               ("down", prefix + "mlp.down.weight", .bfloat16(joined: []))] + norms(prefix)
+               ("down", prefix + "mlp.down.weight", .bfloat16(joined: []))] + Krea2Block.norms(prefix)
     }
-
-    static func norms(_ prefix: String, _ recipe: Recipe = .float) -> [Weights.Entry] {
-        [("prenorm", prefix + "prenorm.scale", recipe), ("postnorm", prefix + "postnorm.scale", recipe),
-         ("qnorm", prefix + "attn.qknorm.qnorm.scale", recipe), ("knorm", prefix + "attn.qknorm.knorm.scale", recipe)]
-    }
-
-    /// The DiT's other weights, resident: the timestep's, the embedding's, the final layer's, by their file's keys, whose
-    /// recipes the edges tell the engine by their use (`Recipe.used`).
-    static let others: [Weights.Entry] = [
-        ("tmlp0", "tmlp.0.weight"), ("tmlp0_bias", "tmlp.0.bias"), ("tmlp2", "tmlp.2.weight"), ("tmlp2_bias", "tmlp.2.bias"),
-        ("tproj", "tproj.1.weight"), ("tproj_bias", "tproj.1.bias"), ("first", "first.weight"), ("first_bias", "first.bias"),
-        ("last_mod", "last.modulation.lin"), ("last_norm", "last.norm.scale"), ("last_linear", "last.linear.weight"),
-        ("last_linear_bias", "last.linear.bias")].map { ($0.0, $0.1, Recipe.used) }
 
     /// The fusion's besides its blocks: the projector, `txtmlp`.
     static let fusionOthers: [Weights.Entry] = [

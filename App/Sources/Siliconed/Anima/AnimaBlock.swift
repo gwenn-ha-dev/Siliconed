@@ -78,14 +78,10 @@ package enum AnimaBlock {
             Block.Edge("embed", rows: keys) { f in
                 // `CosmosPatchEmbed`: "c (h ph) (w pw) → (h w) (c ph pw)", the padding mask's channel (zeros) appended.
                 let latent = f.rounded(f.tensor("latent", [channels, h, w], .f32))
-                let zeros = f.scaled(f.slice(latent, axis: 0, start: 0, size: 1), by: 0)
-                var patches = f.reshape(f.transpose(f.reshape(f.concat([latent, zeros], axis: 0), [channels + 1, hp, p, wp, p]), [1, 3, 0, 2, 4]),
-                                        [1, tokens, patchValues])
+                var patches = f.reshape(f.transpose(f.reshape(f.concat([latent, f.zeros([1, h, w])], axis: 0), [channels + 1, hp, p, wp, p]),
+                                                    [1, 3, 0, 2, 4]), [1, tokens, patchValues])
                 // The rows past the image's tokens zeros: a block's call computes them (its rows rounded up to 64), never NaN.
-                if keys > tokens {
-                    let zero = f.reshape(f.scaled(f.slice(patches, axis: 1, start: 0, size: 1), by: 0), [1, patchValues])
-                    patches = f.concat([patches, f.reshape(f.repeated(zero, keys - tokens), [1, keys - tokens, patchValues])], axis: 1)
-                }
+                if keys > tokens { patches = f.concat([patches, f.zeros([1, keys - tokens, patchValues])], axis: 1) }
                 f.write("x", f.product(patches, "xe"))
             },
             Block.Edge("final", rows: tokens) { f in

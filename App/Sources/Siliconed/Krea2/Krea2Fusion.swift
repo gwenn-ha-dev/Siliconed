@@ -34,7 +34,7 @@ enum Krea2Fusion {
     /// A block's products as a LoRA adapts them (`LoRAProduct`), `b` its prefix.
     static func loraProducts(_ b: String) -> [LoRAProduct] {
         let (w, h) = (width, Krea2Functions.textHidden)
-        return Krea2Functions.products.map { name, module in
+        return Krea2Block.products.map { name, module in
             let (inn, out) = name == "down" ? (h, w) : name == "up" || name == "mgate" ? (w, h) : (w, w)
             return LoRAProduct(name: name, key: b + module, inn: inn, out: out)
         }

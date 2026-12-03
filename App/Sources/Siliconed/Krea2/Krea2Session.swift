@@ -48,7 +48,7 @@ final class Krea2Session {
         static func palier(_ text: Int) -> Int { max(512, (text + 511) / 512 * 512) }
     }
 
-    static let d = Krea2Functions.d, hd = Krea2Functions.hd, kvd = Krea2Functions.kvHeads * Krea2Functions.hd, layers = 28
+    static let d = Krea2Block.d, hd = Krea2Block.hd, kvd = Krea2Block.kvHeads * Krea2Block.hd, layers = 28
     /// The blocks' groups; a block's weights are `<group>.attn.wq.weight`…
     static let blocks = (0..<layers).map { "blocks.\($0)" }
 
@@ -64,7 +64,7 @@ final class Krea2Session {
     /// **The LoRAs' ranks by product** (`LoRAStack.ranks`): a block's, the same in every block, and each edge's own (their
     /// names apart from the blocks'), none where nothing lands.
     static func ranks(_ loras: LoRAStack) -> [String: Int] {
-        loras.ranks(blocks.indices.flatMap(loraProducts) + Krea2Functions.edgeProducts.flatMap(\.products), on: .krea2)
+        loras.ranks(blocks.indices.flatMap(loraProducts) + Self.edgeProducts.flatMap(\.products), on: .krea2)
     }
 
     /// **The DiT's declaration**: its per-row tensors (the steps' values, whose element and factors the engine tells from
@@ -73,7 +73,7 @@ final class Krea2Session {
     /// uses them, one form of Flow steps and the edges (`Krea2Block`) in the GPU's format the engine fixed
     /// (`Arithmetic.format`), its pass. `taps`: block 0's attention and feed-forward values too (a check's).
     static func declaration(_ g: Geometry, _ a: Arithmetic, ranks: [String: Int], taps: Bool) -> Block.Declaration {
-        let (k, n, p, patch) = (g.keys, g.image, g.palier, Krea2Functions.patch)
+        let (k, n, p, patch) = (g.keys, g.image, g.palier, Krea2Block.patch)
         var d = Block.Declaration("Krea 2's DiT (\(a), \(g.height)×\(g.width), \(g.keys) keys)", rows: k)
         d.emission = a.format.emission
         d.perRow = [.values("x", width: Self.d, next: "y")] + [("qh", Self.d), ("kh", kvd), ("vh", kvd), ("gh", Self.d), ("q", Self.d), ("k", kvd),
@@ -83,14 +83,14 @@ final class Krea2Session {
         // The modulation's six rows, a tensor each (the ANE reads them so).
         let values = [("temb", Self.d), ("temb_mod", 6 * Self.d), ("mask", k)] + Krea2Block.gains.map { ($0, Self.d) }
         d.tensors = values.map { SiliCore.Stage.Tensor.values($0.0, count: $0.1) }
-            + [SiliCore.Stage.Tensor("patches", bytes: n * patch * 4), SiliCore.Stage.Tensor("t_freq", bytes: Krea2Functions.timeDim * 4),
+            + [SiliCore.Stage.Tensor("patches", bytes: n * patch * 4), SiliCore.Stage.Tensor("t_freq", bytes: Krea2Block.timeDim * 4),
                SiliCore.Stage.Tensor("velocity", bytes: n * patch * 4, .apart)]
         for (i, b) in blocks.enumerated() {
             d.tensors += LoRAStack.tensors(loraProducts(i), ranks: ranks, element: a.element, prefix: b + ".")
         }
-        d.tensors += LoRAStack.tensors(Krea2Functions.edgeProducts.flatMap(\.products), ranks: ranks, element: a.element)
-        d.residents = Krea2Functions.others
-        d.groups = blocks.map { Block.Group($0, form: "block", weights: Krea2Functions.block($0 + ".")) }
+        d.tensors += LoRAStack.tensors(Self.edgeProducts.flatMap(\.products), ranks: ranks, element: a.element)
+        d.residents = others
+        d.groups = blocks.map { Block.Group($0, form: "block", weights: weights($0 + ".")) }
         d.cycle = blocks
         d.tapped = taps
         d.forms = [Block.Form("block", steps: Krea2Block.steps(keys: k, taps: taps))]
@@ -101,11 +101,11 @@ final class Krea2Session {
 
     /// Block i's products as a LoRA adapts them (`LoRAProduct`).
     static func loraProducts(_ i: Int) -> [LoRAProduct] {
-        Krea2Functions.products.map { name, module in
+        Krea2Block.products.map { name, module in
             let (inn, out) = switch name {
             case "wk", "wv": (d, kvd)
-            case "up", "mgate": (d, Krea2Functions.hidden)
-            case "down": (Krea2Functions.hidden, d)
+            case "up", "mgate": (d, Krea2Block.hidden)
+            case "down": (Krea2Block.hidden, d)
             default: (d, d)
             }
             return LoRAProduct(name: name, key: blocks[i] + "." + module, inn: inn, out: out)
@@ -156,7 +156,7 @@ final class Krea2Session {
         for (i, b) in Self.blocks.enumerated() {
             try loras.write(Self.loraProducts(i), on: .krea2, ranks: ranks, element: arithmetic.element, prefix: b + ".", into: stage.pointer)
         }
-        try loras.write(Krea2Functions.edgeProducts.flatMap(\.products), on: .krea2, ranks: ranks, element: arithmetic.element, into: stage.pointer)
+        try loras.write(Self.edgeProducts.flatMap(\.products), on: .krea2, ranks: ranks, element: arithmetic.element, into: stage.pointer)
     }
 
     /// Everything let go, and the footprint waited for (`Stage.close`).
@@ -220,10 +220,8 @@ final class Krea2Session {
         } } } } }
         try await block.call("embed")
         if let taps {
-            for (tap, name) in [(Krea2Transformer.Tap.temb, "temb"), (.tembMod, "temb_mod")] {
-                let out = taps[tap]!
-                _ = out.update(fromContentsOf: await block.values(tensor: name, count: out.count))
-            }
+            await block.values(tensor: "temb", into: taps[.temb]!)
+            await block.values(tensor: "temb_mod", into: taps[.tembMod]!)
             await block.values("x", rows: 0..<n, into: taps[.imgIn]!)
         }
         await block.copy("saved", rows: 0..<g.palier, to: "x", at: n)

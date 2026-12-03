@@ -67,6 +67,13 @@ extension Block {
         return (0..<count).map { Self.wide(base, e, $0) }
     }
 
+    /// **Tensor `name` of the steps' values into `out`**, its first `out.count` values widened to f32, every call done.
+    public func values(tensor name: String, into out: UnsafeMutableBufferPointer<Float>) async {
+        let e = valueElement(name, out.count)
+        let base = await pointer(name)
+        for i in out.indices { out[i] = Self.wide(base, e, i) }
+    }
+
     /// The element of tensor `name` of the steps' values, which holds `count` of them.
     private func valueElement(_ name: String, _ count: Int) -> NDArray.ScalarType {
         guard let t = declaration.tensors.first(where: { $0.name == name }), let held = t.values else { preconditionFailure("\(name): no tensor of the steps' values") }

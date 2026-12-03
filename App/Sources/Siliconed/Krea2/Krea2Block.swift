@@ -35,15 +35,26 @@ import SiliCore
 ///
 /// What a port by analogy would miss: **the modulation is shared** — `temb_mod` once an evaluation, each block adding its
 /// own table `mod.lin` `[6 · d]`. Every sum of an edge in the GPU's element, as the reference sums them: the file's tables
-/// and biases in f32 (the Standard's) are read in f32 and cast to the value they are added to, the value first. A LoRA lands on the timestep's three
-/// products and the final layer's (`Krea2Functions.edgeProducts`), its factors read beside them as a block's are.
+/// and biases in f32 (the Standard's) are read in f32 and cast to the value they are added to, the value first. A LoRA
+/// lands on the timestep's three products and the final layer's (`Krea2Session.edgeProducts`), its factors read beside
+/// them as a block's are.
 ///
 /// `taps`: block 0's attention (`o · Wo`, before its gate) and feed-forward (`down`'s product), true values in f32,
 /// written by a check's tapped run — what `siliconed check krea2 dit` reads.
-enum Krea2Block {
-    static let d = Krea2Functions.d, heads = Krea2Functions.heads, kvHeads = Krea2Functions.kvHeads, hd = Krea2Functions.hd
-    static let eps = Krea2Functions.eps
-    /// The modulation's six rows the steps read, by their names (`Krea2Functions`' modulation writes them): 1 + prescale,
+package enum Krea2Block {
+    /// The DiT's dimensions (`Krea2Transformer2DModel`'s configuration).
+    package static let d = 6144, heads = 48, kvHeads = 12, hd = 128, hidden = 16384, timeDim = 256, patch = 64, eps = 1e-5
+    /// A block's products: (argument, module), the module as the file and a LoRA name it — the DiT's blocks' and the fusion's.
+    static let products = [("wq", "attn.wq"), ("wk", "attn.wk"), ("wv", "attn.wv"), ("gate", "attn.gate"), ("wo", "attn.wo"),
+                           ("up", "mlp.up"), ("mgate", "mlp.gate"), ("down", "mlp.down")]
+
+    /// A block's norms, `prefix` its own: the DiT's and the fusion's blocks name them alike.
+    static func norms(_ prefix: String, _ recipe: Recipe = .float) -> [Weights.Entry] {
+        [("prenorm", prefix + "prenorm.scale", recipe), ("postnorm", prefix + "postnorm.scale", recipe),
+         ("qnorm", prefix + "attn.qknorm.qnorm.scale", recipe), ("knorm", prefix + "attn.qknorm.knorm.scale", recipe)]
+    }
+
+    /// The modulation's six rows the steps read, by their names (the modulation's edge writes them): 1 + prescale,
     /// preshift, pregate, 1 + postscale, postshift, postgate.
     static let gains = ["s1", "t1", "g1", "s2", "t2", "g2"]
     /// The per-row tensors a check's tapped run writes: block 0's attention and feed-forward.
@@ -65,8 +76,7 @@ enum Krea2Block {
     /// **The edges over `image` rows**: the timestep from `t_freq` (f32), the embedding from `patches` (f32), the
     /// modulation within a block's group (its table `mod`), the final layer into `velocity` (f32).
     static func edges(image n: Int) -> [Block.Edge] {
-        let (timeDim, patch) = (Krea2Functions.timeDim, Krea2Functions.patch)
-        return [
+        [
             Block.Edge("timestep", rows: 1) { f in
                 let t = f.rounded(f.tensor("t_freq", [1, 1, timeDim], .f32))
                 let temb = linear(f, f.geluTanh(linear(f, t, "tmlp0")), "tmlp2")

@@ -327,4 +327,34 @@ import Testing
         let beside = try Block.flowing(two, files: files)
         #expect(beside.beside && beside.copied("block", "q") && !beside.copied("side", "q"))
     }
+
+    /// **A product of an f32 input** (`Use.wide`, where the model computes in f32): in the file's format its weight as the
+    /// file keeps it — `f` in f32, `h` in f16, `in` in bf16 —, `[in, out]`, its f32 bias `fb` its own, added in f32 (no
+    /// last rows); the function reads each in its element and computes in f32. Under the guard, every product's recipe.
+    @Test func aProductOfAnF32InputReadsItsWeightAsTheFileKeepsIt() throws {
+        let (w, patch) = (Self.w, Self.patch)
+        let edges: [(String, String, [Int], [UInt8])] = [("E.in.weight", "BF16", [w, patch], [UInt8](repeating: 0, count: w * patch * 2)),
+                                                         ("E.out.weight", "BF16", [patch, w], [UInt8](repeating: 0, count: w * patch * 2)),
+                                                         ("E.f.weight", "F32", [w, patch], [UInt8](repeating: 0, count: w * patch * 4)),
+                                                         ("E.f.bias", "F32", [w], [UInt8](repeating: 0, count: w * 4)),
+                                                         ("E.h.weight", "F16", [w, patch], [UInt8](repeating: 0, count: w * patch * 2))]
+        let files = [try ToldBySteps.file(codes: false), try SafeTensors(safetensors("told-wide-\(UUID().uuidString).safetensors", edges))]
+        func declaration(_ emission: Aicode.Flow.Emission) -> Block.Declaration {
+            var d = Self.declaration(emission)
+            d.residents += [("f", "E.f.weight", .used), ("fb", "E.f.bias", .used), ("h", "E.h.weight", .used)]
+            d.flowEdges[0] = Block.Edge("embed", rows: Self.rows) { f in
+                let p = f.tensor("patches", [1, Self.rows, patch], .f32)
+                f.write("x", f.add(f.add(f.product(p, "in"), f.product(p, "f", bias: "fb")), f.product(p, "h")))
+            }
+            return d
+        }
+        let plain = try Block.told(declaration(.plain(.bf16)), emission: .plain(.bf16), files: files)
+        let r = Dictionary(uniqueKeysWithValues: plain.residents.map { ($0.name, $0.recipe) })
+        #expect(r["in"] == .bfloatTransposed && r["f"] == .floatTransposed && r["fb"] == .float && r["h"] == .halfTransposed)
+        let embed = try Self.edge(try Block.flowing(declaration(.plain(.bf16)), files: files), "embed")
+        #expect(embed.argumentNames.contains("fb"))
+        let guarded = try Block.told(declaration(.guarded(neural: false)), emission: .guarded(neural: false), files: files)
+        let g = Dictionary(uniqueKeysWithValues: guarded.residents.map { ($0.name, $0.recipe) })
+        #expect(g["in"] == .halfTransposed && g["f"] == .halfTransposed && g["fb"] == .half && g["h"] == .halfTransposed)
+    }
 }

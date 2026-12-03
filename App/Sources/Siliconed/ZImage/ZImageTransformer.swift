@@ -215,9 +215,8 @@ final class ZImageTransformer {
         for i in 0..<cap * c.capDim { p[i] = i < caps.count ? caps[i] : 0 }
         for i in 0..<cap { real[i] = i < n ? 1 : 0 }
         let rope = g.dit.rope(rows: k)
-        let (cos, sin) = (await block.rows("cos"), await block.rows("sin"))
-        _ = rope.cos.withUnsafeBytes { memcpy(cos, $0.baseAddress!, $0.count) }
-        _ = rope.sin.withUnsafeBytes { memcpy(sin, $0.baseAddress!, $0.count) }
+        await block.write("cos", values: rope.cos)
+        await block.write("sin", values: rope.sin)
         for (name, keys) in [("mask-image", 0..<g.image), ("mask-caption", g.image..<g.sequence), ("mask-sequence", 0..<g.sequence)] {
             await block.write(tensor: name, values: (0..<k).map { keys.contains($0) ? 0 : -1e4 })
         }
@@ -226,7 +225,7 @@ final class ZImageTransformer {
         await stream(g.image..<g.sequence, into: taps?[.contextRefinerIn])
         for b in Self.captionBlocks { try await block.run(b, "caption") }
         await stream(g.image..<g.sequence, into: taps?[.contextRefiner])
-        await block.copy("x", rows: g.image..<k, to: "saved", at: 0)
+        await block.copy("x", rows: g.image..<g.image + cap, to: "saved", at: 0)
     }
 
     /// **One evaluation**: the latent `[16, h, w]` at the sampler's `time` (in [0, 1], × 1000 inside) to the velocity,
@@ -237,7 +236,7 @@ final class ZImageTransformer {
         let latentBytes = await block.pointer("latent")
         _ = latent.withUnsafeBytes { memcpy(latentBytes, $0.baseAddress!, $0.count) }
         try await block.call("timestep")
-        if let t = taps?[.tEmbedder] { _ = t.update(fromContentsOf: await block.values(tensor: "adaln", count: c.adalnDim)) }
+        if let t = taps?[.tEmbedder] { await block.values(tensor: "adaln", into: t) }
         try await block.call("embed-image")
         await stream(0..<g.tokens, into: taps?[.xEmbedder])
         let modulate: () async throws -> Void = { try await self.block.call("modulation") }

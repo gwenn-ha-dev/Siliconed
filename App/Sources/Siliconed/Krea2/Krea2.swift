@@ -1,6 +1,6 @@
 import Foundation
 
-/// The Krea 2 Turbo DiT — `Krea2Transformer2DModel`, 12.8 G parameters — (`Krea2Functions`, its block `Krea2Block`, run by `Krea2Session`).
+/// The Krea 2 Turbo DiT — `Krea2Transformer2DModel`, 12.8 G parameters — (its block and edges `Krea2Block`, run by `Krea2Session`; its text fusion `Krea2Functions`).
 ///
 ///     12 Qwen3-VL hidden states [T, 12, 2560] ─ fusion (2 blocks per token, projector, 2 blocks)
 ///                                                ─ txt_in ─ text [T, 6144] ───────────────────┐
