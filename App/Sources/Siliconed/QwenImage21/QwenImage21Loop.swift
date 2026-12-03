@@ -277,7 +277,7 @@ package final class QwenImage21Loop {
 
     // MARK: - What a check reads
 
-    /// What the DiT is: its arithmetic, its plan under B, and the ANE's rows in the shared forms.
+    /// What the DiT is: its arithmetic, its plan under B, and the ANE's rows of the target.
     package var described: String {
         "\(arithmetic), " + block.stage.plan.line + (arithmetic.share == .gpu ? "" : "; the ANE the target's first \(block.units * block.unit) rows of \(g.target)")
     }

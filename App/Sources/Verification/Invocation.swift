@@ -8,11 +8,11 @@ import Siliconed
 //     siliconed check <model> <stage> [--size 512|1024|WxH] [--edit N] [--goldens DIR] [--map PATH] [--long]
 //                                     [--neural-engine off|on|ROWS] [--format file|f16]
 //
-// `--neural-engine` is the user's switch (`CoreAI.neuralEngine`): a control is judged on the GPU alone, the model's own
-// arithmetic, unless it says otherwise — `on`, the engine gives the Neural Engine rows of the programs by itself; a
-// count, as many rows as it says (0: the shared forms on the GPU alone). The stage prints what it gave. `--format` is a
-// control's word on the format of a DiT written in Flow (`CoreAI.format`): the file's, or f16 under the guard, in place
-// of the one this Mac's numbers give.
+// `--neural-engine` is the user's switch (`CoreAI.neuralEngine`), and it gives the ANE's share alone: a control is
+// judged on the GPU alone unless it says otherwise — `on`, the engine gives the Neural Engine the rows it chooses; a
+// count, as many rows as it says (0: the GPU alone). The stage prints what it gave. The switch never picks the format:
+// the ratio f16 / the file's format this Mac measured does, or `--format` (`CoreAI.format`), a control's word on it —
+// the file's, or f16 under the guard.
 //
 // Without `--size`, a stage is checked at its first size (`Stage.sizes`), the one its model renders.
 //
