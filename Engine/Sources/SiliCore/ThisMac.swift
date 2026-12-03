@@ -4,7 +4,8 @@ import Foundation
 /// **What this Mac measured, kept** (`this-mac.json`, beside `Functions.folder`): what no query gives and no paper
 /// predicts, measured once here and read by every plan after.
 ///
-///     flight    a block's ANE share in flight, in rows (`flight`: `Block`), where the next block of the same key starts
+///     flights   a block's ANE share in flight, in rows, and the height of the calls it was judged at (`Flight`:
+///               `Block`), where the next block of the same key starts
 ///     capacities  by arithmetic (the ANE reads codes or f16): the ANE's rate against the GPU's beside it, the GPU's
 ///               alone against its own beside the ANE (`Capacity`)
 ///     formats   by a block's form (`Block.Format.key`): the GPU's rate in f16 under the guard against its rate in
@@ -22,8 +23,20 @@ import Foundation
 /// **A key carries the weights' identity**: a function's is its asset's name, which its client derives from what the
 /// asset computes (its shapes); a block's ANE share, the block's key, likewise.
 public struct ThisMac: Codable, Sendable, Equatable {
-    /// A block's ANE share in flight, its rows, by its key (`Block`); nil in a file written before.
-    public var flight: [String: Int]? = nil
+    /// A block's ANE share in flight and the height it was judged at, by its key (`Block`); nil in a file written before.
+    public var flights: [String: Flight]? = nil
+
+    /// **A block's share kept**: its ANE rows, where the next block of its key starts, and the tallest call of the cycles
+    /// it was judged at (`Block.cut`; nil, a call a pass). A share judged at another height than the block opens at is
+    /// a start, judged again there (`Block.rejudges`). (Kept without its height, `flight`, the share of none was judged
+    /// on calls of 1024 rows a block's first opening could not climb from, where the GPU alone lost 27 % to a call a pass
+    /// and the share of 1024 rows 10 %, and every opening after ran at 1024 rows, 0.849 s a cycle against 0.782 at none:
+    /// a transformer of 2 billion weights in bf16 beside the ANE, 4096 rows, on the M5 Pro, 03/12/2026.)
+    public struct Flight: Codable, Sendable, Equatable {
+        public var rows: Int
+        public var cut: Int?
+        public init(rows: Int, cut: Int?) { (self.rows, self.cut) = (rows, cut) }
+    }
     /// **What this Mac's ANE does beside its GPU, by arithmetic** (`Block.arithmetic`: the ANE reads codes, or f16): the
     /// same for every block of that arithmetic, whatever its model or size. Nil in a file written before.
     public var capacities: [String: Capacity]? = nil

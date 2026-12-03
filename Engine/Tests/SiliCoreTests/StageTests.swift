@@ -216,18 +216,19 @@ import Testing
     /// **The file kept parsed is the one on disk**: what `update` wrote is read back as written; a file another process
     /// wrote in its place (renamed in, as `update` writes) is read at once; a file gone reads as nothing kept.
     @Test func theFileKeptParsedIsTheOneOnDisk() throws {
-        try ThisMac.update { $0.flight = ["block": 1024] }
-        #expect(ThisMac.current.flight == ["block": 1024])
+        func kept(_ rows: Int) -> ThisMac.Flight { ThisMac.Flight(rows: rows, cut: nil) }
+        try ThisMac.update { $0.flights = ["block": kept(1024)] }
+        #expect(ThisMac.current.flights == ["block": kept(1024)])
         // Another process's write: the same system's entry, another share, the file replaced.
         let url = ThisMac.file!
         var other = try JSONDecoder().decode([String: ThisMac].self, from: Data(contentsOf: url))
-        other[ThisMac.system]?.flight = ["block": 512]
+        other[ThisMac.system]?.flights = ["block": kept(512)]
         try JSONEncoder().encode(other).write(to: url, options: .atomic)
-        #expect(ThisMac.current.flight == ["block": 512])
-        try ThisMac.update { $0.flight = ($0.flight ?? [:]).merging(["other": 0]) { $1 } }
-        #expect(ThisMac.current.flight == ["block": 512, "other": 0])
+        #expect(ThisMac.current.flights == ["block": kept(512)])
+        try ThisMac.update { $0.flights = ($0.flights ?? [:]).merging(["other": kept(0)]) { $1 } }
+        #expect(ThisMac.current.flights == ["block": kept(512), "other": kept(0)])
         try FileManager.default.removeItem(at: url)
-        #expect(ThisMac.current.flight == nil)
+        #expect(ThisMac.current.flights == nil)
     }
 
     /// **A stage closed with no call keeps no reading** (a render cancelled while its functions load, a refusal past

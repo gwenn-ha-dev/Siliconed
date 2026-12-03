@@ -42,8 +42,9 @@ import Metal
 /// one ANE function a step, from its byte offset in each per-row tensor's surface (`Arena.take(units:)`): none, a
 /// control's (`told`), or followed in flight (`rebalance`) — each cycle's calls timed and smoothed, the share moved at
 /// the next cycle to the one `predicted` to finish first (phase by phase, as `run` orders the calls) among those that
-/// hold under B, where what it gains over the cycles left pays its move, its rows kept on this Mac (`ThisMac.flight`).
-/// A key never run here starts at the share this Mac's ANE and GPU balance at (`ThisMac.Capacity.ratio`). **The unit is
+/// hold under B, where what it gains over the cycles left pays its move, its rows kept on this Mac with the height of
+/// the calls it was judged at (`ThisMac.flights`). A key never run here starts at the share this Mac's ANE and GPU
+/// balance at (`ThisMac.Capacity.ratio`). **The unit is
 /// the engine's**, fixed by arithmetic (`neuralUnit`): a finer unit balances the two closer, each a call more of the
 /// ANE's.
 public final class Block: @unchecked Sendable {
@@ -74,8 +75,12 @@ public final class Block: @unchecked Sendable {
     /// **κ for this block** (`ThisMac.Capacity.alone`): its arithmetic's on this Mac at the opening, then its own once it
     /// visited the share of none; nil, unknown.
     var alone: Double?
-    /// Whether it visited the share of none: once a block.
+    /// Whether it visited the share of none: once a block, and once more past a climb (`climb`).
     var zeroVisited = false
+    /// **The share of none to measure, whatever the curve predicts** (`rejudges`): the share it started at was judged at
+    /// another height, or it visited none before its calls climbed. Calls of another height cost the GPU alone otherwise
+    /// than a share: the curve and κ read at one height do not predict none at another.
+    var rejudge = false
     /// The buffers a GPU call has read or written (`encode`).
     var seen = Set<ObjectIdentifier>()
     /// **The calls Metal leaves unordered** (`ordered`): those put on the stream and not known done that read or wrote a
@@ -126,7 +131,7 @@ public final class Block: @unchecked Sendable {
     public let named: Double
 
     let share: Share
-    /// The block's key on this Mac: its ANE's steps and its shareable rows (`ThisMac.flight`, `rates`); its
+    /// The block's key on this Mac: its ANE's steps and its shareable rows (`ThisMac.flights`, `rates`); its
     /// arithmetic (`arithmetic`: `ThisMac.capacities`).
     let key: String, arithmetic: String
     /// **What the share follows** (`rebalance`): the shares of whole units that hold under B as estimated (`admit`; a
@@ -374,12 +379,12 @@ public final class Block: @unchecked Sendable {
     /// A hash's first 8 bytes in hexadecimal: what a key on this Mac names (`key`).
     static func digest(_ bytes: Data) -> String { Data(SHA256.hash(data: bytes)).prefix(8).map { String(format: "%02x", $0) }.joined() }
 
-    init(_ d: Declaration, stage: Stage, heights: [Height], height: Int, unit: Int, total: Int, units: Int, share: Share, key: String,
+    init(_ d: Declaration, stage: Stage, heights: [Height], height: Int, unit: Int, total: Int, units: Int, share: Share, rejudge: Bool = false, key: String,
                  arithmetic: String, alone: Double?, shareable: Int, neuralRows: Set<String>, copies: Set<String>, named: Double,
                  signatures: [String: Signature], forms: [String: Form], fusions: [String: Fusion], groups: [String: Group], resolver: Resolver) {
         (declaration, self.stage, self.heights, self.height, self.unit, self.total, self.units, self.share) = (d, stage, heights, height, unit, total, units, share)
         (self.key, self.arithmetic, self.shareable, self.neuralRows) = (key, arithmetic, shareable, neuralRows)
-        self.alone = alone
+        (self.alone, self.rejudge) = (alone, rejudge)
         (self.copies, self.named, self.signatures, self.forms, self.groups, self.resolver) = (copies, named, signatures, forms, groups, resolver)
         self.fusions = fusions
         functions = stage.functions

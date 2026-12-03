@@ -222,14 +222,26 @@ import Testing
     }
 
     /// The entries of the rules before (`units`, `neuralUnits`: a unit by key; `capacities`' `unit`: a unit by
-    /// arithmetic, tried; `paces`; `zeros`: a block's share of none, timed by key) are no decision: the unit is the
-    /// arithmetic's (`neuralUnit`), and the share of none is predicted from κ, measured once by arithmetic.
+    /// arithmetic, tried; `paces`; `zeros`: a block's share of none, timed by key; `flight`: a share kept without the
+    /// height it was judged at) are no decision: the unit is the arithmetic's (`neuralUnit`), the share of none is
+    /// predicted from κ, measured once by arithmetic, and a share kept carries its height (`flights`).
     @Test func anOldEntryDecidesNothing() throws {
-        let old = #"{"units": {"block k": 256}, "neuralUnits": {"block k": 512}, "paces": {"pace p": 1.5}, "zeros": {"block k": 5.6}, "flight": {"block k": 1024}}"#
+        let old = #"{"units": {"block k": 256}, "neuralUnits": {"block k": 512}, "paces": {"pace p": 1.5}, "zeros": {"block k": 5.6}, "flight": {"block k": 1024}, "readings": {"stage s": 7}}"#
         let m = try JSONDecoder().decode(ThisMac.self, from: Data(old.utf8))
-        #expect(m.capacities == nil && m.flight?["block k"] == 1024)
+        #expect(m.capacities == nil && m.flights == nil && m.readings == ["stage s": 7])
         let tried = #"{"capacities": {"codes": {"unit": 1024, "ratio": 0.37}}}"#
         #expect(try JSONDecoder().decode(ThisMac.self, from: Data(tried.utf8)).capacities == ["codes": ThisMac.Capacity(ratio: 0.37)])
+    }
+
+    /// **A share kept at another height is judged again**, the share of none measured whatever predicted; a share of
+    /// none kept is not (calls of another height cost the GPU alone more where they are shorter), nor a share kept at
+    /// the height the block opens at, nor a block the ANE is not part of.
+    @Test func aShareKeptAtAnotherHeightIsJudgedAgain() {
+        #expect(Block.rejudges(ThisMac.Flight(rows: 1024, cut: 1024), units: 1, cut: nil))
+        #expect(Block.rejudges(ThisMac.Flight(rows: 2048, cut: nil), units: 2, cut: 2048))
+        #expect(!Block.rejudges(ThisMac.Flight(rows: 1024, cut: nil), units: 1, cut: nil))
+        #expect(!Block.rejudges(ThisMac.Flight(rows: 0, cut: 1024), units: 0, cut: nil))
+        #expect(!Block.rejudges(nil, units: 2, cut: nil))
     }
 
     /// **A move pays** where its gain a cycle passes the noise, and over the cycles left its cost and the noise; never

@@ -54,7 +54,8 @@ extension Block {
         p.opening.start = began
         let (heights, height) = (p.value.heights, p.value.height)
         let stage = try await Stage(device, plan: p.plan, files: files, measured: measured, opening: p.opening)
-        let block = Block(d, stage: stage, heights: heights, height: height, unit: o.unit, total: o.total, units: o.units, share: share,
+        let rejudge = o.inFlight && Block.rejudges(measured.flights?[o.key], units: o.units, cut: heights[height].cut)
+        let block = Block(d, stage: stage, heights: heights, height: height, unit: o.unit, total: o.total, units: o.units, share: share, rejudge: rejudge,
                           key: o.key, arithmetic: o.arithmetic, alone: measured.capacities?[o.arithmetic]?.alone,
                           shareable: d.shareable, neuralRows: o.neuralRows,
                           copies: o.copies, named: named, signatures: o.signatures, forms: o.forms, fusions: o.fusions, groups: o.groups,
@@ -174,8 +175,8 @@ extension Block {
         case .inFlight:
             let total = shareable / unit
             // A block whose share of none was kept here (`probe`) runs on the GPU alone, its ANE neither built nor placed.
-            if total > 1, measured.flight?[key] != 0 {
-                let rows = measured.flight?[key] ?? startRows(ratio: capacity?.ratio, shareable: shareable)
+            if total > 1, measured.flights?[key]?.rows != 0 {
+                let rows = measured.flights?[key]?.rows ?? startRows(ratio: capacity?.ratio, shareable: shareable)
                 units = Self.count(rows: rows, of: unit, shareable: shareable)
             }
         }

@@ -13,8 +13,8 @@ extension Block {
     /// now, the tallest height above whose estimate — its own reading, or a bound from its kin's, this one's share now
     /// among them (`estimated`) — holds under B beside what is kept (`Stage.rekey`) taken, its functions loaded (built and
     /// specialized where first met) and this one's let go, this height's reading kept and the stage's reading kept under
-    /// the new one's from now on (`rekey`). A height the fuse stopped or with no bound is never taken. The seconds its
-    /// loading took; nil, nothing climbed.
+    /// the new one's from now on (`rekey`). A height the fuse stopped or with no bound is never taken. The share of none
+    /// visited below it, visited again (`rejudge`). The seconds its loading took; nil, nothing climbed.
     func climb() async throws -> Double? {
         turns += 1
         guard turns == 2, height > 0 else { return nil }
@@ -26,6 +26,7 @@ extension Block {
             guard let estimate = known[i].bytes,
                   stage.rekey(forms[i].key, expects: estimate - share, extent: forms[i].extent) else { continue }
             (height, turns) = (i, 1)
+            if zeroVisited, units > 0 { (rejudge, zeroVisited) = (true, false) }
             let t = DispatchTime.now().uptimeNanoseconds
             _ = try await stage.loading { try await load() }
             return Functions.seconds(since: t)
@@ -128,9 +129,11 @@ extension Block {
     }
 
     /// **Whether the share of none is predicted the fastest** (`zeroAgainstBest`), once a block: faster than the best
-    /// share's, and the move there paying over the cycles left against the cycle now (`last`, at the share smoothed).
+    /// share's, and the move there paying over the cycles left against the cycle now (`last`, at the share smoothed);
+    /// or to be judged again at this height (`rejudge`), whatever predicted.
     private func shouldVisitZero(last: Double) -> Bool {
         guard !zeroVisited, let at = smoothedAt else { return false }
+        if rejudge { return true }
         let (zero, best) = Self.zeroAgainstBest(smoothed, measured: at, seconds: last, unit: unit, shareable: shareable,
                                                 admitted: admitted ?? [], alone: alone)
         return zero < best && pays(last - zero)
@@ -271,7 +274,7 @@ extension Block {
     /// block moved to 0 rows (not kept on this Mac yet; refused under B, weighed again at the next opening). The seconds
     /// the loading took; nil, nothing moved.
     private func visitZero(last: Double) async throws -> Double? {
-        zeroVisited = true
+        (zeroVisited, rejudge) = (true, false)
         let rows = units * unit
         // Refused under B: told with the cycle (`Stages.Cycle.refused`).
         guard let loaded = try await move(units: 0, keep: false) else { zeroRefused = true; return nil }
@@ -299,7 +302,7 @@ extension Block {
     /// faster than that prediction: not against the share left alone — a first opening starts at half, far from where
     /// the units finish together, and its share of none won there and stayed, its cycles no longer timed (a transformer of
     /// 13 billion weights in f16 on the M5 Pro, 25/11/2026: 5.40 s at 0 against 7.63 at 2048, kept, where 1024 rows took
-    /// 4.82). Kept for the next openings where it is the fastest (`flight`). The rows to go to where that pays its move
+    /// 4.82). Kept for the next openings where it is the fastest (`flights`). The rows to go to where that pays its move
     /// over the cycles left (`pays`); nil: it stays at 0.
     func zeroMeasured(at zero: Double, share rows: Int, _ seconds: Double) -> Int? {
         self.zero = nil
@@ -308,15 +311,27 @@ extension Block {
         let target = smoothedAt.map { Self.zeroTarget(smoothed, measured: $0, seconds: seconds, unit: unit, shareable: shareable,
                                                       admitted: admitted ?? [], alone: alone ?? 1) } ?? (seconds: seconds, rows: rows)
         let (blockKey, arithmetic, wins) = (key, arithmetic, zero <= target.seconds)
+        // Judged at this height, none or the share left: a move back from none keeps its own (`move`).
+        let kept = ThisMac.Flight(rows: wins ? 0 : rows, cut: cut)
         try? ThisMac.update {
             if let measured {
                 var c = $0.capacities?[arithmetic] ?? ThisMac.Capacity()
                 c.alone = Self.smoothing(c.alone, measured)
                 $0.capacities = ($0.capacities ?? [:]).merging([arithmetic: c]) { $1 }
             }
-            if wins { $0.flight = ($0.flight ?? [:]).merging([blockKey: 0]) { $1 } }
+            $0.flights = ($0.flights ?? [:]).merging([blockKey: kept]) { $1 }
         }
         return wins || !pays(zero - target.seconds) ? nil : target.rows
+    }
+
+    /// **Whether a block opening at `units` units with calls of `cut` rows at most judges the share of none again**
+    /// (`rejudge`): the share it starts at was kept at another height. A share of none kept is not: calls of another
+    /// height cost the GPU alone more than a share where they are shorter (a transformer of 2 billion weights in bf16
+    /// on the M5 Pro, 03/12/2026, calls of 1024 rows against a call a pass: none 27 % slower, 1024 rows 10 %), so none won at the shorter wins at
+    /// the taller.
+    static func rejudges(_ kept: ThisMac.Flight?, units: Int, cut: Int?) -> Bool {
+        guard let kept, units > 0 else { return false }
+        return kept.cut != cut
     }
 
     /// **What the share of none, measured, is weighed against** (`zeroMeasured`): the best share the curve predicts with κ
@@ -353,7 +368,8 @@ extension Block {
         if !compiled { cost = Self.smoothing(cost, loaded) }
         told()
         let blockKey = key
-        if keep { try? ThisMac.update { $0.flight = ($0.flight ?? [:]).merging([blockKey: rows]) { $1 } } }
+        let kept = ThisMac.Flight(rows: rows, cut: cut)
+        if keep { try? ThisMac.update { $0.flights = ($0.flights ?? [:]).merging([blockKey: kept]) { $1 } } }
         return loaded
     }
 
