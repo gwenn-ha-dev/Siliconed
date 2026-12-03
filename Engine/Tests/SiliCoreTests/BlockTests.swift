@@ -492,7 +492,7 @@ import Testing
         let one = try Block.extent(["f.s-2048": Self.step(2048)], inFlight: 1)
         let two = try Block.extent(["f.s-2048": Self.step(2048), "f.s-1024": Self.step(1024)], inFlight: 1)
         let pass = try Block.extent(["f.s-4096": Self.step(4096)], inFlight: 1)
-        #expect(one.kin == two.kin && two.kin == pass.kin)
+        #expect(one.lines == two.lines && two.lines == pass.lines)
         // The largest of the ratios: the products' results are as tall as their rows; a second function brings its
         // own constants (the SiLU's), a few elements more.
         #expect(two.ratio(over: one)! >= 1.5 && two.ratio(over: one)! < 1.001 * 1.5 && pass.ratio(over: one) == 2)
@@ -503,7 +503,21 @@ import Testing
     /// Other ops are another kin: no reading of one bounds the other.
     @Test func otherOpsAreAnotherKin() throws {
         let a = try Block.extent(["f.s-64": Self.step(64)], inFlight: 1), b = try Block.extent(["f.s-64": Self.step(64, silu: false)], inFlight: 1)
-        #expect(a.kin != b.kin && a.ratio(over: b) == nil)
+        #expect(a.lines != b.lines && a.ratio(over: b) == nil && b.ratio(over: a) == nil)
+    }
+
+    /// **Beside the ANE in another format, a call a pass is bounded by calls of 2048 rows** (`part-bloquee-a-2048`): the
+    /// call past the ANE's rows, built at none of them, computes other ops under the same name; a call a pass, which has
+    /// none past them, holds no line the shorter calls lack. The reverse has a line more: no bound.
+    @Test func tallerCallsBesideTheANEAreBoundedByShorter() throws {
+        let short = try Block.extent(["f.s~ane1024.4096-2048": Self.step(2048), "f.s~ane0.4096-2048": Self.step(2048, silu: false)], inFlight: 1)
+        let pass = try Block.extent(["f.s~ane1024.4096-4096": Self.step(4096)], inFlight: 1)
+        #expect(Set(pass.elements.keys) == Set(short.elements.keys) && pass.lines != short.lines)
+        #expect(pass.ratio(over: short) != nil && short.ratio(over: pass) == nil)
+        var m = ThisMac()
+        m.readings = ["short": 100 << 20]
+        m.extents = ["short": short]
+        guard case .scaled = Stage.estimates(extents: [("pass", pass)], measured: m)[0] else { Issue.record("a call a pass unbounded"); return }
     }
 }
 

@@ -43,7 +43,7 @@ import Testing
     @Test func theExtentIsTheSameNetworkAtAnySize() throws {
         let small = try Self.plan(rows: 100).0.extent("p", inFlight: 2), wide = try Self.plan(rows: 200, width: 96).0.extent("p", inFlight: 2)
         let tall = try Self.plan(rows: 100, positions: 1 << 12).0.extent("p", inFlight: 2), other = try Self.plan(rows: 100).0.extent("q", inFlight: 2)
-        #expect(small.kin == wide.kin && small.kin == tall.kin && small.kin != other.kin)
+        #expect(small.lines == wide.lines && small.lines == tall.lines && small.lines != other.lines)
         #expect(Set(small.elements.keys) == ["conv#0 x", "conv#0 y out", "up#0 x", "up#0 y out"])
         // 2¹¹ positions over 64 columns: bands of 32 rows, the window's one row each side.
         #expect(small.elements["conv#0 x"] == 34 * 64 * 8 && small.elements["conv#0 y out"] == 32 * 64 * 8)
@@ -71,7 +71,7 @@ import Testing
         }
         let (coarse, fine) = (plan(1 << 12), plan(1 << 9))
         #expect(coarse.calls.count < fine.calls.count)
-        #expect(try coarse.extent("p", inFlight: 2).kin == fine.extent("p", inFlight: 2).kin)
+        #expect(try coarse.extent("p", inFlight: 2).lines == fine.extent("p", inFlight: 2).lines)
     }
 
     /// A band's window is masked past either end of the plane, and an output's rows past its end are given as not valid.

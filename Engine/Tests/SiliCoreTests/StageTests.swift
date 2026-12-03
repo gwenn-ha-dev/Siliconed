@@ -326,7 +326,7 @@ import Testing
 /// **A height chosen before its first call** (`Stage.estimates`, `Stage.choose`), on readings written by hand: three
 /// forms, the tallest first, whose calls hold 4096, 2048 and 1024 rows' elements, of one kin, the same socle.
 @Suite struct StageHeights {
-    static func extent(_ rows: Int) -> Stage.Extent { Stage.Extent(kin: "kin f", elements: ["f results": rows * 64, "f largest": rows * 8]) }
+    static func extent(_ rows: Int) -> Stage.Extent { Stage.Extent(lines: ["f"], elements: ["f results": rows * 64, "f largest": rows * 8]) }
     static let forms = [("tall", 4096), ("mid", 2048), ("low", 1024)].map { (key: $0.0, extent: Optional(extent($0.1))) }
     /// The readings, each −1 this engine's mark, each read beside its extent.
     static func measured(_ readings: [String: Int]) -> ThisMac {
@@ -521,7 +521,7 @@ import Testing
 /// **A form never read, bounded from its kin read at other shapes** (`Stage.estimates(extents:)`), on readings and
 /// extents written by hand: a function `f` reading `x` and writing `y`.
 @Suite struct StageExtents {
-    static func extent(_ x: Int, _ y: Int, kin: String = "kin f") -> Stage.Extent { Stage.Extent(kin: kin, elements: ["f#0 x": x, "f#0 y y out": y]) }
+    static func extent(_ x: Int, _ y: Int, lines: [String] = ["f"]) -> Stage.Extent { Stage.Extent(lines: lines, elements: ["f#0 x": x, "f#0 y y out": y]) }
     /// A reading times its ratio, by the swing, the margin beside.
     static func bound(_ bytes: Int) -> Int { Int((Double(bytes) * Stage.swing).rounded(.up)) + Stage.margin }
     static func measured(_ read: [String: (reading: Int, extent: Stage.Extent)]) -> ThisMac {
@@ -563,8 +563,8 @@ import Testing
 
     /// Another kin, other arguments, a reading the fuse marked: no bound; its own mark, never taken.
     @Test func whatIsNotItsKinBoundsNothing() {
-        let m = Self.measured(["other": (100 << 20, Self.extent(1000, 2000, kin: "kin g")),
-                               "fewer": (100 << 20, Stage.Extent(kin: "kin f", elements: ["f#0 x": 1000])),
+        let m = Self.measured(["other": (100 << 20, Self.extent(1000, 2000, lines: ["g"])),
+                               "fewer": (100 << 20, Stage.Extent(lines: ["f"], elements: ["f#0 x": 1000])),
                                "fused": (-1, Self.extent(1000, 2000))])
         #expect(Stage.estimates(extents: [("new", Self.extent(1000, 2000))], measured: m) == [.unknown])
         #expect(Stage.estimates(extents: [("fused", Self.extent(1000, 2000))], measured: m) == [.fused])
@@ -573,9 +573,28 @@ import Testing
     /// A kin names its functions apart from their order, with the calls in flight and the engine that wrote them.
     @Test func theKinNamesTheFunctionsTheirFlightAndTheEngine() {
         let a = Stage.Extent(["f#0 x f16", "f#0 y out f16"], inFlight: 2, elements: [:])
-        #expect(a.kin == Stage.Extent(["f#0 y out f16", "f#0 x f16"], inFlight: 2, elements: [:]).kin)
-        #expect(a.kin != Stage.Extent(["f#0 x f16", "f#0 y out f16"], inFlight: 1, elements: [:]).kin)
-        #expect(a.kin != Stage.Extent(["f#0 x f32", "f#0 y out f16"], inFlight: 2, elements: [:]).kin)
+        #expect(a.lines == Stage.Extent(["f#0 y out f16", "f#0 x f16"], inFlight: 2, elements: [:]).lines)
+        #expect(a.lines != Stage.Extent(["f#0 x f16", "f#0 y out f16"], inFlight: 1, elements: [:]).lines)
+        #expect(a.lines != Stage.Extent(["f#0 x f32", "f#0 y out f16"], inFlight: 2, elements: [:]).lines)
+    }
+
+    /// **A form is bounded by a reading that holds every line of its kin**, never the reverse: a line more is a
+    /// function more, its elements in the reading's. The calls in flight are a line: one more or one less, no bound.
+    @Test func aReadingWithEveryLineBoundsTheForm() {
+        let m = Self.measured(["both": (100 << 20, Self.extent(1000, 2000, lines: ["f", "g"]))])
+        #expect(Stage.estimates(extents: [("f alone", Self.extent(1000, 2000, lines: ["f"]))], measured: m) == [.scaled(Self.bound(100 << 20))])
+        let n = Self.measured(["f alone": (100 << 20, Self.extent(1000, 2000, lines: ["f"]))])
+        #expect(Stage.estimates(extents: [("both", Self.extent(1000, 2000, lines: ["f", "g"]))], measured: n) == [.unknown])
+        let flown = Stage.Extent(["f"], inFlight: 1, elements: ["f#0 x": 1000]), twice = Stage.Extent(["f"], inFlight: 2, elements: ["f#0 x": 1000])
+        #expect(flown.ratio(over: twice) == nil && twice.ratio(over: flown) == nil)
+    }
+
+    /// An extent kept before its lines (one digest of every line, `kin`) decodes, bounds nothing and is bounded by nothing:
+    /// the file's other readings stay.
+    @Test func anExtentWrittenBeforeBoundsNothing() throws {
+        let old = try JSONDecoder().decode(Stage.Extent.self, from: Data(#"{"kin":"kin 0123","elements":{"f#0 x":1000}}"#.utf8))
+        let new = Stage.Extent(["f"], inFlight: 1, elements: ["f#0 x": 1000])
+        #expect(old.lines == nil && new.ratio(over: old) == nil && old.ratio(over: new) == nil)
     }
 }
 

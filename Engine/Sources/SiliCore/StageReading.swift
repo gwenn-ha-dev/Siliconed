@@ -10,23 +10,31 @@ extension Stage {
     /// functions written alike grows with what their calls hold, never faster, but where its kernels change with the
     /// shapes (`estimates(extents:)`).
     public struct Extent: Codable, Sendable, Equatable {
-        public let kin: String
+        /// The digests of its kin's lines, sorted: the calls in flight, and what names each function apart from its
+        /// shapes. Nil in a file written before (one digest of every line): it bounds nothing and is bounded by nothing,
+        /// and the stage's next reading writes it again (`keep`).
+        public let lines: [String]?
         public let elements: [String: Int]
-        public init(kin: String, elements: [String: Int]) { (self.kin, self.elements) = (kin, elements) }
+        public init(lines: [String], elements: [String: Int]) { (self.lines, self.elements) = (Array(Set(lines)).sorted(), elements) }
 
         /// The kin of `lines` (what names the functions apart from their shapes, their ops among it: `Block.walk`),
         /// launched `inFlight` at a time. Not the engine that wrote them: a new binary that writes the same ops keeps its
         /// kin's readings, and one that writes them otherwise is another kin by its ops (decided 22/11/2026: with the
         /// engine in its kin, every build lost every reading, and each stage took its soberest form once more).
         public init(_ lines: [String], inFlight: Int, elements: [String: Int]) {
-            let all = (["in flight \(inFlight)"] + lines.sorted()).joined(separator: "\n")
-            self.init(kin: "kin " + Block.digest(Data(all.utf8)), elements: elements)
+            self.init(lines: (["in flight \(inFlight)"] + lines).map { Block.digest(Data($0.utf8)) }, elements: elements)
         }
 
         /// **How much more this holds than `read`**: of its arguments, the largest ratio of their elements — nil where
-        /// their arguments are not the same.
+        /// their arguments are not the same, or where `read` lacks one of its lines (the same calls in flight, each
+        /// function's ops among `read`'s). A line of `read`'s more is a function more under one of these names, its
+        /// elements in `read`'s: beside the ANE in the file's format, the GPU's call past the ANE's rows is built at none
+        /// of them, with other ops than the calls beside it; a call a pass, which has none past them, is bounded by the
+        /// calls of 2048 rows, never the reverse (03/12/2026: a transformer on codes at the share 1024 never climbed past 2048
+        /// rows, nothing read bounding a call a pass).
         public func ratio(over read: Extent) -> Double? {
-            guard kin == read.kin, Set(elements.keys) == Set(read.elements.keys), read.elements.values.allSatisfy({ $0 > 0 }) else { return nil }
+            guard let lines, let theirs = read.lines, Set(lines).isSubset(of: theirs), Set(elements.keys) == Set(read.elements.keys),
+                  read.elements.values.allSatisfy({ $0 > 0 }) else { return nil }
             return elements.map { Double($0.value) / Double(read.elements[$0.key]!) }.max() ?? 1
         }
     }
