@@ -20,8 +20,9 @@ import Siliconed
 // The oracle writes the fp32 goldens; `--bf16` writes the witness, teacher-forced on them.
 //
 // `--variant compact` is the Compact's encoder (its int8 codes, W8A8) on the `system` case: the prompt and the decoding
-// are judged as above; the tokens are counted against the oracle's fp32 run on the same weights dequantized and said, not
-// judged — no reference computes the int8 products of this encoder, and a Compact is judged at its DiT.
+// are judged as above; the tokens its whole forward picks against the oracle's fp32 run on the same weights dequantized,
+// at the decoding's bar — the first one and nine in ten at least, not one by one: the reference does not quantize the
+// activations, so a token where two candidates nearly tie may go either way.
 
 enum QwenImage21WriterStages {
     static let all: [Stage] = [writer]
@@ -43,7 +44,7 @@ enum QwenImage21WriterStages {
         proves: "Qwen3-VL-8B writes: the chat prompt (with or without a system turn, with a picture), the logits teacher-forced on the reference's tokens, and greedy decoding with a K/V cache writing what the whole forward picks",
         options: ["--case", "--variant"], oracle: "tools/oracle/qwen-image-2.1-writer.py [CASE]; qwen-image-2.1-writer.py --bf16 [CASE]; qwen-image-2.1-writer.py system --variant compact",
         weights: ["text encoder"],
-        rule: "identifiers and pixels bit for bit; the logits by the rule beside the reference's bf16 run; each token the fp32 reference's or the bf16 one's; the decoding's tokens its own whole forward's, the first and nine in ten at least; with --variant compact (the system case), the identifiers and the decoding, the tokens said and not judged"
+        rule: "identifiers and pixels bit for bit; the logits by the rule beside the reference's bf16 run; each token the fp32 reference's or the bf16 one's; the decoding's tokens its own whole forward's, the first and nine in ten at least; with --variant compact (the system case), the identifiers, the decoding, and the tokens against the fp32 run on the dequantized weights, the first and nine in ten at least"
     ) { invocation in
         guard invocation.extras["--case"].map(cases.contains) ?? true else {
             throw UsageError("--case \(invocation.extras["--case"] ?? ""): " + cases.joined(separator: ", "))
@@ -71,8 +72,8 @@ enum QwenImage21WriterStages {
         return report
     }
 
-    /// The Compact on the system case: the prompt, the tokens its whole forward picks beside the oracle's (said), and
-    /// the decoding against that forward.
+    /// The Compact on the system case: the prompt, the tokens its whole forward picks against the oracle's (the first
+    /// and nine in ten), and the decoding against that forward.
     static func checkCompact(generator: Qwen3VLGenerator, tokenizer: Tokenizer, invocation: Invocation, report: Report) async throws {
         let stem = "qwen21/goldens-qwen21-writer-system-compact"
         let goldens = try invocation.goldens.open(stem + ".safetensors")
@@ -86,8 +87,10 @@ enum QwenImage21WriterStages {
         guard report.measures.allSatisfy(\.passed) else { return }
         let chat = Qwen3VLGenerator.Prompt(ids: prepared.ids, slots: prepared.slots, pictures: [])
         let forced = try await generator.continuation(chat, answer: tokens)
-        let same = zip(forced.next, tokens).filter { $0 == $1 }.count
-        report.add(Judge.holds("system: tokens", true, note: "\(same) of \(tokens.count) the fp32 run's on the dequantized weights, said and not judged"))
+        let differing = zip(forced.next, tokens).enumerated().filter { $0.element.0 != $0.element.1 }.map(\.offset)
+        report.add(Judge.holds("system: tokens", differing.first != 0 && differing.count * 10 <= tokens.count,
+                               note: "\(tokens.count - differing.count) of \(tokens.count) the fp32 run's on the dequantized weights"
+                               + (differing.isEmpty ? "" : " (differ at \(differing))")))
         try await decoding("system", chat: chat, steps: tokens.count, reference: tokens, generator: generator, tokenizer: tokenizer, report: report)
     }
 
