@@ -403,12 +403,12 @@ import Testing
     }
 
     /// **A share never read, bounded from the one read** (`Block.sharedBound`): Core AI's share times the GPU's shareable
-    /// rows there over its rows now, never below it — none from one unit of 512 of 2048 rows a third more; one unit back
-    /// from none, or two from one, the share read.
+    /// rows there over its rows now, never below it, and the margin beside — none from one unit of 512 of 2048 rows a
+    /// third more; one unit back from none, or two from one, the share read; each with the margin.
     @Test func aShareNeverReadIsBoundedByTheGPUsRows() {
-        #expect(Block.sharedBound(62_455_952, from: 512, to: 0, shareable: 2048) == 83_274_603)
-        #expect(Block.sharedBound(70_000_000, from: 0, to: 512, shareable: 2048) == 70_000_000)
-        #expect(Block.sharedBound(70_000_000, from: 512, to: 1024, shareable: 2048) == 70_000_000)
+        #expect(Block.sharedBound(62_455_952, from: 512, to: 0, shareable: 2048) == 83_274_603 + Stage.margin)
+        #expect(Block.sharedBound(70_000_000, from: 0, to: 512, shareable: 2048) == 70_000_000 + Stage.margin)
+        #expect(Block.sharedBound(70_000_000, from: 512, to: 1024, shareable: 2048) == 70_000_000 + Stage.margin)
     }
 
     /// **The share of none, measured, against the best share as a cycle takes it** (`Block.zeroTarget`): the curve's calls

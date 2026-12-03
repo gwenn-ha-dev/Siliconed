@@ -534,14 +534,17 @@ extension Block {
 
     /// **What another share's functions will hold** (`units`): their own reading on this Mac (a form the fuse stopped,
     /// never taken), else Core AI's share read now (`share`) times the GPU's rows of the shareable ones there over its rows
-    /// now, never below 1 — the ANE's functions let go counted as nothing (`load`), the heap, which gives nothing back, as
-    /// it is; the steps the GPU takes alone hold every row at every share. The GPU taking the ANE's rows holds more than
-    /// the ANE lets go: a block of 2048 rows beside a GPU in bf16, one unit of 512 the ANE's, held 62.5 MB of Core AI's at
-    /// one unit and 69.3 at none, steady from the first turn (+11 %, bounded at +33 %; 01/12/2026, the M5 Pro,
-    /// `BesideRun`); the share read now alone, decided first, was short by as much. Not their kin's bound
-    /// (`Stage.estimates`), which bounds another height or size: the forms of two shares are seldom kin — at none the
-    /// steps group otherwise, and beside a GPU in another format a call wholly the ANE's or wholly the GPU's computes
-    /// otherwise than one across both —, and with it the block never left the share it opened at.
+    /// now, never below 1, and `Stage.margin` beside — the ANE's functions let go counted as nothing (`load`), the heap,
+    /// which gives nothing back, as it is; the steps the GPU takes alone hold every row at every share. The GPU taking the
+    /// ANE's rows holds more than the ANE lets go, and by about as much whatever the share read: a block of 2048 rows
+    /// beside a GPU in bf16, one unit of 512 the ANE's, held 7 to 10 MB more of Core AI's at none, steady from the first
+    /// turn, from 62.5 MB read at one unit on the M5 Pro (01/12/2026) as from 3 to 17 MB on the M1 Pro (02/12/2026,
+    /// `BesideRun`), where the rows' ratio alone fell 4 MB short: what the new functions hold of their own, not a fraction
+    /// of the share read, which is mostly what the heap kept and moves with the process's history. The margin counts it,
+    /// as it does in their kin's bound. Not their kin's bound itself (`Stage.estimates`), which bounds another height or
+    /// size: the forms of two shares are seldom kin — at none the steps group otherwise, and beside a GPU in another format
+    /// a call wholly the ANE's or wholly the GPU's computes otherwise than one across both —, and with it the block never
+    /// left the share it opened at.
     private func shared(_ forms: [(units: Int, form: (key: String, extent: Stage.Extent))], share: Int) -> [Stage.Estimate] {
         forms.map { n, f in
             guard let r = ThisMac.current.reading(f.key, budget: stage.plan.budget) else {
@@ -554,7 +557,7 @@ extension Block {
     /// Core AI's `share` read with the ANE on `from` of the `shareable` rows, bounded with it on `to` (`shared`).
     static func sharedBound(_ share: Int, from: Int, to: Int, shareable: Int) -> Int {
         let ratio = max(Double(shareable - to) / Double(max(shareable - from, 1)), 1)
-        return Int((Double(share) * ratio).rounded(.up))
+        return Int((Double(share) * ratio).rounded(.up)) + Stage.margin
     }
 
     /// **The functions of the share now**: the GPU's steps', each built, named and loaded where it is not, and the ANE's
