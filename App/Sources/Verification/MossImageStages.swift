@@ -7,7 +7,7 @@ import Siliconed
 //
 // (the text stages are `MossImageEncoderStages`, the decoder's `MossImageDecoderStages`; one model, one id.) The DiT's goldens are the reference's
 // (`pipeline_moss_image.py`, fp32 on the CPU, `tools/oracle/moss-image.py`): the prompt « a 30 year old woman
-// posing in a library », seed 42, 512² (a 32 × 32 grid of 128-channel cells). The `dit` stage starts from the
+// posing in a library », seed 42, 1024² (a 64 × 64 grid of 128-channel cells). The `dit` stage starts from the
 // oracle's own inputs (the noise, the timestep 1000, the encoder's last hidden state), so a deviation is
 // located where it is born; every boundary the reference exposes is judged — the time path, the modulations, the
 // RoPE table, the embedded image, the text path (projection and both text blocks), block 0 inside out, blocks
@@ -55,8 +55,8 @@ package enum MossImageStages {
     static let dit = Stage(
         model: model, name: "dit",
         proves: "one evaluation of the DiT (the base weights, no LoRA) at σ = 1, boundary by boundary: the time path, the embedders, the text blocks, block 0 inside out, blocks 1, 13, 27 and 41, the head, and the velocity per latent plane (with --variant compact, the Compact's int8 codes)",
-        sizes: ["1024", "512"], options: ["--map", "--variant"], variants: [[], ["--variant", "compact"]],
-        oracle: "tools/oracle/moss-image.py dit --size {size}; witness --size {size}; dit-bf16 --size {size}; with --variant compact, dit, witness and w8a8 with --variant compact at 512",
+        sizes: ["1024"], options: ["--map", "--variant"], variants: [[], ["--variant", "compact"]],
+        oracle: "tools/oracle/moss-image.py dit --size {size}; witness --size {size}; dit-bf16 --size {size}; with --variant compact, dit, witness and w8a8 with --variant compact --size {size}",
         weights: ["DiT"],
         rule: "the rule, floor 5e-4, with the model in bf16 beside the oracle (the W8A8 run for a Compact); model_out per latent plane at the fp64 witness"
     ) { invocation in
@@ -127,7 +127,7 @@ package enum MossImageStages {
 
     static let pace = Stage(
         model: model, name: "pace", proves: Pace.proves + " (the DMD LoRA kept apart, as a render; with --variant compact, the Compact's)",
-        sizes: ["1024", "512"], options: ["--renders", "--evaluations", "--map", "--variant", "--against"],
+        sizes: ["1024"], options: ["--renders", "--evaluations", "--map", "--variant", "--against"],
         oracle: nil, weights: ["DiT", "LoRA"], rule: Pace.rule
     ) { invocation in
         let compact = try invocation.compact()
@@ -219,7 +219,7 @@ package enum MossImageStages {
     static let img2img = Stage(
         model: model, name: "img2img",
         proves: "an image to start from: the FLUX.2 VAE's encoder (f32, as the reference encodes) on the oracle's picture — the posterior mean, patchified, batch-norm normalized —, the first step run at strength 0.6 and its σ, the starting latent σ·ε + (1 − σ)·z₀ from the reference's own z₀ and noise, then the app's render from the picture",
-        sizes: ["1024", "512"], options: ["--png"],
+        sizes: ["1024"], options: ["--png"],
         oracle: "tools/oracle/moss-image.py text; img2img --size {size}", weights: ["text encoder", "DiT", "LoRA", "VAE"],
         rule: "z₀ per plane against the f32 reference, at the floor; the first step and σ exact; the starting latent bit for bit; the render finite, its PSNR against the reference's final latent decoded here said and not judged (a free loop in bf16)"
     ) { invocation in
@@ -246,7 +246,7 @@ package enum MossImageStages {
     static let render = Stage(
         model: model, name: "render",
         proves: "the app's render (Engine.render: tokenizer, Qwen3.5-9B, 8 DMD steps, FLUX.2 decoder) from the reference prompt and seed against the reference's fp32 picture",
-        sizes: ["1024", "512"], options: ["--variant", "--png"],
+        sizes: ["1024"], options: ["--variant", "--png"],
         oracle: "tools/oracle/moss-image.py trajectory --size {size}; vae-final --size {size}", weights: ["text encoder", "DiT", "LoRA", "VAE"],
         rule: "the same picture: PSNR past 25 dB against the fp32 reference (a bound written before the run, as Z-Image's); with --variant compact, a finite picture, its PSNR said and not judged: the Compact is judged at the DiT"
     ) { invocation in

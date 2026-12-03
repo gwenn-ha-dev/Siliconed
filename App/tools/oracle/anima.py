@@ -910,7 +910,7 @@ def everything(goldens: Path, sizes: list[str]) -> None:
     stages += [["vae", "--size", s] for s in decoded]
     stages += [["vae-witness", "--size", s] for s in decoded]
     stages += [["vae-bf16", "--size", s] for s in decoded]
-    stages += [["img2img", "--size", "512"]] if "512" in squares else []
+    stages += [["img2img", "--size", s] for s in squares if s != "1536"]
     common.run_stages(__file__, goldens, stages)
 
 

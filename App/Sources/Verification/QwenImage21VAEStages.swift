@@ -6,7 +6,7 @@ extension QwenImage21Stages {
     static let encoding = Stage(
         model: model, name: "vae-encode",
         proves: "the VAE's encoder in bf16 on the oracle's two reference pictures, RGBA: the latent's mean, then the latent normalized in bf16 as the pipeline hands it to the DiT",
-        oracle: "tools/oracle/qwen-image-2.1.py vae-encode [--size R]; vae-encode-bf16 [--size R]", weights: ["VAE"],
+        oracle: "tools/oracle/qwen-image-2.1.py vae-encode --size {size}; vae-encode-bf16 --size {size}", weights: ["VAE"],
         rule: "per latent plane: the rule against diffusers encoding in bf16"
     ) { invocation in
         let r = try side(invocation)

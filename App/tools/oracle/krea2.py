@@ -1109,8 +1109,8 @@ def everything(goldens: Path, sizes: list[str], witness_steps: list[int], draws:
     stages += [["vae", "--size", s] for s in sizes]
     stages += [["vae-witness", "--size", s] for s in sizes]
     stages += [["vae-bf16", "--size", s] for s in sizes]
-    if "512" in squares:
-        stages += [["img2img", "--size", "512"]] + [["img2img-witness", "--size", "512", "--step", str(i)] for i in range(3, STEPS)]
+    for s in squares:
+        stages += [["img2img", "--size", s]] + [["img2img-witness", "--size", s, "--step", str(i)] for i in range(3, STEPS)]
     common.run_stages(__file__, goldens, stages)
 
 

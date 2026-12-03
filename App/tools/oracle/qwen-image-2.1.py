@@ -6,7 +6,7 @@
     qwen-image-2.1.py text-bf16 [--edit N]  the encoder (and the vision tower) in bfloat16 on the golden's inputs -> witness-bf16-qwen21-text[-image-N]
     qwen-image-2.1.py vision                the vision tower, picture by picture          -> goldens-qwen21-vision
     qwen-image-2.1.py vision-bf16           the vision tower in bfloat16                  -> witness-bf16-qwen21-vision
-    qwen-image-2.1.py references [--side S] a picture with transparency, prepared          -> goldens-qwen21-preprocess-alpha-S
+    qwen-image-2.1.py references [--side S] a picture with transparency, prepared at S (1024) -> goldens-qwen21-preprocess-alpha-S
     qwen-image-2.1.py dit [--edit N]        one DiT evaluation, three ways                 -> goldens-qwen21-dit[-editN]-512
     qwen-image-2.1.py bf16 [--edit N]       that evaluation in bfloat16                    -> witness-bf16-qwen21-dit[-editN]-512
     qwen-image-2.1.py dit|bf16 --variant compact   generation on the Compact's published DiT (Comfy-Org int8 convrot)
@@ -515,8 +515,7 @@ def stage_references(side: int):
     forward: what `image_processor.preprocess` hands the VAE (RGBA, 4 channels, the real alpha) and the
     `pixel_values` the processor makes of the vision copy (composited over white by
     `white.paste(img, mask=A)`). Side 512 resizes it (576x448: Pillow premultiplies around its Lanczos,
-    `RGBA -> RGBa -> RGBA`); side 443 lands on 512x384 itself, where Pillow's resize is a copy and the
-    transparent pixels keep their RGB."""
+    `RGBA -> RGBa -> RGBA`), side 1024 the product's (1184x896, enlarged)."""
     from PIL import Image
 
     class Stub(torch.nn.Module):
@@ -1369,7 +1368,7 @@ def stage_trajectory_bf16():
 #: `all`: the order satisfies the dependencies (a trajectory is decoded by `vae`, both witnesses reread goldens),
 #: and the two float64 stages come last. Roughly half an hour on an M1 Pro, the editing trajectories 5 min each.
 ALL = [["text"], ["text", "--edit", "1"], ["text", "--edit", "2"], ["vision"],
-       ["references"], ["references", "--side", "443"],
+       ["references", "--side", "1024"],
        ["dit"], ["dit", "--edit", "1"], ["dit", "--edit", "2"], ["witness"],
        ["vae-encode"],
        ["trajectory"], ["trajectory", "--edit", "1"], ["trajectory", "--edit", "2"],
@@ -1385,7 +1384,7 @@ def main() -> None:
     p.add_argument("--edit", type=int, choices=[0, 1, 2], default=0,
                    help="editing with N pictures (text, text-bf16, dit, bf16, trajectory, trajectory-bf16, vae); 0 is generation")
     p.add_argument("--long", action="store_true", help="text only, generation: the long prompt, past 512 tokens")
-    p.add_argument("--side", type=int, default=512, help="references only: the prepared side (512, 443)")
+    p.add_argument("--side", type=int, default=1024, help="references only: the prepared side (1024, the product's)")
     p.add_argument("--size", type=int, choices=[512, 1024], default=512,
                    help="the output side, 512 or 1024, the product's: a generation's (dit, dit-lora, bf16, w8a8, witness,"
                         " trajectory, trajectory-bf16, vae, vae-witness, vae-bf16) or an edit's (text, text-bf16, dit, bf16,"

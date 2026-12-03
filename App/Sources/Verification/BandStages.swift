@@ -15,7 +15,7 @@ import SiliCore
 // Its stage decodes one latent twice — under this Mac's B, then under a small one — and compares the two pictures value
 // by value: the bands' factors are powers of two and their rows' own, so how short they are changes no bit.
 //
-//     the latent    the `vae` stage's at 512², repeated over the grid of the size asked
+//     the latent    the `vae` stage's at 1024², repeated over the grid of the size asked
 //     the small B   `--budget`, else three quarters of the P of the plan this Mac's B takes: a B its bands do not fit
 
 enum BandStages {
@@ -91,14 +91,14 @@ enum BandStages {
 
     /// Anima's and Krea 2's final latent, `[16, h, w]`, normalized as their renders give it to the decoder.
     static func plain(_ goldens: Goldens, _ family: String) throws -> Latent {
-        let file = try goldens.open("\(family)/goldens-\(family)-vae-512.safetensors")
+        let file = try goldens.open("\(family)/goldens-\(family)-vae-1024.safetensors")
         guard let entry = file.entries["latent_final"], let latent = file.float32("latent_final") else { throw Skip("\(file.path): latent_final missing") }
         return (entry.shape, QwenImageVAEDecoder.normalized(Array(latent)))
     }
 
     /// Qwen-Image 2.1's, `[h·w, 64]` tokens unpacked to planes and de-normalized.
     static func packed(_ goldens: Goldens) throws -> Latent {
-        let file = try goldens.open("qwen21/goldens-qwen21-vae-512.safetensors")
+        let file = try goldens.open("qwen21/goldens-qwen21-vae-1024.safetensors")
         guard let entry = file.entries["vae_in"], let tokens = file.float32("latent_final") else { throw Skip("\(file.path): latent_final missing") }
         let (channels, area) = (entry.shape[0], entry.shape[1] * entry.shape[2])
         var latent = [Float](repeating: 0, count: tokens.count)

@@ -27,7 +27,7 @@ enum QwenImage21Stages {
     static let vaeMap = "composants/qwen-image-2.1/vae.safetensors"
     /// `--edit 1`, `--edit 2`: the goldens the oracle's `all` writes beside the generation's.
     static let edits: [[String]] = [[], ["--edit", "1"], ["--edit", "2"]]
-    /// The oracle's `output_resolution` R of an edit or a reference: `--size`, one side (512 or 1024, the product's), the
+    /// The oracle's `output_resolution` R of an edit or a reference: `--size`, one side (1024, the product's), the
     /// references' area R² — the output takes the last picture's ratio.
     static func side(_ invocation: Invocation) throws -> Int {
         guard invocation.width == invocation.height else { throw UsageError("--size \(invocation.size): an edit's size is one side, R, its area R²") }
@@ -35,11 +35,10 @@ enum QwenImage21Stages {
     }
 
     /// The text golden's stem: an edit's pictures are resized to about R² before the encoder reads them, so its golden
-    /// is the side's, named by it past 512; a generation's reads no size.
+    /// is the side's, named by it; a generation's reads no size.
     static func textStem(_ n: Int, _ invocation: Invocation, prefix: String = "goldens") throws -> String {
         guard n > 0 else { return "qwen21/\(prefix)-qwen21-text" }
-        let r = try side(invocation)
-        return "qwen21/\(prefix)-qwen21-text-image-\(n)" + (r == 512 ? "" : "-\(r)")
+        return "qwen21/\(prefix)-qwen21-text-image-\(n)-\(try side(invocation))"
     }
 
     /// A test picture of the oracle's, read as the app reads a reference.
@@ -51,8 +50,8 @@ enum QwenImage21Stages {
 
     static let references = Stage(
         model: model, name: "references",
-        proves: "a reference picture as both encoders read it, from its file: the size, Pillow's Lanczos, the RGBA the VAE reads and the patches the vision tower reads — an opaque picture (the oracle's two) and one with transparency, at two sizes",
-        oracle: "tools/oracle/qwen-image-2.1.py references; references --side 443; text --edit 2 [--size R]; vae-encode [--size R]", weights: [],
+        proves: "a reference picture as both encoders read it, from its file: the size, Pillow's Lanczos, the RGBA the VAE reads and the patches the vision tower reads — an opaque picture (the oracle's two) and one with transparency, enlarged",
+        oracle: "tools/oracle/qwen-image-2.1.py references --side {size}; text --edit 2 --size {size}; vae-encode --size {size}", weights: [],
         rule: "bit for bit"
     ) { invocation in
         let r = try side(invocation)
@@ -77,14 +76,12 @@ enum QwenImage21Stages {
             try judge("picture \(i)", prepared, image: encoded.float32("image_\(i)"), patches: UnsafeBufferPointer(rebasing: all[at..<(at + count)]))
             at += count
         }
-        // The picture with transparency, at two sizes.
-        for side in [512, 443] {
-            let stem = "qwen21/goldens-qwen21-preprocess-alpha-\(side)"
-            let golden = try invocation.goldens.open(stem + ".safetensors")
-            guard let name = try invocation.goldens.manifest(stem)["image"] as? String else { throw Skip("\(golden.path): image missing") }
-            let prepared = QwenImage21References.prepared(try picture(name, invocation), resolution: side)
-            try judge("alpha \(side)", prepared, image: golden.float32("vae_image"), patches: golden.float32("pixel_values"))
-        }
+        // The picture with transparency, enlarged: Pillow premultiplies around its Lanczos.
+        let alpha = "qwen21/goldens-qwen21-preprocess-alpha-\(r)"
+        let golden = try invocation.goldens.open(alpha + ".safetensors")
+        guard let name = try invocation.goldens.manifest(alpha)["image"] as? String else { throw Skip("\(golden.path): image missing") }
+        let prepared = QwenImage21References.prepared(try picture(name, invocation), resolution: r)
+        try judge("alpha", prepared, image: golden.float32("vae_image"), patches: golden.float32("pixel_values"))
         return report
     }
 
@@ -94,7 +91,7 @@ enum QwenImage21Stages {
         model: model, name: "text",
         proves: "Qwen3-VL-8B reads the prompt: template and identifiers, then layers 0, 17 and 35 over the real tokens and prompt_embeds, the last layer's output without the system turn (with --edit N, N reference pictures read with it: their slots and three-axis positions, the vision tower's rows at the slots — layer 0's input —, its deepstack rows added after layers 0, 1 and 2)",
         options: ["--edit"], variants: edits,
-        oracle: "tools/oracle/qwen-image-2.1.py text [--edit N [--size R]]; text-bf16 [--edit N [--size R]]", weights: ["text encoder"],
+        oracle: "tools/oracle/qwen-image-2.1.py text [--edit N --size {size}]; text-bf16 [--edit N --size {size}]", weights: ["text encoder"],
         rule: "identifiers and positions bit for bit, the RoPE table within 1e-3; the rule against transformers in bf16"
     ) { invocation in
         let n = invocation.edit ?? 0
@@ -198,11 +195,7 @@ enum QwenImage21Stages {
         request.references = try (text["images"] as? [String] ?? []).map { try picture($0, invocation) }
         guard request.references.count == n else { throw Skip("the text golden names \(request.references.count) pictures for --edit \(n)") }
         let started = Date()
-        // The oracle's edit at 512 is under the app's floor (624×416 for 512 px a side at least): the family's render is
-        // called as the engine calls it, past the format's preflight alone, at every side.
-        let render = await n > 0
-            ? try Family.qwenImage21.traits.render(request, Admission.judge(request, chain: model.chain), [request.seed], model, nil) { _ in }[0]
-            : try Engine().render(request, model: model)
+        let render = try await Engine().render(request, model: model)
         try report.rendered(render, since: started, invocation, references: true)
         // The bf16 render's RGB, its RGBA's alpha dropped.
         let reference = half?.float32("image").map { Array($0.prefix($0.count / 4 * 3)) }

@@ -71,7 +71,7 @@ enum ZImageStages {
         model: model, name: "block",
         proves: "layer 0 alone, from the oracle's own input, at its 19 inner boundaries: modulation, norms, projections, QK-norm, attention, SwiGLU (with --variant compact, the Compact's int8 codes)",
         options: ["--map", "--variant"],
-        oracle: "tools/oracle/z-image.py dit --size {size}; block-bf16 --size {size}; with --variant compact, dit and w8a8 with --variant compact at 512", weights: ["DiT"],
+        oracle: "tools/oracle/z-image.py dit --size {size}; block-bf16 --size {size}; with --variant compact, dit and w8a8 with --variant compact --size {size}", weights: ["DiT"],
         rule: "the rule against diffusers' layer 0 in bf16 on the same input"
     ) { invocation in
         let compact = try invocation.compact()
@@ -121,9 +121,9 @@ enum ZImageStages {
         rule: "each change (with its factors less without) against the CPU's x · down · up: ≤ 4 · 2⁻⁸ in bf16, ≤ 4 · 2⁻¹¹ in f16 (the result's and the path's roundings, the change as large as the result); each product's input and each function with every factor zero the same bits as without; on the ANE, the adapted function against the GPU's ≤ 2 × the same without + 2⁻⁹"
     ) { invocation in
         let compact = try invocation.compact()
-        let report = Report(title: "\(model) block-lora\(compact ? " compact" : "")")
+        let report = Report(title: "\(model) block-lora\(compact ? " compact" : "") \(invocation.size)")
         let path = try invocation.ditMap(ditMap, compactMap, compact: compact)
-        let goldens = try invocation.goldens.open("goldens-dit-\(compact ? "compact-" : "")512.safetensors")
+        let goldens = try invocation.goldens.open("goldens-dit-\(compact ? "compact-" : "")\(invocation.size).safetensors")
         guard let x = goldens.float32("unified_in"), let adaln = goldens.float32("block_adaln_input"), let caps = goldens.entries["in_caps"],
               let latent = goldens.entries["in_latent"] else {
             throw Skip("\(goldens.path): the block's inputs are missing")
@@ -141,12 +141,12 @@ enum ZImageStages {
     static let dit = Stage(
         model: model, name: "dit",
         proves: "one evaluation of the DiT, latent to velocity: the embedders, refiners, 30 layers, head and unpatchify (with --variant compact, the Compact's int8 codes)",
-        sizes: ["1024", "512", "768x512", "832x1216"], options: ["--map", "--variant"],
-        oracle: "tools/oracle/z-image.py dit --size {size}; witness --size {size}; bf16 --size {size}; with --variant compact, dit, witness and w8a8 with --variant compact at 512",
+        sizes: ["1024", "832x1216"], options: ["--map", "--variant"],
+        oracle: "tools/oracle/z-image.py dit --size {size}; witness --size {size}; bf16 --size {size}; with --variant compact, dit, witness and w8a8 with --variant compact --size {size}",
         weights: ["DiT"], rule: "the rule against the fp64 witness, with diffusers in bf16 beside the oracle (the W8A8 run for a Compact); at h ≠ w, the orientation counter-test"
     ) { invocation in
         let compact = try invocation.compact()
-        // `goldens-dit-compact-512`, `witness-dit-f64-compact-512`: the variant before the size.
+        // `goldens-dit-compact-1024`, `witness-dit-f64-compact-1024`: the variant before the size.
         let stem = { (s: String) in "\(s)-\(compact ? "compact-" : "")\(invocation.size)" }
         let report = Report(title: "\(model) dit\(compact ? " compact" : "") \(invocation.size)", half: compact ? "W8A8" : "bf16")
         let path = try invocation.ditMap(ditMap, compactMap, compact: compact)
@@ -204,7 +204,7 @@ enum ZImageStages {
     }
 
     static let pace = Stage(
-        model: model, name: "pace", proves: Pace.proves + " (with --variant compact, the Compact's)", sizes: ["1024", "512"],
+        model: model, name: "pace", proves: Pace.proves + " (with --variant compact, the Compact's)", sizes: ["1024"],
         options: ["--renders", "--evaluations", "--map", "--variant", "--against"],
         oracle: nil, weights: ["DiT"], rule: Pace.rule
     ) { invocation in
@@ -228,7 +228,7 @@ enum ZImageStages {
     static let trajectory = Stage(
         model: model, name: "trajectory",
         proves: "the seed's noise bit for bit, the 8-step σ schedule, then each step's velocity from the reference's own latent at that step (the render's DiT session and its derivative, the velocity negated as the pipeline does)",
-        sizes: ["1024", "512"], options: ["--map"],
+        sizes: ["1024"], options: ["--map"],
         oracle: "tools/oracle/z-image.py trajectory --size {size}; trajectory-bf16 --size {size}; trajectory-witness --size {size} --step N for a step at its threshold", weights: ["DiT"],
         rule: "the noise and σ exact; each guided step by the rule against diffusers' same step in bf16, against its fp64 witness where one is written"
     ) { invocation in
@@ -300,7 +300,7 @@ enum ZImageStages {
     static let img2img = Stage(
         model: model, name: "img2img",
         proves: "an image to start from: Flux's encoder in bf16 on the oracle's picture (the posterior mean, shifted and scaled), the first step run at strength 0.6 and its σ, the starting latent σ·ε + (1 − σ)·z₀ from the reference's own z₀ and noise, then the app's render from the picture",
-        sizes: ["1024", "512"], options: ["--png"],
+        sizes: ["1024"], options: ["--png"],
         oracle: "tools/oracle/z-image.py text; img2img --size {size}; img2img-bf16 --size {size}", weights: ["text encoder", "DiT", "VAE"],
         rule: "z₀ per latent plane by the rule against diffusers encoding in bf16; the first step and σ exact; the starting latent bit for bit; the render finite, its PSNR against the reference's final latent decoded here said and not judged (a free loop in bf16)"
     ) { invocation in
@@ -328,7 +328,7 @@ enum ZImageStages {
     static let render = Stage(
         model: model, name: "render",
         proves: "the app's render (Engine.render: tokenizer, encoder, 8 Euler steps, decoder) from the reference prompt and seed: the reference's final latent and picture",
-        sizes: ["1024", "512"], options: ["--variant", "--png", "--f32"],
+        sizes: ["1024"], options: ["--variant", "--png", "--f32"],
         oracle: "tools/oracle/z-image.py trajectory --size {size}", weights: ["text encoder", "DiT", "VAE"],
         rule: "the same picture: PSNR past 25 dB against diffusers in fp32 (a bound written before the run, until a bf16 trajectory judges each step); with --variant compact, a finite picture, its PSNR said and not judged: the Compact is judged at the DiT"
     ) { invocation in
@@ -367,7 +367,7 @@ enum ZImageStages {
     static let renderLoRA = Stage(
         model: model, name: "render-lora",
         proves: "the app's render with a LoRA (--lora FILE, strength 1) from the reference prompt and seed: the LoRA reaches the picture",
-        sizes: ["1024", "512"], options: ["--variant", "--png", "--lora"],
+        sizes: ["1024"], options: ["--variant", "--png", "--lora"],
         oracle: "tools/oracle/z-image.py trajectory --size {size} (the prompt and seed only)", weights: ["text encoder", "DiT", "VAE", "the LoRA"],
         rule: "the picture finite, and apart from the same render without the LoRA: PSNR between them under 40 dB (a counter-test: a LoRA that reached nothing gives the same picture)"
     ) { invocation in

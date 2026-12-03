@@ -26,13 +26,8 @@ enum MemoryStages {
     /// The prompt of every memory check.
     static let prompt = "a lighthouse on a cliff at dusk, waves breaking on the rocks below, a warm light in its window"
 
-    /// **The sizes a render of `card` is checked at** (here and `prepared`): its first format, the size it renders, then
-    /// 512² where its family renders it — MiniMax-H3-Image draws nothing under 2048².
-    static func sizes(_ card: ModelCard) -> [String] {
-        let first = Stage.rendered(card.id)
-        let small = first != "512" && (try? Format.check(width: 512, height: 512, family: card.family)) != nil
-        return [first] + (small ? ["512"] : [])
-    }
+    /// **The size a render of `card` is checked at** (here and `prepared`): its first format, the size it renders.
+    static func sizes(_ card: ModelCard) -> [String] { [Stage.rendered(card.id)] }
 
     static func stage(_ card: ModelCard) -> Stage {
         Stage(

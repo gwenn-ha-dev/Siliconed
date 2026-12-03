@@ -136,7 +136,7 @@ enum H3ImageStages {
     static let dit = Stage(
         model: model, name: "dit",
         proves: "one evaluation of the Compact's DiT at σ = 1 (step 0, its head), boundary by boundary: the refined text, the image's embedding, block 0 inside out (attention, feed-forward), blocks 0, 1, 25 and 49, block 49's modulation rows, and the velocity per latent plane; at h ≠ w, the orientation counter-test",
-        sizes: ["2048", "512", "768x512", "1024"],
+        sizes: ["2048", "768x512"],
         oracle: "tools/oracle/h3-image.py dit --size {size}; dit-w8a8 --size {size}", weights: ["DiT"],
         rule: "the rule against diffusers in float32 on the dequantized int8 weights (the curve form's recipe, ComfyUI's), with the W8A8 run beside it; model_out per latent plane; at h ≠ w, the orientation counter-test"
     ) { invocation in
@@ -182,7 +182,7 @@ enum H3ImageStages {
     static let ditLoRA = Stage(
         model: model, name: "dit-lora",
         proves: "one evaluation of the Compact's DiT at σ = 1 (step 0, its head) under a user's LoRA read in its published file (the golden's: ai-toolkit's names, the blocks' and the refiner's four products, strength 1), the low-rank path beside each product: the refined text and the velocity per latent plane",
-        sizes: ["2048", "512"],
+        sizes: ["2048"],
         options: ["--lora"],
         oracle: "tools/oracle/h3-image.py dit --size {size} (the reference without the LoRA, said beside); under it, dit-lora --lora FILE --size {size} (h3-image/goldens-h3-image-dit-lora-user-{size}, whose manifest names the LoRA's file) and dit-lora-w8a8 --lora FILE --size {size} (its bar)",
         weights: ["DiT", "the LoRA"],
@@ -238,7 +238,7 @@ enum H3ImageStages {
     static let trajectory = Stage(
         model: model, name: "trajectory",
         proves: "the seed's noise bit for bit, the six σ of the published schedule (each through its float32 timestep and back, the pipeline's), then each step's velocity from the reference's own latent at that step, its PDD head",
-        sizes: ["2048", "512"],
+        sizes: ["2048"],
         oracle: "tools/oracle/h3-image.py trajectory --size {size}; trajectory-w8a8 --size {size}", weights: ["DiT"],
         rule: "the noise and σ exact; each step's velocity per latent plane by the rule against diffusers' same step in float32 on the dequantized int8 weights, the W8A8 run beside it"
     ) { invocation in
@@ -276,7 +276,7 @@ enum H3ImageStages {
     /// The DiT as a render opens it, alone, at the family's smallest canvas (2048², `min_generation_area`): the refiner
     /// on seeded rows of 48 tokens (a palier of 512), then the evaluations, each the step its index says (`e mod 6`).
     static let pace = Stage(
-        model: model, name: "pace", proves: Pace.proves, sizes: ["2048", "512"], options: ["--renders", "--evaluations", "--against"],
+        model: model, name: "pace", proves: Pace.proves, sizes: ["2048"], options: ["--renders", "--evaluations", "--against"],
         oracle: nil, weights: ["DiT"], rule: Pace.rule
     ) { invocation in
         let path = try MapCheck.use(Library.processWide.map(Family.h3Image.ditMap(.compact)), golden: .eightBit)
@@ -299,7 +299,7 @@ enum H3ImageStages {
     static let vae = Stage(
         model: model, name: "vae",
         proves: "the VAE's ViT decoder tiled as published (tiles of 256 px, overlaps of at least 64 blended linearly, the RoPE relative to the tile) on the 512² trajectory's final latent repeated over the size's grid: the picture in [0, 1] before the 8-bit truncation, plane by plane; at h ≠ w, the orientation counter-test",
-        sizes: ["2048", "512", "768x512"],
+        sizes: ["2048", "768x512"],
         oracle: "tools/oracle/h3-image.py vae --size {size}; vae-witness --size {size}; vae-bf16 --size {size}", weights: ["VAE"],
         rule: "per plane, at the fp64 witness: no further from it than diffusers decoding in bf16, + 25 %; at h ≠ w, the transposed picture must deviate"
     ) { invocation in
@@ -465,7 +465,7 @@ enum H3ImageStages {
     static let ditEdit = Stage(
         model: model, name: "dit-edit",
         proves: "an edit's evaluation of the Compact's DiT at σ = 1 (step 0, its head): the request's generator drawn in diffusers' order (each reference's posterior, then the image's noise, then each reference's), the references noised to 0.999 and held as the condition stream (the table's image rows at 0.999), a clock slot and a grid of its own each, the text's vision blocks tagged image; the refined text, the embedding of every image row, block 0 inside out, blocks 0, 1, 25, 49, block 49's modulation rows (the references' too), the generated rows' velocity per latent plane",
-        sizes: ["2048", "512"],
+        sizes: ["2048"],
         oracle: "tools/oracle/h3-image.py dit-edit --size {size}; dit-edit-w8a8 --size {size}", weights: ["DiT"],
         rule: "the image's and the references' noise and the noised references to the bit (drawn after the posteriors: their order and their generator), the positions to the bit, the posterior samples per value (their exp is torch's); the rest by the rule against diffusers in float32 on the dequantized int8 weights, with the W8A8 run on the same inputs beside it (the dit stage's)"
     ) { invocation in
