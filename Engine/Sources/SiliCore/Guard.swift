@@ -84,26 +84,32 @@ extension Aicode.Block {
 
     private func minimum(_ each: [Int]) -> Int { each.dropFirst().reduce(each[0]) { elementwise("minimum", $0, $1) } }
 
+    /// **Where a gated SiLU's sigmoid reads the true gate**: sigmoid(16) is 1 in f16; below, the sigmoid multiplies the gate's
+    /// unclipped unit, so it must reach 0 there, not sigmoid(−16) ≈ 1.1 · 10⁻⁷ — that floor times a gate of −79 and an up of
+    /// 255 gave −2.2 · 10⁻³ for 10⁻³², a channel whose gate is always that low 4.7 times its own norm away.
+    /// sigmoid(−32) ≈ 1.3 · 10⁻¹⁴ is 0 in f16 even times both units (under 2⁵ each), and exp(32) holds in f32.
+    private static let gateBounds = (lower: -32.0, upper: 16.0)
+
     /// **A gated SiLU of two products kept under one factor** (SwiGLU): `gate` and `up` `[rows, n]` f16, the results of
     /// products whose input was kept under F `[rows, 1]` f32. SiLU(g F) · u F = F² g₁ g₃ · (g/g₁) sigmoid(g F) (u/g₃), g
     /// and u each brought under 2⁵ so that their product holds under 2¹⁰, the sigmoid reading the true value clipped to
-    /// ±16 (sigmoid(16) is 1 in f16). `entering` brings that product under what reads it (its rotation, the next product's target) and returns
+    /// [−32, 16] (`gateBounds`). `entering` brings that product under what reads it (its rotation, the next product's target) and returns
     /// its unit and factor g₄; the result is that unit, under F² g₁ g₃ g₄ — powers of two, so their product is exact.
     public func gatedSiLU(_ gate: Int, _ up: Int, factor f: Int, entering: (Int) -> (unit: Int, factor: Int)) -> (unit: Int, factor: Int) {
         let five = scalar(5, .f32)
         let (u1, g1) = ranged(gate, under: five), (u3, g3) = ranged(up, under: five)
-        let z = scale("minimum", scale("maximum", binary(.mul, gate, cast(f, to: .f16)), -16), 16)
+        let z = scale("minimum", scale("maximum", binary(.mul, gate, cast(f, to: .f16)), Self.gateBounds.lower), Self.gateBounds.upper)
         let (h, g4) = entering(binary(.mul, binary(.mul, u1, sigmoid(z)), u3))
         return (h, binary(.mul, binary(.mul, binary(.mul, f, f), binary(.mul, g1, g3)), g4))
     }
 
     /// **The same in f16 alone**, for a function the ANE takes: `gate` and `up` `[1, rows, n]` f16 under F `[1, rows, 1]`
     /// f16 (`ranged16`'s), each brought under 2⁵ (`ranged16`, g₁ and g₃), the sigmoid reading the true value clipped to
-    /// ±16. The product (g/g₁) sigmoid(g F) (u/g₃), under 2¹⁰, is the true value over F² g₁ g₃: the factors are left to the
+    /// [−32, 16] (`gateBounds`). The product (g/g₁) sigmoid(g F) (u/g₃), under 2¹⁰, is the true value over F² g₁ g₃: the factors are left to the
     /// caller, which multiplies them where its update needs them (a norm's, a residual's, in its own order).
     public func gatedSiLU16(_ gate: Int, _ up: Int, factor f: Int) -> (value: Int, gate: Int, up: Int) {
         let (u1, g1) = ranged16(gate, under: 5), (u3, g3) = ranged16(up, under: 5)
-        let z = scale("minimum", scale("maximum", binary(.mul, gate, f), -16), 16)
+        let z = scale("minimum", scale("maximum", binary(.mul, gate, f), Self.gateBounds.lower), Self.gateBounds.upper)
         return (binary(.mul, binary(.mul, u1, sigmoid(z)), u3), g1, g3)
     }
 
