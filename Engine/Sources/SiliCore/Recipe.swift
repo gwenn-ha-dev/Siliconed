@@ -53,6 +53,11 @@ public enum Recipe: Equatable, Sendable {
     /// input of w₁ crushed under f16's subnormals, the update 0.24 from the CPU's —, while the same `target16` alone, of the
     /// same scales, was right on both units; given as an argument, the ANE's function is within the GPU's.
     case target([String])
+    /// bf16 `[out, in]` as `[in + 2, out]`, the two rows past the inputs the bias of key `bias` (`[out]`, f32 or bf16) as
+    /// bf16's head and rest, hi = bf16(b) and lo = bf16(b − hi): the weight of a product in bf16 whose bias its sum takes,
+    /// one rounding (`Aicode.Flow.products`), x read with two columns of ones. A bias in bf16 is its head alone, lo zero;
+    /// one in f32 enters the sum within 2⁻¹⁶ of itself, not rounded to bf16 (`Block.recipe`'s rule for the file's f32).
+    case bfloatBiased(String)
     /// The bf16 path's: bf16 as it lies (an f32 rounded to nearest even once, `SafeTensors.readBFloat16`), its shape kept;
     /// the tensors of `joined` after `key`'s, side by side along the first axis — a fused product's parts `[out, in]`
     /// laid one after the other as the file lays each: one read after the other, no staging.

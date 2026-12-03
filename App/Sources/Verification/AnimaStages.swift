@@ -105,7 +105,7 @@ enum AnimaStages {
             return dit.tapped
         }()
         for name in AnimaCosmosDiT.BlockTap.allCases.map(\.rawValue) {
-            report.add(goldens, name, tapped[name], half: half.float32(name).map(Array.init), columns: AnimaFunction.d)
+            report.add(goldens, name, tapped[name], half: half.float32(name).map(Array.init), columns: AnimaBlock.d)
         }
         return report
     }
@@ -134,7 +134,7 @@ enum AnimaStages {
               let sigma = goldens.float32("timestep") else {
             throw Skip("\(goldens.path): the evaluation's inputs are missing")
         }
-        let (h, w, rows, d) = (latentEntry.shape[1], latentEntry.shape[2], contextEntry.shape[0], AnimaFunction.d)
+        let (h, w, rows, d) = (latentEntry.shape[1], latentEntry.shape[2], contextEntry.shape[0], AnimaBlock.d)
         let geometry = AnimaEvaluation.Geometry(height: h, width: w, context: rows)
         let (velocity, tapped) = try await {
             let dit = try await AnimaEvaluation.open(path, geometry: geometry, taps: true, budget: MemoryBudget.machineCeiling())
@@ -144,8 +144,8 @@ enum AnimaStages {
             // The bf16 reference is told its timestep in bf16 (`timestep.to(half)`).
             let v = try await dit.evaluate(Array(latent), time: BFloat.round(sigma[0]), taps: Set(AnimaCosmosDiT.Tap.blocks.keys))
             var tapped = dit.tapped
-            tapped["temb"] = await dit.read("temb", count: 3 * d, as: .float32)
-            tapped["embedded_timestep"] = await dit.read("embedded", count: d, as: .float32)
+            tapped["temb"] = await dit.values(tensor: "temb", count: 3 * d)
+            tapped["embedded_timestep"] = await dit.values(tensor: "embedded", count: d)
             return (v, tapped)
         }()
         let widths: [String: Int] = ["temb": 3 * d, "embedded_timestep": d]
@@ -158,7 +158,7 @@ enum AnimaStages {
         if let expected = goldens.float32("model_out") {
             if let exact = witness?.float32("model_out") {
                 report.add(Judge.planes("model_out per plane", engine: velocity, oracle: expected, witness: exact,
-                                        reference: half.float32("model_out").map(Array.init), planes: AnimaFunction.channels))
+                                        reference: half.float32("model_out").map(Array.init), planes: AnimaBlock.channels))
             } else {
                 report.add(goldens, "model_out", velocity, half: half.float32("model_out").map(Array.init), columns: h * w)
             }
@@ -176,14 +176,14 @@ enum AnimaStages {
         let compact = try invocation.compact()
         let path = try invocation.ditMap(ditMap, compactMap, compact: compact)
         let (h, w) = (invocation.height / LatentSpace.qwenImage.factor, invocation.width / LatentSpace.qwenImage.factor), rows = 512
-        let context = HostTensor([rows, AnimaFunction.textDim], floats: Pace.noise(rows * AnimaFunction.textDim, seed: 1))
+        let context = HostTensor([rows, AnimaBlock.textDim], floats: Pace.noise(rows * AnimaBlock.textDim, seed: 1))
         return try await Pace.run(invocation, title: "\(model) pace\(compact ? " compact" : "") \(invocation.size)") {
             let d = try await AnimaRender.Denoiser(map: path, latentHeight: h, latentWidth: w, textLength: rows)
             print("\(model) pace: " + d.described)
             try await d.give(context)
             return d
         } evaluate: { d, e, time in
-            try await d.velocity(Pace.noise(AnimaFunction.channels * h * w, seed: UInt64(e + 2)), time: time)
+            try await d.velocity(Pace.noise(AnimaBlock.channels * h * w, seed: UInt64(e + 2)), time: time)
         }
     }
 
@@ -345,10 +345,10 @@ enum AnimaStages {
             return (v, dit.tapped)
         }()
         for name in AnimaCosmosDiT.Tap.blocks.sorted(by: { $0.key < $1.key }).map(\.value.rawValue) {
-            report.add(goldens, name, tapped[name], half: half.float32(name).map(Array.init), columns: AnimaFunction.d)
+            report.add(goldens, name, tapped[name], half: half.float32(name).map(Array.init), columns: AnimaBlock.d)
         }
         report.add(Judge.planes("model_out per plane", engine: velocity, oracle: expected, witness: witness?.float32("model_out"),
-                                reference: half.float32("model_out").map(Array.init), planes: AnimaFunction.channels))
+                                reference: half.float32("model_out").map(Array.init), planes: AnimaBlock.channels))
         return report
     }
 }

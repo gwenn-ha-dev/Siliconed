@@ -19,13 +19,6 @@ extension AnimaEvaluation {
                            "cq": "cross_attn.q_proj", "ck": "cross_attn.k_proj", "cv": "cross_attn.v_proj", "co": "cross_attn.output_proj",
                            "m1": "mlp.layer1", "m2": "mlp.layer2"]
 
-    /// Block i's function of `kind`: its own products on codes.
-    static func function(_ kind: AnimaFunction.Kind, _ path: Path, block q: Set<String>, context: Int = 0,
-                         ranks: [String: Int] = [:]) -> AnimaFunction {
-        let own = q.intersection(AnimaFunction.products(kind)), adapted = AnimaFunction.adapted(kind)
-        return AnimaFunction(kind: kind, path: path, quantized: own, context: context, ranks: ranks.filter { adapted.contains($0.key) })
-    }
-
     // MARK: - The LoRAs
 
     /// The modules a LoRA adapts in a block, by their arguments' names: its products and its modulation's.
@@ -33,123 +26,91 @@ extension AnimaEvaluation {
                                            "ca1": "adaln_modulation_cross_attn.1", "ca2": "adaln_modulation_cross_attn.2",
                                            "ml1": "adaln_modulation_mlp.1", "ml2": "adaln_modulation_mlp.2"]) { a, _ in a }
 
+    /// An adapted product's `[in, out]`, by its argument's name.
+    static func dims(_ name: String) -> (inn: Int, out: Int) {
+        let (d, low) = (AnimaBlock.d, AnimaBlock.low)
+        switch name {
+        case "ck", "cv": return (AnimaBlock.textDim, d)
+        case "m1": return (d, AnimaBlock.hidden)
+        case "m2": return (AnimaBlock.hidden, d)
+        case "sa1", "ca1", "ml1": return (d, low)
+        case "sa2", "ca2", "ml2": return (low, 3 * d)
+        default: return (d, d)
+        }
+    }
+
     /// Block i's adapted products, as the LoRAs read them (the module's name, without `.weight`).
     static func loraProducts(block i: Int) -> [LoRAProduct] {
         adapted.sorted { $0.key < $1.key }.map { name, module in
-            let (inn, out) = AnimaFunction.dims(name)
+            let (inn, out) = dims(name)
             return LoRAProduct(name: name, key: "blocks.\(i).\(module)", inn: inn, out: out)
         }
     }
 
-    /// Each adapted product's rank in the functions: the same in every block (`LoRAStack.rank`), none where nothing lands.
+    /// Each adapted product's rank: the same in every block (`LoRAStack.rank`), none where nothing lands.
     static func ranks(_ loras: LoRAStack) -> [String: Int] { loras.ranks(blocks.indices.flatMap { loraProducts(block: $0) }, on: .anima) }
-
-    static func factorElement(_ path: Path) -> NDArray.ScalarType { path == .bf16 ? .bfloat16 : .float16 }
 
     // MARK: - The weights
 
-    /// A product's entry: the codes (`<key>.weight`, `.weight_scale`), or the float weight transposed in the path's element.
-    private static func product(_ name: String, _ key: String, _ path: Path, quantized: Bool) -> Weights.Entry {
-        if quantized { return (name, key, .codes) }
-        return path == .bf16 ? (name, key + ".weight", .bfloatTransposed) : (name, key + ".weight", .halfTransposed)
-    }
-
-    private static func gain(_ name: String, _ key: String, _ path: Path) -> Weights.Entry {
-        (name, key, path == .bf16 ? .bfloat16(joined: []) : .half)
-    }
-
-    /// **Block i's weights**: its modulation's, which its edge reads; its products' and its heads' gains by their file's
-    /// keys, whose recipes the steps tell the engine by their use (`Recipe.used`): a product's on the file's codes or in
-    /// the GPU's format, a gain's in it, the targets of the products of one input under the guard.
+    /// **Block i's weights** by their file's keys, whose recipes its steps and its modulation's edge tell the engine by
+    /// their use (`Recipe.used`): a product's on the file's codes or in the GPU's format, a gain's in it, the targets of
+    /// the products of one input under the guard.
     static func entries(block i: Int) -> [Weights.Entry] {
         let p = "blocks.\(i)."
-        return modulationEntries(block: i) + ["q", "k", "v", "o", "cq", "co", "m1", "m2"].map { ($0, p + products[$0]! + ".weight", .used) }
+        return ["q", "k", "v", "o", "cq", "co", "m1", "m2", "sa1", "sa2", "ca1", "ca2", "ml1", "ml2"].map { ($0, p + adapted[$0]! + ".weight", .used) }
             + [("q_norm", p + "self_attn.q_norm.weight", .used), ("k_norm", p + "self_attn.k_norm.weight", .used),
                ("cq_norm", p + "cross_attn.q_norm.weight", .used)]
     }
 
-    /// Block i's modulation, bf16 on both paths: the one-row function widens it.
-    static func modulationEntries(block i: Int) -> [Weights.Entry] {
-        var all: [Weights.Entry] = []
-        for (name, key) in [("sa", "adaln_modulation_self_attn"), ("ca", "adaln_modulation_cross_attn"), ("ml", "adaln_modulation_mlp")] {
-            let k: String = "blocks.\(i)." + key
-            all.append((name + "1", k + ".1.weight", .bfloatTransposed))
-            all.append((name + "2", k + ".2.weight", .bfloatTransposed))
-        }
-        return all
-    }
-
-    /// Block i's cross keys' and values' products, read once a prompt: held, whatever B.
-    static func contextEntries(block i: Int, _ path: Path, quantized q: Set<String>) -> [Weights.Entry] {
+    /// Block i's cross keys' and values' products and the keys' gain, which its context's edge reads once a prompt: held,
+    /// whatever B (`Block.Group.held`), by their use.
+    static func contextEntries(block i: Int) -> [Weights.Entry] {
         let p = "blocks.\(i).cross_attn."
-        return [product("ck", p + "k_proj", path, quantized: q.contains("ck")), product("cv", p + "v_proj", path, quantized: q.contains("cv")),
-                gain("ck_norm", p + "k_norm.weight", path)]
+        return [("ck", p + "k_proj.weight", .used), ("cv", p + "v_proj.weight", .used), ("ck_norm", p + "k_norm.weight", .used)]
     }
 
-    /// The time path's, the embedder's and the final layer's.
-    static func others(_ path: Path) -> [Weights.Entry] {
-        [("t1", "t_embedder.1.linear_1.weight", .bfloatTransposed), ("t2", "t_embedder.1.linear_2.weight", .bfloatTransposed),
-         ("t_norm", "t_embedding_norm.weight", .bfloat16(joined: [])), ("f1", "final_layer.adaln_modulation.1.weight", .bfloatTransposed),
-         ("f2", "final_layer.adaln_modulation.2.weight", .bfloatTransposed),
-         product("xe", "x_embedder.proj.1", path, quantized: false), product("fl", "final_layer.linear", path, quantized: false)]
-    }
+    /// The edges' weights, resident: the time path's, the embedder's, the final layer's, by their use.
+    static let others: [Weights.Entry] = [
+        ("t1", "t_embedder.1.linear_1.weight", .used), ("t2", "t_embedder.1.linear_2.weight", .used), ("t_norm", "t_embedding_norm.weight", .used),
+        ("f1", "final_layer.adaln_modulation.1.weight", .used), ("f2", "final_layer.adaln_modulation.2.weight", .used),
+        ("xe", "x_embedder.proj.1.weight", .used), ("fl", "final_layer.linear.weight", .used),
+    ]
 
     // MARK: - The declaration
 
-    /// The form of a block whose products on codes are `q` (the cross keys' and values' apart: the context's edge).
-    static func form(_ q: Set<String>) -> String {
-        let own = q.subtracting(["ck", "cv"]).sorted()
-        return "block" + (own.isEmpty ? "" : "-" + own.joined(separator: "+"))
-    }
-
-    /// The context's edge of a block whose products on codes are `q`.
-    static func contextEdge(_ q: Set<String>) -> String {
-        let own = q.intersection(["ck", "cv"]).sorted()
-        return "context" + (own.isEmpty ? "" : "-" + own.joined(separator: "+"))
-    }
+    /// The form of a block whose products on codes are `q`.
+    static func form(_ q: Set<String>) -> String { "block" + (q.isEmpty ? "" : "-" + q.sorted().joined(separator: "+")) }
 
     /// **The DiT's declaration**: its per-row tensors (the steps' values, whose element and factors the engine tells from
-    /// the steps — the stream's `x_factor` the edges read under the guard —; the RoPE tables; under the guard the edges'
-    /// f32 factors `f`; block 0's branches under taps), its other tensors (each block's cross keys and values its own), the
-    /// edges' weights read once, a group a block (its context products held), a form of Flow steps (`AnimaBlock`) a set of
-    /// products on codes, the image's pass; its Flow steps in the GPU's format the engine fixed (`Arithmetic.format`).
+    /// the steps; the RoPE tables; block 0's branches under taps), its tensors (the steps' values: the time's, the
+    /// modulation's rows, the masks, the context, each block's cross keys and values its own; the loop's in f32), the
+    /// edges' weights resident, a group a block (its context's products held), a form of Flow steps (`AnimaBlock`) a set
+    /// of products on codes, the image's pass, the edges (`AnimaBlock.edges`); its steps in the GPU's format the engine
+    /// fixed (`Arithmetic.format`).
     static func declaration(_ g: Geometry, _ arithmetic: Arithmetic, quantized: [Set<String>], taps: Bool, ranks: [String: Int]) -> Block.Declaration {
-        let path = Self.path(arithmetic)
-        let (k, c, e) = (g.keys, g.context, factorElement(path)), (bytes, gainRow) = (Layout.element(e), AnimaFunction.gainRow)
+        let (k, c) = (g.keys, g.context)
         var n = Block.Declaration("Anima's DiT (\(arithmetic), \(g.height)×\(g.width), \(k) keys)", rows: k)
         n.emission = arithmetic.format.emission
         n.perRow = [.values("x", width: d, next: "y")] + ["q", "k", "qh", "kh", "vh", "attended", "mid", "mid2", "cqh"].map { .values($0, width: d) }
             + [.init("cos", width: hd / 2, .float32), .init("sin", width: hd / 2, .float32)]
-        // The edges' stream of factors in f32 under the guard (`AnimaEvaluation.halve`).
-        if path == .f16 { n.perRow.append(.init("f", width: 1, .float32, next: "f_next")) }
         if taps { n.perRow += ["attn1", "attn2", "ff"].map { .init($0, width: d, .float32) } }
         n.tapped = taps
-        let latent = AnimaFunction.channels * g.height * g.width * 4
-        var t: [(String, Int)] = [("latent", latent), ("t_freq", d * 4), ("temb", 3 * d * 4), ("embedded", d * 4), ("final", 2 * gainRow * bytes),
-                                  ("mask", k * bytes), ("context", c * AnimaFunction.textDim * bytes), ("ctx_mask", c * bytes)]
-        t += (1...3).flatMap { k in ["shift", "scale", "gate"].map { ("\($0)\(k)", d * bytes) } }
-        t += blocks.flatMap { b in ["ctx_k", "ctx_v"].map { ("\(b).\($0)", c * d * bytes) } }
-        n.tensors = t.map { SiliCore.Stage.Tensor($0.0, bytes: $0.1) } + [SiliCore.Stage.Tensor("velocity", bytes: latent, .apart)]
-            + blocks.indices.flatMap { LoRAStack.tensors(loraProducts(block: $0), ranks: ranks, element: e, prefix: "\(block($0)).") }
-        n.residents = others(path)
-        n.groups = blocks.indices.map { i in
-            Block.Group(block(i), form: form(quantized[i]), weights: entries(block: i),
-                        held: contextEntries(block: i, path, quantized: quantized[i]))
-        }
+        let latent = AnimaBlock.channels * g.height * g.width * 4
+        let values = [("temb", 3 * d), ("embedded", d), ("final_shift", d), ("final_scale", d), ("mask", k), ("context", c * AnimaBlock.textDim), ("ctx_mask", c)]
+            + (1...3).flatMap { k in ["shift", "scale", "gate"].map { ("\($0)\(k)", d) } }
+            + blocks.flatMap { b in ["ctx_k", "ctx_v"].map { ("\(b).\($0)", c * d) } }
+        n.tensors = values.map { SiliCore.Stage.Tensor.values($0.0, count: $0.1) }
+            + [SiliCore.Stage.Tensor("latent", bytes: latent), SiliCore.Stage.Tensor("t_freq", bytes: d * 4), SiliCore.Stage.Tensor("velocity", bytes: latent, .apart)]
+            + blocks.indices.flatMap { LoRAStack.tensors(loraProducts(block: $0), ranks: ranks, element: arithmetic.element, prefix: "\(block($0)).") }
+        n.residents = others
+        n.groups = blocks.indices.map { i in Block.Group(block(i), form: form(quantized[i]), weights: entries(block: i), held: contextEntries(block: i)) }
         n.cycle = blocks
         // A form a set of products on codes: the steps without products (heads, attention, cross) the same module in
         // each, so the same compiled function (`Functions.name`: the module's digest).
-        for name in Set(n.groups.map(\.form)).sorted() {
-            n.forms.append(Block.Form(name, steps: AnimaBlock.steps(keys: k, context: c, taps: taps)))
-        }
+        let forms = Set(n.groups.map(\.form)).sorted()
+        n.forms = forms.map { Block.Form($0, steps: AnimaBlock.steps(keys: k, context: c, taps: taps)) }
         n.passes = [Block.Pass("image", rows: 0..<g.tokens, shareable: 0..<g.tokens)]
-        n.edges["time"] = { _ in AnimaFunction(kind: .time, path: path).module() }
-        n.edges["modulation"] = { b in function(.modulation, path, block: [], ranks: ranks).module() }
-        n.edges["embed"] = { _ in AnimaFunction(kind: .embed, path: path, rows: g.tokens, height: g.height, width: g.width).module() }
-        n.edges["final"] = { _ in AnimaFunction(kind: .final, path: path, rows: g.tokens, height: g.height, width: g.width).module() }
-        for q in Set(quantized.map { $0.intersection(["ck", "cv"]) }) {
-            n.edges[contextEdge(q)] = { b in function(.context, path, block: q, context: c, ranks: ranks).module() }
-        }
+        n.flowEdges = AnimaBlock.edges(g, forms: forms)
         return n
     }
 }

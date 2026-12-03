@@ -121,6 +121,24 @@ import Testing
         #expect(r.resolve("emb", input: true, group: other, pass: nil, step: nil, call: [:]) == .weight("emb"))
     }
 
+    /// **A factor follows its rows** where a pass binds them elsewhere: a form's functions, made on the first pass, read
+    /// `m` and its factor `m_factor`; the other pass binds `m` to `m2`, and with it `m2_factor`. Where nothing moves the
+    /// rows, the factor is its own; one bound by its own name stays so bound.
+    @Test func aFactorFollowsItsRowsWhereAPassBindsThem() {
+        var d = Self.declaration
+        d.perRow += [.init("m", width: 4, .float16, factor: "m_factor"), .init("m_factor", width: 1, .float16),
+                     .init("m2", width: 4, .float16, factor: "m2_factor"), .init("m2_factor", width: 1, .float16)]
+        d.passes[1].bind["m"] = .rows("m2")
+        let r = Block.Resolver(d, forms: ["s": d.forms[0]], weights: ["L": ["w", "qkv"], "": ["emb"]])
+        func factor(_ pass: Block.Pass, call: [String: Block.Bind] = [:]) -> Block.Target {
+            r.resolve("m_factor", input: true, group: d.groups[0], pass: pass, step: d.forms[0].steps[2], call: call)
+        }
+        #expect(factor(d.passes[0]) == .rows("m_factor", next: false, whole: false))
+        #expect(factor(d.passes[1]) == .rows("m2_factor", next: false, whole: false))
+        #expect(factor(d.passes[1], call: ["m_factor": .rows("m_factor")]) == .rows("m_factor", next: false, whole: false))
+        #expect(r.resolve("x_factor", input: true, group: d.groups[0], pass: d.passes[1], step: nil, call: [:]) == .rows("x_factor", next: false, whole: false))
+    }
+
     /// The ring's slots lay out as most groups do, the first such in the loop's order: two groups of float weights
     /// before twenty of codes keep the slots the codes'.
     @Test func theSlotsAreTheCommonestLayout() {

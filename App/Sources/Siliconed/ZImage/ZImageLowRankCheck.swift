@@ -10,15 +10,15 @@ import SiliCore
 /// its result without, against the CPU's `x · down · up` on the same input and the factors as the step read them. The
 /// factors scaled by a power of two for a change as large as the product's result: the bound then reads the arithmetic
 /// of the path, not its size. The steps those of the GPU's format the engine fixes for the map (`Arithmetic.taken`):
-/// the modulation (an edge), pre, out and ffn (`ZImageBlock`), in the file's format or f16 under the guard.
+/// the modulation (an edge), pre, out and ffn (`ZImageBlock`), in the file's format or in f16.
 ///
-/// Every run is the GPU's alone, tapped (`Part.tapped`), but the ANE's: under `--neural-engine on` under the guard, the
+/// Every run is the GPU's alone, tapped (`Part.tapped`), but the ANE's: under `--neural-engine on` in f16, the
 /// render's layer (`Part.layer`) with the ANE's share told (its first 512 rows), as a render gives it its rows — pre,
 /// out and ffn on the ANE's own products, each against the GPU's on the same rows, with every product adapted and
 /// without. Their inputs are the layer's chain: pre's the stream, out's and ffn's what the ANE's steps before them gave.
 /// In the file's format a low-rank path leaves the ANE no rows (`Block.Declaration.beside`).
 ///
-/// Without a LoRA: each step with every factor zero gives the bits of the step of no factor.
+/// Without a LoRA: each step with every factor zero gives the values of the step of no factor, to the bit.
 package enum ZImageLowRankCheck {
     typealias Tap = ZImageDiT.BlockTap
 
@@ -98,14 +98,15 @@ package enum ZImageLowRankCheck {
     /// One arithmetic's stages and their runs.
     struct Session {
         let device: MTLDevice, file: SafeTensors, arithmetic: Arithmetic, g: ZImageTransformer.Geometry
-        let form: ZImageFunctions.Form
         let x: [Float], adaln: [Float]
+        /// adaln as the block holds it, what the modulation's product reads.
+        let held: UnsafeMutableBufferPointer<Float>
         /// The seeded factors, `[r, in]` and `[out, r]`.
         let down: UnsafeMutableBufferPointer<Float>, up: UnsafeMutableBufferPointer<Float>
         /// The boundaries of the run with every factor zero (`base`) and of the run with one product's (`lora`).
         let base: [Tap: UnsafeMutableBufferPointer<Float>], lora: [Tap: UnsafeMutableBufferPointer<Float>]
-        /// Each step's outputs, the step of no factor's (`plain`) and with every factor zero (`zero`).
-        let plain: [String: UnsafeMutableRawBufferPointer], zero: [String: UnsafeMutableRawBufferPointer]
+        /// Each step's outputs, true values: the step of no factor's (`plain`) and with every factor zero (`zero`).
+        let plain: [String: UnsafeMutableBufferPointer<Float>], zero: [String: UnsafeMutableBufferPointer<Float>]
         /// Each product's factors as the check wrote them, for the ANE's runs.
         let written: [String: (down: UnsafeMutableRawBufferPointer, up: UnsafeMutableRawBufferPointer)]
         /// pre's, out's and ffn's results on the ANE's rows, true values: the GPU's and the ANE's, without and with the factors.
@@ -114,47 +115,45 @@ package enum ZImageLowRankCheck {
         var cases: [Case] { ZImageLowRankCheck.cases }
         /// The steps a LoRA adapts, the render's.
         var functions: [String] { ["modulation", "pre", "out", "ffn"] }
-        var element: NDArray.ScalarType { form == .bf16 ? .bfloat16 : .float16 }
-        var bar: Double { form == .bf16 ? 4 * 0x1p-8 : 4 * 0x1p-11 }
-        /// The ANE's runs: the render's only under the switch, under the guard (a low-rank path leaves the ANE none beside
-        /// the file's format).
-        var neural: Bool { form == .shared && CoreAI.neuralEngineInForce }
+        /// The factors' element, the stream's.
+        var element: NDArray.ScalarType { arithmetic.element }
+        var bar: Double { element == .bfloat16 ? 4 * 0x1p-8 : 4 * 0x1p-11 }
+        /// The ANE's runs: the render's only under the switch, in f16 (a low-rank path leaves the ANE none beside the
+        /// file's format).
+        var neural: Bool { Self.neural(arithmetic) }
+        static func neural(_ a: Arithmetic) -> Bool { a.format == .f16 && CoreAI.neuralEngineInForce }
+        /// The format, as a result names it.
+        var format: String { "\(arithmetic.format)" }
 
         init(_ device: MTLDevice, _ file: SafeTensors, _ arithmetic: Arithmetic, _ g: ZImageTransformer.Geometry, x: [Float], adaln: [Float], kept: Kept) {
             (self.device, self.file, self.arithmetic, self.g, self.x, self.adaln) = (device, file, arithmetic, g, x, adaln)
-            form = ZImageFunctions.Form(arithmetic)
+            held = kept.floats(adaln.count)
             let largest = shapes.values.map { max($0.inn, $0.out) }.max()!
             (down, up) = (kept.floats(rank * largest), kept.floats(rank * largest))
-            let form = form, cases = ZImageLowRankCheck.cases
+            let cases = ZImageLowRankCheck.cases
             let tapped = Set(cases.flatMap { ($0.input.map { [$0] } ?? []) + $0.output })
             base = Dictionary(uniqueKeysWithValues: tapped.map { ($0, kept.floats(count($0))) })
             lora = Dictionary(uniqueKeysWithValues: tapped.map { ($0, kept.floats(count($0))) })
-            let outputs = Self.outputs(form, rows: g.sequence)
-            plain = outputs.mapValues { kept.bytes($0.bytes) }
-            zero = outputs.mapValues { kept.bytes($0.bytes) }
-            let element = form == .bf16 ? NDArray.ScalarType.bfloat16 : .float16
+            let outputs = Self.outputs(rows: g.sequence)
+            plain = outputs.mapValues { kept.floats($0.count) }
+            zero = outputs.mapValues { kept.floats($0.count) }
+            let element = arithmetic.element
             written = shapes.mapValues { s in
                 let b = LowRank.bytes(inn: s.inn, out: s.out, rank: rank, element: element)
                 return (down: kept.bytes(b.down), up: kept.bytes(b.up))
             }
-            let neural = form == .shared && CoreAI.neuralEngineInForce
-            units = neural ? Dictionary(uniqueKeysWithValues: ["gpu-base", "gpu-lora", "ane-base", "ane-lora"].flatMap { run in
+            units = Self.neural(arithmetic) ? Dictionary(uniqueKeysWithValues: ["gpu-base", "gpu-lora", "ane-base", "ane-lora"].flatMap { run in
                 ZImageBlock.neural.map { f in ("\(run).\(f)", kept.floats(rows * Self.columns(f))) }
             }) : [:]
         }
 
-        /// **What each step writes**, compared bit for bit between the step of no factor and the same with every factor
-        /// zero: by its tensor's name, the step, whether a per-row tensor (every row of the block), its bytes — under the
-        /// guard, beside each its factors (`<name>_factor`, the engine's). The last step's is the stream (`x`, the pass
-        /// having swapped it). Over the `k` rows the layer computes, the sequence: the keys past it are never written, and
-        /// hold what each stage's arena left there.
-        static func outputs(_ form: ZImageFunctions.Form, rows k: Int) -> [String: (function: String, perRow: Bool, bytes: Int)] {
-            let e = 2
-            var all: [(String, String, Bool, Int)] = ZImageBlock.gains.map { ($0, "modulation", false, d * e) }
-            for (name, step, width) in [("qkvh", "pre", 3 * d), ("mid", "out", d), ("x", "ffn", d)] {
-                all.append((name, step, true, k * width * e))
-                if form == .shared { all.append((name + "_factor", step, true, k * e)) }
-            }
+        /// **What each step writes**, true values compared bit for bit between the step of no factor and the same with
+        /// every factor zero: by its tensor's name, the step, whether a per-row tensor (every row of the block), its values.
+        /// The last step's is the stream (`x`, the pass having swapped it). Over the `k` rows the layer computes, the
+        /// sequence: the keys past it are never written, and hold what each stage's arena left there.
+        static func outputs(rows k: Int) -> [String: (function: String, perRow: Bool, count: Int)] {
+            var all: [(String, String, Bool, Int)] = ZImageBlock.gains.map { ($0, "modulation", false, d) }
+            for (name, step, width) in [("qkvh", "pre", 3 * d), ("mid", "out", d), ("x", "ffn", d)] { all.append((name, step, true, k * width)) }
             return Dictionary(uniqueKeysWithValues: all.map { ($0.0, ($0.1, $0.2, $0.3)) })
         }
 
@@ -176,9 +175,10 @@ package enum ZImageLowRankCheck {
                 // Every factor zero: the same bits, function by function.
                 try await layer(block, tapped: true)
                 await keep(block, into: zero)
+                await block.values(tensor: "adaln", into: held)
                 for f in functions where !(ZImageLowRankCheck.adapted[f] ?? []).isEmpty {
-                    let differing = Self.outputs(form, rows: g.sequence).filter { $0.value.function == f }.keys.reduce(0) { $0 + differ(plain[$1]!, zero[$1]!) }
-                    results.append(Result(name: "\(form) \(f), every factor zero", value: Double(differing), bar: nil, note: "against the function of no factor"))
+                    let differing = Self.outputs(rows: g.sequence).filter { $0.value.function == f }.keys.reduce(0) { $0 + differ(plain[$1]!, zero[$1]!) }
+                    results.append(Result(name: "\(format) \(f), every factor zero", value: Double(differing), bar: nil, note: "against the function of no factor"))
                 }
                 await taps(block, into: base)
                 if neural { await keep(block, "gpu-base") }
@@ -195,11 +195,11 @@ package enum ZImageLowRankCheck {
                     try await layer(block, tapped: true)
                     await taps(block, into: lora)
                     if let t = c.input {
-                        results.append(Result(name: "\(form) \(c.function) \(c.product): its input", value: Double(differ(base[t]!, lora[t]!)),
+                        results.append(Result(name: "\(format) \(c.function) \(c.product): its input", value: Double(differ(base[t]!, lora[t]!)),
                                               bar: nil, note: "with its factors and without"))
                     }
                     let (error, size) = compare(c, downPlace, upPlace, s.inn, s.out)
-                    results.append(Result(name: "\(form) \(c.function) \(c.product): the change", value: error, bar: bar,
+                    results.append(Result(name: "\(format) \(c.function) \(c.product): the change", value: error, bar: bar,
                                           note: String(format: "‖Δ‖ / ‖y‖ %.2f against the CPU's x · down · up", size)))
                     // The product's factors kept for the ANE's runs, then zero again: the next product's input is the
                     // function's without a LoRA.
@@ -226,7 +226,7 @@ package enum ZImageLowRankCheck {
             }
             for f in ZImageBlock.neural {
                 let e = ["base", "lora"].map { trueDistance(units["ane-\($0).\(f)"]!, units["gpu-\($0).\(f)"]!) }
-                results.append(Result(name: "\(form) \(f) on the ANE, adapted", value: e[1], bar: 2 * e[0] + 0x1p-9,
+                results.append(Result(name: "\(format) \(f) on the ANE, adapted", value: e[1], bar: 2 * e[0] + 0x1p-9,
                                       note: String(format: "against the GPU's, in the layer's chain; without a LoRA %.2e (the bound 2 × that + 2⁻⁹)", e[0])))
             }
             return results
@@ -248,7 +248,7 @@ package enum ZImageLowRankCheck {
 
         /// One run of the layer from the oracle's input: the stream given again (the pass before swapped it).
         func layer(_ block: Block, tapped: Bool) async throws {
-            await ZImageLayerZero.give(block, g, form, x: x, adaln: adaln)
+            await ZImageLayerZero.give(block, g, x: x, adaln: adaln)
             try await ZImageLayerZero.run(block, tapped: tapped)
         }
 
@@ -265,11 +265,11 @@ package enum ZImageLowRankCheck {
 
         // MARK: - What a run leaves
 
-        /// Each function's outputs' bytes, into `into`.
-        func keep(_ block: Block, into: [String: UnsafeMutableRawBufferPointer]) async {
-            for (name, o) in Self.outputs(form, rows: g.sequence) {
-                let p = o.perRow ? await block.rows(name) : await block.pointer(name)
-                memcpy(into[name]!.baseAddress!, p, o.bytes)
+        /// Each function's outputs, true values, into `into`.
+        func keep(_ block: Block, into: [String: UnsafeMutableBufferPointer<Float>]) async {
+            for (name, o) in Self.outputs(rows: g.sequence) {
+                if o.perRow { await block.values(name, rows: 0..<g.sequence, into: into[name]!) }
+                else { await block.values(tensor: name, into: into[name]!) }
             }
         }
 
@@ -301,10 +301,11 @@ package enum ZImageLowRankCheck {
 
         // MARK: - What is compared
 
-        /// Row `r` of the product's input, column `k`: its tap in the base run, or the modulation's own argument (adaln f32).
+        /// Row `r` of the product's input, column `k`: its tap in the base run, or the modulation's own argument (adaln as
+        /// the block holds it).
         func value(_ c: Case, _ r: Int, _ k: Int, _ inn: Int) -> Float {
             if let t = c.input { return base[t]![r * inn + k] }
-            return adaln[k]
+            return held[k]
         }
 
         func norm(_ values: [UnsafeMutableBufferPointer<Float>]) -> Float {
@@ -339,18 +340,18 @@ package enum ZImageLowRankCheck {
             return Float(sum.squareRoot())
         }
 
-        /// A factor's element `i` widened to f32.
-        func element(_ p: UnsafeMutableRawPointer, _ i: Int) -> Float {
+        /// A factor's value `i`, in the stream's element, widened to f32.
+        func widened(_ p: UnsafeMutableRawPointer, _ i: Int) -> Float {
             let bits = p.assumingMemoryBound(to: UInt16.self)[i]
-            return form == .bf16 ? Float(bitPattern: UInt32(bits) << 16) : Float(Float16(bitPattern: bits))
+            return element == .bfloat16 ? BFloat16Bits.widened(bits) : Float(Float16(bitPattern: bits))
         }
 
         /// **The change the function made against the CPU's**: (lora − base) at the product's result, against
         /// x · down · up with the factors as the function read them (`downPlace`, `upPlace`); and ‖Δ‖ / ‖y‖.
         func compare(_ c: Case, _ downPlace: UnsafeMutableRawPointer, _ upPlace: UnsafeMutableRawPointer, _ inn: Int, _ out: Int) -> (error: Double, size: Double) {
             // The factors as written, widened: `[in, R]`, `[R, out]`.
-            for i in 0..<(inn * rank) { down[i] = element(downPlace, i) }
-            for i in 0..<(rank * out) { up[i] = element(upPlace, i) }
+            for i in 0..<(inn * rank) { down[i] = widened(downPlace, i) }
+            for i in 0..<(rank * out) { up[i] = widened(upPlace, i) }
             let (b, l) = (c.output.map { base[$0]! }, c.output.map { lora[$0]! })
             let w = width(c.output[0])
             var (error, change, result) = (0.0, 0.0, 0.0)
@@ -360,12 +361,6 @@ package enum ZImageLowRankCheck {
                 error += (made - v) * (made - v); change += v * v; result += y * y
             }
             return ((error / change).squareRoot(), (change / result).squareRoot())
-        }
-
-        /// How many 2-byte elements of `a` and `b` differ.
-        func differ(_ a: UnsafeMutableRawBufferPointer, _ b: UnsafeMutableRawBufferPointer) -> Int {
-            let (p, q) = (a.bindMemory(to: UInt16.self), b.bindMemory(to: UInt16.self))
-            return (0..<p.count).reduce(0) { $0 + (p[$1] == q[$1] ? 0 : 1) }
         }
 
         /// How many values of `a` and `b` differ, bit for bit.

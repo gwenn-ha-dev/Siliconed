@@ -249,11 +249,11 @@ enum Krea2Stages {
         var out = Dictionary(uniqueKeysWithValues: buffers.map { ($0.key.rawValue, Array($0.value)) })
         out["text_fused"] = fusion.fused
         out["txt_in_out"] = fusion.rows
-        let widths: [String: Int] = ["temb_mod": Krea2Functions.d, "text_fused": Krea2Functions.textWidth]
+        let widths: [String: Int] = ["temb_mod": Krea2Block.d, "text_fused": Krea2Functions.textWidth]
         for tap in Krea2Transformer.Tap.allCases {
             let name = tap.rawValue
             report.add(goldens, name, out[name], witness: exact(name), half: half.float32(name).map(Array.init),
-                       columns: widths[name] ?? Krea2Functions.d)
+                       columns: widths[name] ?? Krea2Block.d)
         }
         if let expected = goldens.float32("model_out") {
             if let witness = exact("model_out") {

@@ -19,11 +19,16 @@ extension Aicode.Block {
     /// `y + (x · down) · up`: x `[rows, in]` as the product reads it (an input kept under a factor gives a change kept
     /// under the same), down `[in, r]`, up `[r, out]`, y `[rows, out]`.
     public func lowRank(_ y: Int, _ x: Int, down: Int, up: Int) -> Int {
+        binary(.add, y, castUnlessSame(lowRankChange(x, down: down, up: up), to: Aicode.shape(types[y]).element))
+    }
+
+    /// The change `(x · down) · up` alone, `[rows, out]`, in the factors' inner element (f16 or f32): what a product of
+    /// another shape than `[rows, out]` adds to itself, the change reshaped to it (`Aicode.Flow`).
+    public func lowRankChange(_ x: Int, down: Int, up: Int) -> Int {
         let factors = Aicode.shape(types[down]).element, inner: Aicode.Element = factors == .f16 ? .f16 : .f32
         let rows = Aicode.shape(types[x]).shape[0], r = Aicode.shape(types[down]).shape[1], out = Aicode.shape(types[up]).shape[1]
         let t = matmul(castUnlessSame(x, to: inner), castUnlessSame(down, to: inner), result: Aicode.tensor([rows, r], inner))
-        let d = matmul(t, castUnlessSame(up, to: inner), result: Aicode.tensor([rows, out], inner))
-        return binary(.add, y, castUnlessSame(d, to: Aicode.shape(types[y]).element))
+        return matmul(t, castUnlessSame(up, to: inner), result: Aicode.tensor([rows, out], inner))
     }
 }
 

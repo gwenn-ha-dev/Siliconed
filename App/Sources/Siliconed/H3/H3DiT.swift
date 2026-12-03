@@ -6,11 +6,11 @@ import SiliCore
 /// **Where a keyframe is anchored** (`build_packed_sequence`'s `keyframe_anchors`): the first latent frame or the last.
 package enum H3Anchor: String, Equatable, Sendable, CaseIterable { case first, last }
 
-/// **MiniMax H3's DiT entire** (Wuli's 8-step turbo in sandpies' int8 file): its block in Flow steps and its edges'
-/// functions at fixed shapes (`MiniMaxH3Block`, the three modalities), declared to the engine as a block, in the GPU's
-/// format the engine fixed for the render (`Arithmetic.format`), the loop in Swift.
+/// **MiniMax H3's DiT entire** (Wuli's 8-step turbo in sandpies' int8 file): its block and its edges in Flow steps
+/// (`MiniMaxH3Block`, the three modalities), declared to the engine as a block, in the GPU's format the engine fixed for
+/// the render (`Arithmetic.format`), the loop in Swift; the CPU writes and reads the steps' values through the engine.
 ///
-///     once a prompt     the refined text's rows (`MiniMaxH3Refiner`), kept aside in the stream's form
+///     once a prompt     the refined text's rows (`MiniMaxH3Refiner`), set aside in `saved`, the steps' values
 ///     an evaluation     embed (video, audio) · the text put back · (modulation · block) ×50 · final (video, audio)
 ///
 /// **The rows**: `[keyframe | video | audio | text | the text's palier]`, every row a key at batch 1. The reference orders
@@ -81,22 +81,23 @@ final class H3Session {
 
     // MARK: - What the DiT needs
 
-    /// **The DiT's declaration** (`MiniMaxH3Block.declaration`): the two streams' patches and velocities and the text
-    /// kept aside besides the block's tensors, the two heads resident; the video's rows the ANE's share. `taps`: block 0's
-    /// attention and feed-forward values too (a check's).
+    /// **The DiT's declaration** (`MiniMaxH3Block.declaration`): the two streams' patches and velocities besides the
+    /// block's tensors, the two heads resident, each stream's embedding and head an edge; the video's rows the ANE's share.
+    /// `taps`: block 0's attention and feed-forward values too (a check's).
     static func declaration(_ g: Geometry, _ a: Arithmetic, rank: Int, ranks: [String: Int] = [:], taps: Bool) -> Block.Declaration {
-        let (n, r, p) = (g.video, g.audioRows, g.palier)
-        let t: [(String, Int)] = [("patches", n * patch * 4), ("audio_patches", r * audioChannels * 4),
-                                  ("saved", p * Self.d * 2), ("saved-factors", p * 2)]
-        let heads: [Weights.Entry] = [("head", "final_layer.video_out.weight", .floatTransposed), ("head_bias", "final_layer.video_out.bias", .float),
-                                      ("audio_head", "final_layer.audio_out.weight", .floatTransposed),
-                                      ("audio_head_bias", "final_layer.audio_out.bias", .float)]
+        let (n, r) = (g.video, g.audioRows), s = streams(rank, g)
+        let heads: [Weights.Entry] = [("head", "final_layer.video_out.weight"), ("head_bias", "final_layer.video_out.bias"),
+                                      ("audio_head", "final_layer.audio_out.weight"), ("audio_head_bias", "final_layer.audio_out.bias")].map { ($0.0, $0.1, .used) }
+        let edges = [MiniMaxH3Block.embed("embed", "patches", "embed", rows: n, width: patch),
+                     MiniMaxH3Block.embed("embed-audio", "audio_patches", "audio_embed", rows: r, width: audioChannels),
+                     MiniMaxH3Block.final("final", s, curve: "curve", head: "head", velocity: "velocity", rows: n),
+                     MiniMaxH3Block.final("final-audio", s, curve: "curve_audio", head: "audio_head", velocity: "audio_velocity", rows: r)]
         return MiniMaxH3Block.declaration("MiniMax H3's DiT (\(a), \(g.frames)×\(g.height)×\(g.width), \(g.audio) audio latents, \(g.keys) keys)",
-                                          streams(rank, g), a, keys: g.keys, sequence: g.sequence, shareable: n,
-                                          tensors: t.map { SiliCore.Stage.Tensor($0.0, bytes: $0.1) }
-                                            + [SiliCore.Stage.Tensor("velocity", bytes: n * patch * 4, .apart),
-                                               SiliCore.Stage.Tensor("audio_velocity", bytes: r * audioChannels * 4, .apart)],
-                                          residents: heads, edges: ["embed": n, "embed-audio": r, "final": n, "final-audio": r], ranks: ranks, taps: taps)
+                                          s, a, keys: g.keys, sequence: g.sequence, shareable: n, palier: g.palier,
+                                          tensors: [SiliCore.Stage.Tensor("patches", bytes: n * patch * 4), SiliCore.Stage.Tensor("audio_patches", bytes: r * audioChannels * 4),
+                                                    SiliCore.Stage.Tensor("velocity", bytes: n * patch * 4, .apart),
+                                                    SiliCore.Stage.Tensor("audio_velocity", bytes: r * audioChannels * 4, .apart)],
+                                          residents: heads, edges: edges, ranks: ranks, taps: taps)
     }
 
     /// The video's DiT: its file's rank, the audio beside, the keyframes' point where it has some.
@@ -231,15 +232,15 @@ final class H3Session {
             let condition = await block.rows("tag_condition").assumingMemoryBound(to: Float16.self)
             for r in 0..<g.keys { condition[r] = r < g.condition ? 1 : 0 }
         }
-        await MiniMaxH3Block.writeMask(block, keys: g.keys, sequence: g.sequence, guarded: arithmetic.shared)
+        await MiniMaxH3Block.writeMask(block, keys: g.keys, sequence: g.sequence)
     }
 
     // MARK: - The text, once a prompt
 
-    /// The refined text's rows `[T, d]` kept aside in the stream's form (`MiniMaxH3Block.setText`).
+    /// The refined text's rows `[T, d]` set aside (`MiniMaxH3Block.setText`).
     func setText(_ text: [Float]) async {
         precondition(text.count == g.text * Self.d, "h3: \(text.count) values of text for \(g.text) rows")
-        await MiniMaxH3Block.setText(block, text, guarded: arithmetic.shared)
+        await MiniMaxH3Block.setText(block, text)
     }
 
     /// **The keyframes' rows, once an image**: each keyframe's condition latent `[24, 1, h, w]` in packed order
@@ -288,7 +289,7 @@ final class H3Session {
     /// `velocities` the video's values, then the audio's rows, each read or written where it is.
     /// `taps`: the boundaries a check reads too (the session opened with `taps`).
     func evaluate(_ joint: [Float], curve: [Float], audioCurve: [Float], into velocities: inout [Float], taps: Taps? = nil) async throws {
-        let (n, r, d, c) = (g.video, g.audioRows, Self.d, Self.channels)
+        let (n, r, c) = (g.video, g.audioRows, Self.channels)
         let (fr, hl, wl) = (g.frames, g.height, g.width)
         let (videoValues, audioValues) = (c * fr * hl * wl, r * Self.audioChannels)
         precondition(joint.count == videoValues + audioValues && velocities.count == joint.count
@@ -310,7 +311,7 @@ final class H3Session {
             await block.values("x", rows: 0..<n, into: taps[.videoIn]!)
             await block.values("x", rows: n..<(n + r), into: taps[.audioIn]!)
         }
-        await MiniMaxH3Block.putText(block, from: g.textStart, palier: g.palier, guarded: arithmetic.shared)
+        await MiniMaxH3Block.putText(block, from: g.textStart, palier: g.palier)
         let modulate: () async throws -> Void = { try await self.block.call("modulation") }
         for (i, b) in MiniMaxH3Block.blocks.enumerated() {
             let listening = taps != nil && i == 0
@@ -322,7 +323,7 @@ final class H3Session {
                 await referenceOrder("feed", into: taps[.block0Feed]!)
             }
         }
-        if let out = taps?[.modulation] { await MiniMaxH3Block.gainValues(block, streams, guarded: arithmetic.shared, into: out) }
+        if let out = taps?[.modulation] { await MiniMaxH3Block.gainValues(block, streams, into: out) }
         try await block.call("final")
         try await block.call("final-audio", from: n)
         // The video rows `[(t h w), (c p1 p2)]` back to `[c, t, h·2, w·2]`; the audio's as they are.

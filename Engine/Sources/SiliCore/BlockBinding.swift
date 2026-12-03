@@ -11,6 +11,8 @@ extension Block {
         let forms: [String: Form]
         let perRow: [String: Rows]
         let nextOf: [String: String]
+        /// Each per-row tensor's factor, by the factor's name: its tensor's.
+        let factorOf: [String: String]
         let tensorNames: Set<String>
         /// Each group's weights' names, the residents' under ""; each group's held weights' (`Group.held`).
         let weightNames: [String: Set<String>]
@@ -20,6 +22,7 @@ extension Block {
             self.forms = forms
             perRow = Dictionary(uniqueKeysWithValues: d.perRow.map { ($0.name, $0) })
             nextOf = Dictionary(uniqueKeysWithValues: d.perRow.compactMap { r in r.next.map { ($0, r.name) } })
+            factorOf = Dictionary(uniqueKeysWithValues: d.perRow.compactMap { r in r.factor.map { ($0, r.name) } })
             tensorNames = Set(d.tensors.map(\.name))
             weightNames = weights
             heldNames = held
@@ -54,6 +57,14 @@ extension Block {
                 case .tensor(let t): return .tensor(t, row: nil)
                 case .row(let t, let i): return .tensor(t, row: i)
                 }
+            }
+            // A factor follows its rows where a binding moves them: a form's functions are made on the first pass serving
+            // it, which names a per-row tensor's factor as its own (`mask_factor`); a pass binding the rows elsewhere
+            // (`mask` to `mask-target`) binds their factor with them.
+            if !shadowed, let t = factorOf[arg], call[t] ?? step?.bind[t] ?? pass?.bind[t] ?? form?.bind[t] != nil,
+               case .rows(let u, let next, let whole)? = named(t, input: input, shadowed: false, group: group, pass: pass, step: step, call: call),
+               let f = perRow[u]?.factor {
+                return .rows(f, next: next, whole: whole)
             }
             if step?.whole.contains(arg) == true { return .rows(arg, next: false, whole: true) }
             if input, let g = group, weightNames[g.name]?.contains(arg) == true { return .weight(arg) }

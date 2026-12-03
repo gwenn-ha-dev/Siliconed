@@ -125,8 +125,10 @@ extension Block {
     /// weights' and its own tensors' (`run`'s `before`), or `group`'s held weights and its own tensors outside a run
     /// (its other weights are not held). An edge of the ANE's (`neuralEdges`) runs once every call on the stream is
     /// done, and is done when this returns.
-    public func call(_ name: String, group: String? = nil, from row: Int = 0, _ bind: [String: Bind] = [:]) async throws {
+    public func call(_ name: String, group: String? = nil, from row: Int = 0, _ given: [String: Bind] = [:]) async throws {
         var written = Set<String>()
+        // An edge written in Flow binds as its declaration says, as its module was made (`Edge.bind`).
+        let bind = declaration.flowEdges.first { $0.name == name }.map { $0.bind.merging(given) { $1 } } ?? given
         let f = Self.edge(name), g = group.map { groups[$0]! } ?? held?.group
         let n = signatures[f]?.flops ?? 0, ordinal = groupRunning ?? traceGroup
         if declaration.neuralEdges.contains(name) {

@@ -60,10 +60,12 @@ extension Aicode {
         }
 
         /// **How a step uses an argument**, as it asks after it: rows or a tensor read, or written (`kept`: a value under
-        /// its factors, guarded); a weight a product reads, or one read as it is placed (a gain, a bias). What the engine
-        /// tells the weights' recipes and the per-row tensors' factors by (`Block.flowing`).
+        /// its factors, guarded); a weight a product reads (`biased`: with the bias of that name, in the plain emission;
+        /// `wide`: of an f32 input, in the plain emission, where the model computes in f32), or one read as it is placed (a
+        /// gain, a bias), or a bias laid inside its product's weight (`joined`). What the engine tells the weights' recipes
+        /// and the per-row tensors' factors by (`Block.flowing`).
         public enum Use: Sendable, Equatable {
-            case read, written(kept: Bool), product, weight
+            case read, written(kept: Bool), product, biased(String), wide, weight, joined
             public var input: Bool { if case .written = self { false } else { true } }
         }
 
@@ -278,10 +280,12 @@ extension Aicode {
 
         /// **`v` written to `name`**: rows of a per-row tensor in its element — guarded, with its factor where the tensor is
         /// declared with one (the unit, the factors' product; a true value brought under 2¹⁴ first), its true value
-        /// otherwise —, or a tensor.
-        public func write(_ name: String, _ v: Value) {
+        /// otherwise —, or a tensor: its true value in the flow's element (`as`: the element the loop reads it in, an
+        /// output of the block's own, f32).
+        public func write(_ name: String, _ v: Value, as tensorElement: Aicode.Element? = nil) {
             switch declared(name, .written(kept: !v.isTrue)) {
             case .rows(let width, let element, _, _, let factor):
+                precondition(tensorElement == nil, "\(name): rows written in their own element, not as \(tensorElement!)")
                 if let b = context.beside(name), b.rows > 0 {
                     writeBeside(name, real(v).unit, b, width: width, element: element)
                     return
@@ -299,7 +303,7 @@ extension Aicode {
                 output(name, cu)
                 output(factor, cf)
             case .tensor:
-                output(name, real(v).unit)
+                output(name, castUnlessSame(real(v).unit, to: tensorElement ?? element))
             case .weight:
                 preconditionFailure("\(name): a weight written")
             }

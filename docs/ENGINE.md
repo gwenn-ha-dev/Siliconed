@@ -10,7 +10,7 @@ What Siliconed computes on, how it stays within its memory budget and how it pro
 
 **The frontier.** The engine knows tensors, weights by groups, functions, bytes and seconds; each model (a *family*, in `App/`) declares what it needs in those words and keeps its own. The engine holds no word of the image domain, and a test fails if it learns one.
 
-**The arithmetic is the family's**, written in its functions: int8 codes multiplied int8 × int8 on the GPU (W8A8) and dequantized inside the function on the Neural Engine (W8A16, on a copy of the codes laid as it reads them), bf16 weights rounded once to f16 as they are read where the Standard shares its rows with the Neural Engine, f16 kept in range by explicit factors, f32 where a family asks for it. The starting noise is `torch.randn`'s, bit for bit.
+**The recipe is the family's, the arithmetic the engine's.** A family writes its blocks once, in `Flow`: steps of meaning (a norm, a product, an attention, an activation, the stream's update), its edges (the stream's entry and exit, the modulation, the timestep) as steps of their own, its weights named as the file gives them, and no word of a format. The engine emits each step in its stage's format: the file's (the Standard's bf16, the Compact's int8 × int8 codes under bf16 activations, f32 where the model computes in f32) or f16 under the guard, rows kept in range by power-of-two factors the engine places, as it draws from each weight's use its recipe and its product's target. What the loop's CPU writes and reads — the text set on the stream, the masks, the modulation read back — goes through the block (`Block.write`, `Block.values`, `Block.copy`), which knows each value's element and factor. The starting noise is `torch.randn`'s, bit for bit.
 
 **Compilation.** Core AI compiles a function for its shapes, and keeps it. The app has it done ahead, in the background: what a render will need once the form rests on a model and a size, and every installed model at 1024² after an update of the app or of macOS (Core AI's light says when). A render that comes before its compilations, at a new size, in a version (Standard or Compact) not yet run, or with a LoRA of a new rank, compiles what is left first and pays for it once. Every render after it, at that size, starts at once.
 
@@ -29,7 +29,8 @@ A family uses a handful of types, all public, each with its tests:
 | `Weights`, `Recipe`, `SafeTensors` | the published files (one, or the shards of an index) read as they are, each tensor converted once as it enters the arena; a product's parts joined |
 | `Stage` | a stage declared, planned under the budget, then run: its arena, its weights kept or read ahead, its functions |
 | `ThisMac` | what this Mac measured, kept by Mac and by system |
-| `Block` | a transformer's loop as its family declares it, run by the engine: its calls put ahead of the GPU, its rows shared with the Neural Engine |
+| `Flow` | a block's steps and edges written by meaning, without a format: the engine emits them in the file's format or in f16 under the guard |
+| `Block` | a transformer's loop as its family declares it, run by the engine: its calls put ahead of the GPU, its rows shared with the Neural Engine, its values written and read by the CPU in their own element |
 | `Bands`, `BandStage` | a network of layers over planes (a decoder, an encoder), each layer one function called band after band down its plane's rows, two calls in flight, the bands sized and the planes laid out by the engine |
 | `Layers` | a stack of layers (a text encoder, the Prompt Lab's writer), over the whole prompt at once or one token at a time through every layer |
 | `Memory`, `FootprintWatch` | the process's footprint, read as the system counts it; the fuse |

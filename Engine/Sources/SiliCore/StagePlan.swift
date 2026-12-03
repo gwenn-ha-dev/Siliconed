@@ -22,7 +22,16 @@ extension Stage {
         public var name: String
         public var bytes: Int
         public var place: Place
+        /// **A tensor of the steps' values** (`values(_:count:)`): its `count` values, in the element of the GPU's format a
+        /// block's Flow steps are emitted in, which tells its bytes (`Block.told`); nil, its bytes as declared.
+        public internal(set) var values: Int?
         public init(_ name: String, bytes: Int, _ place: Place = .heap) { self.name = name; self.bytes = bytes; self.place = place }
+        /// A tensor of `count` of the steps' values (a modulation's row, a mask), its element the engine's.
+        public static func values(_ name: String, count: Int) -> Tensor {
+            var t = Tensor(name, bytes: count * 2)
+            t.values = count
+            return t
+        }
         public init(_ name: String, surface shape: [Int], element: Int) {
             self.init(name, bytes: shape.reduce(1, *) * element, .surface(shape: shape, element: element))
         }
@@ -200,6 +209,7 @@ extension Stage {
         switch e.recipe {
         case .codes: file.tensors[e.key + ".weight"] != nil
         case .product(let joined): ([e.key] + joined).allSatisfy { file.tensors[$0 + ".weight"] != nil }
+        case .bfloatBiased(let bias): file.tensors[e.key] != nil && file.tensors[bias] != nil
         case .target: true
         default: file.tensors[e.key] != nil
         }

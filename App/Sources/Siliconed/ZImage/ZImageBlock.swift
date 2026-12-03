@@ -4,8 +4,8 @@ import SiliCore
 /// **A Z-Image block, written once** (`ZImageDiT` says the math), in the engine's vocabulary (`Aicode.Flow`): the engine
 /// emits it as written in bf16 on the GPU alone (the Standard: diffusers' arithmetic, every op of bf16 operands rounded,
 /// the norms' statistics in f32 rounded once, the RoPE in f32 rounded once), or under the guard of f16 (the Compact's on
-/// both units, the Standard's beside the ANE). Five steps, the modulation an edge before them (`ZImageFunctions`, its
-/// four rows each a tensor `[1, 1, d]`: the ANE read a view at an offset into one wrong, 17/11 on the M1 Pro):
+/// both units, the Standard's beside the ANE). Five steps, the modulation an edge before them (its four rows each a
+/// tensor `[1, 1, d]`: the ANE read a view at an offset into one wrong, 17/11 on the M1 Pro):
 ///
 ///     pre        either  n₁ = RMS(x) · γ₁ · (1 + s₁) → qkv = n₁ · Wqkv
 ///     heads      GPU     q, k: RoPE(RMS_head(·) · γ) by adjacent pairs; v; q heads first, k and v the rows first
@@ -30,6 +30,18 @@ import SiliCore
 /// −10⁴ (`[1, keys]`): queries against all keys cost what the real keys do (measured 17/11 on the M1 Pro: 1024 queries
 /// against 4608 keys of which 4224 real, 21.8 ms; against the 4224 alone, 22.7).
 ///
+/// **The edges** (`edges`), written in Flow as the steps are and emitted by the engine in the same format, the GPU's:
+///
+///     timestep        one row      adaln = mlp₂(SiLU(mlp₀ t_freq)), final_scale = 1 + adaLN_final(SiLU(adaln))
+///     embed-image     the image    patchify · x_embedder + b, the pad token past the image's tokens: the stream
+///     embed-caption   the palier   RMS · γ · cap_embedder + b, the pad token past the caption (`real`, 1 or 0 a row)
+///     modulation      one row      a block's m = adaLN(adaln) + b: its rows s₁ g₁ s₂ g₂, 1 + m and tanh m, `[1, 1, d]` each
+///     final           the image    LayerNorm (no affine, eps 10⁻⁶) · final_scale · linear + b, unpatchify: the velocity, f32
+///
+/// The reference computes them in bf16 as the blocks (`t_freq.to(weight_dtype)`: the timestep too). A LoRA lands on
+/// their products (`ZImageDiT.loraProducts(nil)`) and on the modulation's `ada`, its factors read beside them as a
+/// block's are.
+///
 /// `taps`: layer 0's inner boundaries (`ZImageDiT.BlockTap`), true values in f32, written by a check's tapped run — what
 /// `siliconed check z-image block` and `block-lora` read.
 enum ZImageBlock {
@@ -40,8 +52,10 @@ enum ZImageBlock {
     static var hidden: Int { c.hidden }
     static var adalnDim: Int { c.adalnDim }
     static var eps: Double { Double(c.eps) }
-    /// The four rows of the modulation the steps read, by their names (`ZImageFunctions`' modulation writes them).
+    /// The four rows of the modulation the steps read, by their names (the modulation's edge writes them).
     static let gains = ["scale1", "gate1", "scale2", "gate2"]
+    /// The modulation's edge that writes m itself, f32 (`Tap.adaln`), for a check.
+    static let tappedModulation = "modulation " + Tap.adaln.rawValue
     /// The steps the ANE takes beside the GPU (`either`).
     static var neural: [String] { steps(keys: 1, taps: false).filter { $0.unit == .either }.map(\.name) }
 
@@ -59,6 +73,61 @@ enum ZImageBlock {
         guard f.tapped else { return }
         let s = Aicode.shape(f.block.types[v.unit]).shape
         f.tap(t.rawValue, s.count == 3 && s[0] == 1 && s[1] == f.rows ? v : f.reshape(v, [1, f.rows, s.reduce(1, *) / f.rows]))
+    }
+
+    /// `x · W + b`, the bias `<W>_bias`.
+    static func linear(_ f: Aicode.Flow, _ x: Value, _ w: String) -> Value { f.product(x, w, bias: w + "_bias") }
+
+    /// **A block's modulation** (one row), within a block's group: m = adaln · ada + b `[1, 1, 4d]`, its rows s₁ g₁ s₂ g₂
+    /// — the scales 1 + m, the gates tanh m. `tapped`: m itself into the tap's tensor, f32.
+    static func modulation(_ f: Aicode.Flow, tapped: Bool) {
+        let m = linear(f, f.tensor("adaln", [1, 1, adalnDim]), "ada")
+        guard !tapped else { return f.write(Tap.adaln.rawValue, m, as: .f32) }
+        for (i, name) in gains.enumerated() {
+            let p = f.slice(m, axis: 2, start: i * d, size: d)
+            f.write(name, i % 2 == 0 ? f.shifted(p, by: 1) : f.tanh(p))
+        }
+    }
+
+    /// **The edges of a render at `g`** (above); `part` a check's layer 0 alone: its modulation's (`tapped`: and the
+    /// modulation's tap besides).
+    static func edges(_ g: ZImageTransformer.Geometry, part: ZImageTransformer.Part) -> [Block.Edge] {
+        let modulation = Block.Edge("modulation", rows: 1, form: "block") { f in Self.modulation(f, tapped: false) }
+        switch part {
+        case .layer: return [modulation]
+        case .tapped: return [modulation, Block.Edge(tappedModulation, rows: 1, form: "block") { f in Self.modulation(f, tapped: true) }]
+        case .whole: break
+        }
+        let (c, h, w, tokens, image, caption) = (c, g.height, g.width, g.tokens, g.image, g.caption)
+        let (patch, channels, p) = (c.patch, c.channels, c.patch * c.patch * c.channels), (hp, wp) = (h / patch, w / patch)
+        return [
+            Block.Edge("timestep", rows: 1) { f in
+                let adaln = linear(f, f.silu(linear(f, f.rounded(f.tensor("t_freq", [1, 1, adalnDim], .f32)), "mlp0")), "mlp2")
+                f.write("adaln", adaln)
+                f.write("final_scale", f.shifted(linear(f, f.silu(adaln), "final_ada"), by: 1))
+            },
+            Block.Edge("embed-image", rows: image) { f in
+                // "c (h ph) (w pw) → (h w) (ph pw c)"
+                let latent = f.reshape(f.tensor("latent", [channels, h, w], .f32), [channels, hp, patch, wp, patch])
+                var x = linear(f, f.rounded(f.reshape(f.transpose(latent, [1, 3, 2, 4, 0]), [1, tokens, p])), "x_embedder")
+                if image > tokens { x = f.concat([x, f.reshape(f.repeated(f.weight("x_pad_token"), image - tokens), [1, image - tokens, d])], axis: 1) }
+                f.write("x", x)
+            },
+            Block.Edge("embed-caption", rows: caption) { f in
+                let n = f.rmsNorm(f.rounded(f.tensor("caps", [1, caption, c.capDim], .f32)), eps: eps, gain: .weight("cap_norm"))
+                // The caption's rows, the pad token past them: real · x + (1 − real) · pad, `real` 1 or 0 a row.
+                let real = f.tensor("real", [1, caption, 1], .f32)
+                let pad = f.mul(f.shifted(f.scaled(real, by: -1), by: 1), f.weight("cap_pad_token"))
+                f.write("x", f.add(f.mul(linear(f, n, "cap_embedder"), real), pad))
+            },
+            modulation,
+            Block.Edge("final", rows: image) { f in
+                let n = f.modulate(f.layerNorm(f.rows("x"), eps: 1e-6), scale: f.tensor("final_scale", [1, 1, d]), shift: nil)
+                // "(h w) (ph pw c) → c (h ph) (w pw)", the padding dropped first.
+                let y = f.reshape(f.slice(linear(f, n, "final_linear"), axis: 1, start: 0, size: tokens), [hp, wp, patch, patch, channels])
+                f.write("velocity", f.reshape(f.transpose(y, [4, 0, 2, 1, 3]), [channels, h, w]), as: .f32)
+            },
+        ]
     }
 
     /// The steps over `keys` rows of the attention's keys; `taps`: the inner boundaries tapped (a check's layer 0).

@@ -3,11 +3,10 @@ import Foundation
 import Metal
 import SiliCore
 
-/// **Z-Image's DiT entire, and its loop**: its edges' functions at fixed shapes (`ZImageFunctions`), its block in Flow
-/// steps (`ZImageBlock`), declared to the engine as a block (`Block`: its stage under B, its calls bound and put ahead,
-/// the ANE's share), the loop in Swift.
+/// **Z-Image's DiT entire, and its loop**: its block and its edges in Flow steps (`ZImageBlock`), declared to the engine
+/// as a block (`Block`: its stage under memmax, its calls bound and put ahead, the ANE's share), the loop in Swift.
 ///
-///     once a prompt     embed-caption · context_refiner ×2 (the block unmodulated: scales and gates 1), kept aside
+///     once a prompt     embed-caption · context_refiner ×2 (the block unmodulated: scales and gates 1), set aside
 ///     an evaluation     timestep · embed-image · noise_refiner ×2 on the image's rows · the caption put back ·
 ///                       layers ×30 on the sequence · final
 ///
@@ -16,13 +15,14 @@ import SiliCore
 /// palier (`captions`), so that no prompt up to it asks for a new shape. Each pass covers its rows (`Block`'s calls):
 /// the noise refiner the image's, the context refiner the caption's, the layers the sequence's.
 ///
-/// **The residual stream** `x` is two buffers in turn, beside its row factors under the guard (f16 one a row, the
-/// engine's `x_factor`; none in the file's format): a step reads one and writes the other (`y`).
+/// **The residual stream** `x` is two buffers in turn (a step reads one and writes the other, `y`), the steps' values: its
+/// element and its factors the engine's. The CPU writes and reads them through the engine (`Block.write`, `values`).
 ///
-/// **The block** is one form of Flow steps (`ZImageBlock`), emitted by the engine in the GPU's format it fixed for the
-/// render (`Arithmetic.format`): the file's (the Standard's bf16, the Compact's codes under bf16 activations) or f16 under
-/// the guard; with the Neural Engine on, the ANE takes units of the image's first rows in the noise refiner's and the
-/// layers' passes (`Block.Share`: a control's rows, or found in flight), f16 under the guard beside a GPU in either.
+/// **The block** is one form of Flow steps and its edges (`ZImageBlock`), emitted by the engine in the GPU's format it
+/// fixed for the render (`Arithmetic.format`): the file's (the Standard's bf16, the Compact's codes under bf16
+/// activations) or f16 under the guard; with the Neural Engine on, the ANE takes units of the image's first rows in the
+/// noise refiner's and the layers' passes (`Block.Share`: a control's rows, or found in flight), f16 under the guard
+/// beside a GPU in either.
 ///
 /// Measured 17/11 on the M1 Pro (Z Compact at 1024², a caption of 48 tokens, tiles 1024 + 64, every weight kept): an
 /// evaluation 17.21 s on the GPU alone (0.92 × the engine before); P = floor + arena + the functions' shares 1.04 × the
@@ -51,7 +51,7 @@ final class ZImageTransformer {
     /// the keys.
     static let captions = [512, 1088]
 
-    static var d: Int { ZImageFunctions.d }
+    static var d: Int { ZImageBlock.d }
     static var c: ZImageDiT.Config { .published }
     var c: ZImageDiT.Config { .published }
 
@@ -60,8 +60,6 @@ final class ZImageTransformer {
     let block: Block
     /// The ranks of the LoRAs' low-rank paths, by product (`ZImageDiT.loraRanks`); none without a LoRA.
     let ranks: [String: Int]
-    var form: ZImageFunctions.Form { ZImageFunctions.Form(arithmetic) }
-    var guarded: Bool { arithmetic.shared }
     var stage: SiliCore.Stage { block.stage }
     private var prompted = false
 
@@ -70,43 +68,40 @@ final class ZImageTransformer {
     static let cycle = (0..<c.refiners).map { "noise_refiner.\($0)" } + (0..<c.layers).map { "layers.\($0)" }
     static let captionBlocks = (0..<c.refiners).map { "context_refiner.\($0)" }
 
-    // MARK: - The functions
+    // MARK: - The weights
 
-    static func module(_ f: String, _ g: Geometry, _ form: ZImageFunctions.Form, codes: Bool, ranks: [String: Int] = [:]) -> Aicode.Module {
-        if f == "modulation" { return ZImageFunctions.modulation(form: form, codes: codes, ranks: ranks) }
-        // embed-image's rows, the image's; embed-caption's, its palier.
-        return ZImageFunctions.module(f, height: g.height, width: g.width, rows: f == "embed-caption" ? g.caption : g.image, form: form, ranks: ranks)
+    /// **A block's weights**, its steps' and its modulation's, by their file's keys, whose recipes the steps and the edge
+    /// tell the engine by their use (`Recipe.used`).
+    static func weights(_ block: String) -> [Weights.Entry] {
+        let p = block + "."
+        return ZImageDiT.products(block).map { ($0.name, p + $0.key + ".weight", Recipe.used) } + ZImageDiT.vectors(block).map { ($0.name, p + $0.key, Recipe.used) }
+    }
+
+    /// The DiT's other weights at `g`, resident: the edges' products and biases, the pad tokens, the caption's norm, by
+    /// their file's keys, whose recipes the edges tell (`Recipe.used`). The image's pad token where the image has padding
+    /// rows (none at 1024², 64 × 64 tokens): a weight no edge reads is refused.
+    static func others(_ g: Geometry) -> [Weights.Entry] {
+        ZImageDiT.edges().flatMap { [($0.name, $0.key + ".weight", Recipe.used), ($0.bias, $0.key + ".bias", .used)] }
+            + [("cap_pad_token", "cap_pad_token", .used), ("cap_norm", "cap_embedder.0.weight", .used)]
+            + (g.image > g.tokens ? [("x_pad_token", "x_pad_token", .used)] : [])
     }
 
     // MARK: - The low-rank paths
 
-    /// The factors' element of the edges' function `f` and of the blocks': the timestep's f32, the form's otherwise.
-    static func lowRankType(_ f: String?, _ form: ZImageFunctions.Form) -> NDArray.ScalarType {
-        f == "timestep" ? .float32 : form == .bf16 ? .bfloat16 : .float16
-    }
-
-    /// The edges' adapted products by the function computing each, and every block's.
-    static var edgeFunctions: [(function: String, products: [LoRAProduct])] {
-        let all = ZImageDiT.loraProducts(nil)
-        return ZImageFunctions.adapted.sorted { $0.key < $1.key }.map { f, names in (f, all.filter { names.contains($0.name) }) }
-    }
-
-    /// **The factors' tensors**: the edges', each of `blocks`' under its prefix (`<block>.`, the block's own: `Block`) —
-    /// surfaces where the ANE reads them, by the block.
-    static func lowRankTensors(_ ranks: [String: Int], _ form: ZImageFunctions.Form, blocks: [String] = allBlocks) -> [SiliCore.Stage.Tensor] {
+    /// **The factors' tensors**, in the stream's element: the edges', each of `blocks`' under its prefix (`<block>.`, the
+    /// block's own: `Block`).
+    static func lowRankTensors(_ ranks: [String: Int], _ a: Arithmetic, blocks: [String] = allBlocks) -> [SiliCore.Stage.Tensor] {
         guard !ranks.isEmpty else { return [] }
-        return edgeFunctions.flatMap { LoRAStack.tensors($0.products, ranks: ranks, element: lowRankType($0.function, form)) }
-            + blocks.flatMap { LoRAStack.tensors(ZImageDiT.loraProducts($0), ranks: ranks, element: lowRankType(nil, form), prefix: "\($0).") }
+        return LoRAStack.tensors(ZImageDiT.loraProducts(nil), ranks: ranks, element: a.element)
+            + blocks.flatMap { LoRAStack.tensors(ZImageDiT.loraProducts($0), ranks: ranks, element: a.element, prefix: "\($0).") }
     }
 
     /// **The stack's factors written into the stage's tensors** (`lowRankTensors`), before the first call.
     func writeLowRank(_ loras: LoRAStack) throws {
         guard !ranks.isEmpty else { return }
-        for (f, products) in Self.edgeFunctions {
-            try loras.write(products, on: .zImage, ranks: ranks, element: Self.lowRankType(f, form)) { stage.pointer($0) }
-        }
+        try loras.write(ZImageDiT.loraProducts(nil), on: .zImage, ranks: ranks, element: arithmetic.element) { stage.pointer($0) }
         for block in Self.allBlocks {
-            try loras.write(ZImageDiT.loraProducts(block), on: .zImage, ranks: ranks, element: Self.lowRankType(nil, form), prefix: "\(block).") { stage.pointer($0) }
+            try loras.write(ZImageDiT.loraProducts(block), on: .zImage, ranks: ranks, element: arithmetic.element, prefix: "\(block).") { stage.pointer($0) }
         }
     }
 
@@ -119,39 +114,37 @@ final class ZImageTransformer {
     enum Part { case whole, layer, tapped }
 
     /// **The DiT's declaration**: its per-row tensors (the steps' values, whose element and factors the engine tells from
-    /// the steps — the stream's `x_factor` the edges read and write under the guard —; the RoPE tables), its other tensors,
-    /// the edges' weights read once, a group a block, the order the loop uses them in (the context refiner's once a prompt,
-    /// then the cycle at every evaluation), one form of Flow steps (`ZImageBlock`), its passes; its steps in the GPU's
-    /// format the engine fixed (`Arithmetic.format`). `part`: a check's layer 0 alone (`Part`), what the whole declares
-    /// less what layer 0's pass does not read.
+    /// the steps, the caption set aside among them; the RoPE tables), its tensors (the steps' values: the timestep's, the
+    /// modulation's rows and the context refiner's `one`, the masks; the loop's in f32), the edges' weights resident, a
+    /// group a block, the order the loop uses them in (the context refiner's once a prompt, then the cycle at every
+    /// evaluation), one form of Flow steps and the edges (`ZImageBlock`), its passes; its steps in the GPU's format the
+    /// engine fixed (`Arithmetic.format`). `part`: a check's layer 0 alone (`Part`), what the whole declares less what
+    /// layer 0's pass does not read.
     static func declaration(_ g: Geometry, _ arithmetic: Arithmetic, ranks: [String: Int] = [:], part: Part = .whole) -> Block.Declaration {
-        let (d, cap, form, codes) = (Self.d, g.caption, ZImageFunctions.Form(arithmetic), arithmetic.codes), latent = c.channels * g.height * g.width * 4
+        let (d, cap) = (Self.d, g.caption), latent = c.channels * g.height * g.width * 4
         let whole = part == .whole, blocks = whole ? allBlocks : ["layers.0"]
         var n = Block.Declaration("Z-Image's DiT (\(arithmetic), \(g.height)×\(g.width), \(g.keys) keys)" + (whole ? "" : ", layer 0 \(part)"), rows: g.keys)
         n.emission = arithmetic.format.emission
         n.perRow = [.values("x", width: d, next: "y"), .values("qkvh", width: 3 * d)] + ["q", "k", "v", "o", "mid"].map { .values($0, width: d) }
-            + [.init("cos", width: ZImageBlock.hd / 2, .float32), .init("sin", width: ZImageBlock.hd / 2, .float32)]
-        let t: [(String, Int)] = [("latent", latent), ("t_freq", c.adalnDim * 4), ("adaln", c.adalnDim * 4), ("final_scale", d * 4),
-                                  ("caps", cap * c.capDim * 4), ("real", cap * 4), ("mask-image", g.keys * 2), ("mask-caption", g.keys * 2),
-                                  ("mask-sequence", g.keys * 2), ("saved", cap * d * 2), ("saved-factors", cap * 2)]
+            + [.values("saved", width: d, rows: cap), .init("cos", width: ZImageBlock.hd / 2, .float32), .init("sin", width: ZImageBlock.hd / 2, .float32)]
         // The modulation's four rows, a tensor each (the ANE reads them so), and the context refiner's in their place.
-        let gains = (ZImageBlock.gains + ["one"]).map { ($0, d * 2) }
-        n.tensors = (t + gains).map { SiliCore.Stage.Tensor($0.0, bytes: $0.1) } + [SiliCore.Stage.Tensor("velocity", bytes: latent, .apart)]
-            + lowRankTensors(ranks, form, blocks: blocks)
+        let values = [("adaln", c.adalnDim), ("final_scale", d), ("mask-image", g.keys), ("mask-caption", g.keys), ("mask-sequence", g.keys), ("one", d)]
+            + ZImageBlock.gains.map { ($0, d) }
+        n.tensors = values.map { SiliCore.Stage.Tensor.values($0.0, count: $0.1) }
+            + [("latent", latent), ("t_freq", c.adalnDim * 4), ("caps", cap * c.capDim * 4), ("real", cap * 4)].map { SiliCore.Stage.Tensor($0.0, bytes: $0.1) }
+            + [SiliCore.Stage.Tensor("velocity", bytes: latent, .apart)] + lowRankTensors(ranks, arithmetic, blocks: blocks)
         // Layer 0's pass reads no edge's weights but its modulation's, which are its group's.
-        n.residents = whole ? ZImageFunctions.others(form: form) : []
-        n.groups = blocks.map { Block.Group($0, form: "block", weights: ZImageFunctions.entries($0, form: form, codes: codes)) }
+        n.residents = whole ? others(g) : []
+        n.groups = blocks.map { Block.Group($0, form: "block", weights: weights($0)) }
         (n.once, n.cycle) = whole ? (captionBlocks, cycle) : ([], blocks)
         n.forms = [Block.Form("block", steps: ZImageBlock.steps(keys: g.keys, taps: part == .tapped))]
         let ones = Dictionary(uniqueKeysWithValues: ZImageBlock.gains.map { ($0, Block.Bind.tensor("one")) })
         n.passes = [Block.Pass("image", rows: 0..<g.image, shareable: 0..<g.image, bind: ["mask": .tensor("mask-image")]),
                     Block.Pass("caption", rows: g.image..<g.sequence, bind: ones.merging(["mask": .tensor("mask-caption")]) { a, _ in a }),
                     Block.Pass("sequence", rows: 0..<g.sequence, shareable: 0..<g.image, bind: ["mask": .tensor("mask-sequence")])]
-        for f in whole ? ["timestep", "embed-image", "embed-caption", "modulation", "final"] : ["modulation"] {
-            n.edges[f] = { b in module(f, g, form, codes: codes, ranks: ranks) }
-        }
+        n.flowEdges = ZImageBlock.edges(g, part: part)
         if !whole { n.passes = n.passes.filter { $0.name == "sequence" } }
-        if part == .tapped { ZImageLayerZero.tap(&n, form: form, codes: codes, ranks: ranks) }
+        if part == .tapped { ZImageLayerZero.tap(&n) }
         return n
     }
 
@@ -186,10 +179,8 @@ final class ZImageTransformer {
 
     private init(_ block: Block, _ g: Geometry, _ arithmetic: Arithmetic, ranks: [String: Int]) async throws {
         (self.block, self.g, self.arithmetic, self.ranks) = (block, g, arithmetic, ranks)
-        // The context refiner's scales and gates, 1 in the GPU's element (its steps read the modulation's rows so).
-        let one: UInt16 = arithmetic.shared ? Float16(1).bitPattern : 0x3f80
-        let ones = await block.pointer("one").bindMemory(to: UInt16.self, capacity: Self.d)
-        for i in 0..<Self.d { ones[i] = one }
+        // The context refiner's scales and gates, 1 (its steps read the modulation's rows so).
+        await block.write(tensor: "one", values: [Float](repeating: 1, count: Self.d))
     }
 
     /// Everything let go, and the footprint waited for (`Stage.close`).
@@ -213,54 +204,45 @@ final class ZImageTransformer {
         return counts
     }
 
-    /// The bytes of the stream's factors a row; none in the file's format.
-    private var factorBytes: Int { guarded ? block.rowBytes("x_factor") : 0 }
-
-    /// **Once a prompt**: the RoPE tables and masks of its length, its caption embedded and refined, kept aside.
+    /// **Once a prompt**: the RoPE tables and masks of its length, its caption embedded and refined, set aside (`saved`).
     /// Under a ring once only: the context refiner's blocks ride it once, first (`Stage`'s order).
     func prompt(_ caps: [Float], taps: Taps? = nil) async throws {
         guard !prompted || stage.plan.depth == 0 else { throw Failure("a second prompt on a DiT whose weights pass through a ring") }
         prompted = true
-        let (cap, n, k, d) = (g.caption, g.capLength, g.keys, Self.d)
+        let (cap, n, k) = (g.caption, g.capLength, g.keys)
         precondition(caps.count == n * c.capDim, "caps of \(caps.count) values for \(n) tokens")
         let p = await block.pointer("caps").assumingMemoryBound(to: Float.self), real = await block.pointer("real").assumingMemoryBound(to: Float.self)
         for i in 0..<cap * c.capDim { p[i] = i < caps.count ? caps[i] : 0 }
         for i in 0..<cap { real[i] = i < n ? 1 : 0 }
         let rope = g.dit.rope(rows: k)
-        let (cos, sin) = (await block.rows("cos"), await block.rows("sin"))
-        _ = rope.cos.withUnsafeBytes { memcpy(cos, $0.baseAddress!, $0.count) }
-        _ = rope.sin.withUnsafeBytes { memcpy(sin, $0.baseAddress!, $0.count) }
-        let masked: UInt16 = guarded ? Float16(-1e4).bitPattern : 0xc61c
+        await block.write("cos", values: rope.cos)
+        await block.write("sin", values: rope.sin)
         for (name, keys) in [("mask-image", 0..<g.image), ("mask-caption", g.image..<g.sequence), ("mask-sequence", 0..<g.sequence)] {
-            let m = await block.pointer(name).assumingMemoryBound(to: UInt16.self)
-            for j in 0..<k { m[j] = keys.contains(j) ? 0 : masked }
+            await block.write(tensor: name, values: (0..<k).map { keys.contains($0) ? 0 : -1e4 })
         }
         try await block.call("embed-caption", from: g.image)
         await stream(g.image..<g.image + n, into: taps?[.capEmbedder])
         await stream(g.image..<g.sequence, into: taps?[.contextRefinerIn])
         for b in Self.captionBlocks { try await block.run(b, "caption") }
         await stream(g.image..<g.sequence, into: taps?[.contextRefiner])
-        memcpy(await block.pointer("saved"), await block.rows("x", from: g.image), cap * d * 2)
-        if factorBytes > 0 { memcpy(await block.pointer("saved-factors"), await block.rows("x_factor", from: g.image), cap * factorBytes) }
+        await block.copy("x", rows: g.image..<g.image + cap, to: "saved", at: 0)
     }
 
     /// **One evaluation**: the latent `[16, h, w]` at the sampler's `time` (in [0, 1], × 1000 inside) to the velocity,
     /// diffusers' `model_out` (not negated).
     func evaluate(_ latent: [Float], time: Float, taps: Taps? = nil) async throws -> [Float] {
-        let (cap, d) = (g.caption, Self.d)
         let t = ZImageDiT.timestepFrequencies(time, config: c), tf = await block.pointer("t_freq").assumingMemoryBound(to: Float.self)
         for i in 0..<t.count { tf[i] = t[i] }
         let latentBytes = await block.pointer("latent")
         _ = latent.withUnsafeBytes { memcpy(latentBytes, $0.baseAddress!, $0.count) }
         try await block.call("timestep")
-        if let t = taps?[.tEmbedder] { memcpy(t.baseAddress!, await block.pointer("adaln"), c.adalnDim * 4) }
+        if let t = taps?[.tEmbedder] { await block.values(tensor: "adaln", into: t) }
         try await block.call("embed-image")
         await stream(0..<g.tokens, into: taps?[.xEmbedder])
         let modulate: () async throws -> Void = { try await self.block.call("modulation") }
         for b in Self.cycle.prefix(c.refiners) { try await block.run(b, "image", before: modulate) }
         await stream(0..<g.image, into: taps?[.noiseRefiner])
-        memcpy(await block.rows("x", from: g.image), await block.pointer("saved"), cap * d * 2)
-        if factorBytes > 0 { memcpy(await block.rows("x_factor", from: g.image), await block.pointer("saved-factors"), cap * factorBytes) }
+        await block.copy("saved", rows: 0..<g.caption, to: "x", at: g.image)
         await stream(0..<g.sequence, into: taps?[.unified])
         for (i, b) in Self.cycle.dropFirst(c.refiners).enumerated() {
             try await block.run(b, "sequence", before: modulate)

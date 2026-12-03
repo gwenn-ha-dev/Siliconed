@@ -2,33 +2,14 @@ import SiliCore
 import XCTest
 @testable import Siliconed
 
-/// **Krea 2's functions, without a byte of weights**: every edge the DiT and its text fusion load, written in each format
-/// (the file's; under the guard of f16), with and without a LoRA's low rank, reads only arguments it declares and writes
-/// outputs of the shapes its callers' views take; the block declared in Flow steps; what a file is recognized against and
-/// what a LoRA adapts, from the config.
+/// **Krea 2's functions, without a byte of weights**: every function its text fusion loads, with and without a LoRA's low
+/// rank, reads only arguments it declares and writes outputs of the shapes its callers' views take; the block and its
+/// edges declared in Flow steps; what a file is recognized against and what a LoRA adapts, from the config.
 final class Krea2FamilyTests: XCTestCase {
     let d = Krea2Functions.d
 
     func outputs(_ m: Aicode.Module) -> [String: [Int]] {
         Dictionary(uniqueKeysWithValues: m.outputs.map { ($0.0, Aicode.shape(m.body.types[$0.1]).shape) })
-    }
-
-    /// The edges at 512² (1024 image rows, a palier of 512), in either format, bare and under a LoRA: the timestep bf16 in
-    /// both; embed and final as the stream lies, (x̂, X) under the guard; the modulation's six rows `[1, 1, d]`.
-    func testTheEdgesAreWritten() {
-        let (n, keys) = (1024, 1536)
-        let rows = Dictionary(uniqueKeysWithValues: Krea2Block.gains.map { ($0, [1, 1, d]) })
-        for ranks in [[:], ["tmlp0": 32, "tproj": 16, "last_linear": 32]] as [[String: Int]] {
-            XCTAssertEqual(outputs(Krea2Functions.module("timestep", rows: n, keys: keys, ranks: Krea2Functions.edgeRanks("timestep", ranks))),
-                           ["temb": [1, d], "temb_mod": [6, d]])
-            for guarded in [false, true] {
-                let final = Krea2Functions.edgeRanks("final", ranks)
-                XCTAssertEqual(outputs(Krea2Functions.module("embed", rows: n, keys: keys, guarded: guarded)),
-                               guarded ? ["x": [1, n, d], "x_factor": [1, n, 1]] : ["x": [n, d]])
-                XCTAssertEqual(outputs(Krea2Functions.module("final", rows: n, keys: keys, ranks: final, guarded: guarded)), ["velocity": [n, 64]])
-                XCTAssertEqual(outputs(Krea2Functions.module("modulation", rows: 1, keys: keys, guarded: guarded)), rows)
-            }
-        }
     }
 
     /// The text fusion's, bf16 on both files: 32 tokens' twelve taps a tile, the palier for the refiners and `txtmlp`.
@@ -42,24 +23,21 @@ final class Krea2FamilyTests: XCTestCase {
         XCTAssertEqual(outputs(Krea2Functions.module("txtmlp", rows: p, keys: p)), ["y": [p, d]])
     }
 
-    /// **Each weight read by the recipe its reader is written for**: the edges' and the fusion's as the file lays them
-    /// (`bfloat16`, `float`: the functions transpose), a block's table `bfloat16` (its modulation's edge reads it); the
-    /// block's products and norms by their use (`Recipe.used`), which its Flow steps tell the engine in the GPU's format.
+    /// **Each weight read by the recipe its reader is written for**: the fusion's as the file lays them (`bfloat16`,
+    /// `float`: the functions transpose); the DiT's, its blocks' and its edges', by their use (`Recipe.used`), which its
+    /// Flow steps and edges tell the engine in the GPU's format.
     func testEachWeightIsReadByItsRecipe() {
         let g = Krea2Session.Geometry(latentHeight: 64, latentWidth: 64, text: 512)
         func free(_ r: Recipe) -> Bool {
             switch r {
             case .bfloat16, .float, .half, .halfLast, .floatLast, .target: true
-            case .codes, .product, .halfTransposed, .floatTransposed, .bfloatTransposed, .used: false
+            case .codes, .product, .halfTransposed, .floatTransposed, .bfloatTransposed, .bfloatBiased, .used: false
             }
         }
         for ranks in [[:], ["wq": 32, "down": 32]] as [[String: Int]] {
             for arithmetic in [Arithmetic.file(codes: false, .gpu), .file(codes: true, .inFlight), .shared(.codes, .gpu), .shared(.half, .told(512))] {
                 let d = Krea2Session.declaration(g, arithmetic, ranks: ranks, taps: false)
-                for e in d.residents { XCTAssertTrue(free(e.recipe), "\(arithmetic): \(e.name): \(e.recipe)") }
-                for e in d.groups.flatMap(\.weights) {
-                    XCTAssertEqual(e.recipe, e.name == "mod" ? .bfloat16(joined: []) : .used, "\(arithmetic): \(e.name): \(e.recipe)")
-                }
+                for e in d.residents + d.groups.flatMap(\.weights) { XCTAssertEqual(e.recipe, .used, "\(arithmetic): \(e.name): \(e.recipe)") }
             }
             let fusion = Krea2Fusion.declaration(palier: 512, ranks: ["layerwise": ranks, "refiner": ranks])
             for e in fusion.residents + fusion.groups.values.flatMap({ $0 }) { XCTAssertTrue(free(e.recipe), "the fusion's \(e.name): \(e.recipe)") }
@@ -67,8 +45,8 @@ final class Krea2FamilyTests: XCTestCase {
     }
 
     /// **The declaration is whole**: every group a block of its one form of Flow steps, its passes inside the keys, the
-    /// steps' values told by the engine (none declared with an element or a factor), the GPU's format the arithmetic's, the
-    /// taps only where a check listens, the LoRA's factors in the stream's element.
+    /// steps' values told by the engine (none declared with an element or a factor), the edges written in Flow, the GPU's
+    /// format the arithmetic's, the taps only where a check listens, the LoRA's factors in the stream's element.
     func testTheDeclarationIsWritten() {
         let g = Krea2Session.Geometry(latentHeight: 64, latentWidth: 64, text: 37)
         XCTAssertEqual(g.keys, 1024 + 512)
@@ -82,7 +60,9 @@ final class Krea2FamilyTests: XCTestCase {
                 XCTAssertEqual(Set(d.groups.map(\.form)), ["block"])
                 XCTAssertEqual(d.cycle, Krea2Session.blocks)
                 XCTAssertEqual(d.passes.map(\.rows), [0..<(1024 + 37)])
-                XCTAssertEqual(Set(d.edges.keys), ["timestep", "embed", "modulation", "final"])
+                XCTAssertTrue(d.edges.isEmpty)
+                XCTAssertEqual(d.flowEdges.map(\.name), ["timestep", "embed", "modulation", "final"])
+                XCTAssertEqual(d.flowEdges.map(\.rows), [1, 1024, 1, 1024])
                 XCTAssertTrue(d.perRow.allSatisfy { $0.factor == nil }, "\(arithmetic): a factor declared, not told")
                 XCTAssertEqual(Set(d.perRow.map(\.name)).isSuperset(of: Krea2Block.taps), taps)
                 let form = d.forms[0]

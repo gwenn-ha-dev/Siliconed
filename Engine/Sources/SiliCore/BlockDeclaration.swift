@@ -31,9 +31,10 @@ extension Block {
         }
         /// **A per-row tensor of the Flow steps' values**: `width` values a row, in the element of the GPU's format; under
         /// the guard, with a factor `<name>_factor` (its stream's other buffer's, `<next>_factor`) where a step writes it
-        /// a value kept under its factors and no step reads it whole (`Block.flowing`).
-        public static func values(_ name: String, width: Int, next: String? = nil) -> Rows {
-            var r = Rows(name, width: width, .float16, next: next)
+        /// a value kept under its factors and no step reads it whole (`Block.flowing`). `rows`: its own (rows the CPU sets
+        /// aside, fewer than the block's), its factor's the same.
+        public static func values(_ name: String, width: Int, next: String? = nil, rows: Int? = nil) -> Rows {
+            var r = Rows(name, width: width, .float16, next: next, rows: rows)
             r.values = true
             return r
         }
@@ -66,6 +67,23 @@ extension Block {
         public init(_ name: String, on unit: Unit = .either, whole: Set<String> = [], bind: [String: Bind] = [:], taps: Bool = false,
                     _ body: (@Sendable (Aicode.Flow) throws -> Void)? = nil) {
             self.name = name; self.unit = unit; self.whole = whole; self.bind = bind; self.taps = taps; self.body = body
+        }
+    }
+
+    /// **An edge written in Flow** (`Declaration.flowEdges`): a function the loop calls apart from a pass (`call`) — the
+    /// stream's entry, its exit, a block's modulation —, its module the engine's, emitted in the GPU's format of the block
+    /// as its steps are (`Block.flowing`), over `rows` rows. `form`: the form of the groups it is called within (`run`'s
+    /// `before`, or `call`'s `group`), their weights read by their names; `bind`: its arguments' bindings, as a step's.
+    /// The GPU's alone. Its writes to the steps' values tell nothing of their factors: under the guard, a value it writes
+    /// is held as the steps hold it (`Aicode.Flow.write`).
+    public struct Edge: Sendable {
+        public var name: String
+        public var rows: Int
+        public var form: String?
+        public var bind: [String: Bind]
+        public var body: @Sendable (Aicode.Flow) throws -> Void
+        public init(_ name: String, rows: Int, form: String? = nil, bind: [String: Bind] = [:], _ body: @escaping @Sendable (Aicode.Flow) throws -> Void) {
+            self.name = name; self.rows = rows; self.form = form; self.bind = bind; self.body = body
         }
     }
 
@@ -113,6 +131,8 @@ extension Block {
 
     /// `held`: weights of the group kept whatever B (residents named `<group>.<name>`), bound by their own names in the
     /// group's calls — a `run`'s, or an edge's outside one (`call(_:group:)`): what a loop reads once, before its cycles.
+    /// Their recipes, as the group's weights', by their use in a Flow edge within the form (`Recipe.used`), their products'
+    /// targets among them.
     public struct Group: Sendable {
         public var name: String
         public var form: String
@@ -162,6 +182,8 @@ extension Block {
         public var forms: [Form] = []
         public var passes: [Pass] = []
         public var edges: [String: @Sendable (Build) throws -> Aicode.Module] = [:]
+        /// The edges written in Flow (`Edge`), their modules the engine's: `edges` once the block is told (`flowing`).
+        public var flowEdges: [Edge] = []
         /// The edges the ANE computes (`call` runs them there, every GPU call before them done): their tensors surfaces
         /// as declared, the weights surfaces.
         public var neuralEdges: Set<String> = []
@@ -177,7 +199,9 @@ extension Block {
         public internal(set) var beside = false
         /// The per-row tensors a step of either unit reads or writes, and the weights it reads, as its trace tells them
         /// (`Block.told`).
-        var touched: Set<String> = [], neuralWeights: Set<String> = []
+        var touched: Set<String> = []
+        /// The weights the ANE's steps read, by form ("" the residents'): two forms' weights of one name are two weights.
+        var neuralWeights: [String: Set<String>] = [:]
         /// **The float products the ANE reads from its own copy** beside a GPU in another format, by form (`copied`): bf16
         /// `[in, out]` on the GPU, f16 in its copy, written a stretch at a time as the codes' are (`Block.copy`).
         var neuralCopies: [String: Set<String>] = [:]

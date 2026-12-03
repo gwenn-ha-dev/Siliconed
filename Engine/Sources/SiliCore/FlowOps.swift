@@ -44,6 +44,11 @@ extension Aicode.Flow {
     /// `v + c`, a constant, on its true value.
     public func shifted(_ v: Value, by c: Double) -> Value { let x = real(v); return Value(block.scale("add", x.unit, c), bounded: x.bounded) }
 
+    /// **Zeros of `shape`** in the GPU's element, a true value: a padding a model appends (a channel, rows past its own).
+    public func zeros(_ shape: [Int]) -> Value {
+        Value(block.constant(Aicode.dense(Aicode.scalar(0, element), splat: true), Aicode.tensor(shape, element)), bounded: true)
+    }
+
     // MARK: - Shapes (true values)
 
     public func reshape(_ v: Value, _ shape: [Int]) -> Value { let x = real(v); return Value(block.reshape(x.unit, shape), bounded: x.bounded) }
@@ -58,6 +63,8 @@ extension Aicode.Flow {
         let x = real(v)
         return Value(block.slice(x.unit, axis: axis, start: start, size: size), bounded: x.bounded)
     }
+    /// Row `[1, n]` of `v` repeated `count` times, `[count, n]` (a learned row on every padding row).
+    public func repeated(_ v: Value, _ count: Int) -> Value { let x = real(v); return Value(block.repeated(x.unit, count), bounded: x.bounded) }
     public func concat(_ vs: [Value], axis: Int) -> Value {
         let xs = vs.map(real), e = elementOf(xs[0])
         return Value(block.concat(xs.map { castUnlessSame($0.unit, to: e) }, axis: axis), bounded: xs.allSatisfy(\.bounded))
@@ -71,9 +78,21 @@ extension Aicode.Flow {
         return Value(emission.isGuarded ? block.gelu16(x.unit) : block.gelu(x.unit, tanh: false))
     }
 
+    /// GELU's tanh form, on the true value (`identityPast16`).
+    public func geluTanh(_ v: Value) -> Value { identityPast16(v) { block.gelu($0, tanh: true) } }
+
     public func sigmoid(_ v: Value) -> Value { Value(block.sigmoid(clipped(v, at: 16).unit), bounded: true) }
     public func tanh(_ v: Value) -> Value { Value(block.tanh(real(v).unit), bounded: true) }
-    public func silu(_ v: Value) -> Value { Value(block.silu(clipped(v, at: 16).unit)) }
+    /// SiLU, on the true value (`identityPast16`).
+    public func silu(_ v: Value) -> Value { identityPast16(v) { block.silu($0) } }
+
+    /// **`activation` of v's true value, one that f16 reads as the identity past 16 and 0 below −16**: guarded, on the
+    /// value clipped to ±16, the part above 16 added back; plain, as it is.
+    private func identityPast16(_ v: Value, _ activation: (Int) -> Int) -> Value {
+        let x = real(v)
+        guard emission.isGuarded else { return Value(activation(x.unit)) }
+        return Value(block.binary(.add, activation(clipped(x, at: 16).unit), block.scale("maximum", block.scale("sub", x.unit, 16), 0)))
+    }
 
     /// **Guarded, v's true value clipped to ±`limit`**, where what reads it is flat in f16 past it (a logistic: sigmoid(16)
     /// is 1; a client's activation at its own bound), so that no exponential leaves its range and no inf reaches it; plain,
@@ -176,9 +195,10 @@ extension Aicode.Flow {
     // MARK: - Products
 
     /// **The product of weight `name`** (`columns`: of those of its columns alone), its low-rank path beside it where the
-    /// declaration holds one (`<name>_down`, `<name>_up`).
-    public func product(_ x: Value, _ name: String, columns: Range<Int>? = nil) -> Value {
-        products(x, [name], columns: [columns])[0]
+    /// declaration holds one (`<name>_down`, `<name>_up`); `bias`: the weight added to it, as a linear layer adds its bias
+    /// (`products`).
+    public func product(_ x: Value, _ name: String, columns: Range<Int>? = nil, bias: String? = nil) -> Value {
+        products(x, [name], columns: [columns], biases: [bias])[0]
     }
 
     /// **The products of `names` reading one input** (`columns`: each one's, or all of its columns; a name given once
@@ -192,10 +212,20 @@ extension Aicode.Flow {
     /// norm's output, modulated or not; `under` 10 at most: a SwiGLU's unit), so that the rotation, 16 times its input's largest at most, stays under 2¹⁴. A
     /// value the activations size (an activation's, an attention's, a value read from another step) may pass 2¹⁰: it is
     /// ranged first, a peak and a division more.
-    public func products(_ x: Value, _ names: [String], columns: [Range<Int>?]? = nil) -> [Value] {
-        let parts = columns ?? names.map { _ in nil }
+    ///
+    /// **A bias** (`biases`: each product's, a weight `[out]`) is added as a linear layer adds it. Plain in bf16: inside
+    /// the product's sum, the weight's last two rows of inputs (`Recipe.bfloatBiased`) against two columns of ones in x,
+    /// one rounding — `nn.Linear` in bf16 adds its bias in the product's accumulator; the product rounded first and its
+    /// bias added after, a client's one-row edge of two linear layers and a SiLU between them stood at 1.16 of its fp32
+    /// reference on its worst channel against 0.66 so (03/12/2026 on the M5 Pro), a CPU's emulation of either giving the
+    /// same figures. Core AI's product keeps its operands' element (a bf16 product with an f32 result is refused), and an
+    /// f32 product would read a copy of the weight in f32 at every call. On codes and in f32, to the product's result in
+    /// f32. Guarded: to the product's true value, in f16.
+    public func products(_ x: Value, _ names: [String], columns: [Range<Int>?]? = nil, biases: [String?]? = nil) -> [Value] {
+        let parts = columns ?? names.map { _ in nil }, biases = biases ?? names.map { _ in nil }
+        precondition(zip(parts, biases).allSatisfy { $0 == nil || $1 == nil }, "\(names): a bias on a product's columns")
         guard emission.isGuarded else {
-            return zip(names, parts).map { Value(plainProduct(real(x).unit, $0, columns: $1)) }
+            return names.indices.map { Value(plainProduct(real(x).unit, names[$0], columns: parts[$0], bias: biases[$0])) }
         }
         let codes = names.map { weightArgument($0).element == .si8 }
         precondition(Set(codes).count == 1, "\(names): products of one input on codes and on floats")
@@ -204,7 +234,10 @@ extension Aicode.Flow {
         let distinct = names.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         let target = argument(Self.target(distinct), Aicode.tensor([1, 1, 1], .f16))
         let r = block.rotated16(castUnlessSame(x.unit, to: .f16), under: x.bounded || (x.under ?? .max) <= 10 ? nil : 10, target: target, of: weights)
-        return zip(names, parts).map { Value(guardedProduct(r.unit, $0, input: r.input, columns: $1), factors: x.factors + [r.factor]) }
+        return names.indices.map { i in
+            let y = Value(guardedProduct(r.unit, names[i], input: r.input, columns: parts[i]), factors: x.factors + [r.factor])
+            return biases[i].map { add(y, weight($0)) } ?? y
+        }
     }
 
     /// **The parts of one fused product** (`name`'s `columns`, a part each): plain, the product once and its result cut,
@@ -246,15 +279,26 @@ extension Aicode.Flow {
         return (argument(name + "_down", Aicode.tensor([inn, r], element)), argument(name + "_up", Aicode.tensor([r, out], element)))
     }
 
-    private func plainProduct(_ x: Int, _ name: String, columns: Range<Int>?) -> Int {
-        let (shape, e, transposed) = weightArgument(name)
-        if e == .si8 { return plainCodes(x, name, shape: shape, columns: columns) }
-        let (inn, out) = transposed ? (shape[1], shape[0]) : (shape[0], shape[1])
+    /// `bias` (`products`): in bf16 the weight's last two rows against two columns of ones, else added to the result in f32.
+    /// **An f32 input** (`wide`: the model computes the product in f32): its float weight as the file keeps it, widened in
+    /// the function, its bias added in f32.
+    private func plainProduct(_ x: Int, _ name: String, columns: Range<Int>?, bias: String?) -> Int {
+        let xe = Aicode.shape(block.types[x]).element, wide = xe == .f32
+        let (shape, e, transposed) = weightArgument(name, wide ? .wide : bias.map { .biased($0) } ?? .product)
+        let joined = !wide && bias != nil && e == .bf16 && !transposed
+        func biased(_ y: Int) -> Int {
+            guard let bias, !joined else { return y }
+            return castUnlessSame(block.binary(.add, castUnlessSame(y, to: .f32), castUnlessSame(weight(bias).unit, to: .f32)), to: xe)
+        }
+        if e == .si8 { return biased(plainCodes(x, name, shape: shape, columns: columns)) }
+        // The bias told laid in its product (`Block.told`), no argument of its own.
+        if joined { _ = context.argument(bias!, .joined) }
+        let (inn, out) = transposed ? (shape[1], shape[0]) : (joined ? shape[0] - 2 : shape[0], shape[1])
         // The weight read as it lies, `[in, out]` (or `[out, in]`): read `[1, in, out]` and reshaped inside the function,
         // every product of a transformer's block at 4096 rows of 2048 lost 3.0 % (643 ms a step of 28 blocks against 624,
         // `benchASecondFunctionByItsWeightsRead`, 01/12/2026 on the M5 Pro).
         let w = argument(name, Aicode.tensor(shape, e))
-        let xe = Aicode.shape(block.types[x]).element, xs = Aicode.shape(block.types[x]).shape
+        let xs = Aicode.shape(block.types[x]).shape
         // The product of the rows read as a matrix `[rows, in]`, its low-rank path on the same, the product straight into
         // the path's sum: one product, with a path or without, and Core AI adds the change to the product's f32 result,
         // one rounding. On `[1, rows, in]` the path's reshapes around it changed the product's bits (a block's two
@@ -263,10 +307,12 @@ extension Aicode.Flow {
         // client's check under a low-rank path at 512², 28/11: its output 2.03e-2 of the fp32 reference against 1.72e-2).
         let rows = xs.dropLast().reduce(1, *), x2 = block.reshape(x, [rows, inn]), wx = castUnlessSame(w, to: xe)
         let n = columns?.count ?? out
+        // A biased product's x and its two columns of ones, against the weight's last two rows.
+        let ones = joined ? block.constant(Aicode.dense(Aicode.roundedScalar(1, xe), splat: true), Aicode.tensor([rows, 2], xe)) : 0
         var y = transposed ? block.linear(x2, part(wx, columns, axis: 0))
-            : block.matmul(x2, part(wx, columns), result: Aicode.tensor([rows, n], xe))
+            : block.matmul(joined ? block.concat([x2, ones], axis: 1) : x2, part(wx, columns), result: Aicode.tensor([rows, n], xe))
         if let path = lowRank(name, inn: inn, out: out) { y = block.lowRank(y, x2, down: path.down, up: part(path.up, columns)) }
-        return block.reshape(y, Array(xs.dropLast()) + [n])
+        return block.reshape(biased(y), Array(xs.dropLast()) + [n])
     }
 
     /// **A product on codes in the plain emission**: x in its element, rotated (ConvRot's Hadamard, `rotation`), times the
@@ -277,9 +323,14 @@ extension Aicode.Flow {
         let w = argument(name, Aicode.tensor(shape, .si8)), s = argument(name + "_scale", Aicode.tensor([1, 1, out], .f16))
         let xs = Aicode.shape(block.types[x]).shape, rows = xs.dropLast().reduce(1, *)
         let x3 = block.reshape(x, [1, rows, inn])
-        var y = block.reshape(block.w8a8(block.rotation(x3), codes: part(w, columns, axis: 1), scale: part(s, columns), constants: &constants), [rows, columns?.count ?? out])
-        if let path = lowRank(name, inn: inn, out: out) { y = block.lowRank(y, block.reshape(x, [rows, inn]), down: path.down, up: part(path.up, columns)) }
-        return block.reshape(y, Array(xs.dropLast()) + [columns?.count ?? out])
+        var y = block.w8a8(block.rotation(x3), codes: part(w, columns, axis: 1), scale: part(s, columns), constants: &constants)
+        let n = columns?.count ?? out
+        if let path = lowRank(name, inn: inn, out: out) {
+            // The change added to the product as it comes (`guardedProduct`): every factor zero, the bits of no factor.
+            let change = block.lowRankChange(block.reshape(x, [rows, inn]), down: path.down, up: part(path.up, columns))
+            y = block.binary(.add, y, castUnlessSame(block.reshape(change, [1, rows, n]), to: Aicode.shape(block.types[y]).element))
+        }
+        return block.reshape(y, Array(xs.dropLast()) + [n])
     }
 
     /// The guarded product of `name` on the unit x `[1, rows, in]`: its codes and scales
@@ -299,9 +350,12 @@ extension Aicode.Flow {
             y = block.product16(x, weight: part(argument(name, Aicode.tensor([1, inn, out], .f16)), columns))
         }
         guard let path = lowRank(name, inn: inn, out: out) else { return y }
+        // The change reshaped to the product's shape and added to it as it comes: a reshape of the product between it and
+        // the sum broke what Core AI fuses after it (a row's factor and a bias, one rounding without a path), every factor
+        // zero against no factor 2 567 values of a modulation's 15 360 (a one-row edge in f16, 02/12/2026 on the M5 Pro).
         let ys = Aicode.shape(block.types[y]).shape, n = ys.last!, rows = ys.reduce(1, *) / n
-        let low = block.lowRank(block.reshape(y, [rows, n]), block.reshape(input, [rows, inn]), down: path.down, up: part(path.up, columns))
-        return block.reshape(low, ys)
+        let change = block.lowRankChange(block.reshape(input, [rows, inn]), down: path.down, up: part(path.up, columns))
+        return block.binary(.add, y, castUnlessSame(block.reshape(change, ys), to: Aicode.shape(block.types[y]).element))
     }
 
     // MARK: - The stream
