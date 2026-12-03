@@ -40,11 +40,11 @@ extension QwenImage21Stages {
         let path = try invocation.ditMap(ditMap, compactMap, compact: compact)
         let stem = "qwen21/goldens-qwen21-dit\(tag)-\(invocation.size)"
         let goldens = try invocation.goldens.open(stem + ".safetensors")
-        let text = try invocation.goldens.open((n > 0 ? "qwen21/goldens-qwen21-text-image-\(n)" : "qwen21/goldens-qwen21-text") + ".safetensors")
+        let text = try invocation.goldens.open(try textStem(n, invocation) + ".safetensors")
         let half = compact
             ? try invocation.goldens.int8("qwen21/witness-w8a8-qwen21-dit-compact-\(invocation.size).safetensors", script: "tools/oracle/qwen-image-2.1.py w8a8 --variant compact")
             : try invocation.goldens.half("qwen21/witness-bf16-qwen21-dit\(tag)-\(invocation.size).safetensors",
-                                          script: "tools/oracle/qwen-image-2.1.py bf16\(n > 0 ? " --edit \(n)" : "")")
+                                          script: "tools/oracle/qwen-image-2.1.py bf16\(n > 0 ? " --edit \(n)" : "") --size \(invocation.size)")
         // The fp64 witness is the generation's, on the publisher's weights.
         let witness = n > 0 || compact ? nil : invocation.goldens.optional("qwen21/witness-qwen21-f64-\(invocation.size).safetensors")
         let info = try invocation.goldens.manifest(stem)

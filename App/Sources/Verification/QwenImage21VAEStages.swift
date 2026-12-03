@@ -6,13 +6,14 @@ extension QwenImage21Stages {
     static let encoding = Stage(
         model: model, name: "vae-encode",
         proves: "the VAE's encoder in bf16 on the oracle's two reference pictures, RGBA: the latent's mean, then the latent normalized in bf16 as the pipeline hands it to the DiT",
-        oracle: "tools/oracle/qwen-image-2.1.py vae-encode; vae-encode-bf16", weights: ["VAE"],
+        oracle: "tools/oracle/qwen-image-2.1.py vae-encode [--size R]; vae-encode-bf16 [--size R]", weights: ["VAE"],
         rule: "per latent plane: the rule against diffusers encoding in bf16"
     ) { invocation in
-        let report = Report(title: "\(model) vae-encode \(resolution)")
-        let goldens = try invocation.goldens.open("qwen21/goldens-qwen21-vae-encode-\(resolution).safetensors")
-        let half = try invocation.goldens.half("qwen21/witness-bf16-qwen21-vae-encode-\(resolution).safetensors",
-                                               script: "tools/oracle/qwen-image-2.1.py vae-encode-bf16")
+        let r = try side(invocation)
+        let report = Report(title: "\(model) vae-encode \(r)")
+        let goldens = try invocation.goldens.open("qwen21/goldens-qwen21-vae-encode-\(r).safetensors")
+        let half = try invocation.goldens.half("qwen21/witness-bf16-qwen21-vae-encode-\(r).safetensors",
+                                               script: "tools/oracle/qwen-image-2.1.py vae-encode-bf16 --size \(r)")
         let path = Library.processWide.map(vaeMap)
         let channels = QwenImage21VAEDecoder.latentChannels
         for i in 0..<2 {
@@ -70,16 +71,16 @@ extension QwenImage21Stages {
         rule: "the noise and σ exact; each step by the rule against diffusers' same step in bf16"
     ) { invocation in
         let n = invocation.edit ?? 0
-        // An edit's size is the oracle's (its last picture's ratio), not `--size`.
-        let tag = n > 0 ? "-edit\(n)-\(resolution)" : "-\(invocation.size)", edit = n > 0 ? " --edit \(n)" : ""
-        let report = Report(title: "\(model) trajectory\(n > 0 ? " edit \(n) \(resolution)" : " \(invocation.size)")")
+        // An edit's width and height are the oracle's (R² at its last picture's ratio).
+        let tag = n > 0 ? "-edit\(n)-\(try side(invocation))" : "-\(invocation.size)", edit = n > 0 ? " --edit \(n) --size \(try side(invocation))" : ""
+        let report = Report(title: "\(model) trajectory\(n > 0 ? " edit \(n) \(try side(invocation))" : " \(invocation.size)")")
         let path = try invocation.ditMap(ditMap)
         let stem = "qwen21/goldens-qwen21-trajectory\(tag)"
         let reference = try invocation.goldens.open(stem + ".safetensors")
         let info = try invocation.goldens.manifest(stem)
         let layout = try invocation.goldens.open("qwen21/goldens-qwen21-dit\(tag).safetensors")
         let shapes = (try invocation.goldens.manifest("qwen21/goldens-qwen21-dit\(tag)"))["img_shapes"] as? [[Int]]
-        let text = try invocation.goldens.open((n > 0 ? "qwen21/goldens-qwen21-text-image-\(n)" : "qwen21/goldens-qwen21-text") + ".safetensors")
+        let text = try invocation.goldens.open(try textStem(n, invocation) + ".safetensors")
         // A generation's bf16 steps are written beside its free run; an edit's by a stage of their own.
         let half = n > 0
             ? try invocation.goldens.half("qwen21/witness-bf16-qwen21-trajectory-steps\(tag).safetensors",
