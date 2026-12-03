@@ -174,6 +174,19 @@ final class PromptWriterLabTests: XCTestCase {
         XCTAssertLessThan(blue[0], 3); XCTAssertLessThan(blue[1], 3); XCTAssertGreaterThan(blue[2], 252)
     }
 
+    /// A transparent picture is read at an opaque one's size, in one resize: 300 × 200 goes straight to the 320 × 224
+    /// `Qwen3VLChat.pixels` gives an opaque picture of that size, not through Qwen-Image-2.1's reference size first as the
+    /// v0.21 did (≈ 1 248 × 832, about a thousand image tokens for a small picture); the writer's own resize is then the identity.
+    func testATransparentPictureIsReadAtAnOpaqueOnesSize() throws {
+        let transparent = try png(width: 300, height: 200, orientation: 1) { x, _ in x < 150 ? (255, 0, 0, 0) : (0, 0, 255, 255) }
+        let opaque = try png(width: 300, height: 200, orientation: 1) { x, _ in x < 150 ? (255, 255, 255, 255) : (0, 0, 255, 255) }
+        let t = try PromptWriterImage.rgb8(from: transparent), o = try PromptWriterImage.rgb8(from: opaque)
+        XCTAssertEqual([t.width, t.height], [320, 224])
+        XCTAssertEqual([o.width, o.height], [300, 200], "an opaque picture goes in as decoded")
+        let tp = try Qwen3VLChat.pixels(t), op = try Qwen3VLChat.pixels(o)
+        XCTAssertEqual([tp.gridWidth, tp.gridHeight], [op.gridWidth, op.gridHeight])
+    }
+
     func testAnUnreadableImageIsRefused() {
         XCTAssertThrowsError(try PromptWriterImage.rgb8(from: Data([1, 2, 3, 4])))
     }
