@@ -397,26 +397,25 @@ def stage_w8a8(size: str, variant: str):
 
 
 def stage_trajectory(size: str):
-    resolution = int(size)
+    height, width, name = common.parse_size(size)
     embeds, mask = text_inputs()
     model = load_transformer()
     pipe = make_pipeline(transformer=model)
     scheduler = scheduler_for(pipe)
     scheduler.set_begin_index(0)
-    packed, latent = initial(pipe, resolution, resolution)
-    grid = resolution // 16
-    positions = pipe.prepare_position_ids(embeds.shape[1], grid, grid, torch.device("cpu"))
+    packed, latent = initial(pipe, height, width)
+    positions = pipe.prepare_position_ids(embeds.shape[1], height // 16, width // 16, torch.device("cpu"))
     payload = {"latent_init": latent.clone(), "sigmas": scheduler.sigmas.float()}
     for i, t in enumerate(scheduler.timesteps):
         timestep = (t / scheduler.config.num_train_timesteps).expand(1).float()
         velocity = model(hidden_states=packed, encoder_hidden_states=embeds, timestep=timestep,
                          position_ids=positions, encoder_attention_mask=mask, return_dict=False)[0]
         packed = scheduler.step(velocity, t, packed, return_dict=False)[0]
-        payload[f"velocity_{i}"] = unpack(pipe, velocity, resolution).clone()
-        payload[f"latent_{i + 1}"] = unpack(pipe, packed, resolution).clone()
+        payload[f"velocity_{i}"] = unpack(pipe, velocity, height, width).clone()
+        payload[f"latent_{i + 1}"] = unpack(pipe, packed, height, width).clone()
         print(f"  step {i}: sigma = {float(scheduler.sigmas[i]):.4f}", flush=True)
-    payload["latent_final"] = unpack(pipe, packed, resolution).clone()
-    write(f"goldens-krea2-trajectory-{resolution}", payload)
+    payload["latent_final"] = unpack(pipe, packed, height, width).clone()
+    write(f"goldens-krea2-trajectory-{name}", payload)
 
 
 def stage_text_bf16():
@@ -486,14 +485,11 @@ def channel_error(got: torch.Tensor, exact: torch.Tensor) -> tuple[float, float]
 
 
 def stage_vae(size: str):
-    """Decoding the final latent. For a rectangle (`768x512`), the latent is the **centered crop** of the
-    final 1024 latent: a real latent, and h != w."""
+    """Decoding the final latent of the trajectory at `size`: a real latent, and at a rectangle (`832x1216`)
+    h != w."""
     from diffusers import AutoencoderKLQwenImage
-    height, width, name = common.parse_size(size)
-    source = name if height == width else "1024"
-    trajectory = read(f"goldens-krea2-trajectory-{source}", f"krea2.py trajectory --size {source}")
-    if height != width:
-        trajectory["latent_final"] = common.centered_crop(trajectory["latent_final"], height, width)
+    _, _, name = common.parse_size(size)
+    trajectory = read(f"goldens-krea2-trajectory-{name}", f"krea2.py trajectory --size {name}")
     vae = AutoencoderKLQwenImage.from_pretrained(snap() / "vae", torch_dtype=torch.float32).eval()
     latent = trajectory["latent_final"][None, :, None]
     # The denormalisation of `Krea2Pipeline.__call__`, to the letter: `latents_std` there is the INVERSE
@@ -1095,14 +1091,12 @@ def stage_render_bf16(size: str):
 def everything(goldens: Path, sizes: list[str], witness_steps: list[int], draws: int) -> None:
     """Per size, in dependency order: the text, the evaluation and its head witness, the trajectory and the
     whole-evaluation witnesses of its steps (squares: they start from the trajectory's latents), then the
-    decoder and its witness. A rectangle's decoder crops the 1024 trajectory's final latent, so that
-    trajectory is written too if `sizes` leaves it out."""
+    decoder (on the trajectory of its own size) and its witness."""
     squares = [s for s in sizes if common.parse_size(s)[0] == common.parse_size(s)[1]]
-    needed = squares + (["1024"] if len(squares) < len(sizes) and "1024" not in squares else [])
     stages = [["text"]]
     stages += [["dit", "--size", s] for s in sizes]
     stages += [["witness", "--size", s] for s in sizes]
-    stages += [["trajectory", "--size", s] for s in needed]
+    stages += [["trajectory", "--size", s] for s in sizes]
     stages += [["witness-step", "--size", s, "--step", str(i)] for s in squares for i in witness_steps]
     stages += [["draw", "--size", s, "--step", str(i), "--jitter", str(j)]
                for s in squares for i in range(8) for j in range(1, draws + 1)]

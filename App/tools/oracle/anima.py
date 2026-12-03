@@ -630,13 +630,13 @@ def stage_w8a8(size: str, variant: str):
 
 
 def stage_trajectory(size: str):
-    resolution = int(size)
+    height, width, name = common.parse_size(size)
     embeds = read("goldens-anima-text", "anima.py text")["prompt_embeds"][None]
     model = load_transformer()
     scheduler = schedule()
     scheduler.set_begin_index(0)
-    latent = initial_latent(resolution, resolution)
-    padding = torch.zeros(1, 1, resolution, resolution)
+    latent = initial_latent(height, width)
+    padding = torch.zeros(1, 1, height, width)
     payload = {"latent_init": latent[0, :, 0].clone(), "sigmas": scheduler.sigmas.float()}
     for i, t in enumerate(scheduler.timesteps):
         timestep = (t / scheduler.config.num_train_timesteps).expand(1).float()
@@ -647,7 +647,7 @@ def stage_trajectory(size: str):
         payload[f"latent_{i + 1}"] = latent[0, :, 0].clone()
         print(f"  step {i}: sigma = {float(scheduler.sigmas[i]):.4f}", flush=True)
     payload["latent_final"] = latent[0, :, 0].clone()
-    write(f"goldens-anima-trajectory-{resolution}", payload)
+    write(f"goldens-anima-trajectory-{name}", payload)
 
 
 def stage_img2img(size: str):
@@ -714,14 +714,11 @@ def stage_img2img_bf16(size: str):
 
 
 def stage_vae(size: str):
-    """Decoding the final latent. For a rectangle (`768x512`), the latent is the **centered crop** of the
-    final 1024 latent: a real latent, and h != w."""
+    """Decoding the final latent of the trajectory at `size`: a real latent, and at a rectangle (`832x1216`)
+    h != w."""
     from diffusers import AutoencoderKLQwenImage
-    height, width, name = common.parse_size(size)
-    source = name if height == width else "1024"
-    trajectory = read(f"goldens-anima-trajectory-{source}", f"anima.py trajectory --size {source}")
-    if height != width:
-        trajectory["latent_final"] = common.centered_crop(trajectory["latent_final"], height, width)
+    _, _, name = common.parse_size(size)
+    trajectory = read(f"goldens-anima-trajectory-{name}", f"anima.py trajectory --size {name}")
     vae = AutoencoderKLQwenImage.from_pretrained(base() / "vae", torch_dtype=torch.float32).eval()
     latent = trajectory["latent_final"][None, :, None]
     mean = torch.tensor(vae.config.latents_mean).view(1, 16, 1, 1, 1)
@@ -898,13 +895,11 @@ def stage_vae_bf16(size: str):
 
 def everything(goldens: Path, sizes: list[str]) -> None:
     """Text first, then per size what the check reads: the DiT evaluation, the trajectory and the DiT's
-    witness (squares), the decoder and its witness. A rectangle's decoder crops the 1024 trajectory's final
-    latent, so that trajectory is written too if `sizes` leaves it out."""
+    witness (squares), the decoder (on the trajectory of its own size) and its witness."""
     squares = [s for s in sizes if common.parse_size(s)[0] == common.parse_size(s)[1]]
-    needed = squares + (["1024"] if len(squares) < len(sizes) and "1024" not in squares else [])
     stages = [["tokenizer"], ["text"]]
     stages += [["dit", "--size", s] for s in sizes]
-    stages += [["trajectory", "--size", s] for s in needed]
+    stages += [["trajectory", "--size", s] for s in sizes]
     stages += [["witness", "--size", s, "--step", "0"] for s in squares]
     decoded = [s for s in sizes if s != "1536"]   # the decoder's check stops at 1024 (`AnimaStages.vae`)
     stages += [["vae", "--size", s] for s in decoded]

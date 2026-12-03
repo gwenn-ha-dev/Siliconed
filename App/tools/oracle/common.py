@@ -258,14 +258,6 @@ def tap(store: dict, name: str, pick=lambda output: output[0]):
     return hook
 
 
-def centered_crop(latent: torch.Tensor, height: int, width: int) -> torch.Tensor:
-    """The centered `[C, height/8, width/8]` crop of a latent `[C, H, W]`: a real denoised latent of the
-    shape under test, which is how a height/width swap becomes visible (any square hides it)."""
-    h, w = height // 8, width // 8
-    y0, x0 = (latent.shape[1] - h) // 2, (latent.shape[2] - w) // 2
-    return latent[:, y0:y0 + h, x0:x0 + w].contiguous()
-
-
 # ------------------------------------------------------------------------------------------ img2img
 
 # img2img's goldens, every family: one picture, one strength, the reference seed. 0.6 at 8 steps starts at step 3

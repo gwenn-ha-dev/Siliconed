@@ -601,16 +601,15 @@ def trajectory(goldens: Path, size: str, steps: int = 8) -> None:
                                                               retrieve_timesteps)
     from diffusers.utils.torch_utils import randn_tensor
 
-    resolution = int(size)
+    height, width, name = common.parse_size(size)
     root = common.snapshot(REPOSITORY, ["transformer", "vae", "scheduler"])
     caps = conditioning(goldens)
     model, _ = build_dit(root)
 
     scheduler = FlowMatchEulerDiscreteScheduler.from_pretrained(str(root / "scheduler"))
-    latent_size = resolution // 8
     # `mu` is computed and passed as the pipeline does, and ignored by the published config
     # (`use_dynamic_shifting` is false: a static shift of 3).
-    mu = calculate_shift((latent_size // 2) ** 2,
+    mu = calculate_shift((height // 16) * (width // 16),
                          scheduler.config.get("base_image_seq_len", 256),
                          scheduler.config.get("max_image_seq_len", 4096),
                          scheduler.config.get("base_shift", 0.5),
@@ -623,7 +622,7 @@ def trajectory(goldens: Path, size: str, steps: int = 8) -> None:
     print(f"sigma = {[round(s, 6) for s in sigmas]}  ({steps} evaluations)")
 
     generator = torch.Generator().manual_seed(TRAJECTORY_SEED)
-    latents = randn_tensor((1, 16, latent_size, latent_size), generator=generator,
+    latents = randn_tensor((1, 16, height // 8, width // 8), generator=generator,
                            device=torch.device("cpu"), dtype=torch.float32)
     out = {"latent_init": latents.clone()}
     for i, t in enumerate(timesteps):
@@ -646,12 +645,12 @@ def trajectory(goldens: Path, size: str, steps: int = 8) -> None:
     try:
         from PIL import Image
         pixels = (image / 2 + 0.5).clamp(0, 1)[0].permute(1, 2, 0).mul(255).round().to(torch.uint8).numpy()
-        Image.fromarray(pixels).save(goldens / f"reference-{resolution}.png")
+        Image.fromarray(pixels).save(goldens / f"reference-{name}.png")
     except ImportError:
         print("(Pillow missing: no PNG written)")
 
-    common.write_golden(goldens, f"goldens-trajectory-{resolution}", out, {
-        "resolution": resolution, "steps": steps, "evaluations": len(timesteps), "seed": TRAJECTORY_SEED,
+    common.write_golden(goldens, f"goldens-trajectory-{name}", out, {
+        "resolution": name, "height": height, "width": width, "steps": steps, "evaluations": len(timesteps), "seed": TRAJECTORY_SEED,
         "sigmas": sigmas, "diffusers": diffusers_version, "dtype": "float32", "device": "cpu"},
         summary_extra=True)
 
@@ -745,22 +744,19 @@ def img2img_bf16(goldens: Path, size: str) -> None:
 # ======================================================================================== vae
 
 def vae(goldens: Path, size: str) -> None:
-    """Flux's decoder on a RECTANGULAR latent: a centered crop of the 1024 trajectory's final
-    latent. A real denoised latent (so a real image) with h != w, which is what makes a
-    height/width swap visible; any square hides it. Same denormalisation as the trajectory."""
+    """Flux's decoder on the final latent of the trajectory at `size`: a real denoised latent (so a real
+    image); at a rectangle (`832x1216`), h != w, which is what makes a height/width swap visible, any
+    square hiding it. Same denormalisation as the trajectory."""
     from diffusers import AutoencoderKL
     height, width, name = common.parse_size(size)
-    final = common.read_golden(goldens, "goldens-trajectory-1024",
-                               "z-image.py trajectory --size 1024")["latent_8"][0]    # [16, 128, 128]
-    h, w = height // 8, width // 8
-    y0, x0 = (final.shape[1] - h) // 2, (final.shape[2] - w) // 2
-    latent = final[:, y0:y0 + h, x0:x0 + w].contiguous()
+    latent = common.read_golden(goldens, f"goldens-trajectory-{name}",
+                                f"z-image.py trajectory --size {name}")["latent_8"][0].contiguous()    # [16, h/8, w/8]
     decoder = AutoencoderKL.from_pretrained(str(common.snapshot(REPOSITORY, ["vae"]) / "vae"),
                                             torch_dtype=torch.float32).eval()
     image = decoder.decode(latent[None] / decoder.config.scaling_factor + decoder.config.shift_factor,
                            return_dict=False)[0][0]
     common.write_golden(goldens, f"goldens-vae-{name}", {"latent": latent, "image": image}, {
-        "source": "goldens-trajectory-1024 latent_8", "crop": [y0, x0, h, w], "height": height, "width": width})
+        "source": f"goldens-trajectory-{name} latent_8", "height": height, "width": width})
 
 
 def vae_witness(goldens: Path, size: str) -> None:
@@ -821,11 +817,11 @@ def everything(goldens: Path, prompt: str, sizes: list[str]) -> None:
         dit(goldens, size)
     for size in sizes:
         witness(goldens, size)          # the float64 evaluation `siliconed check z-image dit` judges at, when it exists
+    rectangles = [s for s in sizes if common.parse_size(s)[0] != common.parse_size(s)[1]]
     for size in sizes:
-        if common.parse_size(size)[0] == common.parse_size(size)[1]:
-            trajectory(goldens, size)   # the check's trajectories are square
-    if "1024" in sizes:
-        vae(goldens, "768x512")
+        trajectory(goldens, size)       # a rectangle's, the latent its decoder reads
+    for size in rectangles:
+        vae(goldens, size)
     if "512" in sizes:
         img2img(goldens, "512")         # `siliconed check z-image img2img`
     # A stage regenerated without its successors leaves the goldens straddling two prompts, and the
@@ -836,9 +832,8 @@ def everything(goldens: Path, prompt: str, sizes: list[str]) -> None:
         if not torch.equal(golden.to(torch.float32), caps):
             raise SystemExit(f"goldens-dit-{size} was written from another conditioning than goldens-text")
         print(f"dit {size}: in_caps == cap_feats, bit for bit")
-    if "1024" in sizes:
-        # Last, in its own process: the float64 decoder patches the reference's classes for good.
-        common.run_stages(__file__, goldens, [["vae-witness", "--size", "768x512"], ["vae-bf16", "--size", "768x512"]])
+    # Last, in its own process: the float64 decoder patches the reference's classes for good.
+    common.run_stages(__file__, goldens, [[stage, "--size", s] for s in rectangles for stage in ("vae-witness", "vae-bf16")])
 
 
 def main() -> None:
