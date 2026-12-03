@@ -496,7 +496,7 @@ enum H3Stages {
     static let render = Stage(
         model: model, name: "render",
         proves: "the render (H3Render: tokenizer, encoder to layer 50, refiner, 8 steps of both streams, the video decoder by clips and tiles, the audio decoder) from the reference's prompt and seed: the 124 frames against the reference's, truncated to 8 bits (the pipeline rounds them: half a level of bias at most, the bar fixed with it)",
-        sizes: ["768x512", "896x512"], options: ["--mp4"],
+        sizes: ["896x512"], options: ["--mp4"],
         oracle: "tools/oracle/h3-video.py render --size {size}", weights: ["text encoder", "DiT", "video VAE", "audio VAE"],
         rule: "the frames finite and above 25 dB of PSNR over the whole video against diffusers in float32 on the dequantized int8 weights; the MP4 with its sound written for the eye and the ear (`--mp4 <path>`)"
     ) { invocation in

@@ -13,7 +13,8 @@ package struct Stage: Sendable {
     /// What a pass proves, in one line.
     package let proves: String
     /// The sizes the oracle writes goldens for; the first is the default, the size the model renders (decided 29/11:
-    /// 1024² for every family, 2048² for H3-Image, 768 × 512 for H3's movie, where its references are written).
+    /// 1024² for every family, 2048² for H3-Image, 768 × 512 for H3's movie, where its references are written, its
+    /// render excepted: 896 × 512, its card's first format).
     package let sizes: [String]
     /// Options beyond `Invocation.common`.
     package let options: Set<String>
