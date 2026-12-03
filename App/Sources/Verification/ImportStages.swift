@@ -22,7 +22,7 @@ enum ImportStages {
         Stage(
             model: card.id, name: "import",
             proves: "the installed DiT, placed in the library as an imported model under another name, is recognized as its family's and renders the published model's image",
-            sizes: ["512"], oracle: nil, weights: ["text encoder", "DiT", "VAE"],
+            oracle: nil, weights: ["text encoder", "DiT", "VAE"],
             rule: "the file is recognized as a model of the family; its image is the published model's, above 50 dB"
         ) { invocation in
             let report = Report(title: "\(card.id) import \(invocation.size)")

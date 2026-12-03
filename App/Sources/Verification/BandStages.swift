@@ -23,10 +23,10 @@ enum BandStages {
         stage("anima", sizes: ["1024"], QwenImageVAEDecoder.self, latent: { try plain($0, "anima") }, path: { try Library.processWide.component(.anima, "vae.safetensors") }),
         stage("krea2", sizes: ["1024"], QwenImageVAEDecoder.self, latent: { try plain($0, "krea2") }, path: { try Library.processWide.component(.krea2, "vae.safetensors") }),
         stage("qwen-image-2.1", sizes: ["1024"], QwenImage21VAEDecoder.self, latent: packed, path: { Library.processWide.map(QwenImage21Stages.vaeMap) }),
-        layers("z-image", sizes: ["768x512", "2048"], reference: "768x512", goldens: "goldens-vae-{size}", witness: "witness-vae-f64-{size}",
+        layers("z-image", sizes: ["1024", "2048"], reference: "1024", goldens: "goldens-vae-{size}", witness: "witness-vae-f64-{size}",
                half: ("witness-bf16-vae-{size}", "tools/oracle/z-image.py vae-bf16 --size {size}"),
                vae: FluxVAEDecoder.vae, path: { try Library.processWide.component(.zImage, "vae.safetensors") }),
-        layers("moss-image", sizes: ["512", "2048"], reference: "512", goldens: "moss/goldens-moss-vae-{size}", witness: "moss/witness-moss-vae-f64-{size}",
+        layers("moss-image", sizes: ["1024", "2048"], reference: "1024", goldens: "moss/goldens-moss-vae-{size}", witness: "moss/witness-moss-vae-f64-{size}",
                half: nil, vae: Flux2VAEDecoder.vae, path: { try Library.processWide.component(.mossImage, "vae.safetensors") }),
     ]
 

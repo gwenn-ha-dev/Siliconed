@@ -12,7 +12,8 @@ package struct Stage: Sendable {
     package let name: String
     /// What a pass proves, in one line.
     package let proves: String
-    /// The sizes the oracle writes goldens for; the first is the default.
+    /// The sizes the oracle writes goldens for; the first is the default, the size the model renders (decided 29/11:
+    /// 1024² for every family, 2048² for H3-Image, 768 × 512 for H3's movie, where its references are written).
     package let sizes: [String]
     /// Options beyond `Invocation.common`.
     package let options: Set<String>
@@ -29,18 +30,25 @@ package struct Stage: Sendable {
     /// The stage's run: it prints its measures and returns the report holding them.
     package let run: @Sendable (Invocation) async throws -> Report
 
-    package init(model: String, name: String, proves: String, sizes: [String] = ["512"], options: Set<String> = [],
+    package init(model: String, name: String, proves: String, sizes: [String]? = nil, options: Set<String> = [],
                  variants: [[String]] = [[]], oracle: String?, weights: [String], rule: String, run: @escaping @Sendable (Invocation) async throws -> Report) {
         self.model = model
         self.name = name
         self.proves = proves
-        self.sizes = sizes
+        self.sizes = sizes ?? [Self.rendered(model)]
         self.options = options
         self.variants = variants
         self.oracle = oracle
         self.weights = weights
         self.rule = rule
         self.run = run
+    }
+
+    /// A model's first recommended format (`ModelCard.formats`), its file label: the size a stage that names none is
+    /// checked at.
+    static func rendered(_ model: String) -> String {
+        guard let format = ModelCard.allCards.first(where: { $0.id == model })?.formats.first else { return "1024" }
+        return Format.fileLabel(width: format.width, height: format.height)
     }
 
     /// The stages whose own subject is memory: they watch the engine's stages themselves.

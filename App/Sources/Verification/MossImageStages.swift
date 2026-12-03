@@ -55,7 +55,7 @@ package enum MossImageStages {
     static let dit = Stage(
         model: model, name: "dit",
         proves: "one evaluation of the DiT (the base weights, no LoRA) at σ = 1, boundary by boundary: the time path, the embedders, the text blocks, block 0 inside out, blocks 1, 13, 27 and 41, the head, and the velocity per latent plane (with --variant compact, the Compact's int8 codes)",
-        sizes: ["512", "1024"], options: ["--map", "--variant"], variants: [[], ["--variant", "compact"]],
+        sizes: ["1024", "512"], options: ["--map", "--variant"], variants: [[], ["--variant", "compact"]],
         oracle: "tools/oracle/moss-image.py dit --size {size}; witness --size {size}; dit-bf16 --size {size}; with --variant compact, dit, witness and w8a8 with --variant compact at 512",
         weights: ["DiT"],
         rule: "the rule, floor 5e-4, with the model in bf16 beside the oracle (the W8A8 run for a Compact); model_out per latent plane at the fp64 witness"
@@ -219,7 +219,7 @@ package enum MossImageStages {
     static let img2img = Stage(
         model: model, name: "img2img",
         proves: "an image to start from: the FLUX.2 VAE's encoder (f32, as the reference encodes) on the oracle's picture — the posterior mean, patchified, batch-norm normalized —, the first step run at strength 0.6 and its σ, the starting latent σ·ε + (1 − σ)·z₀ from the reference's own z₀ and noise, then the app's render from the picture",
-        sizes: ["512"], options: ["--png"],
+        sizes: ["1024", "512"], options: ["--png"],
         oracle: "tools/oracle/moss-image.py text; img2img --size {size}", weights: ["text encoder", "DiT", "LoRA", "VAE"],
         rule: "z₀ per plane against the f32 reference, at the floor; the first step and σ exact; the starting latent bit for bit; the render finite, its PSNR against the reference's final latent decoded here said and not judged (a free loop in bf16)"
     ) { invocation in
@@ -246,8 +246,8 @@ package enum MossImageStages {
     static let render = Stage(
         model: model, name: "render",
         proves: "the app's render (Engine.render: tokenizer, Qwen3.5-9B, 8 DMD steps, FLUX.2 decoder) from the reference prompt and seed against the reference's fp32 picture",
-        sizes: ["512"], options: ["--variant", "--png"],
-        oracle: "tools/oracle/moss-image.py trajectory; vae-final", weights: ["text encoder", "DiT", "LoRA", "VAE"],
+        sizes: ["1024", "512"], options: ["--variant", "--png"],
+        oracle: "tools/oracle/moss-image.py trajectory --size {size}; vae-final --size {size}", weights: ["text encoder", "DiT", "LoRA", "VAE"],
         rule: "the same picture: PSNR past 25 dB against the fp32 reference (a bound written before the run, as Z-Image's); with --variant compact, a finite picture, its PSNR said and not judged: the Compact is judged at the DiT"
     ) { invocation in
         let compact = try invocation.compact()

@@ -14,6 +14,8 @@ import Siliconed
 // control's word on the format of a DiT written in Flow (`CoreAI.format`): the file's, or f16 under the guard, in place
 // of the one this Mac's numbers give.
 //
+// Without `--size`, a stage is checked at its first size (`Stage.sizes`), the one its model renders.
+//
 // Named options only, no positional magic: `--size` is the only thing that names a size, so a number
 // meant for something else is never taken for one. An option a stage does not accept is a usage
 // error, not silently ignored.

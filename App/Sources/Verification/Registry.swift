@@ -44,6 +44,7 @@ package enum CheckCommand {
         siliconed check list [--markdown]              every verified stage: what it proves, its rule, its oracle
         siliconed check <model> [--size S] [--goldens DIR]   every stage, at every size the model's oracle `all` writes
         siliconed check <model> <stage> [--size 512|1024|WxH] [--goldens DIR] …
+        A stage without --size is checked at its first size, the one its model renders: 1024² (H3-Image 2048², H3 768×512).
         """
 
     /// `check <model>`: each stage at each of its sizes (or at `--size` alone, where the stage has it) and
@@ -81,7 +82,7 @@ package enum CheckCommand {
     static func table(_ stages: [Stage]) -> String {
         stages.map { s in
             """
-            \(s.model) \(s.name)\(s.sizes.count > 1 || s.sizes != ["512"] ? "  [" + s.sizes.joined(separator: " · ") + "]" : "")
+            \(s.model) \(s.name)  [\(s.sizes.joined(separator: " · "))]
                 \(s.proves)
                 rule: \(s.rule)
                 oracle: \(s.oracle ?? "none — judged against its definition")

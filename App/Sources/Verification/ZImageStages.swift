@@ -141,7 +141,7 @@ enum ZImageStages {
     static let dit = Stage(
         model: model, name: "dit",
         proves: "one evaluation of the DiT, latent to velocity: the embedders, refiners, 30 layers, head and unpatchify (with --variant compact, the Compact's int8 codes)",
-        sizes: ["512", "1024", "768x512", "832x1216"], options: ["--map", "--variant"],
+        sizes: ["1024", "512", "768x512", "832x1216"], options: ["--map", "--variant"],
         oracle: "tools/oracle/z-image.py dit --size {size}; witness --size {size}; bf16 --size {size}; with --variant compact, dit, witness and w8a8 with --variant compact at 512",
         weights: ["DiT"], rule: "the rule against the fp64 witness, with diffusers in bf16 beside the oracle (the W8A8 run for a Compact); at h ≠ w, the orientation counter-test"
     ) { invocation in
@@ -228,7 +228,7 @@ enum ZImageStages {
     static let trajectory = Stage(
         model: model, name: "trajectory",
         proves: "the seed's noise bit for bit, the 8-step σ schedule, then each step's velocity from the reference's own latent at that step (the render's DiT session and its derivative, the velocity negated as the pipeline does)",
-        sizes: ["512", "1024"], options: ["--map"],
+        sizes: ["1024", "512"], options: ["--map"],
         oracle: "tools/oracle/z-image.py trajectory --size {size}; trajectory-bf16 --size {size}; trajectory-witness --size {size} --step N for a step at its threshold", weights: ["DiT"],
         rule: "the noise and σ exact; each guided step by the rule against diffusers' same step in bf16, against its fp64 witness where one is written"
     ) { invocation in
@@ -273,7 +273,7 @@ enum ZImageStages {
     static let vae = Stage(
         model: model, name: "vae",
         proves: "Flux's decoder in bf16 on a rectangular latent (the centered crop of the final 1024² latent), plane by plane: what a square cannot see",
-        sizes: ["768x512"],
+        sizes: ["1024", "768x512"],
         oracle: "tools/oracle/z-image.py vae --size {size}; vae-witness --size {size}; vae-bf16 --size {size}", weights: ["VAE"],
         rule: "per plane, at the fp64 witness: no further from it than diffusers decoding in bf16, + 25 %; on a rectangle, the transposed image must deviate"
     ) { invocation in
@@ -300,7 +300,7 @@ enum ZImageStages {
     static let img2img = Stage(
         model: model, name: "img2img",
         proves: "an image to start from: Flux's encoder in bf16 on the oracle's picture (the posterior mean, shifted and scaled), the first step run at strength 0.6 and its σ, the starting latent σ·ε + (1 − σ)·z₀ from the reference's own z₀ and noise, then the app's render from the picture",
-        sizes: ["512"], options: ["--png"],
+        sizes: ["1024", "512"], options: ["--png"],
         oracle: "tools/oracle/z-image.py text; img2img --size {size}; img2img-bf16 --size {size}", weights: ["text encoder", "DiT", "VAE"],
         rule: "z₀ per latent plane by the rule against diffusers encoding in bf16; the first step and σ exact; the starting latent bit for bit; the render finite, its PSNR against the reference's final latent decoded here said and not judged (a free loop in bf16)"
     ) { invocation in
@@ -328,7 +328,7 @@ enum ZImageStages {
     static let render = Stage(
         model: model, name: "render",
         proves: "the app's render (Engine.render: tokenizer, encoder, 8 Euler steps, decoder) from the reference prompt and seed: the reference's final latent and picture",
-        sizes: ["512", "1024"], options: ["--variant", "--png", "--f32"],
+        sizes: ["1024", "512"], options: ["--variant", "--png", "--f32"],
         oracle: "tools/oracle/z-image.py trajectory --size {size}", weights: ["text encoder", "DiT", "VAE"],
         rule: "the same picture: PSNR past 25 dB against diffusers in fp32 (a bound written before the run, until a bf16 trajectory judges each step); with --variant compact, a finite picture, its PSNR said and not judged: the Compact is judged at the DiT"
     ) { invocation in
@@ -367,7 +367,7 @@ enum ZImageStages {
     static let renderLoRA = Stage(
         model: model, name: "render-lora",
         proves: "the app's render with a LoRA (--lora FILE, strength 1) from the reference prompt and seed: the LoRA reaches the picture",
-        sizes: ["512", "1024"], options: ["--variant", "--png", "--lora"],
+        sizes: ["1024", "512"], options: ["--variant", "--png", "--lora"],
         oracle: "tools/oracle/z-image.py trajectory --size {size} (the prompt and seed only)", weights: ["text encoder", "DiT", "VAE", "the LoRA"],
         rule: "the picture finite, and apart from the same render without the LoRA: PSNR between them under 40 dB (a counter-test: a LoRA that reached nothing gives the same picture)"
     ) { invocation in

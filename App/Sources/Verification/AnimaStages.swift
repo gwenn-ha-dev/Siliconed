@@ -80,7 +80,7 @@ enum AnimaStages {
     static let block = Stage(
         model: model, name: "block",
         proves: "block 0 alone, from the oracle's own input, at its four boundaries: self-attention, cross-attention, feed-forward, output",
-        sizes: ["512", "1024", "768x512"], options: ["--map"],
+        sizes: ["1024", "512", "768x512"], options: ["--map"],
         oracle: "tools/oracle/anima.py dit --size {size}; block-bf16 --size {size}", weights: ["DiT"],
         rule: "the rule against diffusers' block 0 in bf16 on the same input"
     ) { invocation in
@@ -113,7 +113,7 @@ enum AnimaStages {
     static let dit = Stage(
         model: model, name: "dit",
         proves: "one evaluation of the DiT at σ = 1, boundary by boundary: the embedders, blocks 0, 1, 13 and 27, and the velocity per latent plane (with --variant compact, the Compact's int8 codes)",
-        sizes: ["512", "1024", "768x512", "1536"], options: ["--map", "--variant"],
+        sizes: ["1024", "512", "768x512", "1536"], options: ["--map", "--variant"],
         oracle: "tools/oracle/anima.py dit --size {size}; witness --size {size} --step 0; bf16 --size {size}; with --variant compact, dit and w8a8 with --variant compact at 512",
         weights: ["DiT"],
         rule: "the rule, floor 5e-4, with diffusers in bf16 beside the oracle (the W8A8 run for a Compact); model_out per latent plane at the fp64 witness; at h ≠ w, the orientation counter-test"
@@ -192,7 +192,7 @@ enum AnimaStages {
     static let trajectory = Stage(
         model: model, name: "trajectory",
         proves: "the seed's noise bit for bit, the 8-step σ schedule, then each step's velocity from the reference's own latent at that step (the render's DiT session)",
-        sizes: ["512", "1024"], options: ["--map"],
+        sizes: ["1024", "512"], options: ["--map"],
         oracle: "tools/oracle/anima.py trajectory --size {size}; trajectory-bf16 --size {size}; witness --size {size} --step N for a step at its threshold", weights: ["DiT"],
         rule: "the noise and σ exact; each step by the rule against diffusers' same step in bf16, against its fp64 witness where one is written"
     ) { invocation in
@@ -231,7 +231,7 @@ enum AnimaStages {
     static let img2img = Stage(
         model: model, name: "img2img",
         proves: "an image to start from: the VAE's encoder in bf16 on the oracle's picture (the posterior mean, normalized), the first step run at strength 0.6 and its σ, the starting latent σ·ε + (1 − σ)·z₀ from the reference's own z₀ and noise, then the app's render from the picture",
-        sizes: ["512"], options: ["--png"],
+        sizes: ["1024", "512"], options: ["--png"],
         oracle: "tools/oracle/anima.py text; img2img --size {size}; img2img-bf16 --size {size}", weights: ["text encoder", "DiT", "VAE"],
         rule: "z₀ per latent plane by the rule against diffusers encoding in bf16; the first step and σ exact; the starting latent bit for bit; the render finite, its PSNR against the reference's final latent decoded here said and not judged (a free loop in bf16)"
     ) { invocation in
@@ -253,7 +253,7 @@ enum AnimaStages {
     static let vae = Stage(
         model: model, name: "vae",
         proves: "the Qwen-Image decoder in bf16 on the final latent of the oracle's trajectory (a centered crop of the 1024² one at 768x512), plane by plane",
-        sizes: ["512", "1024", "768x512"],
+        sizes: ["1024", "512", "768x512"],
         oracle: "tools/oracle/anima.py vae --size {size}; vae-witness --size {size}; vae-bf16 --size {size}", weights: ["VAE"],
         rule: "per plane, at the fp64 witness: no further from it than diffusers decoding in bf16, + 25 %; on a rectangle, the transposed image must deviate"
     ) { invocation in
@@ -279,7 +279,7 @@ enum AnimaStages {
     static let render = Stage(
         model: model, name: "render",
         proves: "the app's render (Engine.render: both tokenizers, encoder, conditioner, 8 Euler steps, decoder) from the reference prompt and seed, against the reference's float32 picture, with diffusers' own bf16 render beside it",
-        sizes: ["512", "1024"], options: ["--variant", "--map", "--png"],
+        sizes: ["1024", "512"], options: ["--variant", "--map", "--png"],
         oracle: "tools/oracle/anima.py trajectory --size {size}; vae --size {size}; render-bf16 --size {size}",
         weights: ["text encoder", "DiT", "VAE"],
         rule: "the same picture: PSNR against diffusers in fp32 no more than 3 dB under diffusers' own bf16 render's (a free 8-step loop in bf16 is as far from the fp32 picture as it is); with --variant compact, a finite picture, its PSNR said and not judged: the Compact is judged at the DiT"
@@ -310,7 +310,7 @@ enum AnimaStages {
     static let ditLoRA = Stage(
         model: model, name: "dit-lora",
         proves: "one evaluation of the DiT at σ = 1 under a user's LoRA read in its published file (the oracle's inCase, kohya's flat names, 448 modules, strength 1), the low-rank path added beside each product: the velocity per latent plane",
-        sizes: ["512"], options: ["--map", "--lora"],
+        sizes: ["1024", "512"], options: ["--map", "--lora"],
         oracle: "tools/oracle/anima.py lora --size {size} --lora FILE; witness --size {size} --lora FILE; lora-bf16 --size {size} --lora FILE", weights: ["DiT", "the LoRA"],
         rule: "the file recognized as this family's, every module applied; model_out per latent plane at the fp64 witness: no further than the bf16 reference with the LoRA kept apart, + 25 %"
     ) { invocation in

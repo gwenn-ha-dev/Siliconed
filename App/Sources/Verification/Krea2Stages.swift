@@ -64,7 +64,7 @@ enum Krea2Stages {
     static let ditLoRA = Stage(
         model: model, name: "dit-lora",
         proves: "one evaluation of the DiT at σ = 1 under a user's LoRA read in its published file (strength 1, every module applied: the 28 blocks' and the text fusion's), the Compact's change against the Standard's: what the LoRA moves in the fused text, in block 0's attention, feed-forward and output, and in the velocity",
-        sizes: ["512"], options: ["--map", "--lora"],
+        sizes: ["1024", "512"], options: ["--map", "--lora"],
         oracle: nil, weights: ["DiT", "the Compact's DiT", "the LoRA"],
         rule: "no reference of Krea 2 under a LoRA: the change each brings (with − without) on the Compact (its shared forms, the ANE's share under --neural-engine on) against the Standard's (bf16, the engine's low rank checked against the CPU by LowRankRun); text_fused within 1e-2 of its change; block 0's boundaries and the velocity within the floor two rounded runs leave, √(2 (ε_bf16² + ε_W8A8²)) · rms(out), each ε its reference's own deviation at that boundary; a boundary whose change stands under that floor is said, not judged"
     ) { invocation in
@@ -212,7 +212,7 @@ enum Krea2Stages {
     static let dit = Stage(
         model: model, name: "dit",
         proves: "one evaluation of the DiT at σ = 1, boundary by boundary: the timestep path, the text fusion and txt_in, img_in, block 0 inside out (attention, feed-forward), blocks 1, 13 and 27, and the velocity per latent plane (with --variant compact, the Compact's int8 codes)",
-        sizes: ["512", "1024", "768x512"], options: ["--map", "--variant"],
+        sizes: ["1024", "512", "768x512"], options: ["--map", "--variant"],
         oracle: "tools/oracle/krea2.py dit --size {size}; witness --size {size}; witness-step --size {size} --step 0; bf16 --size {size}; with --variant compact, dit, w8a8, witness and witness-step --step 0 with --variant compact at 512",
         weights: ["DiT"],
         rule: "the rule against the fp64 witness where it exists, with diffusers in bf16 beside the oracle (the W8A8 run for a Compact); model_out per latent plane at the witness; at h ≠ w, the orientation counter-test"
@@ -272,7 +272,7 @@ enum Krea2Stages {
     static let trajectory = Stage(
         model: model, name: "trajectory",
         proves: "the seed's noise bit for bit, the 8-step σ schedule, then each step's velocity from the reference's own latent at that step (the render's DiT session)",
-        sizes: ["512", "1024"], options: ["--map"],
+        sizes: ["1024", "512"], options: ["--map"],
         oracle: "tools/oracle/krea2.py trajectory --size {size}; trajectory-bf16 --size {size}; witness-step --size {size} --step N for a step at its threshold", weights: ["DiT"],
         rule: "the noise and σ exact; each step by the rule against diffusers' same step in bf16, against its fp64 witness where one is written"
     ) { invocation in
@@ -310,7 +310,7 @@ enum Krea2Stages {
     static let vae = Stage(
         model: model, name: "vae",
         proves: "the Qwen-Image decoder in bf16 (Krea's weights) on the final latent of the oracle's trajectory (a centered crop of the 1024² one at 768x512), plane by plane",
-        sizes: ["512", "1024", "768x512"],
+        sizes: ["1024", "512", "768x512"],
         oracle: "tools/oracle/krea2.py vae --size {size}; vae-witness --size {size}; vae-bf16 --size {size}", weights: ["VAE"],
         rule: "per plane, at the fp64 witness: no further from it than diffusers decoding in bf16, + 25 %; on a rectangle, the transposed image must deviate"
     ) { invocation in
@@ -336,7 +336,7 @@ enum Krea2Stages {
     static let img2img = Stage(
         model: model, name: "img2img",
         proves: "an image to start from: the VAE's encoder in bf16 on the oracle's picture (the posterior mean, normalized), the first step run at strength 0.6 and its σ, the starting latent σ·ε + (1 − σ)·z₀ from the reference's own z₀ and noise, then the app's render from the picture",
-        sizes: ["512"], options: ["--png"],
+        sizes: ["1024", "512"], options: ["--png"],
         oracle: "tools/oracle/krea2.py text; img2img --size {size}; img2img-bf16 --size {size}", weights: ["text encoder", "DiT", "VAE"],
         rule: "z₀ per latent plane by the rule against diffusers encoding in bf16; the first step and σ exact; the starting latent bit for bit; the render finite, its PSNR against the reference's final latent decoded here said and not judged (a free loop in bf16)"
     ) { invocation in
@@ -360,7 +360,7 @@ enum Krea2Stages {
     static let render = Stage(
         model: model, name: "render",
         proves: "the app's render (Engine.render: tokenizer, encoder, 8 Euler steps, decoder) from the reference prompt and seed: the reference's final picture",
-        sizes: ["512", "1024"], options: ["--variant", "--png"],
+        sizes: ["1024", "512"], options: ["--variant", "--png"],
         oracle: "tools/oracle/krea2.py trajectory --size {size}; vae --size {size}", weights: ["text encoder", "DiT", "VAE"],
         rule: "the same picture: PSNR past 25 dB against diffusers in fp32 (a bound written before the run, Z-Image's); with --variant compact, a finite picture, its PSNR said and not judged: the Compact is judged at the DiT"
     ) { invocation in
