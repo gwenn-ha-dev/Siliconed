@@ -42,38 +42,43 @@ public enum LowRank {
     /// `[out, in]`, as a file stores its factors; any scale already in `up`) into `[in, R]` and `[R, out]` of `element`
     /// (f16, bf16 or f32), R ≥ r, the columns past r zeros.
     ///
-    /// **In f16, each column of the path is balanced by a power of two** (exact: no rounding of its own): down's column j
-    /// times c = 2^⌊log₂(2 / ‖down_j‖₁)⌋, up's row j divided by it — so that |(x · down)_j| ≤ 2 · max |x| whatever x, the
-    /// product's input in f16 under 2¹⁴ (`Guard`) leaving `x · down` under 2¹⁵. Throws when a factor still passes f16's
-    /// range.
+    /// **Each column of the path is balanced by a power of two**, in every element (exact: no rounding of its own): down's
+    /// column j times c = 2^⌊log₂(2 / ‖down_j‖₁)⌋, up's row j divided by it — so that |(x · down)_j| ≤ 2 · max |x| whatever
+    /// x, the product's input in f16 under 2¹⁴ (`Guard`) leaving `x · down` under 2¹⁵. In bf16 or f32 the path computes in
+    /// f32 the bits it would unbalanced (each term of `x · down` times c, of `· up` divided by it, both exact but at f32's
+    /// subnormals), and the factors are what the ANE beside such a GPU reads, rounded to f16 into its copy (`Block.copy`).
+    /// Throws when a factor still passes f16's range, whatever the element: a low-rank path every unit can compute.
     public static func write(down: UnsafePointer<Float>, up: UnsafePointer<Float>, rank r: Int, inn: Int, out: Int,
                              into downPlace: UnsafeMutableRawPointer, _ upPlace: UnsafeMutableRawPointer, rank R: Int,
                              element: NDArray.ScalarType) throws {
         precondition(R >= r, "a rank of \(r) into a place of \(R)")
         var scale = [Float](repeating: 1, count: r)
-        if element == .float16 {
-            for j in 0..<r {
-                var l1: Float = 0
-                for k in 0..<inn { l1 += abs(down[j * inn + k]) }
-                if l1 > 0 { scale[j] = Float(sign: .plus, exponent: Int((2 / l1).exponent), significand: 1) }
-            }
+        for j in 0..<r {
+            var l1: Float = 0
+            for k in 0..<inn { l1 += abs(down[j * inn + k]) }
+            if l1 > 0 { scale[j] = Float(sign: .plus, exponent: Int((2 / l1).exponent), significand: 1) }
+        }
+        // Each value as it is stored, within f16's range: in bf16 a value just under 65 504 rounds to 65 536.
+        func inRange(_ v: Float) throws -> Float {
+            guard abs(v) <= 65504 else { throw Failure("a low-rank factor of \(v) past f16's range") }
+            return v
         }
         func store(_ to: UnsafeMutableRawPointer, _ count: Int, _ value: (Int) -> Float) throws {
             switch element {
             case .float32:
                 let p = to.bindMemory(to: Float.self, capacity: count)
-                for i in 0..<count { p[i] = value(i) }
+                for i in 0..<count { p[i] = try inRange(value(i)) }
             case .float16:
                 let p = to.bindMemory(to: Float16.self, capacity: count)
-                for i in 0..<count {
-                    let v = value(i)
-                    guard abs(v) <= 65504 else { throw Failure("a low-rank factor of \(v) past f16's range") }
-                    p[i] = Float16(v)
-                }
+                for i in 0..<count { p[i] = Float16(try inRange(value(i))) }
             case .bfloat16:
                 // Rounded to nearest, ties to even, as a cast to bf16 rounds.
                 let p = to.bindMemory(to: UInt16.self, capacity: count)
-                for i in 0..<count { p[i] = BFloat16Bits.rounded(value(i)) }
+                for i in 0..<count {
+                    let b = BFloat16Bits.rounded(value(i))
+                    _ = try inRange(BFloat16Bits.widened(b))
+                    p[i] = b
+                }
             default: preconditionFailure("low-rank factors in \(element)")
             }
         }

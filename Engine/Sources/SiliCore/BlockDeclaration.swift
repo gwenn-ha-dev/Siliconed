@@ -205,6 +205,10 @@ extension Block {
         /// **The float products the ANE reads from its own copy** beside a GPU in another format, by form (`copied`): bf16
         /// `[in, out]` on the GPU, f16 in its copy, written a stretch at a time as the codes' are (`Block.copy`).
         var neuralCopies: [String: Set<String>] = [:]
+        /// **The low-rank factors the ANE reads from its own copy** beside a GPU in another format, by tensor
+        /// (`<group>.<product>_down`, `_up`): bf16 on the GPU, balanced by `LowRank.write`, rounded to f16 in its copy a
+        /// block at a time, as a float product is (`Block.copy`).
+        var neuralFactors: Set<String> = []
         /// Whether form `form`'s weight `w` is a float product the ANE reads from its copy (a name may be codes in another).
         func copied(_ form: String, _ w: String) -> Bool { neuralCopies[form]?.contains(w) ?? false }
         /// **The weights the ANE reads under names of their own** beside a GPU in another format (a gain in f16 beside the

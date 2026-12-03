@@ -346,6 +346,10 @@ extension Block {
     /// What a copy is known by (`copies`, a stretch's): the codes `w`'s, or the float product `w`'s in f16 (`half`), its
     /// name another form may give codes.
     static func copied(_ w: String, half: Bool) -> String { half ? w + ".f16" : w }
+    /// What the copy of low-rank factor `t` is known by: its name in the form (`<group>.` dropped), in f16.
+    static func factorCopied(_ t: String, group: String) -> String {
+        copied(t.hasPrefix(group + ".") ? String(t.dropFirst(group.count + 1)) : t, half: true)
+    }
 
     /// **The ANE's copy of the codes, one each, written while the ANE is idle**: the ANE reads codes `[in, out]` only
     /// (`[out, in]` transposed at every call, a fixed cost, 0.54 to 0.87 × the rate on the M1 Pro), the GPU's int8 × int8
@@ -362,7 +366,7 @@ extension Block {
     private func prepare(_ held: Stage.Held, _ first: Set<String>) -> Task<Void, Never> {
         let made = ahead?.turn == held.turn ? ahead!.names : []
         ahead = nil
-        enqueue(held.weights, first.subtracting(made))
+        enqueue(held, first.subtracting(made))
         return marker()
     }
 
@@ -371,7 +375,7 @@ extension Block {
     /// slot of the ring is not read again before its turn is released).
     private func copy(after k: Int, _ held: Stage.Held, _ reads: [Set<String>]) -> Task<Void, Never> {
         precondition(k + 1 < reads.count, "the ANE idle past its \(reads.count) stretches")
-        enqueue(held.weights, reads[k + 1])
+        enqueue(held, reads[k + 1])
         let done = marker()
         guard k + 2 == reads.count else { return done }
         let next = held.turn + 1
@@ -379,10 +383,10 @@ extension Block {
         // Only into a group of the same form: another form's codes bear other names, and its run copies its own.
         guard !names.isEmpty, let up = stage.ring?.group(next), groups[up]?.form == groups[held.group]!.form else { return done }
         ahead = (next, names)
-        let (stage, traced) = (self.stage, tracedCopies)
+        let (stage, traced, factors) = (self.stage, tracedCopies, declaration.neuralFactors)
         copier.add {
             guard let up = await stage.upcoming(next) else { return }
-            await Self.write(stage, up.weights, names, traced: traced)
+            await Self.write(stage, up.group, up.weights, names, factors: factors, traced: traced)
         }
         return done
     }
@@ -403,9 +407,12 @@ extension Block {
             // A weight read as codes (int8): a name may be codes in one form and f16 in another (a transformer whose file
             // leaves some blocks' products in bf16).
             for (n, _, type) in sig.inputs where type == .int8 || type == .float16 {
-                if case .weight(let w) = resolver.resolve(n, input: true, shadowed: outputs.contains(n), group: g, pass: p, step: s, call: [:]),
-                   type == .int8 || declaration.copied(g.form, w), copies.contains(Self.copied(w, half: type != .int8)) {
+                switch resolver.resolve(n, input: true, shadowed: outputs.contains(n), group: g, pass: p, step: s, call: [:]) {
+                case .weight(let w) where (type == .int8 || declaration.copied(g.form, w)) && copies.contains(Self.copied(w, half: type != .int8)):
                     all[all.count - 1].insert(Self.copied(w, half: type != .int8))
+                case .tensor(let t, _) where declaration.neuralFactors.contains(t):
+                    all[all.count - 1].insert(Self.factorCopied(t, group: g.name))
+                default: break
                 }
             }
         }
@@ -416,23 +423,31 @@ extension Block {
     /// A task done once every copy put on the copier so far is.
     func marker() -> Task<Void, Never> { copier.marker() }
 
-    /// The copy of `names` of `weights`, on the copier.
-    private func enqueue(_ weights: [String: Placed], _ names: Set<String>) {
+    /// The copy of `names` of `held`'s group, on the copier.
+    private func enqueue(_ held: Stage.Held, _ names: Set<String>) {
         guard !names.isEmpty else { return }
-        let (stage, traced) = (self.stage, tracedCopies)
-        copier.add { await Self.write(stage, weights, names, traced: traced) }
+        let (stage, traced, factors) = (self.stage, tracedCopies, declaration.neuralFactors)
+        copier.add { await Self.write(stage, held.group, held.weights, names, factors: factors, traced: traced) }
     }
 
     /// Each code of `names`, `[p, out, in / p]`, written `[1, in, out]` into its copy; each float product, bf16 `[in, out]`,
-    /// rounded to f16 into its (`Weights.halves`: ≈ 1.9 ms a block of 117 MB at the codes' copy's rate on the mini, on paper).
+    /// rounded to f16 into its (`Weights.halves`: ≈ 1.9 ms a block of 117 MB at the codes' copy's rate on the mini, on paper);
+    /// each low-rank factor of `group` (`factors`: `<group>.<name>`, or the block's own), bf16 balanced, the same.
     /// Of the stage, never of the block: a copy on the copier would hold the block past its owner. The stage outlives every
     /// copy put on the copier: the block's `close` waits for them before it closes the stage. Its start and end kept for
     /// the trace (`traced`).
-    private static func write(_ stage: Stage, _ weights: [String: Placed], _ names: Set<String>, traced: Stages.Copies?) async {
+    private static func write(_ stage: Stage, _ group: String, _ weights: [String: Placed], _ names: Set<String>, factors: Set<String>,
+                              traced: Stages.Copies?) async {
         let start = DispatchTime.now().uptimeNanoseconds
         defer { traced?.add(start, DispatchTime.now().uptimeNanoseconds) }
         for name in names.sorted() {
             let w = name.hasSuffix(".f16") ? String(name.dropLast(4)) : name
+            if let t = [group + "." + w, w].first(where: factors.contains) {
+                guard let bytes = stage.plan.declaration.tensors.first(where: { $0.name == t })?.bytes else { preconditionFailure("\(t): no factor") }
+                await Weights.halves(UnsafePointer(stage.pointer(t).assumingMemoryBound(to: UInt16.self)), count: bytes / 2,
+                                     into: stage.pointer(Self.copy(name)).assumingMemoryBound(to: UInt16.self))
+                continue
+            }
             guard let p = weights[w] ?? stage.residents[w] else { preconditionFailure("\(w): no codes to copy") }
             if p.type == .bfloat16 {
                 precondition(p.shape.count == 2, "\(name): \(p.shape), not a product's [in, out]")

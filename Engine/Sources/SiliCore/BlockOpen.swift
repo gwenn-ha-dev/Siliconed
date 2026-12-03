@@ -324,7 +324,8 @@ extension Block {
                             case .rows(let t, _, _): neuralRows.insert(t)
                             case .tensor(let t, let row):
                                 precondition(row == nil, "\(s.name).\(arg): a row of \(t), which the ANE reads whole")
-                                neuralTensors[t] = (shape, type)
+                                if d.neuralFactors.contains(t) { neuralCodes[factorCopied(t, group: g.name)] = (shape, Layout.element(type)) }
+                                else { neuralTensors[t] = (shape, type) }
                             case .weight(let w):
                                 if type == .int8 || d.copied(g.form, w) { neuralCodes[copied(w, half: type != .int8)] = (shape, Layout.element(type)) }
                             }
@@ -347,8 +348,8 @@ extension Block {
             guard let (shape, type) = neuralTensors[t.name] else { tensors.append(t); continue }
             tensors.append(Stage.Tensor(t.name, surface: shape, element: Layout.element(type)))
         }
-        // The ANE's copy of the codes its functions read, `[1, in, out]`, and of the float products beside a GPU in another
-        // format, f16 `[in, out]`: one each, rewritten while the ANE is idle (`copy`).
+        // The ANE's copy of the codes its functions read, `[1, in, out]`, and of the float products and low-rank factors
+        // beside a GPU in another format, f16: one each, rewritten while the ANE is idle (`copy`).
         for (w, (shape, element)) in neuralCodes.sorted(by: { $0.key < $1.key }) {
             tensors.append(Stage.Tensor(copy(w), surface: shape, element: element))
         }

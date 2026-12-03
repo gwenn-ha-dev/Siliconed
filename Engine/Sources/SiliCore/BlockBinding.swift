@@ -116,6 +116,9 @@ extension Block {
                 let w = neural ? declaration.neuralNames[w] ?? w : w
                 guard let p = held?.weights.weights[w] ?? stage.residents[w] else { preconditionFailure("\(f): no weight \(w)") }
                 return stage.view(p, shape)
+            case .tensor(let t, _) where neural && declaration.neuralFactors.contains(t):
+                // A low-rank factor beside a GPU in another format, from the ANE's copy in f16.
+                return stage.neuralView(Self.copy(Self.factorCopied(t, group: group?.name ?? "")), shape, type)
             case .tensor(let t, let row):
                 let offset = row.map { $0 * Arena.aligned(shape.reduce(1, *) * Layout.element(type)) } ?? 0
                 return neural ? stage.neuralView(t, shape, type, bytes: offset) : stage.view(t, shape, type, bytes: offset)

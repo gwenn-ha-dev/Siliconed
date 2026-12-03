@@ -285,6 +285,15 @@ import Testing
         #expect(d.residents.map(\.name) == ["in", "out"] && d.residents.allSatisfy { $0.recipe == .bfloatTransposed })
     }
 
+    /// **Beside the ANE, a low-rank path keeps its side** (`Declaration.neuralFactors`): the factors of the group's `o`,
+    /// bf16 on the GPU, which the ANE reads from its copy in f16.
+    @Test func besideTheANEALowRankPathsFactorsAreItsCopys() throws {
+        var d = Self.declaration(.plain(.bf16))
+        d.tensors += ["L.o_down", "L.o_up"].map { Stage.Tensor($0, bytes: Self.w * 32 * 2) }
+        let flowing = try Block.flowing(d, files: try Self.files())
+        #expect(flowing.beside && flowing.neuralFactors == ["L.o_down", "L.o_up"])
+    }
+
     /// **A product's bias** (`Aicode.Flow.products`' `bias`): `embed` adds `in`'s bias `ib`. In the file's format the
     /// bias is `in`'s last two rows of inputs, `[patch + 2, w]` (`Recipe.bfloatBiased`), with no place of its own; under the
     /// guard each keeps its own, `in` in f16 `[in, out]` and its bias as it lies, in f16. A weight of the same name in

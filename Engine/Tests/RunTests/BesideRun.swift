@@ -14,17 +14,23 @@ import Testing
 /// set before it ran: the int8 activations' and bf16's rounding through four products, 2 · 10⁻² of the CPU's, beside the
 /// ANE as alone.
 ///
+/// `lowRank`: each group's product with a low-rank path of rank 12 (`<group>.w_down`, `_up`), bf16 on the GPU, which the
+/// ANE reads from its copy in f16 (`Declaration.neuralFactors`), its change of the product's size; the CPU's adds it.
+///
 /// `attending`: the step of the GPU's alone an attention, a = softmax(n · kᵀ / 16) · k over the pass (k = n, read whole),
 /// as long as a transformer's; each group its own gain, so that what one group's pass writes of a is not the other's.
 /// Judged against the GPU alone (no CPU's at its size).
 private struct Beside {
-    let rows: Int, d = 256, attending: Bool
+    let rows: Int, d = 256, attending: Bool, lowRank: Bool
     let x: [Float], gate: [Float], scale: [Float], codes: [Int8], scales: [Float], w: [Float], gain: [Float]
+    /// Each group's factors as a file stores them, `[r, in]` and `[out, r]`.
+    let factors: [String: (down: [Float], up: [Float])]
+    static let rank = 12
     let file: SafeTensors
     var declaration: Block.Declaration
 
-    init(rows: Int, attending: Bool = false) throws {
-        (self.rows, self.attending) = (rows, attending)
+    init(rows: Int, attending: Bool = false, lowRank: Bool = false) throws {
+        (self.rows, self.attending, self.lowRank) = (rows, attending, lowRank)
         var rng = Seeded(state: 53)
         let d = 256
         x = rng.uniform(rows * d, -2...2)
@@ -34,9 +40,10 @@ private struct Beside {
         scales = rng.uniform(d, 1e-3...4e-3)
         w = rng.uniform(d * d, -0.1...0.1)
         gain = rng.uniform(d, 0.5...1.5)
+        factors = lowRank ? Dictionary(uniqueKeysWithValues: ["L", "B"].map { ($0, (rng.uniform(Self.rank * d, -0.1...0.1), rng.uniform(d * Self.rank, -0.5...0.5))) }) : [:]
         func bf16(_ values: [Float]) -> [UInt8] { values.flatMap { v -> [UInt8] in let b = BFloat16Bits.rounded(v); return [UInt8(b & 0xFF), UInt8(b >> 8)] } }
         let gainBytes = bf16(gain), otherGain = attending ? bf16(rng.uniform(d, 0.5...1.5)) : gainBytes
-        file = try SafeTensors(try weightsFile("beside-block-\(rows)\(attending ? "-attending" : "").safetensors", [
+        file = try SafeTensors(try weightsFile("beside-block-\(rows)\(attending ? "-attending" : "")\(lowRank ? "-low-rank" : "").safetensors", [
             ("L.w.weight", "I8", [d, d], codes.map { UInt8(bitPattern: $0) }),
             ("L.w.weight_scale", "F32", [d], scales.flatMap { v in withUnsafeBytes(of: v.bitPattern.littleEndian) { Array($0) } }),
             ("B.w.weight", "BF16", [d, d], w.flatMap { v -> [UInt8] in let b = BFloat16Bits.rounded(v); return [UInt8(b & 0xFF), UInt8(b >> 8)] }),
@@ -46,6 +53,10 @@ private struct Beside {
         b.emission = .plain(.bf16)
         b.perRow = [.values("x", width: d, next: "y"), .values("n", width: d), .values("a", width: d)] + (attending ? [.values("k", width: d)] : [])
         b.tensors = [Stage.Tensor("gate", bytes: d * 2), Stage.Tensor("scale", bytes: d * 2)]
+        if lowRank {
+            let bytes = LowRank.bytes(inn: d, out: d, rank: LowRank.padded(Self.rank), element: .bfloat16)
+            b.tensors += ["L", "B"].flatMap { [Stage.Tensor("\($0).w_down", bytes: bytes.down), Stage.Tensor("\($0).w_up", bytes: bytes.up)] }
+        }
         b.groups = ["L", "B"].map { g in Block.Group(g, form: g == "L" ? "codes" : "float", weights: [("w", "\(g).w.weight", .used), ("g", "\(g).g", .used)]) }
         b.cycle = ["L", "B"]
         b.passes = [Block.Pass("p", rows: 0..<rows, shareable: 0..<rows)]
@@ -77,27 +88,36 @@ private struct Beside {
         }
         let p = await block.rows("x")
         for i in 0..<rows * d { p.assumingMemoryBound(to: UInt16.self)[i] = BFloat16Bits.rounded(x[i]) }
+        for (g, f) in factors {
+            try LowRank.write(down: f.down, up: f.up, rank: Self.rank, inn: d, out: d, into: await block.pointer("\(g).w_down"),
+                              await block.pointer("\(g).w_up"), rank: LowRank.padded(Self.rank), element: .bfloat16)
+        }
         return block
     }
 
     /// The CPU's after `turns` turns of both groups, in f64 from the inputs rounded to bf16 (γ as the file holds it): W the codes times their
-    /// scales, its input rotated (ConvRot); W the file's bf16.
+    /// scales, its input rotated (ConvRot); W the file's bf16; the low-rank change on the input as it came, its factors
+    /// rounded to bf16 (as balanced, the same values times powers of two).
     func reference(turns: Int) -> [Float] {
         precondition(!attending, "no CPU's reference of the attending block")
         func bf16(_ v: Float) -> Double { Double(BFloat16Bits.widened(BFloat16Bits.rounded(v))) }
         var want = x.map(bf16)
         let (g, s, wb, gm) = (gate.map(bf16), scale.map(bf16), w.map(bf16), gain.map(bf16))
+        let rounded = factors.mapValues { (down: $0.down.map(bf16), up: $0.up.map(bf16)) }, rank = Self.rank
         for turn in 0..<2 * turns {
+            let f = rounded[turn % 2 == 0 ? "L" : "B"]
             var next = want
             for r in 0..<rows {
                 let row = Array(want[(r * d)..<((r + 1) * d)])
                 let rms = (row.reduce(0) { $0 + $1 * $1 } / Double(d) + 1e-6).squareRoot()
                 let a = (0..<d).map { row[$0] / rms * gm[$0] * s[$0] / 2 }
                 let rotated = Runs.rotated(a.map { Float($0) }, n: d).map(Double.init)
+                let t = f.map { f in (0..<rank).map { j in (0..<d).reduce(0.0) { $0 + a[$1] * f.down[j * d + $1] } } }
                 for o in 0..<d {
                     let p = turn % 2 == 0 ? (0..<d).reduce(0.0) { $0 + rotated[$1] * Double(codes[o * d + $1]) } * Double(scales[o])
                         : (0..<d).reduce(0.0) { $0 + a[$1] * wb[o * d + $1] }
-                    next[r * d + o] = row[o] + g[o] * p
+                    let change = t.map { t in (0..<rank).reduce(0.0) { $0 + t[$1] * f!.up[o * rank + $1] } } ?? 0
+                    next[r * d + o] = row[o] + g[o] * (p + change)
                 }
             }
             want = next
@@ -109,16 +129,17 @@ private struct Beside {
 extension Runs {
     /// The block told one unit of 512 of 1024 rows, or two of 2048 — where a GPU call past the ANE's first unit holds
     /// the ANE's rows of the others (`Block.first`, `Block.beside`) —: two turns, the stream's ANE's rows converted where
-    /// the pass begins, and back where the CPU reads it (`Block.convert`).
-    @Test(.enabled(if: metalEnabled), arguments: [(1024, 512), (2048, 1024)])
-    func theANEBesideTheFilesFormatIsTheGPUAlones(rows: Int, told: Int) async throws {
+    /// the pass begins, and back where the CPU reads it (`Block.convert`). Under a low-rank path (`lowRank`) the same bar:
+    /// the ANE reads its factors from its copy in f16 (`Block.copy`), rounded from the GPU's bf16.
+    @Test(.enabled(if: metalEnabled), arguments: [(1024, 512, false), (2048, 1024, false), (1024, 512, true)])
+    func theANEBesideTheFilesFormatIsTheGPUAlones(rows: Int, told: Int, lowRank: Bool) async throws {
         let bench = try await Bench()
         let measured = FileManager.default.temporaryDirectory.appendingPathComponent("this-mac-beside-\(UUID().uuidString).json")
         let before = ThisMac.file
         ThisMac.file = measured
         defer { ThisMac.file = before; try? FileManager.default.removeItem(at: measured) }
 
-        let fixture = try Beside(rows: rows)
+        let fixture = try Beside(rows: rows, lowRank: lowRank)
         func run(_ share: Block.Share) async throws -> (values: [Float], beside: Bool) {
             let block = try await fixture.open(bench, share)
             defer { await block.close() }
@@ -128,7 +149,8 @@ extension Runs {
         let reference = fixture.reference(turns: 2)
         let alone = try await run(.gpu), beside = try await run(.told(told))
         let (e0, e1, e2) = (relative(alone.values, reference), relative(beside.values, reference), relative(beside.values, alone.values))
-        print(String(format: "beside the file's format: the GPU alone %.2e, beside the ANE %.2e, one against the other %.2e", e0, e1, e2))
+        print(String(format: "beside the file's format%@: the GPU alone %.2e, beside the ANE %.2e, one against the other %.2e",
+                     lowRank ? " under a low-rank path" : "", e0, e1, e2))
         #expect(beside.beside, "the ANE's side told beside the GPU's plain emission")
         #expect(e0 < 2e-2 && e1 < 2e-2, "alone \(e0), beside \(e1)")
     }

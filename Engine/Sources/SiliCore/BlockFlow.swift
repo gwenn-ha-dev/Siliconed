@@ -31,7 +31,7 @@ extension Block {
            let b = try beside(d, try told(declared, emission: .guarded(neural: false), files: files), files: files) {
             d = b
         }
-        let (neuralNames, neuralCopies) = (d.neuralNames, d.neuralCopies)
+        let (neuralNames, neuralCopies, neuralFactors) = (d.neuralNames, d.neuralCopies, d.neuralFactors)
         var weights: [String: [String: Aicode.Flow.Argument]] = [:], names: [String: Set<String>] = [:], held: [String: Set<String>] = [:]
         func laid(_ entries: [Weights.Entry], prefix: String = "") throws -> [String: Aicode.Flow.Argument] {
             var all: [String: Aicode.Flow.Argument] = [:]
@@ -88,6 +88,8 @@ extension Block {
                             return .rows(width: r.width, element: .f16, count: r.rows ?? rows, whole: whole, factor: factor(r, next: next))
                         case .tensor(let t, _)?:
                             guard case .plain(let lies) = emission else { return gpu.argument(name, use) }
+                            // A low-rank factor, from the ANE's copy in f16.
+                            if neuralFactors.contains(t) { return tensors[t].map { .tensor(bytes: $0 / lies.size * Aicode.Element.f16.size) } }
                             return tensors[t].map { .tensor(bytes: $0, lies: lies) }
                         case .weight(let w)? where neuralCopies[form.name]?.contains(w) == true:
                             guard case .weight(let shape, _, let transposed)? = gpu.argument(name, use) else { return nil }
@@ -143,8 +145,8 @@ extension Block {
     /// steps told under the guard. Each per-row tensor a step of either unit reads or writes mixed, its ANE's rows under
     /// the factor the guard tells (its factor a tensor of its own); each weight whose recipe the guard tells otherwise —
     /// a gain in f16 — read beside the GPU's as `ane.<name>` (`neuralNames`), a target the guard alone tells added; a float product, bf16
-    /// `[in, out]` on the GPU, from the ANE's copy in f16 (`neuralCopies`). Nil where the ANE would read bf16, or a low-rank
-    /// path.
+    /// `[in, out]` on the GPU, from the ANE's copy in f16 (`neuralCopies`); a low-rank path's factors the same
+    /// (`neuralFactors`). Nil where the ANE would read bf16.
     static func beside(_ gpu: Declaration, _ ane: Declaration, files: [SafeTensors]) throws -> Declaration? {
         // The ANE's side takes what the ANE reads alone — the weights its steps read, form by form, their targets —: an
         // edge's weights and those of the GPU's steps keep the GPU's recipe, told once.
@@ -153,9 +155,13 @@ extension Block {
             if case .target(let products) = e.recipe { return products.contains { read.contains($0) } }
             return read.contains(e.name)
         }
-        // A low-rank path (`<product>_down`, `_up`) is written for the GPU's format alone: balanced for f16 it is not.
+        // A low-rank path's factors (`<product>_down`, `_up`), bf16 on the GPU and balanced for f16 by `LowRank.write`:
+        // the ANE reads them from its copy in f16, a block's at a time.
         let names = Set(gpu.tensors.map(\.name))
-        if names.contains(where: { $0.hasSuffix("_down") && names.contains(String($0.dropLast(5)) + "_up") }) { return nil }
+        let factors = names.filter { n in
+            n.hasSuffix("_down") && names.contains(String(n.dropLast(5)) + "_up") || n.hasSuffix("_up") && names.contains(String(n.dropLast(3)) + "_down")
+        }
+        precondition(factors.isEmpty || gpu.emission == .plain(.bf16), "\(gpu.name): low-rank factors beside a GPU in \(String(describing: gpu.emission))")
         // What the ANE reads is f16 or codes: per-row tensors the steps' values (their element the engine's), weights
         // whose recipe their use tells.
         let told = Dictionary(uniqueKeysWithValues: ane.perRow.map { ($0.name, $0) })
@@ -193,7 +199,7 @@ extension Block {
             guard let w = merged(d.groups[i].weights, ane.groups[i].weights, form: d.groups[i].form) else { return nil }
             d.groups[i].weights = w
         }
-        (d.beside, d.neuralCopies, d.neuralNames) = (true, copies, renamed)
+        (d.beside, d.neuralCopies, d.neuralNames, d.neuralFactors) = (true, copies, renamed, factors)
         return d
     }
 
