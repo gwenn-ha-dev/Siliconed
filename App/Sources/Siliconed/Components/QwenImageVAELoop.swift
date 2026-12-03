@@ -129,12 +129,13 @@ extension QwenImageVAE {
     }
 }
 
-/// **A decoder by bands of rows** (`QwenImageVAERun`'s): how short B made its bands, its stage, and how many pixels a
-/// latent position makes on a side (`vae-bands`).
+/// **A decoder by bands of rows** (`QwenImageVAERun`'s): how short B made its bands, its stage, what Core AI was
+/// estimated to hold beside its P, and how many pixels a latent position makes on a side (`vae-bands`).
 package protocol BandedDecoder: LatentDecoder {
     static var factor: Int { get }
     var positions: Int { get }
     var stage: SiliCore.Stage { get }
+    var estimate: SiliCore.Stage.Estimate { get }
 }
 
 /// **A Wan VAE's run**: the stage of the first of its plans (by bands from the tallest) whose P holds under B — its

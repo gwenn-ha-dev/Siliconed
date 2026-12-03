@@ -16,12 +16,16 @@ public final class BandStage: @unchecked Sendable {
     /// first run at these shapes, not this Mac's limit (seen 21/11 under B = 46 GiB: the shortest band at a stage's first
     /// run, the tallest at its second, and its client said B had cut it).
     public let narrowed: Bool
+    /// **What Core AI was estimated to hold beside P when the stage was chosen** (`Stage.estimates`): with P, the memory
+    /// the stage was judged on under B (`Stage.choose`) — P is the floor and the arena alone. Unknown at a stage's first
+    /// run on this Mac: it goes on paper under the fuse.
+    public let estimate: Stage.Estimate
     private let functions: [Bands.Shaped: InferenceFunction]
     private let signatures: [Bands.Shaped: Block.Signature]
 
-    private init(_ plan: Bands, _ stage: Stage, candidate: Int, narrowed: Bool, signatures: [Bands.Shaped: Block.Signature],
-                 assets: [Bands.Shaped: String]) {
-        (self.plan, self.stage, self.candidate, self.narrowed, self.signatures) = (plan, stage, candidate, narrowed, signatures)
+    private init(_ plan: Bands, _ stage: Stage, candidate: Int, narrowed: Bool, estimate: Stage.Estimate,
+                 signatures: [Bands.Shaped: Block.Signature], assets: [Bands.Shaped: String]) {
+        (self.plan, self.stage, self.candidate, self.narrowed, self.estimate, self.signatures) = (plan, stage, candidate, narrowed, estimate, signatures)
         var loaded: [Bands.Shaped: InferenceFunction] = [:]
         for (key, asset) in assets { loaded[key] = stage.functions[asset] }
         functions = loaded
@@ -92,7 +96,7 @@ public final class BandStage: @unchecked Sendable {
         p.opening.start = began
         let stage = try await Stage(device, plan: p.plan, files: c.files, measured: .current, opening: p.opening)
         let chosen = p.value
-        return BandStage(chosen.bands, stage, candidate: chosen.rank, narrowed: chosen.narrowed,
+        return BandStage(chosen.bands, stage, candidate: chosen.rank, narrowed: chosen.narrowed, estimate: chosen.estimate,
                          signatures: chosen.assets.mapValues { Block.Signature(c.modules[$0]!) }, assets: chosen.assets)
     }
 
@@ -137,7 +141,7 @@ public final class BandStage: @unchecked Sendable {
     }
 
     private struct Choice {
-        let rank: Int, bands: Bands, plan: Stage.Plan, narrowed: Bool
+        let rank: Int, bands: Bands, plan: Stage.Plan, narrowed: Bool, estimate: Stage.Estimate
         let assets: [Bands.Shaped: String]
         /// The plan of every candidate that holds, the chosen among them.
         let holding: [Stage.Plan]
@@ -155,9 +159,9 @@ public final class BandStage: @unchecked Sendable {
         guard let budget = holding.first?.plan.budget else { throw refusal! }
         let estimates = Stage.estimates(extents: holding.map { (Stage.key($0.plan.declaration), $0.plan.declaration.extent!) }, budget: budget)
         // Every form fused: `OverBudget` too, the finest's P its number (`Stage.choose`).
-        let chosen = holding[try Stage.choose(holding.map(\.plan), estimates)].rank
+        let taken = try Stage.choose(holding.map(\.plan), estimates), chosen = holding[taken].rank
         let unread = holding.count == c.socles.count && Self.unread(c)
-        return Choice(rank: chosen, bands: c.plans[chosen], plan: holding.first { $0.rank == chosen }!.plan, narrowed: chosen > 0 && !unread,
+        return Choice(rank: chosen, bands: c.plans[chosen], plan: holding[taken].plan, narrowed: chosen > 0 && !unread, estimate: estimates[taken],
                       assets: c.named[chosen], holding: holding.map(\.plan))
     }
 

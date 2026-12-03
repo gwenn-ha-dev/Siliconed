@@ -112,6 +112,8 @@ package final class FluxVAEPass: @unchecked Sendable {
     let bands: BandStage
     /// The stage that holds the arena, the weights and the functions, each loaded before the first pass and kept.
     package var stage: SiliCore.Stage { bands.stage }
+    /// What Core AI was estimated to hold beside the stage's P when it was chosen (`BandStage.estimate`).
+    package var estimate: SiliCore.Stage.Estimate { bands.estimate }
 
     init(_ plan: FluxVAEPlan, _ bands: BandStage) { (self.plan, self.bands) = (plan, bands) }
 

@@ -88,9 +88,11 @@ package final class QwenImage21VAEDecoder: BandedDecoder {
     /// Whether B made the bands smaller than the run prefers.
     package var narrowed: Bool { run.bands.narrowed }
 
-    /// The positions its bands hold at most, and its stage: its plan's P, and its close (`vae-bands`).
+    /// The positions its bands hold at most, its stage (its plan's P, and its close) and what Core AI was estimated to
+    /// hold beside P (`vae-bands`).
     package var positions: Int { run.plan.positions }
     package var stage: SiliCore.Stage { run.stage }
+    package var estimate: SiliCore.Stage.Estimate { run.bands.estimate }
 
     /// A latent `[64, h, w]` already `denormalized` to the pixels `[4, 16h, 16w]` (RGBA) in [−1, 1].
     package func pixels(_ latent: [Float]) async throws -> [Float] {

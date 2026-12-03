@@ -7,7 +7,8 @@ import SiliCore
 // A decoder whose norms read the whole plane (Flux's two: `FluxVAE`) always decodes layer by layer and by bands of
 // rows; B only chooses how short (`FluxVAE.candidates`). Its stage decodes the reference's latent by much shorter bands
 // than it prefers and judges it as the `vae` stage judges the decoder, on its own reference; at a size no reference is
-// written at, the latent repeated over the grid, the memory alone is judged: what the process held against the plan's P.
+// written at, the latent repeated over the grid, the memory alone is judged: what the process held against what the
+// stage was judged on under B (`bar`).
 //
 // A decoder whose norms read no more than a position (Wan's, Qwen-Image's VAE and its kin: its RMS norms over the
 // channels; its one attention, at the latent's size, is computed whole) always decodes layer by layer and by bands of
@@ -16,7 +17,13 @@ import SiliCore
 // by value: the bands' factors are powers of two and their rows' own, so how short they are changes no bit.
 //
 //     the latent    the `vae` stage's at 1024², repeated over the grid of the size asked
-//     the small B   `--budget`, else three quarters of the P of the plan this Mac's B takes: a B its bands do not fit
+//     the small B   `--budget`, else three quarters of what the plan this Mac's B takes held, its P and Core AI's
+//                   share read (`Stage.observe`): a B its bands do not fit
+//
+// The memory of either is held to what the stage was judged on under B (`Stage.choose`): its P, the floor and the arena
+// alone, and Core AI's share estimated beside it (`BandStage.estimate`), the margin beside. Measured 03/12/2026 on the
+// mini: the footprint's peak is P and Core AI's share to the MiB (Flux's decoder at 1024², bands of 2048 positions,
+// 1.77 GiB, P 1.25, the share 0.52; at 2048² under 10 GiB 6.42, 4.35, 2.06), each share within its estimate.
 
 enum BandStages {
     static let all: [Stage] = [
@@ -40,7 +47,7 @@ enum BandStages {
             model: model, name: "vae-bands",
             proves: "the decoder layer by layer and by bands of rows, at bands much shorter than it prefers, on the vae stage's reference: the norms' statistics combined from the bands' parts, the margins masked at the plane's edges; and at a size no reference reaches, what it held against its plan",
             sizes: sizes, options: ["--budget", "--elements"], oracle: nil, weights: ["VAE"],
-            rule: "at the reference's size, per plane, at the fp64 witness: no further from it than the reference in the decoder's arithmetic, + 25 % (the vae stage's rule); at any size, the footprint's peak no higher than the plan's P + 64 MiB, and P under B"
+            rule: "at the reference's size, per plane, at the fp64 witness: no further from it than the reference in the decoder's arithmetic, + 25 % (the vae stage's rule); at any size, the footprint's peak no higher than the plan's P and Core AI's share estimated beside it + 64 MiB (that share never read on this Mac: B − 64 MiB)"
         ) { invocation in
             let report = Report(title: "\(model) vae-bands \(invocation.size)")
             let named = { (stem: String) in stem.replacingOccurrences(of: "{size}", with: size) }
@@ -65,10 +72,10 @@ enum BandStages {
             let watch = FootprintWatch()
             watch.reset()
             let start = Date()
-            let (image, plan, p) = try await { () async throws -> ([Float], FluxVAEPlan, SiliCore.Stage.Plan) in
+            let (image, plan, p, estimate) = try await { () async throws -> ([Float], FluxVAEPlan, SiliCore.Stage.Plan, SiliCore.Stage.Estimate) in
                 let (pass, _) = try await vae.open(.decode, path: vaePath, height: h, width: w, budget: budget, positions: forced > 0 ? forced : nil)
                 defer { await pass.stage.close() }
-                return (try await pass.decode(values), pass.plan, pass.stage.plan)
+                return (try await pass.decode(values), pass.plan, pass.stage.plan, pass.estimate)
             }()
             let seconds = Date().timeIntervalSince(start), peak = watch.peak
             watch.stop()
@@ -80,11 +87,27 @@ enum BandStages {
                 report.add(Judge.planes("image RGB", engine: image, oracle: expected, witness: fp64?.float32("image"),
                                         reference: reference?.float32("image").map(Array.init), planes: 3))
             }
-            report.add(Judge.bound("the footprint's peak", gib(peak), gib(p.p + SiliCore.Stage.margin), unit: "GiB",
-                                   note: String(format: "P %.2f GiB (floor %.2f, arena %.2f) under B %.2f; decoded in %.2f s, the stage opened and closed",
-                                                gib(p.p), gib(p.floor), gib(p.arena), gib(budget), seconds)))
+            let bar = Self.bar(p, estimate)
+            report.add(Judge.bound("the footprint's peak", gib(peak), gib(bar.bytes), unit: "GiB",
+                                   note: String(format: "%@; P %.2f GiB (floor %.2f, arena %.2f) under B %.2f; decoded in %.2f s, the stage opened and closed",
+                                                bar.note, gib(p.p), gib(p.floor), gib(p.arena), gib(budget), seconds)))
             return report
         }
+    }
+
+    /// **What a stage of bands was judged on under B** (`Stage.choose`), the bar its footprint's peak is held to: its P
+    /// (the floor and the arena) and Core AI's share estimated beside it when it was chosen (`BandStage.estimate`), with
+    /// the margin; that share never read on this Mac (its first run, on paper under the fuse), B less the margin.
+    static func bar(_ p: SiliCore.Stage.Plan, _ estimate: SiliCore.Stage.Estimate) -> (bytes: Int, note: String) {
+        let how: String
+        switch estimate {
+        case .read: how = "read"
+        case .scaled: how = "scaled from its kin"
+        case .capped: how = "capped by its kin"
+        case .unknown, .fused: return (p.budget - SiliCore.Stage.margin, "Core AI's share never read on this Mac: B − 64 MiB")
+        }
+        let share = estimate.bytes!
+        return (p.p + share + SiliCore.Stage.margin, String(format: "P + Core AI's share %.2f GiB (%@) + 64 MiB", Double(share) / Double(1 << 30), how))
     }
 
     typealias Latent = (shape: [Int], values: [Float])
@@ -113,7 +136,7 @@ enum BandStages {
             model: model, name: "vae-bands",
             proves: "the decoder the plan takes by bands of rows under a B its whole session does not fit: the same picture as the whole decoder's, and what the device held against the plan's need",
             sizes: sizes, options: ["--budget"], oracle: nil, weights: ["VAE"],
-            rule: "under the small B the plan cuts; every value of the picture is the whole decoder's, bit for bit; the banded session holds no more than its plan's need"
+            rule: "under the small B the plan cuts; every value of the picture is the whole decoder's, bit for bit; the footprint's peak no higher than the banded plan's P and Core AI's share estimated beside it + 64 MiB (that share never read on this Mac: B − 64 MiB)"
         ) { invocation in
             let report = Report(title: "\(model) vae-bands \(invocation.size)")
             let seed = try latent(invocation.goldens)
@@ -131,36 +154,38 @@ enum BandStages {
 
             var start = Date()
             let admitted = try Decoder.admit(path: vae, latentHeight: h, latentWidth: w, budget: machine)
-            let (whole, preferred, wholeP) = try await { () async throws -> ([Float], Int, Int) in
+            let (whole, preferred, wholeHeld) = try await { () async throws -> ([Float], Int, Int) in
                 let run = try await Decoder.open(admitted)
                 defer { await run.stage.close() }
-                return (try await run.pixels(input), run.positions, run.stage.plan.p)
+                let pixels = try await run.pixels(input)
+                return (pixels, run.positions, run.stage.plan.p + run.stage.observe())
             }()
-            let wholeSeconds = Date().timeIntervalSince(start), budget = given ?? wholeP / 4 * 3
+            let wholeSeconds = Date().timeIntervalSince(start), budget = given ?? wholeHeld / 4 * 3
 
             // Then the bands, under the small B: the peak is theirs, its floor counted in their plan's P.
             let watch = FootprintWatch()
             watch.reset()
             start = Date()
             let small = try Decoder.admit(path: vae, latentHeight: h, latentWidth: w, budget: budget)
-            let (banded, positions, p) = try await { () async throws -> ([Float], Int, SiliCore.Stage.Plan) in
+            let (banded, positions, p, estimate) = try await { () async throws -> ([Float], Int, SiliCore.Stage.Plan, SiliCore.Stage.Estimate) in
                 let run = try await Decoder.open(small)
                 defer { await run.stage.close() }
-                return (try await run.pixels(input), run.positions, run.stage.plan)
+                return (try await run.pixels(input), run.positions, run.stage.plan, run.estimate)
             }()
             let bandedSeconds = Date().timeIntervalSince(start), peak = watch.peak
             watch.stop()
 
             report.add(Judge.holds("the plan cuts", positions < preferred,
-                                   note: String(format: "B %.2f GiB: bands of at most %d positions; %d under this Mac's B %.2f GiB, its P %.2f GiB",
-                                                gib(budget), positions, preferred, gib(machine), gib(wholeP))))
+                                   note: String(format: "B %.2f GiB: bands of at most %d positions; %d under this Mac's B %.2f GiB, its P and Core AI's share %.2f GiB",
+                                                gib(budget), positions, preferred, gib(machine), gib(wholeHeld))))
             var differing = 0, worst: Float = 0
             for (a, b) in zip(banded, whole) where a != b { differing += 1; worst = max(worst, abs(a - b)) }
             if differing > 0 { print("  worst |Δ| \(worst)") }
             report.add(Judge.identity("pixels, bands against whole", differing: banded.count == whole.count ? differing : -1, of: whole.count, against: banded.count))
-            report.add(Judge.bound("the footprint's peak", gib(peak), gib(p.p + SiliCore.Stage.margin), unit: "GiB",
-                                   note: String(format: "P %.2f GiB (floor %.2f, arena %.2f) under B %.2f; decoded in %.2f s, the whole one in %.2f s, each stage opened and closed",
-                                                gib(p.p), gib(p.floor), gib(p.arena), gib(budget), bandedSeconds, wholeSeconds)))
+            let bar = Self.bar(p, estimate)
+            report.add(Judge.bound("the footprint's peak", gib(peak), gib(bar.bytes), unit: "GiB",
+                                   note: String(format: "%@; P %.2f GiB (floor %.2f, arena %.2f) under B %.2f; decoded in %.2f s, the whole one in %.2f s, each stage opened and closed",
+                                                bar.note, gib(p.p), gib(p.floor), gib(p.arena), gib(budget), bandedSeconds, wholeSeconds)))
             return report
         }
     }
