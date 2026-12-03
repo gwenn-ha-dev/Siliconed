@@ -136,7 +136,7 @@ enum H3ImageStages {
     static let dit = Stage(
         model: model, name: "dit",
         proves: "one evaluation of the Compact's DiT at σ = 1 (step 0, its head), boundary by boundary: the refined text, the image's embedding, block 0 inside out (attention, feed-forward), blocks 0, 1, 25 and 49, block 49's modulation rows, and the velocity per latent plane; at h ≠ w, the orientation counter-test",
-        sizes: ["2048", "768x512"],
+        sizes: ["2048", "1792x2368"],
         oracle: "tools/oracle/h3-image.py dit --size {size}; dit-w8a8 --size {size}", weights: ["DiT"],
         rule: "the rule against diffusers in float32 on the dequantized int8 weights (the curve form's recipe, ComfyUI's), with the W8A8 run beside it; model_out per latent plane; at h ≠ w, the orientation counter-test"
     ) { invocation in
@@ -299,7 +299,7 @@ enum H3ImageStages {
     static let vae = Stage(
         model: model, name: "vae",
         proves: "the VAE's ViT decoder tiled as published (tiles of 256 px, overlaps of at least 64 blended linearly, the RoPE relative to the tile) on the 512² trajectory's final latent repeated over the size's grid: the picture in [0, 1] before the 8-bit truncation, plane by plane; at h ≠ w, the orientation counter-test",
-        sizes: ["2048", "768x512"],
+        sizes: ["2048", "1792x2368"],
         oracle: "tools/oracle/h3-image.py vae --size {size}; vae-witness --size {size}; vae-bf16 --size {size}", weights: ["VAE"],
         rule: "per plane, at the fp64 witness: no further from it than diffusers decoding in bf16, + 25 %; at h ≠ w, the transposed picture must deviate"
     ) { invocation in

@@ -19,7 +19,7 @@ The recipe is the publisher's: 6 distilled steps, one PDD head per step, no guid
     h3-image.py tables                         the AdaLN rows of the 50 blocks and of the final layer at the 6 steps, from
                                                the pruned file's curve form (`adaln_t_table`), computed by ComfyUI's own
                                                code (the only reference that reads that form) -> goldens-h3-image-tables
-    h3-image.py dit [--size 512|768x512]       one evaluation at step 0 (σ = 1) of diffusers' transformer, float32, on the
+    h3-image.py dit [--size 2048|1792x2368]   one evaluation at step 0 (σ = 1) of diffusers' transformer, float32, on the
                                                Compact's int8 weights dequantized by comfy_kitchen, the curve form's recipe
                                                by ComfyUI's code (`load_dit`): the refined text, the image's embedding,
                                                block 0's attention and feed-forward, blocks 0, 1, 25, 49, block 49's
@@ -36,7 +36,7 @@ The recipe is the publisher's: 6 distilled steps, one PDD head per step, no guid
                                                                 -> witness-w8a8-h3-image-trajectory-compact-<size>
     h3-image.py dit-w8a8 [--size …]            the same in bfloat16, every int8 layer by ComfyUI's default int8 product
                                                (the Compact's bar)       -> witness-w8a8-h3-image-dit-compact-<size>
-    h3-image.py vae [--size 512|768x512|2048]  the publisher's VAE decoder (diffusers 0.43, its keys mapped by diffusers'
+    h3-image.py vae [--size 2048|1792x2368]   the publisher's VAE decoder (diffusers 0.43, its keys mapped by diffusers'
                                                own converter), tiled as published, in float32, on the 512² trajectory's
                                                final latent repeated over the size's grid: the picture in [0, 1] before
                                                the 8-bit truncation                -> goldens-h3-image-vae-<size>
@@ -1456,7 +1456,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("stage", choices=["tokenizer", "text", "text-w8a8", "refiner", "refiner-bf16", "tables", "dit", "dit-w8a8", "dit-lora", "dit-lora-w8a8", "trajectory", "trajectory-w8a8", "vae", "vae-witness", "vae-bf16", "edit-vae", "edit-vae-witness", "edit-text", "edit-text-w8a8", "edit-vision", "dit-edit", "dit-edit-w8a8", "render", "tables-publisher", "render-publisher"])
     p.add_argument("--variant", choices=["compact"], help="text, text-w8a8: the Compact's published int8 encoder (required)")
-    p.add_argument("--size", default="512", help="dit, dit-w8a8, trajectory, trajectory-w8a8, vae, vae-witness, vae-bf16, render, render-publisher: 512, or WIDTHxHEIGHT (768x512: the orientation counter-test)")
+    p.add_argument("--size", default="512", help="dit, dit-w8a8, trajectory, trajectory-w8a8, vae, vae-witness, vae-bf16, render, render-publisher: 512, or WIDTHxHEIGHT (1792x2368: the orientation counter-test)")
     p.add_argument("--long", action="store_true", help="text, text-w8a8, refiner, refiner-bf16: the long prompt (844 tokens)")
     p.add_argument("--lora", type=Path, help="dit-lora: the user's LoRA file")
     p.add_argument("--goldens", help="output folder (default: $SILICONED_GOLDENS, else ./goldens)")

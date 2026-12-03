@@ -12,9 +12,9 @@
     z-image.py block-bf16 --size 512      layer 0 in bfloat16, on the dit golden's inputs -> witness-bf16-block-<size>
     z-image.py trajectory-bf16 --size 512 each step's velocity in bfloat16  -> witness-bf16-trajectory-<size>
     z-image.py trajectory-witness --size 512 --step 7   one step in float64 -> witness-f64-trajectory-<size>-v<step>
-    z-image.py vae --size 768x512         the decoder on a rectangle        -> goldens-vae-<size>
-    z-image.py vae-witness --size 768x512 the same decoding in float64      -> witness-vae-f64-<size>
-    z-image.py vae-bf16 --size 768x512    the same decoding in bfloat16     -> witness-bf16-vae-<size>
+    z-image.py vae --size 832x1216        the decoder on a rectangle        -> goldens-vae-<size>
+    z-image.py vae-witness --size 832x1216 the same decoding in float64     -> witness-vae-f64-<size>
+    z-image.py vae-bf16 --size 832x1216   the same decoding in bfloat16     -> witness-bf16-vae-<size>
     z-image.py img2img --size 512         img2img at strength 0.6: the picture encoded, the start, the truncated
                                           sampler (steps 3-7)              -> goldens-img2img-<size>
     z-image.py img2img-bf16 --size 512    that picture encoded in bfloat16 -> witness-bf16-img2img-<size>
@@ -43,11 +43,11 @@ the recipe is cited line by line). The Compact's DiT is judged against it at the
 `text --long` reads `common.LONG_PROMPT` (past 512 tokens) with the sequence length raised to match; no
 other stage reads it.
 
-Each stage consumes the one before it (`dit` reads the conditioning `text` wrote, `vae` crops the
-1024 trajectory's final latent), so they are written in that order and from the same prompt:
+Each stage consumes the one before it (`dit` reads the conditioning `text` wrote, `vae` decodes the
+final latent of the trajectory at its own size), so they are written in that order and from the same prompt:
 `all` does it and ends by proving the DiT goldens carry the very conditioning the text golden does.
 
-`--size` is the engine's: `512`, or WIDTHxHEIGHT (`768x512` is 768 wide, 512 high). The folder is
+`--size` is the engine's: `512`, or WIDTHxHEIGHT (`832x1216` is 832 wide, 1216 high). The folder is
 `--goldens DIR`, else `SILICONED_GOLDENS`, else `./goldens`. The DiT weights are 24.6 GB in float32
 and are streamed block by block, so a 16 GB machine runs this; a 512 evaluation takes about a minute
 and a half, a 1024 trajectory most of an hour.
@@ -822,8 +822,8 @@ def everything(goldens: Path, prompt: str, sizes: list[str]) -> None:
         trajectory(goldens, size)       # a rectangle's, the latent its decoder reads
     for size in rectangles:
         vae(goldens, size)
-    if "512" in sizes:
-        img2img(goldens, "512")         # `siliconed check z-image img2img`
+    if "1024" in sizes:
+        img2img(goldens, "1024")        # `siliconed check z-image img2img`
     # A stage regenerated without its successors leaves the goldens straddling two prompts, and the
     # deviation then measured has nothing to do with the engine.
     caps = conditioning(goldens)
@@ -842,7 +842,7 @@ def main() -> None:
     p.add_argument("stage", choices=["text", "text-bf16", "dit", "witness", "trajectory", "trajectory-bf16", "trajectory-witness", "bf16",
                                           "block-bf16", "w8a8", "vae", "vae-witness", "vae-bf16", "img2img", "img2img-bf16", "all"])
     p.add_argument("--size", nargs="+", default=None,
-                   help="512, 1024 or WIDTHxHEIGHT (default: 512; vae: 768x512; all: 512 1024)")
+                   help="512, 1024 or WIDTHxHEIGHT (default: 1024; vae: 832x1216; all: 1024 832x1216)")
     p.add_argument("--goldens", help="output folder (default: $SILICONED_GOLDENS, else ./goldens)")
     p.add_argument("--prompt", default=PROMPT, help="text and all only; the checks read the prompt from the golden")
     p.add_argument("--variant", choices=quantized.VARIANTS,
@@ -859,7 +859,7 @@ def main() -> None:
         p.error("text --variant: compact only (the Compact's published encoder)")
     if args.stage == "w8a8" and args.variant != "compact":
         p.error("w8a8 takes --variant compact: the Compact's int8 convrot is what ComfyUI computes in W8A8")
-    sizes = args.size or {"vae": ["768x512"], "vae-witness": ["768x512"], "vae-bf16": ["768x512"], "all": ["512", "1024", "768x512", "832x1216"]}.get(args.stage, ["512"])
+    sizes = args.size or {"vae": ["832x1216"], "vae-witness": ["832x1216"], "vae-bf16": ["832x1216"], "all": ["1024", "832x1216"]}.get(args.stage, ["1024"])
     if args.stage in ("text", "text-bf16") and args.variant:
         text_compact(goldens, half=args.stage == "text-bf16")
     elif args.stage == "text" and args.long:

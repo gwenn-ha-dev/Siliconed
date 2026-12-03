@@ -2,8 +2,8 @@
 """Krea 2 Turbo's goldens: what `siliconed check krea2 <stage>` judges the engine against.
 
     krea2.py text [--long]                     template, tokenizer, Qwen3-VL; the 12 taps    -> goldens-krea2-text[-long]
-    krea2.py dit --size 512 [1024 768x512]     one DiT evaluation at the first sigma         -> goldens-krea2-dit-<size>
-    krea2.py bf16 --size 512 [1024 768x512]    the same evaluation in bfloat16               -> witness-bf16-krea2-dit-<size>
+    krea2.py dit --size 1024 [832x1216]      one DiT evaluation at the first sigma         -> goldens-krea2-dit-<size>
+    krea2.py bf16 --size 1024 [832x1216]     the same evaluation in bfloat16               -> witness-bf16-krea2-dit-<size>
     krea2.py dit|bf16|witness|witness-step --size 512 --variant compact   the same, for the Compact's published DiT
                                                (Comfy-Org int8 convrot)                      -> goldens-krea2-dit-compact-<size>
     krea2.py w8a8 --size 512 --variant compact   `bf16 --variant compact` with ComfyUI's default int8 products in the
@@ -14,7 +14,7 @@
     krea2.py text-bf16                         the text in bfloat16, the same prompt         -> witness-bf16-krea2-text
     krea2.py trajectory-bf16 --size 512        each step's velocity in bfloat16              -> witness-bf16-krea2-trajectory-<size>
     krea2.py render-bf16 --size 1024           the whole render in bfloat16, the pipeline's own call -> witness-bf16-krea2-render-<size>
-    krea2.py vae --size 512 [1024 768x512]     the decoder on the final latent               -> goldens-krea2-vae-<size>
+    krea2.py vae --size 1024 [832x1216]      the decoder on the final latent               -> goldens-krea2-vae-<size>
     krea2.py witness --size 512                time, img_in, blocks 0-1 in float64           -> witness-krea2-f64-<size>
     krea2.py witness-step --size 512 --step 1  a WHOLE evaluation in float64, at step i      -> witness-krea2-f64-<size>-step<i>
     krea2.py draw --size 512 --step 1 --jitter N   another fp32 draw of step i               -> draw-krea2-<size>-step<i>-jitterN
@@ -30,7 +30,7 @@
                                                -> witness-krea2-f64-img2img[-<variant>]-<size>-step<i>
     krea2.py img2img-draw --size 512 --step 3 --permute N [N...] [--variant compact]   the same step's summation
                                                orders drawn, like draw --permute -> draw-krea2-img2img[-<variant>]-<size>-step<i>-permgroupN
-    krea2.py all [--size 512 1024 768x512] [--draws N]   all of the above (see below), dependencies in order
+    krea2.py all [--size 1024 832x1216] [--draws N]   all of the above (see below), dependencies in order
 
 Goldens go in `<goldens>/krea2/`; `--goldens DIR`, else `SILICONED_GOLDENS`, else `./goldens`. Each stage
 rereads what an earlier one wrote, so run them in the order above. The DiT weighs 48.6 GB in float32 and the
@@ -1115,7 +1115,7 @@ def main() -> None:
     p.add_argument("stage", choices=["text", "dit", "bf16", "w8a8", "trajectory", "vae", "witness", "witness-step", "draw",
                                      "vae-witness", "vae-bf16", "img2img", "img2img-bf16", "img2img-witness", "img2img-draw", "text-bf16", "trajectory-bf16", "render-bf16", "all"])
     p.add_argument("--size", nargs="+", default=None,
-                   help="512, 1024 or WIDTHxHEIGHT (dit, witness, vae: a rectangle too; default 512, all: every size)")
+                   help="512, 1024 or WIDTHxHEIGHT (dit, witness, vae: a rectangle too; default 1024, all: 1024 832x1216)")
     p.add_argument("--step", type=int, nargs="+", default=[0],
                    help="witness-step, img2img-witness and draw: the step(s) of the trajectory, each in its own process")
     p.add_argument("--jitter", type=int, nargs="+", default=[0],
@@ -1142,14 +1142,14 @@ def main() -> None:
     OUT = common.goldens_directory(args.goldens) / "krea2"
     OUT.mkdir(parents=True, exist_ok=True)
     if args.stage == "all":
-        everything(common.goldens_directory(args.goldens), args.size or ["512", "1024", "768x512"], args.witness_steps, args.draws)
+        everything(common.goldens_directory(args.goldens), args.size or ["1024", "832x1216"], args.witness_steps, args.draws)
     elif args.stage == "text-bf16":
         stage_text_bf16()
         return
     elif args.stage == "text":
         stage_text(common.LONG_PROMPT, common.LONG_SEQUENCE_LENGTH, "goldens-krea2-text-long") if args.long else stage_text()
         return
-    sizes = args.size or ["512"]
+    sizes = args.size or ["1024"]
     if args.stage == "img2img-draw" and args.permute is None:
         p.error("img2img-draw takes --permute")
     if args.permute is not None and args.stage == "trajectory":

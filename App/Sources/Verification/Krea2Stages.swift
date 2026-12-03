@@ -213,7 +213,7 @@ enum Krea2Stages {
     static let dit = Stage(
         model: model, name: "dit",
         proves: "one evaluation of the DiT at σ = 1, boundary by boundary: the timestep path, the text fusion and txt_in, img_in, block 0 inside out (attention, feed-forward), blocks 1, 13 and 27, and the velocity per latent plane (with --variant compact, the Compact's int8 codes)",
-        sizes: ["1024", "768x512"], options: ["--map", "--variant"],
+        sizes: ["1024", "832x1216"], options: ["--map", "--variant"],
         oracle: "tools/oracle/krea2.py dit --size {size}; witness --size {size}; witness-step --size {size} --step 0; bf16 --size {size}; with --variant compact, dit, w8a8, witness and witness-step --step 0 with --variant compact --size {size}",
         weights: ["DiT"],
         rule: "the rule against the fp64 witness where it exists, with diffusers in bf16 beside the oracle (the W8A8 run for a Compact); model_out per latent plane at the witness; at h ≠ w, the orientation counter-test"
@@ -310,8 +310,8 @@ enum Krea2Stages {
 
     static let vae = Stage(
         model: model, name: "vae",
-        proves: "the Qwen-Image decoder in bf16 (Krea's weights) on the final latent of the oracle's trajectory (a centered crop of the 1024² one at 768x512), plane by plane",
-        sizes: ["1024", "768x512"],
+        proves: "the Qwen-Image decoder in bf16 (Krea's weights) on the final latent of the oracle's trajectory at its own size, plane by plane",
+        sizes: ["1024", "832x1216"],
         oracle: "tools/oracle/krea2.py vae --size {size}; vae-witness --size {size}; vae-bf16 --size {size}", weights: ["VAE"],
         rule: "per plane, at the fp64 witness: no further from it than diffusers decoding in bf16, + 25 %; on a rectangle, the transposed image must deviate"
     ) { invocation in

@@ -3,7 +3,7 @@
 
     anima.py tokenizer                      the T5 tokenizer on a corpus of edge cases -> anima/t5-corpus.json
     anima.py text [--long]                  both tokenizers, Qwen3-0.6B, the conditioner -> goldens-anima-text[-long]
-    anima.py dit --size 512 [1024 768x512 1536]  one DiT evaluation at the first sigma  -> goldens-anima-dit-<size>
+    anima.py dit --size 1024 [832x1216 1536]  one DiT evaluation at the first sigma  -> goldens-anima-dit-<size>
     anima.py bf16 --size 1024 [1536]        the same evaluation in bfloat16             -> witness-bf16-anima-dit-<size>
     anima.py text-bf16                      both stages of the text in bfloat16, on the text golden's identifiers -> witness-bf16-anima-text
     anima.py block-bf16 --size 512          block 0 alone in bfloat16, on the dit golden's inputs -> witness-bf16-anima-block-<size>
@@ -19,14 +19,14 @@
     anima.py lora-bf16 --size 512 --lora FILE   the DiT in bfloat16 under that LoRA kept apart, on the LoRA golden's
                                             inputs                          -> witness-bf16-anima-dit-lora-<size>
     anima.py trajectory --size 512 [1024 1536]  the 8-step Euler loop                   -> goldens-anima-trajectory-<size>
-    anima.py vae --size 512 [1024 768x512]  the decoder on the final latent             -> goldens-anima-vae-<size>
+    anima.py vae --size 1024 [832x1216] the decoder on the final latent             -> goldens-anima-vae-<size>
     anima.py witness --size 512 --step 0    one guided evaluation in float64            -> witness-anima-f64-<size>-step<n>
     anima.py vae-witness --size 512         the decoder in float64                      -> witness-anima-vae-f64-<size>
     anima.py vae-bf16 --size 512            the decoder in bfloat16, as the pipeline runs it -> witness-bf16-anima-vae-<size>
     anima.py img2img --size 512             img2img at strength 0.6: the picture encoded, the start, the
                                             truncated loop (steps 3-7)                  -> goldens-anima-img2img-<size>
     anima.py img2img-bf16 --size 512        that picture encoded in bfloat16, as the pipeline runs it -> witness-bf16-anima-img2img-<size>
-    anima.py all [--size 512 1024 768x512] [1536]  all of the above, in an order that satisfies their dependencies
+    anima.py all [--size 1024 832x1216] [1536]  all of the above, in an order that satisfies their dependencies
 
 `bf16` is the bar of a half-precision path (the ANE's fp16 products): the `dit` evaluation with the
 reference in bfloat16, on the `dit` golden's inputs. It is not part of `all` (costly, and only that path reads it).
@@ -34,13 +34,12 @@ reference in bfloat16, on the `dit` golden's inputs. It is not part of `all` (co
 evaluation with every int8 layer computed as ComfyUI does by default (`quantized.Int8Products`); not part of `all` either.
 
 Goldens go in `<goldens>/anima/`; `--goldens DIR`, else `SILICONED_GOLDENS`, else `./goldens`. Each stage
-rereads what an earlier one wrote (`dit` the text, `trajectory` the text, `vae` the trajectory, a rectangle's
-`vae` the 1024 trajectory), so run them in the order above. `all` without `--size` writes 512, 1024 and
-768x512: about two minutes on an M1 Pro with `--size 512`, about ten without. 1536 is asked for by name
+rereads what an earlier one wrote (`dit` the text, `trajectory` the text, `vae` the trajectory of its own size), so run them in the order above. `all` without `--size` writes 1024 and
+832x1216. 1536 is asked for by name
 (`--size 1536`, alone or with the others): only the DiT's evaluation, trajectory and witness exist there (the
 decoder's goldens stop at 1024), and its fp32 trajectory is long; without its goldens, `siliconed check anima`
 skips the 1536 stages. The witness of the DiT is the first step's (the only one the check reads) and exists
-for the squares: a rectangle has no trajectory to take its starting latent from.
+for the squares.
 
 The reference is diffusers' `CosmosTransformer3DModel`, `AnimaTextConditioner` and
 `AutoencoderKLQwenImage`, with transformers' Qwen3 and T5 tokenizer, in float32 on the CPU. The Turbo
@@ -916,7 +915,7 @@ def main() -> None:
     p.add_argument("stage", choices=["tokenizer", "text", "text-bf16", "dit", "bf16", "block-bf16", "trajectory-bf16", "render-bf16", "w8a8", "lora", "lora-bf16", "trajectory", "vae", "witness", "vae-witness",
                                           "vae-bf16", "img2img", "img2img-bf16", "all"])
     p.add_argument("--size", nargs="+", default=None,
-                   help="512, 1024 or WIDTHxHEIGHT (dit, vae: a rectangle too; default 512, all: every size)")
+                   help="512, 1024 or WIDTHxHEIGHT (dit, vae: a rectangle too; default 1024, all: 1024 832x1216)")
     p.add_argument("--step", type=int, default=0, help="witness only: the step of the trajectory (default 0, the one the check reads)")
     p.add_argument("--long", action="store_true", help="text only: the long prompt, past 512 tokens -> goldens-anima-text-long")
     p.add_argument("--variant", choices=quantized.VARIANTS,
@@ -931,7 +930,7 @@ def main() -> None:
     OUT = common.goldens_directory(args.goldens) / "anima"
     OUT.mkdir(parents=True, exist_ok=True)
     if args.stage == "all":
-        everything(common.goldens_directory(args.goldens), args.size or ["512", "1024", "768x512"])
+        everything(common.goldens_directory(args.goldens), args.size or ["1024", "832x1216"])
     elif args.stage == "tokenizer":
         stage_tokenizer()
     elif args.stage == "text-bf16":
@@ -939,7 +938,7 @@ def main() -> None:
     elif args.stage == "text":
         stage_text(common.LONG_PROMPT, common.LONG_SEQUENCE_LENGTH, "goldens-anima-text-long") if args.long else stage_text()
     else:
-        for size in args.size or ["512"]:
+        for size in args.size or ["1024"]:
             if args.variant:
                 {"dit": stage_dit_variant, "bf16": stage_bf16, "w8a8": stage_w8a8, "render-bf16": stage_render_bf16}[args.stage](size, args.variant)
             elif args.stage == "witness":

@@ -272,8 +272,8 @@ enum ZImageStages {
 
     static let vae = Stage(
         model: model, name: "vae",
-        proves: "Flux's decoder in bf16 on a rectangular latent (the centered crop of the final 1024² latent), plane by plane: what a square cannot see",
-        sizes: ["1024", "768x512"],
+        proves: "Flux's decoder in bf16 on the final latent of the oracle's trajectory at its own size, plane by plane: what a square cannot see",
+        sizes: ["1024", "832x1216"],
         oracle: "tools/oracle/z-image.py vae --size {size}; vae-witness --size {size}; vae-bf16 --size {size}", weights: ["VAE"],
         rule: "per plane, at the fp64 witness: no further from it than diffusers decoding in bf16, + 25 %; on a rectangle, the transposed image must deviate"
     ) { invocation in
