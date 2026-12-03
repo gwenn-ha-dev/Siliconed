@@ -179,6 +179,13 @@ extension Block {
         /// Whether a pass may be cut into calls of fewer rows (B too tight for one): not where a function computes across
         /// every row of the pass it writes (a layer's own attention).
         public var cuts = true
+        /// **The calls' heights the block plans at** (`Block.heights`): every one its passes allow, the tallest that holds
+        /// taken and climbed to in flight (`chosen`); or one alone (`fixed`: calls of at most that many rows, nil a call a
+        /// pass), never left — a check comparing runs bit for bit, which two heights round apart (two forms of a
+        /// function, two kernels: a transformer's attention at 4128 rows, its first turn in calls of 832 rows and the next in one,
+        /// one bf16 unit apart on 229 281 values of 15.85 M, 03/12/2026 on the mini).
+        public var calls: Calls = .chosen
+        public enum Calls: Sendable, Equatable { case chosen, fixed(Int?) }
         public var forms: [Form] = []
         public var passes: [Pass] = []
         public var edges: [String: @Sendable (Build) throws -> Aicode.Module] = [:]

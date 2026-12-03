@@ -214,10 +214,8 @@ extension Block {
 
         // Every height, the tallest first, its functions built and named (not written: the stage writes what it loads),
         // its socle, what its functions hold beside (`extent`); judged on a floor by `judged`.
-        let longest = d.passes.map { ($0.rows.count + 63) / 64 * 64 }.max() ?? 0
-        let cuts: [Int?] = [nil] + [4096, 2048, 1024].filter { d.cuts && $0 < longest }
         var socles: [(height: Height, socle: Result<Stage.Plan, Error>)] = []
-        for cut in cuts {
+        for cut in heights(d) {
             let now = steps(d, used, fusions: fusions, neural: units * unit, unit: unit, cut: cut)
             for (name, spec) in now where assets[name] == nil {
                 let m = try module(spec)
@@ -246,6 +244,17 @@ extension Block {
     /// **A height of the calls**: the tallest a call may be (nil, a call a pass), the key of its functions on this Mac
     /// (`Stage.key`) and what they hold (`extent`).
     struct Height: Sendable { let cut: Int?, key: String, extent: Stage.Extent }
+
+    /// **The calls' heights `d` plans at, the tallest first** (each the tallest a call may be, nil a call a pass): under
+    /// `Declaration.calls` chosen, a call a pass and each cut below its longest pass where it may be cut; fixed, that one.
+    public static func heights(_ d: Declaration) -> [Int?] {
+        if case .fixed(let cut) = d.calls {
+            precondition(cut == nil || d.cuts, "\(d.name): calls of \(cut!) rows fixed, in a block whose passes are not cut")
+            return [cut]
+        }
+        let longest = d.passes.map { ($0.rows.count + 63) / 64 * 64 }.max() ?? 0
+        return [nil] + [4096, 2048, 1024].filter { d.cuts && $0 < longest }
+    }
 
     /// **A weight group `group` holds, among the stage's residents** (`Group.held`): under the group's name, a target
     /// naming its products so.

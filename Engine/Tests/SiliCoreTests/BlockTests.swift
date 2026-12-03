@@ -190,6 +190,23 @@ import Testing
         #expect(Block.calls(64..<64, cut: nil, limit: 128).isEmpty)
     }
 
+    /// The heights a block plans at: chosen, a call a pass and each cut below its longest pass (none where its passes are
+    /// not cut); fixed, that one alone.
+    @Test func aBlockPlansAtEveryHeightOrTheOneFixed() {
+        var d = Block.Declaration("heights", rows: 4608)
+        d.passes = [Block.Pass("short", rows: 0..<1000), Block.Pass("long", rows: 0..<4144)]
+        #expect(Block.heights(d) == [nil, 4096, 2048, 1024])
+        d.passes = [Block.Pass("short", rows: 0..<2048)]
+        #expect(Block.heights(d) == [nil, 1024])
+        d.calls = .fixed(1024)
+        #expect(Block.heights(d) == [1024])
+        d.calls = .fixed(nil)
+        #expect(Block.heights(d) == [nil])
+        d.calls = .chosen
+        d.cuts = false
+        #expect(Block.heights(d) == [nil])
+    }
+
     /// A form is built at the calls of the passes that serve it alone.
     @Test func aFormIsBuiltForThePassesItRunsOver() {
         var d = Block.Declaration("two passes", rows: 256)

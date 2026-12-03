@@ -19,6 +19,11 @@ import SiliCore
 /// In the file's format a low-rank path leaves the ANE no rows (`Block.Declaration.beside`).
 ///
 /// Without a LoRA: each step with every factor zero gives the values of the step of no factor, to the bit.
+///
+/// All of it at the tallest of the block's heights and again at its soberest (`Block.heights`: a call a pass, then calls
+/// of 1024 rows at most where the pass is longer), each block opened at that height alone (`Declaration.calls`): the
+/// runs it compares bit for bit are one height's, which a climb between two turns would leave (`Block.climb`, 03/12/2026:
+/// the base taken in calls of 832 rows and the cases in one, every product's input past the attention one bf16 unit apart).
 package enum ZImageLowRankCheck {
     typealias Tap = ZImageDiT.BlockTap
 
@@ -71,9 +76,14 @@ package enum ZImageLowRankCheck {
                      "x of \(x.count) values for \(g.sequence) rows, adaln of \(adaln.count)")
         // Everything the check keeps, made before any stage: what the stages' floor counts.
         let kept = Kept()
-        var session = Session(device, file, arithmetic, g, x: x, adaln: adaln, kept: kept)
-        let results = try await session.run()
-        return (session.described, results)
+        let heights = Block.heights(ZImageTransformer.declaration(g, arithmetic, ranks: ranks, part: .tapped))
+        var described: [String] = [], results: [Result] = []
+        for cut in heights.count > 1 ? [heights.first!, heights.last!] : heights {
+            var session = Session(device, file, arithmetic, g, cut: cut, x: x, adaln: adaln, kept: kept)
+            results += try await session.run()
+            described.append(session.described)
+        }
+        return (described.joined(separator: "; "), results)
     }
 
     /// **Storage made before any stage**, so that the stages' floor counts it (made while a stage lives, it is read as
@@ -98,6 +108,9 @@ package enum ZImageLowRankCheck {
     /// One arithmetic's stages and their runs.
     struct Session {
         let device: MTLDevice, file: SafeTensors, arithmetic: Arithmetic, g: ZImageTransformer.Geometry
+        /// The calls' height every block of the session opens at, alone (`Declaration.calls`): at most that many rows, nil
+        /// a call a pass.
+        let cut: Int?
         let x: [Float], adaln: [Float]
         /// adaln as the block holds it, what the modulation's product reads.
         let held: UnsafeMutableBufferPointer<Float>
@@ -122,11 +135,12 @@ package enum ZImageLowRankCheck {
         /// file's format).
         var neural: Bool { Self.neural(arithmetic) }
         static func neural(_ a: Arithmetic) -> Bool { a.format == .f16 && CoreAI.neuralEngineInForce }
-        /// The format, as a result names it.
-        var format: String { "\(arithmetic.format)" }
+        /// The format and the calls' height, as a result names them.
+        var format: String { "\(arithmetic.format), \(cut.map { "calls of \($0) rows" } ?? "a call a pass")," }
 
-        init(_ device: MTLDevice, _ file: SafeTensors, _ arithmetic: Arithmetic, _ g: ZImageTransformer.Geometry, x: [Float], adaln: [Float], kept: Kept) {
-            (self.device, self.file, self.arithmetic, self.g, self.x, self.adaln) = (device, file, arithmetic, g, x, adaln)
+        init(_ device: MTLDevice, _ file: SafeTensors, _ arithmetic: Arithmetic, _ g: ZImageTransformer.Geometry, cut: Int?, x: [Float], adaln: [Float],
+             kept: Kept) {
+            (self.device, self.file, self.arithmetic, self.g, self.cut, self.x, self.adaln) = (device, file, arithmetic, g, cut, x, adaln)
             held = kept.floats(adaln.count)
             let largest = shapes.values.map { max($0.inn, $0.out) }.max()!
             (down, up) = (kept.floats(rank * largest), kept.floats(rank * largest))
@@ -232,11 +246,12 @@ package enum ZImageLowRankCheck {
             return results
         }
 
-        /// **The render's layer 0 at `ranks`** (`ZImageTransformer.declaration`, `part`) opened on `share`, every factor
-        /// zero, `body` run on it, then let go.
+        /// **The render's layer 0 at `ranks`** (`ZImageTransformer.declaration`, `part`) opened on `share` at the session's
+        /// height alone, every factor zero, `body` run on it, then let go.
         func opened(ranks: [String: Int], part: ZImageTransformer.Part, share: Block.Share, _ body: (Block) async throws -> Void) async throws {
-            let block = try await Block.open(device, ZImageTransformer.declaration(g, arithmetic, ranks: ranks, part: part), files: [file],
-                                             budget: MemoryBudget.machineCeiling(), share: share)
+            var d = ZImageTransformer.declaration(g, arithmetic, ranks: ranks, part: part)
+            d.calls = .fixed(cut)
+            let block = try await Block.open(device, d, files: [file], budget: MemoryBudget.machineCeiling(), share: share)
             defer { await block.close() }
             for (p, r) in ranks {
                 let b = LowRank.bytes(inn: shapes[p]!.inn, out: shapes[p]!.out, rank: r, element: element)
