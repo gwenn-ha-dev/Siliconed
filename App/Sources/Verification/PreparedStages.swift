@@ -12,7 +12,8 @@ import SiliCore
 // footprint at its most, its P, its seconds.
 //
 //     the preparation   a DiT's format measured where this Mac has none (its ratio, the format prepared alone), its
-//                       specializations, the ANE's first, its readings, and their seconds
+//                       specializations and readings in the order they ran, and their seconds — said, not judged: the
+//                       order is `Preparation.ordered`'s, held by the engine's pure tests
 //     each stage        0 s compiled at the render                       its function was prepared
 enum PreparedStages {
     static let all: [Stage] = ModelCard.allCards.map(stage)
@@ -49,7 +50,7 @@ enum PreparedStages {
             print(String(format: "prepared: %d of the ANE's, %d of the GPU's, %d stage(s) of bands read; planned in %.1f s, specialized and read in %.1f s",
                          units.filter { $0 == "ane" }.count, units.filter { $0 == "gpu" }.count, units.filter { $0 == "read" }.count,
                          planned, specialized))
-            report.add(Judge.holds("the ANE's first", units == units.sorted(), note: units.joined(separator: " ")))
+            print("in order: " + units.joined(separator: " "))
             let watch = StageWatch()
             let render: Engine.Render
             do { render = try await Engine().render(request, model: model) } catch { watch.stop(); throw error }
