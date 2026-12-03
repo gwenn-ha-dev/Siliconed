@@ -161,7 +161,10 @@ extension Runs {
     /// the attention long enough for the next call to start before it ends. Four turns: in the first, every call waits for
     /// the stream on the buffers it is the first to touch (`encode`). Against the GPU alone, under the bar set before it
     /// ran: 2 · 10⁻², where the two roundings lie 3 to 5 · 10⁻³ apart (above) and a band of rows read before the attention
-    /// wrote them some 0.3 to 0.8.
+    /// wrote them some 0.3 to 0.8. The calls fixed at 2048 rows at most (`Declaration.calls`), the height the race was
+    /// found at: chosen, the block climbs in flight to whatever its readings bound, a call a pass from the second turn
+    /// once a call a pass was bounded by the calls of 2048 rows (03/12/2026 on the M1 Pro), and the race is left to the
+    /// first turn.
     @Test(.enabled(if: metalEnabled))
     func theANEBesideTheFilesFormatWaitsForWhatMetalLeavesUnordered() async throws {
         let bench = try await Bench()
@@ -170,7 +173,9 @@ extension Runs {
         ThisMac.file = measured
         defer { ThisMac.file = before; try? FileManager.default.removeItem(at: measured) }
 
-        let fixture = try Beside(rows: 4096, attending: true)
+        var cut = try Beside(rows: 4096, attending: true)
+        cut.declaration.calls = .fixed(2048)
+        let fixture = cut
         func run(_ share: Block.Share) async throws -> (values: [Float], cut: Int?) {
             let block = try await fixture.open(bench, share)
             defer { await block.close() }
