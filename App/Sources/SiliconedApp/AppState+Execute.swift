@@ -31,7 +31,6 @@ extension AppState {
                                   previews: job.previews)
             request.lastImage = end
             request.references = references
-            request.detail = settings.detail
             request.solver = settings.solver
             request.videoFormat = settings.videoFormat
             request.variations = settings.variations

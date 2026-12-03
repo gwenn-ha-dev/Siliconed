@@ -76,11 +76,6 @@ package struct Request: Sendable, Equatable {
     /// **A preview at each step** (`Event.preview`, `Engine.Preview`). False by default: nothing
     /// is then computed or copied.
     package var previews: Bool
-    /// **More detail** (`Detail`): the denoiser is told, mid-trajectory, that a little less noise
-    /// remains than really does, and leaves finer texture. Same evaluations, same cost; `normal` is
-    /// the render without it, to the bit. The models whose `DenoisingModule.acceptsDetail` says so
-    /// honour it — Z-Image and Qwen-Image-2.1, not Anima nor Krea 2.
-    package var detail: Detail = .normal
     /// **The update rule of each step** (`Solver`): Euler, the one the Turbo models were distilled
     /// for, unless another is asked — the same steps, the same σ, another walk between them. Only the
     /// models whose `DenoisingModule.solvers` name it accept it; the app offers them in Developer Mode.
@@ -113,8 +108,6 @@ package struct Request: Sendable, Equatable {
         case references(Int, max: Int)
         /// A solver the model's sampler does not walk.
         case solver(Solver, model: String)
-        /// More or Most detail asked of a model that does not offer it.
-        case detail(model: String)
         /// A last image given to a model that ends on none (`lastImage`).
         case lastImage(model: String)
         /// A prompt longer than its encoder reads, counted without the template (`admitPrompt`).
@@ -130,7 +123,6 @@ package struct Request: Sendable, Equatable {
             case .emptyPrompt: return "empty prompt: there is nothing to render"
             case .steps(let n): return "\(n) steps: a render takes between 1 and \(Request.maximumSteps)"
             case let .solver(solver, model): return "\(model) does not offer the \(solver.rawValue) solver"
-            case .detail(let model): return "\(model) does not offer Detail"
             case .lastImage(let model): return "\(model) does not end on an image"
             case let .promptTooLong(tokens, max):
                 return "the prompt is \(tokens) tokens long, this model reads at most \(max): shorten it"

@@ -260,7 +260,7 @@ final class RemoteTests: XCTestCase {
 
     func testStatisticsAndLicensesTravelAsJSON() throws {
         let job = RemoteJob(ordinal: 3, model: "z-image", modelName: "Z-Image Turbo", prompt: "p", width: 1024, height: 1024,
-                            steps: 8, defaultSteps: 8, loras: [], seeds: [42], detail: .normal, solver: .euler,
+                            steps: 8, defaultSteps: 8, loras: [], seeds: [42], solver: .euler,
                             previews: true)
         var t = Engine.Timings(); t.total = 12.5
         var st = RemoteStatistics()

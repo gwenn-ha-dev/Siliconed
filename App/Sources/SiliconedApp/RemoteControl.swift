@@ -152,7 +152,6 @@ final class RemoteControl {
             // Only a job that cites named subjects has it: with the switch off, the answer is unchanged.
             .merging(r.modelPrompt.map { ["model_prompt": $0, "subject_images": r.subjectImages] } ?? [:]) { a, _ in a }
             .merging(r.isVariation ? ["variation": Self.json(r.variations)] : [:]) { a, _ in a }
-            .merging(r.detail == .normal ? [:] : ["detail": r.detail.rawValue]) { a, _ in a }
             .merging(r.solver == .euler ? [:] : ["solver": r.solver.rawValue]) { a, _ in a }
             .merging(r.videoFormat == .hevc ? [:] : ["video_format": r.videoFormat.rawValue]) { a, _ in a }
             // The image it starts from — an img2img's, with its strength, or a video's first frame, held, with none.
@@ -190,7 +189,6 @@ final class RemoteControl {
         if let start = e.start { o["start_image"] = start.name }
         if let s = r.strength { o["strength"] = Response.number(s) }
         if let end = e.end { o["last_image"] = end.name }
-        if r.detail != .normal { o["detail"] = r.detail.rawValue }
         if r.solver != .euler { o["solver"] = r.solver.rawValue }
         if let at = app.cell(of: e) {
             o["grid"] = "g\(at.grid)"

@@ -197,9 +197,6 @@ package protocol DenoisingModule: Sendable {
     /// The update rules its sampler walks (`Solver`). By default Euler alone: the chain refuses
     /// another before any computation rather than render Euler under another name.
     var solvers: [Solver] { get }
-    /// Where its Detail's bell sits and how much it lies (`Detail.Bell`), calibrated on its own schedule. `nil`: it
-    /// offers no Detail, and the chain refuses More and Most.
-    var detailBell: Detail.Bell? { get }
 }
 
 /// The image encoding stage (img2img): an image in the render's format goes in, a latent of its
@@ -237,9 +234,6 @@ package extension DenoisingModule {
     var acceptsStartImage: Bool { true }
     var holdsStartImage: Bool { false }
     var solvers: [Solver] { [.euler] }
-    var detailBell: Detail.Bell? { nil }
-    /// Whether it honours `Request.detail`.
-    var acceptsDetail: Bool { detailBell != nil }
     /// The step counts there is a schedule for (`check(steps:)`): what `--steps` takes, and what a lender publishes.
     var scheduledSteps: [Int] {
         (1...Request.maximumSteps).filter { (try? check(steps: $0, startImage: false)) != nil }

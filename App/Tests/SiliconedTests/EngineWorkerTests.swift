@@ -67,7 +67,6 @@ final class EngineWorkerTests: XCTestCase {
                               loras: [LoRAEntry("/a/flat.safetensors", strength: 0.8)],
                               image: image(64, 48, alpha: false, seed: 1), strength: 0.55, previews: true)
         request.references = [image(32, 40, alpha: true, seed: 2), image(16, 16, alpha: false, seed: 3)]
-        request.detail = .more
         request.solver = .dpmpp2m
         request.variations = [Variation(seed: 9, strength: 0.25)]
         request.rewrite = "Write it out."
@@ -126,7 +125,7 @@ final class EngineWorkerTests: XCTestCase {
                 h.cycles = [Engine.Cycle(rows: 2560, shareable: 4096, unit: 512, seconds: 8.39, tflops: 6.1, neuralEngine: 3.4, gpu: 4.2),
                             Engine.Cycle(rows: 0, shareable: 4096, unit: 512, zero: true, seconds: 9.1, tflops: 5.6)]
                 f.stages = [h]; f.neuralEngine = 0.25; return f }(),
-            tokens: 12, typed: "a lighthouse", detail: .more, solver: .dpmpp2m, variations: [Variation(seed: 1, strength: 0.5)], modelName: "M",
+            tokens: 12, typed: "a lighthouse", solver: .dpmpp2m, variations: [Variation(seed: 1, strength: 0.5)], modelName: "M",
             isImportedModel: true, loraOrigins: [.init(name: "x", sha256: "ab")])
         // Every field of a stage's held filled: its cycles' occupancy, its work, its traces and their runs.
         var held = Engine.Held(stage: .denoising)
@@ -395,7 +394,7 @@ final class EngineWorkerTests: XCTestCase {
     private var rendered: Engine.Render {
         Engine.Render(model: "m", prompt: "a lighthouse", seed: 1, steps: 8, loras: [], image: ImageRGB(pixels: [Float](repeating: 0.5, count: 3 * 8 * 8), height: 8, width: 8),
                       evaluations: 8, startStep: 0, startSigma: 1, timings: Engine.Timings(), footprints: Engine.Footprints(), tokens: 3,
-                      detail: .normal, solver: .euler, variations: [], modelName: "M", isImportedModel: false)
+                      solver: .euler, variations: [], modelName: "M", isImportedModel: false)
     }
 
     /// **The guarantee**: a worker the fuse stopped once its DiT was done hands the call to the next worker, which

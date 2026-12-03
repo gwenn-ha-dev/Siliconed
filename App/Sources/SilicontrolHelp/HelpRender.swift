@@ -55,10 +55,6 @@ extension RemoteControlHelp {
           --steps N           number of steps, 1 to 50. Default: the model's "default_steps". A
                               model may have a schedule for some counts only (Qwen-Image-2.1: 8
                               only).
-          --detail more|most  the rack's Detail: finer texture and small details, same time;
-                              most can over-sharpen. Default: normal (the image as the model
-                              makes it). Every model offers it, each at its own setting. Jobs and
-                              images say "detail" when it is not normal.
           --solver NAME       the rack's Solver, with More Solvers on only: euler (default, the one
                               the model was distilled for), euler-ancestral, dpmpp-2m or unipc.
                               Same steps, same time, another image. Jobs and images say "solver"
@@ -135,7 +131,7 @@ extension RemoteControlHelp {
           estimate_s : the sum, null if one job has no estimate yet.
           With --wait: one "type": "added" line per job, then the lines of « wait » for all.
 
-        FAILURES: usage, prompt, model, solver, detail, lora, format, steps, edit, ref, img2img
+        FAILURES: usage, prompt, model, solver, lora, format, steps, edit, ref, img2img
         (--image on a model that does not start from an image, or a strength that leaves no step), subject (a named subject the prompt cites, help
         subjects), queue_full (64 waiting, or not enough room for every alternative), busy (an
         installation is running: no render until it is done), library_absent (the library's disk is not connected), write;
@@ -195,10 +191,6 @@ extension RemoteControlHelp {
           --steps N           nombre de pas, de 1 à 50. Défaut : "default_steps" du modèle. Un
                               modèle peut n'avoir de calendrier que pour certains (Qwen-Image-2.1 :
                               8 seulement).
-          --detail more|most  le Détail du rack : texture fine et petits détails, même durée ;
-                              most peut trop accentuer. Défaut : normal (l'image telle que le
-                              modèle la fait). Tous les modèles l'offrent, chacun à son réglage.
-                              Travaux et images disent "detail" s'il n'est pas normal.
           --solver NOM        le Solveur du rack, en mode développeur seulement : euler (défaut,
                               celui pour lequel le modèle a été distillé), euler-ancestral,
                               dpmpp-2m ou unipc. Mêmes pas, même durée, une autre image. Travaux
@@ -279,7 +271,7 @@ extension RemoteControlHelp {
           estimate_s : la somme, null si un travail n'a pas encore d'estimation.
           Avec --wait : une ligne "type": "added" par travail, puis les lignes de « wait » pour tous.
 
-        ÉCHECS : usage, prompt, model, solver, detail, lora, format, steps, edit, ref, img2img
+        ÉCHECS : usage, prompt, model, solver, lora, format, steps, edit, ref, img2img
         (--image sur un modèle qui ne part pas d'une image, ou une force qui ne laisse aucun pas), subject (un sujet nommé que le prompt cite,
         help subjects), queue_full (64 en attente, ou pas assez de place pour toutes les
         alternatives), busy (une installation tourne : pas de rendu avant qu'elle soit finie), library_absent (le disque de la
@@ -320,7 +312,6 @@ extension RemoteControlHelp {
           solver=euler,dpmpp-2m   these solvers (euler, euler-ancestral, dpmpp-2m, unipc), same seed
                               and steps; More Solvers, like --solver
           start=0.45,0.6,0.75 strengths of the starting image (--image), from 0 (kept) to 1 (ignored)
-          detail=normal,more,most   these levels of Detail, where the model offers it
           --x gives the columns, --y the rows (without --y: one row). X and Y vary two different
           settings. EVERY {…} GROUP OF THE PROMPT MUST BE AN AXIS: a group left out would stack
           several images in a cell (error "grid"); write \\{ \\} for braces that are not
@@ -352,7 +343,7 @@ extension RemoteControlHelp {
           job's, t5.
 
         FAILURES: usage (no --x, --batch, --x given to « add »), grid (an axis that does not read or
-        does not make a grid, more than 64 cells), prompt, model, solver, detail, lora,
+        does not make a grid, more than 64 cells), prompt, model, solver, lora,
         format, steps, edit, ref, subject (a grid does not cite named subjects), queue_full, busy (an installation
         is running), write.
         """, fr: """
@@ -391,7 +382,6 @@ extension RemoteControlHelp {
           solver=euler,dpmpp-2m   ces solveurs (euler, euler-ancestral, dpmpp-2m, unipc), même graine
                               et mêmes pas ; Plus de solveurs, comme --solver
           start=0.45,0.6,0.75 forces de l'image de départ (--image), de 0 (gardée) à 1 (ignorée)
-          detail=normal,more,most   ces niveaux de Détail, là où le modèle l'offre
           --x donne les colonnes, --y les rangées (sans --y : une rangée). X et Y font varier deux
           réglages différents. TOUT GROUPE {…} DU PROMPT DOIT ÊTRE UN AXE : un groupe oublié
           empilerait plusieurs images dans une case (erreur "grid") ; écrire \\{ \\} pour des
@@ -423,7 +413,7 @@ extension RemoteControlHelp {
           celui de son job, t5.
 
         ÉCHECS : usage (pas de --x, --batch, --x donné à « add »), grid (un axe illisible ou qui ne
-        fait pas une grille, plus de 64 cases), prompt, model, solver, detail, lora,
+        fait pas une grille, plus de 64 cases), prompt, model, solver, lora,
         format, steps, edit, ref, subject (une grille ne cite pas de sujets nommés), queue_full, busy (une
         installation tourne), write.
         """),
@@ -684,7 +674,7 @@ extension RemoteControlHelp {
         silicontrol reuse <i7|g2|file.png>
 
         again is « Render Again (Same Seed) » (⌘R): the rack takes the image's settings (model, prompt, size, steps, LoRAs, edit
-        images, detail, solver, and its seed), then « Generate » renders it, at that seed — a grid's cell as one image, not its
+        images, solver, and its seed), then « Generate » renders it, at that seed — a grid's cell as one image, not its
         series (« Reuse This Grid » is the series tile's). Same settings, same seed, same model, with the Neural Engine off and the same macOS: the same image, bit for bit.
         With a PNG that Siliconed wrote — an image of another day, a file from out/ — it is that PNG dropped in the Images box,
         « Reuse These Settings » on its tile, then « Generate »: the rack reads the file's recipe (model, prompt, size, steps, LoRAs found in this library, seed, variations),
@@ -708,7 +698,7 @@ extension RemoteControlHelp {
         silicontrol reuse <i7|g2|fichier.png>
 
         again est « Rendre à nouveau (même graine) » (⌘R) : le rack prend les réglages de l'image (modèle, prompt, taille, pas, LoRA, images à
-        éditer, détail, solveur, et sa graine), puis « Générer » la rend, à cette graine — la case d'une grille comme une image, pas
+        éditer, solveur, et sa graine), puis « Générer » la rend, à cette graine — la case d'une grille comme une image, pas
         sa série (« Reprendre cette grille » est à la tuile de la série). Mêmes réglages, même graine, même modèle, le Neural Engine éteint et sous le même macOS : la même image, bit pour bit.
         Avec un PNG que Siliconed a écrit — une image d'un autre jour, un fichier de out/ — c'est ce PNG déposé dans la boîte Images,
         « Reprendre ces réglages » sur sa tuile, puis « Générer » : le rack lit la recette du fichier (modèle, prompt, taille, pas, LoRA retrouvées dans cette bibliothèque, graine,

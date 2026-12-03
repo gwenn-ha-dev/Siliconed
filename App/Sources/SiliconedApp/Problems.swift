@@ -187,8 +187,6 @@ struct Problem: Equatable, Sendable {
         case let .solverUnsupported(s, m):                           // solver_unsupported
             // The solver's name as the rack shows it (« DPM++ 2M »), not its raw value (« dpmpp-2m »).
             return String(localized: "\(name(m)) doesn’t offer the \(Solver(rawValue: s)?.choice ?? s) solver.")
-        case .detailUnsupported(let m):                              // detail_unsupported
-            return String(localized: "\(name(m)) doesn’t offer Detail.")
         case .imageUnreadable(let f):                                // image_unreadable
             return String(localized: "This image can’t be read: \(file(f)).")
         case .imageEncodingFailed:                                   // image_encoding_failed
@@ -346,8 +344,6 @@ struct Problem: Equatable, Sendable {
             return String(localized: "Remove the last image.")
         case .solverUnsupported:
             return String(localized: "Choose Euler.")
-        case .detailUnsupported:
-            return String(localized: "Choose Normal.")
         case .imageUnreadable:
             return String(localized: "Choose a PNG, JPEG or HEIC image.")
         case .imageWriteFailed, .videoWriteFailed:

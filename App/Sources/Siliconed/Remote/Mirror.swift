@@ -131,7 +131,6 @@ package struct RemoteJob: Codable, Equatable, Sendable {
     package var defaultSteps: Int?
     package var loras: [RemoteLoRA]
     package var seeds: [UInt64]
-    package var detail: Detail
     package var solver: Solver
     package var previews: Bool
     /// An edit's images, image 1 first.
@@ -154,7 +153,7 @@ package struct RemoteJob: Codable, Equatable, Sendable {
     package var videoFormat: SiliconedMovie.Format?
 
     package init(ordinal: Int, model: String, modelName: String, prompt: String, width: Int, height: Int, steps: Int,
-                 defaultSteps: Int?, loras: [RemoteLoRA], seeds: [UInt64], detail: Detail, solver: Solver,
+                 defaultSteps: Int?, loras: [RemoteLoRA], seeds: [UInt64], solver: Solver,
                  previews: Bool, references: [RemoteReference] = [],
                  variations: [Variation] = [], modelPrompt: String? = nil, subjectImages: Int? = nil,
                  start: RemoteReference? = nil, strength: Double? = nil, end: RemoteReference? = nil,
@@ -164,7 +163,7 @@ package struct RemoteJob: Codable, Equatable, Sendable {
         self.modelPrompt = modelPrompt; self.subjectImages = subjectImages
         self.ordinal = ordinal; self.model = model; self.modelName = modelName; self.prompt = prompt
         self.width = width; self.height = height; self.steps = steps; self.defaultSteps = defaultSteps
-        self.loras = loras; self.seeds = seeds; self.detail = detail; self.solver = solver
+        self.loras = loras; self.seeds = seeds; self.solver = solver
         self.previews = previews
     }
 
@@ -262,7 +261,6 @@ package struct RemoteTraits: Codable, Equatable, Sendable {
     package var holdsStartImage: Bool
     /// Whether its render is a video (`FamilyTraits.video`): the rack's video format.
     package var video: Bool
-    package var acceptsDetail: Bool
     /// The largest area an edit renders at there (`DenoisingModule.editingSurface`): the rack's help and the form's cap.
     package var editingSurface: Int
     /// The step counts the denoiser has a schedule for, among 1…50.
@@ -272,11 +270,11 @@ package struct RemoteTraits: Codable, Equatable, Sendable {
     /// How this model's weights are stored on the lending Mac (`WeightFormats`): the rack's labels.
     package var weights: WeightFormats
     package init(maxReferences: Int, readsImages: Bool, citation: ImageCitation = .tag, startsFromImage: Bool, holdsStartImage: Bool = false,
-                 video: Bool = false, acceptsDetail: Bool, editingSurface: Int = 1024 * 1024, steps: [Int], text: String?, encoding: String?, decoding: String?, weights: WeightFormats) {
+                 video: Bool = false, editingSurface: Int = 1024 * 1024, steps: [Int], text: String?, encoding: String?, decoding: String?, weights: WeightFormats) {
         self.weights = weights
         self.maxReferences = maxReferences; self.readsImages = readsImages; self.citation = citation; self.startsFromImage = startsFromImage
         self.holdsStartImage = holdsStartImage; self.video = video
-        self.acceptsDetail = acceptsDetail; self.editingSurface = editingSurface
+        self.editingSurface = editingSurface
         self.steps = steps; self.text = text; self.encoding = encoding; self.decoding = decoding
     }
 }

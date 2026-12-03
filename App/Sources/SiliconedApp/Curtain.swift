@@ -84,7 +84,7 @@ final class Curtain {
     static func shown(_ app: AppState) -> Bool { shared.preferred && (pair(app) != nil || app.showsOriginal) }
 
     /// **Each side's tag: what differs between the two**, in the fewest words — the size, the seed, the model, the steps,
-    /// Detail, the solver, the starting image's strength, the variation, the LoRAs (`loraName`: as the user knows them), an
+    /// the solver, the starting image's strength, the variation, the LoRAs (`loraName`: as the user knows them), an
     /// edit's references, the prompt. Nothing differs (a redo): their names.
     static func tags(_ a: Entry, _ b: Entry, loraName: (String) -> String) -> (String, String) {
         var parts: [(String, String)] = []
@@ -98,7 +98,6 @@ final class Curtain {
         differ(\.seed) { String(localized: "Seed \(String($0))") }
         differ(\.settings.modelName) { $0 }
         differ(\.settings.steps) { String(localized: "\($0) steps") }
-        differ(\.settings.detail) { $0.label }
         differ(\.settings.solver) { $0.label }
         differ(\.settings.strength) { s in s.map { String(localized: "start \(StartWords.percent($0))") } ?? String(localized: "No starting image") }
         differ(\.settings.variations) { v in

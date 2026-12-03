@@ -183,7 +183,6 @@ enum GridWords {
         case .images: return String(localized: "image to edit")
         case .solvers: return String(localized: "solver")
         case .startStrength: return String(localized: "starting image")
-        case .detail: return String(localized: "Detail")
         }
     }
 
@@ -203,7 +202,6 @@ enum GridWords {
         case .image(let i): return String(localized: "image \(i + 1)")
         case .solver(let s): return s.choice
         case .startStrength(let f): return String(localized: "start \(StartWords.percent(f))")
-        case .detail(let d): return d.choice
         }
     }
 
@@ -224,7 +222,6 @@ enum GridWords {
         case .images: return "image"
         case .solvers(let s): return "solver=" + s.map(\.rawValue).joined(separator: ",")
         case .startStrength(let v): return "start=" + v.map { String(format: "%.2f", $0) }.joined(separator: ",")
-        case .detail(let d): return "detail=" + d.map(\.rawValue).joined(separator: ",")
         }
     }
 

@@ -54,12 +54,6 @@ extension RemoteControl {
         return String(localized: "Euler only, or --model \(ids)")
     }
 
-    /// Detail: not on a model that offers none — the rack hides it there.
-    func checkDetail(_ detail: Detail, accepted: Bool, name: String) throws {
-        guard detail != .normal, !accepted else { return }
-        throw Refusal("detail", String(localized: "\(name) doesn’t offer Detail"), help: String(localized: "leave out --detail"))
-    }
-
     /// A video's codec: only on a model that makes videos — the rack offers it there alone.
     func checkVideoFormat(_ format: Movie.Format, video: Bool, name: String) throws {
         guard format != .hevc, !video else { return }

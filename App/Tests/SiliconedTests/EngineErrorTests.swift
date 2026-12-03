@@ -14,7 +14,7 @@ final class EngineErrorTests: XCTestCase {
     func testEveryCaseHasAUniqueCodeAndASentence() {
         let codes = EngineError.samples.map(\.code)
         XCTAssertEqual(Set(codes).count, codes.count, "two cases share a code: \(codes)")
-        XCTAssertEqual(codes.count, 54, "a case was added: give it a sample, a code, a sentence")
+        XCTAssertEqual(codes.count, 53, "a case was added: give it a sample, a code, a sentence")
         for e in EngineError.samples {
             XCTAssertTrue(e.code.allSatisfy { $0.isLowercase || $0 == "_" }, e.code)
             let sentence = e.errorDescription ?? ""
@@ -160,7 +160,6 @@ extension EngineError {
         .strengthTooLow(strength: 0.1, steps: 8, floor: 0.125), .imageToImageUnsupported(model: "qwen-image-2.1"),
         .lastImageUnsupported(model: "z-image"),
         .solverUnsupported(solver: "unipc", model: "qwen-image-2.1"),
-        .detailUnsupported(model: "anima"),
         .imageUnreadable(file: "/a.png"), .imageEncodingFailed, .imageWriteFailed(file: "/a.png"), .videoWriteFailed(file: "/a.mp4"),
         .unsupportedLoRA(file: "x.safetensors", reason: .noTarget),
         .loraForOtherModel(lora: "PopArt", target: "z-image", model: "krea2"),

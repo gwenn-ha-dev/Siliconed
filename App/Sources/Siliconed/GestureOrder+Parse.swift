@@ -9,7 +9,7 @@ extension GestureOrder {
         switch what {
         case "pane": SettingsPane.allCases.map(\.rawValue)
         case "gesture": PromptWriterInstructions.Gesture.allCases.map(\.rawValue)
-        case "knob": ["seeds", "detail", "solver", "start", "loras", "lora NAME"]
+        case "knob": ["seeds", "solver", "start", "loras", "lora NAME"]
         case "place": RackPlace.allCases.map(\.rawValue)
         case "step": ZoomStep.allCases.map(\.rawValue)
         case "role": ["edited", "reference", "start", "end", "none"]
@@ -35,7 +35,7 @@ extension GestureOrder {
         case "start-image": "start-image [<image|i7>] [--strength 0.65] · start-image --remove"
         case "lab": "lab text <text> · lab generate · lab add <image|i7> … · lab role <n> edited|reference|start|end|none · lab remove <n> · lab rewrite [--wait] · lab describe <n> [--wait]"
         case "settings": "settings [general|macs|lab|advanced] · settings lab [rewrite|describe] [--for ID]"
-        case "bracket": "bracket seed|detail|solver|start|loras · bracket lora <name> · bracket close"
+        case "bracket": "bracket seed|solver|start|loras · bracket lora <name> · bracket close"
         case "rack": "rack top|dit|fold|unfold|detach|dock"
         case "zoom": "zoom in|out|fit"
         case "snapshot": "snapshot <file.png> [--window WORD|N] [--appearance light|dark]"

@@ -70,8 +70,6 @@ package struct QwenImage21DenoisingModule: DenoisingModule {
     package var acceptsStartImage: Bool { false }
     /// Every `Solver`: its sampler walks them all on the published σ (`SolverWalk`).
     package var solvers: [Solver] { Solver.allCases }
-    /// The last of its 8 published steps alone, σ 0.415: σ 0.705 still decides the face (`Detail.Bell`).
-    package var detailBell: Detail.Bell? { .late }
 }
 
 /// Qwen-Image-2.1's decoder: the RGBA it decodes, **alpha dropped without compositing** — what the oracle's

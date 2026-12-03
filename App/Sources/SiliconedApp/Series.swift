@@ -2,7 +2,7 @@
 //
 //     the text     a woman in a (red · blue · green) dress  ±  a group of words: the card's ± on the selection or the word at
 //                                                              the caret, right-click › « Vary This Word… », or braces typed
-//     the rack     Seed ± · Detail ± · Solver ± · LoRA ±       a knob bracketed: its ± at its right, right-click › « Bracket… »;
+//     the rack     Seed ± · Solver ± · LoRA ±                  a knob bracketed: its ± at its right, right-click › « Bracket… »;
 //     the lab      the starting image's strength ±             LoRA ± (the stack's title): « Compare LoRAs… »
 //        │ what varies, placed on two axes at most (`SeriesLayout`)
 //        ▼
@@ -30,8 +30,7 @@
 //   only by their seed). No seed is typed in the app: listed seeds are `silicontrol grid`'s.
 // - **Neither the model nor the steps**: the five models are distilled for their step count, and a sweep across
 //   models is `silicontrol grid`'s; so is each image of an edit alone.
-// - **A bracket that no longer applies does not vary** (its LoRA switched off or removed, Detail on a model without it, no starting
-//   image): its values wait, unseen, and come back with their knob.
+// - **A bracket that no longer applies does not vary** (its LoRA switched off or removed, no starting image): its values wait, unseen, and come back with their knob.
 // - **A series is two values or more**: one is the knob itself. A bracket left with fewer does not vary (`Bracket.values`), and
 //   the bubble does not offer to make one — « Compare LoRAs » needs a LoRA beside the image without.
 // - **Three things varying never render**: « Generate » says it, and a ✕ takes one away. Placing an axis where another
@@ -50,7 +49,6 @@ struct Bracket: Equatable {
     var loras: [String] = []
     var strength = 0.8
     var solvers: [Solver] = []
-    var details: [Detail] = []
 
     /// **How many images it makes along its axis** — a series is two or more: one value is the knob itself.
     var values: Int {
@@ -58,7 +56,6 @@ struct Bracket: Equatable {
         case .loraStrength, .startStrength: Set(numbers).count
         case .comparedLoRAs: loras.contains { !$0.isEmpty } ? loras.count : 0
         case .solver: solvers.count
-        case .detail: details.count
         case .group, .seeds: 2
         }
     }
@@ -74,7 +71,7 @@ enum BracketTarget: Equatable {
 // MARK: - The state
 
 extension AppState {
-    /// Whether a bracket's knob applies to the render as set: a LoRA on in the stack, a starting image, Detail offered…
+    /// Whether a bracket's knob applies to the render as set: a LoRA on in the stack, a starting image, a solver to choose…
     func applies(_ key: SeriesKey) -> Bool {
         switch key {
         case .group, .seeds: true
@@ -82,7 +79,6 @@ extension AppState {
         case .comparedLoRAs: !compatibleLoras.isEmpty
         case .startStrength: usedStart != nil && !holdsStart
         case .solver: offeredSolvers.count > 1
-        case .detail: offersDetail
         }
     }
 
@@ -119,7 +115,6 @@ extension AppState {
         case .comparedLoRAs: return bracket(key).map { .addedLoRAs($0.loras, strength: $0.strength) }
         case .startStrength: return bracket(key).map { .startStrength($0.numbers) }
         case .solver: return bracket(key).map { .solvers($0.solvers) }
-        case .detail: return bracket(key).map { .detail($0.details) }
         }
     }
 
@@ -246,7 +241,6 @@ extension AppState {
             case let .addedLoRAs(l, f): key = .comparedLoRAs; brackets.append(Bracket(key: .comparedLoRAs, loras: l, strength: f))
             case .startStrength(let v): key = .startStrength; brackets.append(Bracket(key: .startStrength, numbers: v))
             case .solvers(let s): key = .solver; brackets.append(Bracket(key: .solver, solvers: s))
-            case .detail(let d): key = .detail; brackets.append(Bracket(key: .detail, details: d))
             case .seeds, .steps, .models, .images: left.append(axis)
             }
             placed[i] = key
@@ -265,7 +259,6 @@ extension AppState {
         case .startStrength:
             return Bracket(key: key, numbers: Bracketing.around(startStrength, step: 0.15, count: 3, in: 0...1))
         case .solver: return Bracket(key: key, solvers: offeredSolvers)
-        case .detail: return Bracket(key: key, details: Detail.allCases)
         case .comparedLoRAs:
             let others = compatibleLoras.map(\.path).filter { p in !loras.contains { $0.path == p } }
             return Bracket(key: key, loras: [""] + others.prefix(3), strength: LoRASlot().strength)
@@ -296,9 +289,6 @@ extension AppState {
             return String(localized: "start \(values)")
         case .solver:
             return (bracket(key)?.solvers ?? []).map(\.choice).joined(separator: ", ")
-        case .detail:
-            let values = (bracket(key)?.details ?? []).map(\.choice).joined(separator: ", ")
-            return String(localized: "Detail \(values)")
         }
     }
 
@@ -311,7 +301,6 @@ extension AppState {
         case .comparedLoRAs: String(localized: "LoRAs Compared")
         case .startStrength: String(localized: "Starting Image Strength")
         case .solver: String(localized: "Solver")
-        case .detail: String(localized: "Detail")
         }
     }
 }

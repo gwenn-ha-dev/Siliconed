@@ -31,8 +31,6 @@ package struct ZImageDenoisingModule: DenoisingModule {
     package var defaultSteps: Int { 8 }
     /// Every `Solver`: its sampler walks them all (`SolverWalk`).
     package var solvers: [Solver] { Solver.allCases }
-    /// The middle of its 8 evaluations: σ 0.75 at half and σ 0.643 in full (`Detail.Bell`).
-    package var detailBell: Detail.Bell? { .middle }
 
     package init(map: String) { self.map = map }
 

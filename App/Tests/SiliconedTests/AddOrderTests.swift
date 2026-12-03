@@ -88,7 +88,7 @@ final class AddOrderTests: XCTestCase {
         XCTAssertEqual(AddOrder.parse(["a cat", "--steps"]).failure, .flagWithoutValue("--steps"))
         XCTAssertEqual(AddOrder.parse(["a cat", "--batch", "9"]).failure, .badValue(.batch, "9"))
         XCTAssertEqual(AddOrder.parse(["a cat", "--steps", "0"]).failure, .badValue(.steps, "0"))
-        XCTAssertEqual(AddOrder.parse(["a cat", "--detail", "max"]).failure, .badValue(.detail, "max"))
+        XCTAssertEqual(AddOrder.parse(["a cat", "--detail", "more"]).failure, .unknownFlag("--detail"), "Detail is retired")
         XCTAssertEqual(AddOrder.parse(["a cat", "--solver", "heun"]).failure, .badValue(.solver, "heun"))
         XCTAssertEqual(AddOrder.parse(["a cat", "--video-format", "av1"]).failure, .badValue(.videoFormat, "av1"))
         XCTAssertEqual(AddOrder.parse(["a wave", "--video-format", "ProRes"]).success?.videoFormat, .proRes)

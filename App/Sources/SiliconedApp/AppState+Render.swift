@@ -32,8 +32,7 @@ extension AppState {
         let jobs = prompts.map { expanded in
             var settings = RenderSettings(identifier: identifier, modelName: card?.name ?? identifier, prompt: expanded,
                                           format: format, steps: steps, loras: activeLoRAs,
-                                          references: edit.count, variations: variations, detail: effectiveDetail,
-                                          solver: effectiveSolver)
+                                          references: edit.count, variations: variations, solver: effectiveSolver)
             settings.videoFormat = effectiveVideoFormat
             // **The subjects the text cites, translated here** (`namedJob`): their pictures after the edit's, the model
             // reading the rewrite, the text kept as typed.
@@ -61,7 +60,7 @@ extension AppState {
     private func renderSeries(_ g: RenderGrid, format: RecommendedFormat) {
         var settings = RenderSettings(identifier: identifier, modelName: card?.name ?? identifier, prompt: prompt,
                                       format: format, steps: steps, loras: activeLoRAs, references: renderReferences.count,
-                                      variations: variations, detail: effectiveDetail, solver: effectiveSolver)
+                                      variations: variations, solver: effectiveSolver)
         settings.videoFormat = effectiveVideoFormat
         if usedStart != nil && !holdsStart { settings.strength = startStrength }
         followsRender = false
@@ -94,7 +93,6 @@ extension AppState {
             for (i, f) in cell.loraStrengths.enumerated() where s.loras.indices.contains(i) { s.loras[i].strength = f }
             if let l = cell.addedLoRA { s.loras.append(LoRASlot(path: l, strength: cell.addedStrength)) }
             if let solver = cell.solver { s.solver = solver }
-            if let detail = cell.detail { s.detail = detail }
             if let strength = cell.startStrength { s.strength = strength }
             var used = cell.image.map { references.indices.contains($0) ? [references[$0]] : [] } ?? references
             s.references = used.count
@@ -109,8 +107,6 @@ extension AppState {
             }
             // A models axis: a cell whose sampler walks Euler only renders Euler (its caption says none).
             if let model, !model.chain.denoising.solvers.contains(s.solver) { s.solver = .euler }
-            // …and a cell whose model offers no Detail renders Normal.
-            if let model, !model.chain.denoising.acceptsDetail { s.detail = .normal }
             // A frame the cell's model holds has no strength; an img2img cell of a series whose base holds its frame takes
             // its family's.
             if cellStart == nil || holds { s.strength = nil }

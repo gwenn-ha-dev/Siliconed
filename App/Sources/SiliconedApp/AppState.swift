@@ -193,12 +193,6 @@ final class AppState {
     }
     var chosenStartStrength: Double?
     var steps = 8 { didSet { keepForm() } }
-    /// **More detail** (`Detail`): Normal is the render as the model makes it. What a render takes is
-    /// `effectiveDetail`: on a model that offers none (`DenoisingModule.acceptsDetail`), Normal.
-    var detail = Detail.normal
-    /// Whether the form's model offers Detail — the rack hides the choice otherwise.
-    var offersDetail: Bool { mirror != nil ? traits?.acceptsDetail ?? true : model(identifier)?.chain.denoising.acceptsDetail ?? true }
-    var effectiveDetail: Detail { offersDetail ? detail : .normal }
     /// **A video's codec** (`Movie.Format`), chosen before the render: offered where the form's model makes videos
     /// (`makesVideo`). What a render takes is `effectiveVideoFormat`: HEVC on any other.
     var videoFormat = Movie.Format.hevc
@@ -586,7 +580,7 @@ final class AppState {
     }
 
     /// **The models, read once per catalog**: `Model.named` reads the map headers on disk, and the
-    /// views ask for the chosen model at every drawing (`offersDetail`, the formats). Emptied by `refreshCatalog`.
+    /// views ask for the chosen model at every drawing (the solvers, the formats). Emptied by `refreshCatalog`.
     @ObservationIgnored var modelsRead: [String: Model?] = [:]
 
     /// **The rack's settings kept per model, and the last model** (`KeptForm`, issue 21): read from the library at launch,

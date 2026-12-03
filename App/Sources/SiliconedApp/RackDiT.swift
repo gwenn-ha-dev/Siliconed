@@ -272,16 +272,6 @@ struct DiTBox: View {
             }
             .help(String(localized: "\(recipe) steps: the count this model is distilled for"))
         }
-        // Not on a model that offers none (`DenoisingModule.acceptsDetail`): a choice that changes nothing is not shown.
-        if app.offersDetail {
-            Field(title: "Detail", app: app, bracket: .detail) {
-                Picker("Detail", selection: $app.detail) {
-                    ForEach(Detail.allCases, id: \.self) { Text(verbatim: $0.choice).tag($0) }
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize().tint(Palette.control)
-            }
-            .help("Adds fine texture and small details; Most can over-sharpen")
-        }
         // A video's codec, chosen before the render: its frames go into it as they are decoded.
         if app.makesVideo {
             Field(title: "Video") {

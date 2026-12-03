@@ -191,8 +191,6 @@ package final class Engine: Sendable {
         /// the model read. The image's metadata says the typed one (`prompt`, `parameters`: what « Reuse » gives back, and the
         /// writer, greedy, writes the same again) and the model's beside it (`model_prompt`), as a named subject's rewrite.
         package var typed: String? = nil
-        /// **More detail** (`Request.detail`); `normal` writes nothing in the metadata.
-        package var detail: Detail = .normal
         /// **The update rule** (`Request.solver`); `euler` writes nothing in the metadata.
         package var solver: Solver = .euler
         /// **The variations its noise was turned by** (`Request.variations`), those of null
@@ -223,7 +221,6 @@ package final class Engine: Sendable {
                 m["strength"] = String(format: "%.2f", strength)
                 m["image"] = "source not included"
             }
-            if detail != .normal { m["detail"] = detail.rawValue }
             if typed != nil { m[NamedSubjects.modelPromptKey] = prompt }
             if solver != .euler { m["solver"] = solver.rawValue }
             // `seed` stays the origin's: the variations turn its noise, in order (`Variation.text`).
@@ -296,8 +293,6 @@ package final class Engine: Sendable {
             package var strength: Double?
             /// An img2img: the image it started from is not in the file.
             package var sourceImageMissing = false
-            /// `Request.detail`; `normal` when the key is absent (every render before it).
-            package var detail: Detail = .normal
             /// `Request.solver`; `euler` when the key is absent (every render before it).
             package var solver: Solver = .euler
             /// The variations its noise was turned by, in order (`Request.variations`); empty for an
@@ -326,7 +321,6 @@ package final class Engine: Sendable {
                 }
                 strength = read("strength") { Double($0).flatMap { $0 > 0 && $0 <= 1 ? $0 : nil } }
                 sourceImageMissing = strength != nil || m["image"] != nil
-                detail = read("detail") { Detail(rawValue: $0) } ?? .normal
                 solver = read("solver") { Solver(rawValue: $0) } ?? .euler
                 variations = read("variation") { Variation.parse($0) } ?? []
                 if let raw = m["lora"] {

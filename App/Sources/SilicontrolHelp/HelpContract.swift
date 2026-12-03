@@ -68,7 +68,7 @@ extension RemoteControlHelp {
                                                the named subjects a prompt cites as @name (help subjects)
       settings [PANE] · settings lab [rewrite|describe] [--for ID]
                                                opens Settings on a pane, or Prompt Lab on one instruction
-      bracket KNOB · bracket close             a knob's ± clicked: its bubble open (seed, detail, solver, start, loras, lora NAME)
+      bracket KNOB · bracket close             a knob's ± clicked: its bubble open (seed, solver, start, loras, lora NAME)
       rack top|dit|fold|unfold|detach|dock     the chain's column scrolled to its head or to the DiT's settings, hidden (⌥⌘R), shown,
                                                in a window of its own (Detach the Chain), back in the main one (Dock the Chain)
       zoom in|out|fit                          View › Zoom In, Zoom Out, Zoom to Fit (⌘+ ⌘− ⌘0): the image, or a series' cells
@@ -165,7 +165,7 @@ extension RemoteControlHelp {
                                                les sujets nommés qu'un prompt cite par @nom (help subjects)
       settings [VOLET] · settings lab [rewrite|describe] [--for ID]
                                                ouvre les Réglages sur un volet, ou l'Atelier de prompts sur une consigne
-      bracket RÉGLAGE · bracket close          un clic sur le ± d'un réglage : sa bulle ouverte (seed, detail, solver, start, loras, lora NOM)
+      bracket RÉGLAGE · bracket close          un clic sur le ± d'un réglage : sa bulle ouverte (seed, solver, start, loras, lora NOM)
       rack top|dit|fold|unfold|detach|dock     la colonne de la chaîne défilée jusqu'à sa tête ou aux réglages du DiT, masquée (⌥⌘R), affichée,
                                                dans une fenêtre à elle (Détacher la chaîne), rendue à la fenêtre (Ancrer la chaîne)
       zoom in|out|fit                          Présentation › Zoom avant, Zoom arrière, Taille ajustée (⌘+ ⌘− ⌘0) : l'image, ou les cases d'une série
@@ -639,8 +639,6 @@ extension RemoteControlHelp {
                                                                            → start-image <image|i7>
           solver               --solver without More Solvers, or on a model that walks Euler only
                                                                            → leave it out
-          detail               --detail more|most on a model without Detail
-                                                                           → leave it out
           video_format         --video-format h264|prores on a model that makes no video
                                                                            → leave it out
           subject              a named subject: unknown, a name taken, too many images, a model
@@ -724,8 +722,6 @@ extension RemoteControlHelp {
                                                                            → start-image <image|i7>
           solver               --solver hors du mode développeur, ou sur un modèle qui ne fait
                                qu'Euler                                    → le retirer
-          detail               --detail more|most sur un modèle sans Détail
-                                                                           → le retirer
           video_format         --video-format h264|prores sur un modèle qui ne fait pas de vidéo
                                                                            → le retirer
           subject              un sujet nommé : inconnu, nom déjà pris, trop d'images, modèle qui

@@ -50,8 +50,6 @@ struct RenderSettings: Equatable {
     var variations: [Variation] = []
     /// An edit: images of its own, not only subjects.
     var editing: Bool { references - subjectImages > 0 }
-    /// **More detail** (`Request.detail`): the rack's Normal · More · Most.
-    var detail: Detail = .normal
     /// **The solver** (`Request.solver`): Euler unless picked with More Solvers on.
     var solver: Solver = .euler
     /// **img2img's strength** (`Request.strength`, diffusers'): set when the render starts from an image (`Job.start`), `nil` for
@@ -136,25 +134,12 @@ struct Entry: Identifiable {
         let base = settings.isVariation
             ? String(localized: "\(settings.modelName) · \(Figures.size(width, height)) · seed \(String(seed)) · variation · \(Figures.duration(seconds))")
             : String(localized: "\(settings.modelName) · \(Figures.size(width, height)) · seed \(String(seed)) · \(Figures.duration(seconds))")
-        // Only when it changes the image: Normal and Euler are every render's, they say nothing.
+        // Only when it changes the image: Euler is every render's, it says nothing.
         return base + (settings.strength.map { " · " + StartWords.legend($0) } ?? "")
-            + (settings.detail == .normal ? "" : " · " + settings.detail.label)
             + (settings.solver == .euler ? "" : " · " + settings.solver.label)
             + (settings.videoFormat == .hevc ? "" : " · " + settings.videoFormat.label)
             + (enlarged.map { " · " + String(localized: "enlarged ×\(String($0))") } ?? "")
     }
-}
-
-extension Detail {
-    /// The rack's segment, and the history caption's « Detail: More ».
-    var choice: String {
-        switch self {
-        case .normal: String(localized: "Normal", comment: "Detail level")
-        case .more: String(localized: "More", comment: "Detail level")
-        case .most: String(localized: "Most", comment: "Detail level")
-        }
-    }
-    var label: String { String(localized: "Detail: \(choice)") }
 }
 
 extension Solver {

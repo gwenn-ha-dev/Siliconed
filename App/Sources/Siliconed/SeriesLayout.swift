@@ -32,7 +32,6 @@ package enum SeriesKey: Hashable, Sendable, Codable {
     /// The starting image's strength (img2img).
     case startStrength
     case solver
-    case detail
 }
 
 /// **Where the axes of a series go**, columns then rows, and what is beyond two.

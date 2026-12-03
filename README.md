@@ -72,7 +72,7 @@ The MiniMax pair (beta, Compact only), on the same Mac mini: MiniMax-H3-Image at
 - **Makes films, with their sound** (beta). MiniMax H3 makes 5 seconds at 24 frames a second and their stereo soundtrack from one description, or starts from a first frame, ends on a last one, or travels between the two. An MP4, or ProRes for editing; the sound alone as a .wav if you like.
 - **Names your subjects.** Point at a coat, a dog or a face in an image, give it a name, and write “she wears @raincoat” (Qwen-Image-2.1).
 - **Starts from an image.** Z-Image, Anima, Krea 2 and MOSS-Image take a starting image and a strength.
-- **Brackets, like a camera.** Vary a word, the seed, a LoRA's strength, LoRAs, Detail or the starting image: one finished image per cell, side by side on the canvas.
+- **Brackets, like a camera.** Vary a word, the seed, a LoRA's strength, LoRAs or the starting image: one finished image per cell, side by side on the canvas.
 - **Writes your prompts, if you ask** (beta). The Prompt Lab rewrites a short idea in the style each model likes, or describes an image you drop on it, with a model you already have.
 - **Takes your own models.** Drop a LoRA or a fine-tune from Civitai or Hugging Face onto the window: recognized by what it holds, read as it is.
 - **Shows its work.** The Chain panel draws the render's memory in time, against the limit, stage by stage, with the GPU's and the Neural Engine's shares.

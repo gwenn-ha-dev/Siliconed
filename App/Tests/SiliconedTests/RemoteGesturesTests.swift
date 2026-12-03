@@ -78,15 +78,16 @@ final class RemoteGesturesTests: XCTestCase {
 
     /// `bracket KNOB` opens a knob's bubble by its word, `bracket lora NAME` one LoRA's, `bracket close` closes it; `rack top|dit`.
     func testBracketNamesAKnobAndRackAPlace() {
-        for (word, knob) in [("seed", GestureOrder.BracketKnob.seeds), ("detail", .detail), ("Solver", .solver), ("start", .start),
+        for (word, knob) in [("seed", GestureOrder.BracketKnob.seeds), ("Solver", .solver), ("start", .start),
                              ("loras", .compareLoRAs)] {
             XCTAssertEqual(parse("bracket", [word]), .bracket(.open(knob)), word)
         }
         XCTAssertEqual(parse("bracket", ["lora", "incase"]), .bracket(.open(.lora("incase"))))
         XCTAssertEqual(parse("bracket", ["close"]), .bracket(.close))
         XCTAssertEqual(GestureOrder.parse("bracket", ["steps"]), .failure(.badValue("knob", "steps")))
+        XCTAssertEqual(GestureOrder.parse("bracket", ["detail"]), .failure(.badValue("knob", "detail")), "Detail is retired")
         let line = GestureOrder.usage("bracket")
-        for arguments in [[], ["lora"], ["detail", "solver"], ["close", "now"], ["lora", "a", "b"]] {
+        for arguments in [[], ["lora"], ["seed", "solver"], ["close", "now"], ["lora", "a", "b"]] {
             XCTAssertEqual(GestureOrder.parse("bracket", arguments), .failure(.usage(line)), "\(arguments)")
         }
         XCTAssertEqual(parse("rack", ["top"]), .rack(.top))

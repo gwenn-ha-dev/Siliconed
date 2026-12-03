@@ -334,7 +334,7 @@ extension RemoteControlHelp {
         """),
 
         "bracket": Page(en: """
-        silicontrol bracket seed|detail|solver|start|loras
+        silicontrol bracket seed|solver|start|loras
         silicontrol bracket lora <name>
         silicontrol bracket close
 
@@ -345,15 +345,15 @@ extension RemoteControlHelp {
         close: the bubble closed, the values as they were. To make a series from the terminal: grid (its axes become the
         window's series, help grid).
 
-          silicontrol bracket detail
+          silicontrol bracket solver
           silicontrol bracket lora incase
           silicontrol bracket close
 
-        Answer: {"ok": true, "bracketing": "detail"}   ("bracketing": null after close)
+        Answer: {"ok": true, "bracketing": "solver"}   ("bracketing": null after close)
         FAILURES: usage, lora (no LoRA of that name in the stack: the names it holds are listed), bracket (no ± that would open
-        under the current model and settings: Detail on a model without it, no starting image, nothing to compare, a LoRA off).
+        under the current model and settings: no starting image, nothing to compare, a LoRA off).
         """, fr: """
-        silicontrol bracket seed|detail|solver|start|loras
+        silicontrol bracket seed|solver|start|loras
         silicontrol bracket lora <nom>
         silicontrol bracket close
 
@@ -364,13 +364,13 @@ extension RemoteControlHelp {
         l'écrivent les "loras" du rack (start-image, reuse). close : la bulle fermée, les valeurs comme avant. Pour faire une série depuis le terminal :
         grid (ses axes deviennent la série de la fenêtre, help grid).
 
-          silicontrol bracket detail
+          silicontrol bracket solver
           silicontrol bracket lora incase
           silicontrol bracket close
 
-        Réponse : {"ok": true, "bracketing": "detail"}   ("bracketing" : null après close)
+        Réponse : {"ok": true, "bracketing": "solver"}   ("bracketing" : null après close)
         ÉCHECS : usage, lora (aucune LoRA de ce nom dans la pile : les noms qu'elle tient sont listés), bracket (aucun ± qui
-        s'ouvrirait sous le modèle et les réglages du moment : Détail sur un modèle qui n'en a pas, pas d'image de départ, rien
+        s'ouvrirait sous le modèle et les réglages du moment : pas d'image de départ, rien
         à comparer, une LoRA éteinte).
         """),
 

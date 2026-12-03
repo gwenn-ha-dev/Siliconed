@@ -21,8 +21,6 @@ package struct AddOrder {
     package var seed: UInt64?
     package var batch = 1
     package var steps: Int?
-    /// `--detail more|most`: the rack's Detail choice (`Request.detail`).
-    package var detail = Detail.normal
     /// `--video-format hevc|h264|prores`: the rack's Video (`Request.videoFormat`), on a model that makes videos.
     package var videoFormat = Movie.Format.hevc
     /// `--solver NAME`: the rack's Solver (`Request.solver`); whether it is offered is the app's to judge.
@@ -69,12 +67,12 @@ package struct AddOrder {
 
     /// The flags whose value is read here, not only carried: those a value can be refused for.
     package enum Valued: String, Sendable {
-        case steps = "--steps", detail = "--detail", solver = "--solver", batch = "--batch", lora = "--lora", strength = "--strength"
+        case steps = "--steps", solver = "--solver", batch = "--batch", lora = "--lora", strength = "--strength"
         case videoFormat = "--video-format"
     }
 
     /// The flags of `add` and `grid`, by kind: those that take a value, and the switches.
-    package static let valued: Set<String> = ["--model", "--steps", "--detail", "--solver", "--batch", "--x", "--y", "--lora", "--ref",
+    package static let valued: Set<String> = ["--model", "--steps", "--solver", "--batch", "--x", "--y", "--lora", "--ref",
                                               "--out", "--image", "--strength", "--last-image", "--video-format"]
     package static let switches: Set<String> = ["--preview", "--no-preview", "--wait", "--no-sheet"]
 
@@ -101,10 +99,6 @@ package struct AddOrder {
         if let v = flags.value("--steps") {
             guard let n = Int(v), (1...Request.maximumSteps).contains(n) else { throw .badValue(.steps, v) }
             d.steps = n
-        }
-        if let v = flags.value("--detail") {
-            guard let level = Detail(rawValue: v.lowercased()) else { throw .badValue(.detail, v) }
-            d.detail = level
         }
         if let v = flags.value("--video-format") {
             guard let format = Movie.Format(rawValue: v.lowercased()) else { throw .badValue(.videoFormat, v) }

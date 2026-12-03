@@ -35,7 +35,7 @@ extension RemoteControl {
                           help: "silicontrol wait, then retry")
         }
         var settings = RenderSettings(identifier: model.identifier, modelName: card?.name ?? model.name, prompt: prompt,
-                                      format: format, steps: steps, loras: stack, references: references.count, detail: d.detail,
+                                      format: format, steps: steps, loras: stack, references: references.count,
                                       solver: d.solver)
         settings.strength = strength
         settings.videoFormat = d.videoFormat

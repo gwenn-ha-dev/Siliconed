@@ -45,7 +45,6 @@ extension EngineError {
         case .imageToImageUnsupported: return "image_to_image_unsupported"
         case .lastImageUnsupported: return "last_image_unsupported"
         case .solverUnsupported: return "solver_unsupported"
-        case .detailUnsupported: return "detail_unsupported"
         case .imageUnreadable: return "image_unreadable"
         case .imageEncodingFailed: return "image_encoding_failed"
         case .imageWriteFailed: return "image_write_failed"
@@ -162,7 +161,6 @@ extension EngineError {
         case .imageToImageUnsupported(let model): return "\(model) does not start from an image."
         case .lastImageUnsupported(let model): return "\(model) does not end on an image."
         case let .solverUnsupported(solver, model): return "\(model) does not offer the \(solver) solver."
-        case .detailUnsupported(let model): return "\(model) does not offer Detail."
         case .imageUnreadable(let file): return "This image cannot be read: \(file)."
         case .imageEncodingFailed: return "The image could not be encoded as PNG."
         case .imageWriteFailed(let file): return "The image could not be saved to \(file)."
@@ -261,7 +259,6 @@ extension EngineError {
         case .imageToImageUnsupported: return "Pass the image as reference 1 and describe the change."
         case .lastImageUnsupported: return "Remove the last image."
         case .solverUnsupported: return "Choose Euler."
-        case .detailUnsupported: return "Choose Normal."
         case .imageUnreadable: return "Choose a PNG, JPEG or HEIC image."
         case .imageEncodingFailed: return nil
         case .imageWriteFailed, .videoWriteFailed: return "Check that the folder exists and that you can write to it."

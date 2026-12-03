@@ -25,8 +25,9 @@ package struct Hello: Codable, Equatable, Sendable {
     /// `EngineError.textTooLong`, a canvas side too short, `FormatRefusal.sideTooShort`, a group that repeats an alternative,
     /// `PromptRefusal.repeatedAlternative`; 19: the memory series becomes the machine's, the calls' FLOP in time beside the
     /// footprint, `Engine.MachineSeries.compute`, `RemoteMeasures.series`; 20: the Prompt Lab's writer lent, `write`, `writing`,
-    /// `stopWriting` (`Writing.swift`), and the catalog says whether the lender has one, `MirrorCatalog.writes`).
-    package static let protocolVersion = 20
+    /// `stopWriting` (`Writing.swift`), and the catalog says whether the lender has one, `MirrorCatalog.writes`; 21: Detail
+    /// retired, from a render's settings, a job, a grid's axes, a model's traits and the refusals).
+    package static let protocolVersion = 21
 
     package let protocolVersion: Int
     /// The Mac's name, as the user knows it ("Mac mini de Gwenn").

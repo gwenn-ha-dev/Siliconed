@@ -37,10 +37,6 @@ package struct AnimaDenoisingModule: DenoisingModule {
 
     /// Every `Solver`: `euler` walks them on Anima's own σ, judged against diffusers' schedulers.
     package var solvers: [Solver] { Solver.allCases }
-    /// The middle of its 8 evaluations, **the lie turned round**: told that more noise remains (σ 0.75 × 1.05, σ 0.643 × 1.1
-    /// at More), it draws more — books, folds, hair — on the same person and pose. Told less, it gives nothing or mosaic
-    /// blocks (`Detail.Bell`).
-    package var detailBell: Detail.Bell? { Detail.Bell(start: 0.4, end: 0.9, more: -1, most: -1.5) }
 
     package func sigmas(steps: Int) -> [Float] { AnimaDiT.sigmas(steps: steps) }
 

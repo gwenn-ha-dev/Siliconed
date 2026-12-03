@@ -40,8 +40,6 @@ package struct MossImageDenoisingModule: DenoisingModule {
     package var entry: TextFormat { .mossImage }
     package var space: LatentSpace { .flux2 }
     package var defaultSteps: Int { 8 }
-    /// Its seventh evaluation alone, σ 0.463: the eighth is at σ 0.024, where a lie changes nothing (`Detail.Bell`).
-    package var detailBell: Detail.Bell? { Detail.Bell(start: 0.857, end: 1, bias: 0, more: 2, most: 3, followsSide: false) }
 
     package init(map: String, turbo: String) { self.map = map; self.turbo = turbo }
 

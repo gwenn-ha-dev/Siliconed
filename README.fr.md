@@ -72,7 +72,7 @@ La paire MiniMax (bêta, en Compact seulement), au même Mac mini : MiniMax-H3-I
 - **Fait des films, avec leur son** (bêta). MiniMax H3 fait 5 secondes à 24 images par seconde et leur bande-son stéréo à partir d'une description, ou part d'une première image, finit sur une dernière, ou voyage de l'une à l'autre. Un MP4, ou du ProRes pour le montage ; le son seul en .wav si vous voulez.
 - **Nomme vos sujets.** Désignez un manteau, un chien ou un visage dans une image, donnez-lui un nom, et écrivez « she wears @raincoat » (Qwen-Image-2.1).
 - **Part d'une image.** Z-Image, Anima, Krea 2 et MOSS-Image prennent une image de départ et une force.
-- **Bracketing, comme un appareil photo.** Faites varier un mot, la graine, la force d'une LoRA, des LoRA, le Détail ou l'image de départ : une image finie par case, côte à côte sur le canevas.
+- **Bracketing, comme un appareil photo.** Faites varier un mot, la graine, la force d'une LoRA, des LoRA ou l'image de départ : une image finie par case, côte à côte sur le canevas.
 - **Écrit vos prompts, si vous le demandez** (bêta). L'Atelier de prompts réécrit une idée courte dans le style que chaque modèle aime, ou décrit une image que vous y déposez, avec un modèle que vous avez déjà.
 - **Prend vos propres modèles.** Déposez sur la fenêtre une LoRA ou un fine-tune de Civitai ou de Hugging Face : reconnu à ce qu'il contient, lu tel quel.
 - **Montre son travail.** Le panneau Chaîne dessine la mémoire du rendu dans le temps, contre la limite, étage par étage, avec les parts du GPU et du Neural Engine.

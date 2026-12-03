@@ -40,7 +40,6 @@ extension RemoteControl {
         case .flagWithoutValue(let a): return Refusal("usage", String(localized: "\(a) expects a value"))
         case .badValue(.steps, let v):
             return Refusal("usage", String(localized: "--steps expects an integer from 1 to \(Request.maximumSteps), not \"\(v)\""))
-        case .badValue(.detail, let v): return Refusal("usage", String(localized: "--detail expects normal, more or most, not \"\(v)\""))
         case .badValue(.videoFormat, let v):
             return Refusal("usage", String(localized: "--video-format expects hevc, h264 or prores, not \"\(v)\""))
         case .badValue(.solver, let v):
@@ -169,7 +168,6 @@ extension RemoteControl {
         let card = b.cards().first { $0.id == model.identifier }
         d.sized(for: model.card.family)
         try checkSolver(d.solver, family: card?.family, name: card?.name ?? model.name)
-        try checkDetail(d.detail, accepted: model.chain.denoising.acceptsDetail, name: card?.name ?? model.name)
         try checkVideoFormat(d.videoFormat, video: model.family.traits.video, name: card?.name ?? model.name)
         guard let prompt = d.prompt, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw Refusal("usage", String(localized: "empty prompt"))
@@ -284,8 +282,7 @@ extension RemoteControl {
         let jobs = variants.map { v in
             var settings = RenderSettings(identifier: model.identifier, modelName: card?.name ?? model.name,
                                           prompt: v.prompt, format: RecommendedFormat(width, height), steps: steps,
-                                          loras: stack, references: references.count, detail: d.detail,
-                                          solver: d.solver)
+                                          loras: stack, references: references.count, solver: d.solver)
             settings.strength = strength
             settings.videoFormat = d.videoFormat
             let used = app.namedJob(v.prompt, settings: &settings, references: references, model: model,

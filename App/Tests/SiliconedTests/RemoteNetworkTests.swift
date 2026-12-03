@@ -238,7 +238,7 @@ final class RemoteNetworkTests: XCTestCase {
     func testTheMirrorsMessagesTravelAsJSON() throws {
         let job = RemoteJob(ordinal: 3, model: "z-image", modelName: "Z-Image Turbo", prompt: "woman posing in a library",
                             width: 1024, height: 1024, steps: 8, defaultSteps: 8,
-                            loras: [RemoteLoRA(path: "/l/a.silicon", strength: 0.8)], seeds: [42, 43], detail: .normal,
+                            loras: [RemoteLoRA(path: "/l/a.silicon", strength: 0.8)], seeds: [42, 43],
                             solver: .euler, previews: true)
         var edit = job
         edit.references = [RemoteReference(origin: .history(7), name: "i7", width: 1024, height: 1024),
@@ -265,7 +265,7 @@ final class RemoteNetworkTests: XCTestCase {
             .entry(RemoteEntry(ordinal: 7, job: job, width: 1024, height: 1024, seed: 42, timings: t,
                                footprints: Engine.Footprints(), evaluations: 8, metadata: ["parameters": "x"], png: 9)),
             .catalog(MirrorCatalog(ready: ["z-image"], traits: ["z-image": RemoteTraits(
-                maxReferences: 0, readsImages: false, startsFromImage: true, acceptsDetail: true, editingSurface: 2304 * 2048,
+                maxReferences: 0, readsImages: false, startsFromImage: true, editingSurface: 2304 * 2048,
                 steps: Array(1...50),
                 text: "Qwen3", encoding: nil, decoding: "Flux VAE", weights: WeightFormats())], loras: [:], loraNames: [:],
                 ceiling: 10 << 30)),
@@ -280,7 +280,7 @@ final class RemoteNetworkTests: XCTestCase {
     /// as it did before.
     func testAStartingImageTravelsWithItsJob() throws {
         var job = RemoteJob(ordinal: 3, model: "z-image", modelName: "Z-Image Turbo", prompt: "woman posing in a library",
-                            width: 832, height: 1216, steps: 8, defaultSteps: 8, loras: [], seeds: [42], detail: .normal,
+                            width: 832, height: 1216, steps: 8, defaultSteps: 8, loras: [], seeds: [42],
                             solver: .euler, previews: true)
         XCTAssertEqual(job.images, [])
         let file = RemoteReference(origin: .file(blob: 5), name: "photo.heic", width: 3024, height: 4032)
@@ -319,7 +319,7 @@ final class RemoteNetworkTests: XCTestCase {
     /// and a message from a build without them still reads.
     func testSubjectsGridAnswersAndEnlargementSourcesTravelAsJSON() throws {
         var job = RemoteJob(ordinal: 3, model: "qwen-image-2.1", modelName: "Qwen-Image 2.1", prompt: "@ana in a library",
-                            width: 1024, height: 1024, steps: 8, defaultSteps: 8, loras: [], seeds: [42], detail: .normal,
+                            width: 1024, height: 1024, steps: 8, defaultSteps: 8, loras: [], seeds: [42],
                             solver: .euler, previews: true)
         job.references = [RemoteReference(origin: .file(blob: 3), name: "a.heic", width: 3024, height: 4032),
                           RemoteReference(origin: .image(blob: 4), name: "@ana", width: 640, height: 480)]

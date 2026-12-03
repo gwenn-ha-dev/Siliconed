@@ -168,7 +168,6 @@ package enum GestureOrder: Equatable, Sendable {
     package enum BracketKnob: Equatable, Sendable {
         /// The Seed line's ±: the lot, the Seeds count.
         case seeds
-        case detail
         case solver
         /// The starting image's strength.
         case start
@@ -180,7 +179,6 @@ package enum GestureOrder: Equatable, Sendable {
         package static func named(_ word: String) -> BracketKnob? {
             switch word.lowercased() {
             case "seed", "seeds", "batch": .seeds
-            case "detail": .detail
             case "solver": .solver
             case "start", "strength": .start
             case "loras", "compare": .compareLoRAs

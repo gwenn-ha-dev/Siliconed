@@ -15,7 +15,6 @@ extension RenderGrid {
     ///     loras=none,flat,ink   one LoRA added per cell   loras:0.6=…   at that strength (1 otherwise)
     ///     solver=euler,dpmpp-2m these solvers, by `Solver.rawValue`
     ///     start=0.45,0.6,0.75   the starting image's strengths (img2img)
-    ///     detail=normal,more,most   these levels of Detail, by `Detail.rawValue`
     ///
     /// Values are separated by commas, decimals written with a point: the syntax of a command line,
     /// not of a language. `loras`: the stack's names, in its order. What does not read is
@@ -66,8 +65,6 @@ extension RenderGrid {
             return .solvers(try values { Solver(rawValue: $0.lowercased()) })
         case "start" where which == nil:
             return .startStrength(try values { Double($0).flatMap { $0.isFinite ? $0 : nil } })
-        case "detail" where which == nil:
-            return .detail(try values { Detail(rawValue: $0.lowercased()) })
         case "loras":
             let strength: Double
             if let which {

@@ -27,7 +27,7 @@ import Foundation
 //   would silently make each cell a stack — and double the bill. Put it on an axis, or escape it.
 // - **Only what varies is an axis.** The prompt's groups, the seed, the step count, one LoRA's
 //   strength, the model, the image an edit starts from, the solver, the starting image's strength
-//   (img2img), the Detail. Not a batch: a cell is one image
+//   (img2img). Not a batch: a cell is one image
 //   (the seed axis is the batch of a grid).
 // - **A solver axis names solvers, not what a model takes**: a cell keeps its solver (`Cell.solver`),
 //   and the app that queues it decides what a model walking Euler alone does with it — as it does
@@ -77,8 +77,6 @@ package struct RenderGrid: Equatable, Sendable {
         case solvers([Solver])
         /// These strengths of the starting image (img2img), in `(0, 1]`: 1 ignores the image; 0, which would keep it, is refused.
         case startStrength([Double])
-        /// These levels of Detail, in this order.
-        case detail([Detail])
     }
 
     /// One value of an axis, as an app labels it (and formats it in its language).
@@ -95,7 +93,6 @@ package struct RenderGrid: Equatable, Sendable {
         case image(Int)
         case solver(Solver)
         case startStrength(Double)
-        case detail(Detail)
     }
 
     /// **What every cell shares**, unless an axis says otherwise. `prompt` is the prompt as typed,
@@ -143,8 +140,6 @@ package struct RenderGrid: Equatable, Sendable {
         package let solver: Solver?
         /// The starting image's strength; `nil`: the base's (no start strength axis).
         package let startStrength: Double?
-        /// The cell's Detail; `nil`: the base's (no Detail axis).
-        package let detail: Detail?
     }
 
     /// **The most cells a grid may have** — the app's queue holds that many renders.
@@ -199,9 +194,6 @@ package struct RenderGrid: Equatable, Sendable {
                 guard !v.isEmpty else { throw .gridRefused(reason: .emptyAxis) }
                 // The bounds a render admits (`Strength`): above 0, at most 1.
                 guard v.allSatisfy({ $0.isFinite && $0 > 0 && $0 <= 1 }) else { throw .gridRefused(reason: .invalidValue) }
-            case .detail(let d):
-                guard !d.isEmpty else { throw .gridRefused(reason: .emptyAxis) }
-                guard Set(d).count == d.count else { throw .gridRefused(reason: .invalidValue) }
             }
         }
         // A LoRA is made for one model: none across models, neither the stack nor an added one.
@@ -232,7 +224,6 @@ package struct RenderGrid: Equatable, Sendable {
         case .addedLoRAs: "added lora"
         case .solvers: "solver"
         case .startStrength: "start"
-        case .detail: "detail"
         }
     }
 
@@ -248,7 +239,6 @@ package struct RenderGrid: Equatable, Sendable {
         case .addedLoRAs(let l, _): l.count
         case .solvers(let s): s.count
         case .startStrength(let v): v.count
-        case .detail(let d): d.count
         }
     }
 
@@ -270,7 +260,6 @@ package struct RenderGrid: Equatable, Sendable {
         case .addedLoRAs(let l, _): l.map(Value.addedLoRA)
         case .solvers(let s): s.map(Value.solver)
         case .startStrength(let v): v.map(Value.startStrength)
-        case .detail(let d): d.map(Value.detail)
         }
     }
 
@@ -286,7 +275,7 @@ package struct RenderGrid: Equatable, Sendable {
                 var seed = base.seed, strengths = base.loraStrengths
                 var steps: Int? = base.steps, model: String? = nil, image: Int? = nil
                 var added: String? = nil, addedStrength = 0.0, solver: Solver? = nil
-                var start: Double? = nil, detail: Detail? = nil
+                var start: Double? = nil
                 var stepsSet = false
                 for (axis, v) in [(Optional(x), Optional(vx)), (y, vy)] {
                     guard let axis, let v else { continue }
@@ -300,7 +289,6 @@ package struct RenderGrid: Equatable, Sendable {
                     case (.addedLoRAs(_, let f), .addedLoRA(let l)): added = l.isEmpty ? nil : l; addedStrength = f
                     case (_, .solver(let s)): solver = s
                     case (_, .startStrength(let f)): start = f
-                    case (_, .detail(let d)): detail = d
                     default: break
                     }
                 }
@@ -308,7 +296,7 @@ package struct RenderGrid: Equatable, Sendable {
                 result.append(Cell(column: column, row: row, prompt: prompt(choice), seed: seed, steps: steps,
                                    loraStrengths: strengths, model: model,
                                    addedLoRA: added, addedStrength: added == nil ? 0 : addedStrength, image: image,
-                                   solver: solver, startStrength: start, detail: detail))
+                                   solver: solver, startStrength: start))
             }
         }
         return result

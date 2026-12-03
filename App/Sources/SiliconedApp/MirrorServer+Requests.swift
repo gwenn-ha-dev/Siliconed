@@ -129,7 +129,6 @@ extension MirrorServer {
         if r.solver != .euler, !AppState.solverFamilies.contains(card.family) {
             throw Refused(.solverNotOffered(model: card.id, solver: r.solver.rawValue))
         }
-        if r.detail != .normal, !denoising.acceptsDetail { throw Refused(.detailNotOffered(model: card.id)) }
         // What costs nothing to judge, before anything is decoded.
         guard app.file.count < AppState.maxQueueLength else { throw Refused(.queueFull) }
         guard r.references.count <= denoising.maxReferences else {
@@ -210,7 +209,6 @@ extension MirrorServer {
                     throw EngineError.imageToImageUnsupported(model: id)
                 }
                 settings.modelName = card.name
-                if g.job.detail != .normal, !denoising.acceptsDetail { throw Refused(.detailNotOffered(model: card.id)) }
                 // A solver swept with no model axis is the base model's to walk (`silicontrol grid`'s rule).
                 if !grid.cells.contains(where: { $0.model != nil }), !AppState.solverFamilies.contains(card.family),
                    let solver = grid.cells.lazy.map({ $0.solver ?? g.job.solver }).first(where: { $0 != .euler }) {

@@ -44,8 +44,8 @@ package enum AppRefusal: Codable, Equatable, Sendable {
     case libraryUnreachable
     /// A family or a version the lender does not offer (`family` or `family/version`).
     case familyUnknown(String)
-    /// A render with a solver, or a Detail, its model does not offer (`Family.traits`): by the model's id.
-    case solverNotOffered(model: String, solver: String), detailNotOffered(model: String)
+    /// A render with a solver its model does not offer (`Family.traits`): by the model's id.
+    case solverNotOffered(model: String, solver: String)
     /// A removal the lender's user declined, one nobody answered, and one asked while another waits there.
     case removalDeclined, removalUnanswered, removalPending
 }

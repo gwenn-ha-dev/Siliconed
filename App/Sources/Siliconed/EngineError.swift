@@ -122,8 +122,6 @@ package enum EngineError: Error, Equatable, Sendable, Codable, LocalizedError, C
     case lastImageUnsupported(model: String)
     /// A `Solver` the model's sampler does not walk (`DenoisingModule.solvers`).
     case solverUnsupported(solver: String, model: String)
-    /// More or Most detail asked of a model that does not offer it (`DenoisingModule.acceptsDetail`).
-    case detailUnsupported(model: String)
     /// An image ImageIO cannot read.
     case imageUnreadable(file: String)
     /// ImageIO refused to encode the PNG.

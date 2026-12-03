@@ -46,8 +46,6 @@ extension AppRefusal {
             String(localized: "That Mac doesn’t offer \(id).")
         case .solverNotOffered(let model, let solver):
             String(localized: "\(ModelCard.withID(model)?.name ?? model) doesn’t offer the \(solver) solver")
-        case .detailNotOffered(let model):
-            String(localized: "\(ModelCard.withID(model)?.name ?? model) doesn’t offer Detail")
         case .removalDeclined:
             String(localized: "That Mac declined the removal: nothing was removed.")
         case .removalUnanswered:

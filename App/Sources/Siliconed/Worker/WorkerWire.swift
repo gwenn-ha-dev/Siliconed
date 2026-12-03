@@ -21,7 +21,7 @@ import Foundation
 /// `version` goes up with any change to what crosses below; the hello's own shape never changes — every build reads it
 /// first.
 package struct WorkerHello: Codable, Sendable, Equatable {
-    package static let version = 14
+    package static let version = 15
     package var protocolVersion: Int
 
     package init(protocolVersion: Int = WorkerHello.version) { self.protocolVersion = protocolVersion }
@@ -128,7 +128,6 @@ package struct RenderOrder: Codable, Sendable, Equatable {
     package var loras: [LoRAEntry]
     package var strength: Double
     package var previews: Bool
-    package var detail: Detail
     package var solver: Solver
     package var variations: [Variation]
     package var rewrite: String?
@@ -162,7 +161,7 @@ package struct RenderOrder: Codable, Sendable, Equatable {
         }
         let order = RenderOrder(prompt: request.prompt, width: request.width, height: request.height, seed: request.seed,
                                 steps: request.steps, loras: request.loras, strength: request.strength,
-                                previews: request.previews, detail: request.detail, solver: request.solver,
+                                previews: request.previews, solver: request.solver,
                                 variations: request.variations, rewrite: request.rewrite, videoFormat: request.videoFormat,
                                 image: request.image.map(carried), lastImage: request.lastImage.map(carried),
                                 references: request.references.map(carried),
@@ -184,7 +183,6 @@ package struct RenderOrder: Codable, Sendable, Equatable {
                         image: try image.map(read), strength: strength, previews: previews)
         r.lastImage = try lastImage.map(read)
         r.references = try references.map(read)
-        r.detail = detail
         r.solver = solver
         r.variations = variations
         r.rewrite = rewrite
@@ -336,7 +334,6 @@ package struct WorkerRender: Codable, Sendable {
     package var footprints: Engine.Footprints
     package var tokens: Int
     package var typed: String?
-    package var detail: Detail
     package var solver: Solver
     package var variations: [Variation]
     package var modelName: String?
@@ -348,7 +345,7 @@ package struct WorkerRender: Codable, Sendable {
         model = r.model; prompt = r.prompt; seed = r.seed; steps = r.steps; loras = r.loras
         image = WorkerImage(blob: blob, width: r.image.width, height: r.image.height, alpha: r.image.rgba != nil)
         evaluations = r.evaluations; strength = r.strength; startStep = r.startStep; startSigma = r.startSigma
-        timings = r.timings; footprints = r.footprints; tokens = r.tokens; typed = r.typed; detail = r.detail; solver = r.solver
+        timings = r.timings; footprints = r.footprints; tokens = r.tokens; typed = r.typed; solver = r.solver
         variations = r.variations; modelName = r.modelName; isImportedModel = r.isImportedModel
         loraOrigins = r.loraOrigins.map { Origin(name: $0.name, sha256: $0.sha256) }
         movie = r.movie.map { Movie(bytes: $0.data.count, frames: $0.frames, framesPerSecond: $0.framesPerSecond,
@@ -365,7 +362,7 @@ package struct WorkerRender: Codable, Sendable {
                       movie: movie.map { SiliconedMovie.File(data: Data(rest.prefix(film)), frames: $0.frames, framesPerSecond: $0.framesPerSecond,
                                                              format: $0.format, sound: sound > 0 ? Data(rest.suffix(sound)) : nil) },
                       evaluations: evaluations, strength: strength, startStep: startStep, startSigma: startSigma,
-                      timings: timings, footprints: footprints, tokens: tokens, typed: typed, detail: detail, solver: solver,
+                      timings: timings, footprints: footprints, tokens: tokens, typed: typed, solver: solver,
                       variations: variations, modelName: modelName, isImportedModel: isImportedModel,
                       loraOrigins: loraOrigins.map { Engine.Render.LoRAOrigin(name: $0.name, sha256: $0.sha256) })
     }

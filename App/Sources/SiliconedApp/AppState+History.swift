@@ -443,7 +443,6 @@ extension AppState {
         pieces += ["--model", identifier]
         for (l, name) in zip(stack, names) { pieces += ["--lora", quotes("\(name):\(String(format: "%.2f", l.strength))")] }
         if steps != card?.defaultSteps { pieces += ["--steps", "\(steps)"] }
-        if effectiveDetail != .normal { pieces += ["--detail", effectiveDetail.rawValue] }
         if effectiveVideoFormat != .hevc { pieces += ["--video-format", effectiveVideoFormat.rawValue] }
         if effectiveSolver != .euler { pieces += ["--solver", effectiveSolver.rawValue] }
         for (n, reference) in renderReferences.enumerated() {

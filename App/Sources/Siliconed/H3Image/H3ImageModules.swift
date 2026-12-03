@@ -71,7 +71,6 @@ package struct H3ImageDenoisingModule: DenoisingModule {
     }
 
     package var acceptsStartImage: Bool { false }
-    package var detailBell: Detail.Bell? { nil }
 
     /// An edit's references, at most three: the app's bound for every editing family (`NamedSubjects.maxImages`); the
     /// pipeline itself takes any count, each one more clock slot and its rows.

@@ -30,8 +30,8 @@ final class SeriesLayoutTests: XCTestCase {
         let gone = SeriesLayout(present: [.group(0)], placed: [.seeds, .group(0)])
         XCTAssertEqual(gone.columns, .group(0))
         XCTAssertNil(gone.rows)
-        let twice = SeriesLayout(present: [.seeds, .detail], placed: [.seeds, .seeds])
-        XCTAssertEqual([twice.columns, twice.rows], [.seeds, .detail])
+        let twice = SeriesLayout(present: [.seeds, .solver], placed: [.seeds, .seeds])
+        XCTAssertEqual([twice.columns, twice.rows], [.seeds, .solver])
         XCTAssertEqual(rows.slot(of: .group(0)), 1)
         XCTAssertNil(rows.slot(of: .seeds))
     }

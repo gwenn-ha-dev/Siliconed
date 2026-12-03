@@ -6,7 +6,7 @@ import Foundation
 ///
 ///     refusals, in this order    empty prompt · steps outside 1…maximumSteps · img2img (encoder, strength) · last image ·
 ///                                references ·
-///                                the denoiser's own `check` · solver · detail · a strength that leaves no evaluation
+///                                the denoiser's own `check` · solver · a strength that leaves no evaluation
 ///     then                       the plan (`DenoisingModule.plan`)
 ///
 /// A request the model cannot render is refused for what it is, not for its memory: the preflight (`Preflight`) comes after.
@@ -54,9 +54,6 @@ package struct Admission: Sendable {
         try denoising.check(steps: steps, startImage: request.image != nil)
         guard denoising.solvers.contains(request.solver) else {
             throw Request.Failure.solver(request.solver, model: denoising.model)
-        }
-        guard request.detail == .normal || denoising.acceptsDetail else {
-            throw Request.Failure.detail(model: denoising.model)
         }
         let plan = denoising.plan(height: height, width: width, steps: steps, start: start)
         guard plan.evaluations > 0 else {

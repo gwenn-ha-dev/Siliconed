@@ -37,8 +37,6 @@ package struct Krea2DenoisingModule: DenoisingModule {
     /// Every `Solver`: `euler` walks them on Krea 2's own σ (the exponential shift), judged against
     /// diffusers' schedulers (`SolverTests`).
     package var solvers: [Solver] { Solver.allCases }
-    /// Its last two evaluations, σ 0.513 at half and σ 0.311 in full: earlier the lie redraws the face (`Detail.Bell`).
-    package var detailBell: Detail.Bell? { Detail.Bell(start: 0.714, end: 1, bias: 1, more: 1, most: 2) }
 
     package func sigmas(steps: Int) -> [Float] { Krea2DiT.sigmas(steps: steps) }
 

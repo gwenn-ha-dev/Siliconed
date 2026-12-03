@@ -71,7 +71,7 @@ extension RemoteControl {
     // MARK: - A knob's bubble, the rack's scroll
 
     /// **`bracket KNOB`**: a click on that knob's ± (or right-click › « Bracket… »), its bubble open beside it — refused where the
-    /// window draws no ± that would open (Detail on a model without it, no starting image, « Compare LoRAs » with nothing to
+    /// window draws no ± that would open (no starting image, « Compare LoRAs » with nothing to
     /// compare, a LoRA not in the stack or switched off). **`bracket close`**: the bubble closed, its values left as they are.
     func bracket(_ action: GestureOrder.BracketAction) throws -> [String: Any] {
         guard case .open(let knob) = action else {
@@ -81,7 +81,6 @@ extension RemoteControl {
         let key: SeriesKey, name: String
         switch knob {
         case .seeds: (key, name) = (.seeds, "seed")
-        case .detail: (key, name) = (.detail, "detail")
         case .solver: (key, name) = (.solver, "solver")
         case .start: (key, name) = (.startStrength, "start")
         case .compareLoRAs: (key, name) = (.comparedLoRAs, "loras")

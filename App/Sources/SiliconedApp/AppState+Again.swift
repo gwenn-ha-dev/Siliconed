@@ -129,7 +129,6 @@ extension AppState {
         format = r.format
         steps = r.steps
         loras = r.loras.map(allowedStrength)
-        detail = r.detail
         solver = r.solver
         videoFormat = r.videoFormat
     }
@@ -209,12 +208,9 @@ extension AppState {
         restoreSettings(RenderSettings(identifier: model?.id ?? identifier, modelName: model?.name ?? "",
                                        prompt: recipe.prompt ?? prompt, format: restoredFormat,
                                        steps: target == nil ? steps : (recipe.steps ?? target!.defaultSteps),
-                                       loras: stack, detail: recipe.detail, solver: recipe.solver))
+                                       loras: stack, solver: recipe.solver))
         if recipe.solver != .euler, !offeredSolvers.contains(recipe.solver) {
             notes.append(String(localized: "Made with the \(recipe.solver.choice) solver, offered when More Solvers is on: Euler will be used."))
-        }
-        if recipe.detail != .normal, !offersDetail {
-            notes.append(String(localized: "\(model?.name ?? identifier) doesn’t offer Detail: Normal will be used."))
         }
         if let s = recipe.seed { seed = s; fixedSeed = true }
         // An img2img's strength comes back to the rack; its image is not in the file (said above): the one carried, if any, stays.

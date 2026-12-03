@@ -129,7 +129,7 @@ extension AppState {
         orientation = other.orientation; format = other.format; batch = other.batch
         // The seed before the variations: setting it drops them (`seed.didSet`).
         fixedSeed = other.fixedSeed; seed = other.seed; seedShown = other.seedShown; variations = other.variations
-        detail = other.detail; solver = other.solver; chosenStartStrength = other.chosenStartStrength
+        solver = other.solver; chosenStartStrength = other.chosenStartStrength
         previews = other.previews
         brackets = other.brackets.filter { b in
             switch b.key {

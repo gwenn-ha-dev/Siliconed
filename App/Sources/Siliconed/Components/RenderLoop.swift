@@ -150,7 +150,7 @@ package enum NoImageEncoding: ImageEncodingModule {
 
 /// **A family's DiT as the loop runs it**: closed by the loop once its last evaluation is done, beside the decoder.
 package protocol RenderDenoiser: AnyObject {
-    /// The derivative the solver walks for `latent` at the told σ: the family's time (the solver's integer timestep
+    /// The derivative the solver walks for `latent` at σ: the family's time (the solver's integer timestep
     /// at `first`, or its own), its sign.
     func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) async throws -> [Float]
     /// Everything it holds let go (`Stage.close`).
@@ -191,7 +191,7 @@ extension TextParts {
 /// DiT for the batch and an image a seed — its noise, its start, the solver's walk, a step's event and preview, the
 /// cancellation read at every one —, the DiT let go, one decoder for the batch, the pictures checked and handed back.
 ///
-/// **The sampler stays on the CPU, between two runs**: the four solvers, Detail's told σ, the previews and the
+/// **The sampler stays on the CPU, between two runs**: the four solvers, the previews and the
 /// cancellation read the latent at every step, and a step is a few vector operations on the latent's floats against
 /// seconds of evaluation. **A session opens beside the one before it where B holds both** (`Stage.beside`): the DiT
 /// beside the family's last stage before it, the decoder beside the DiT's last evaluation, the DiT let go behind it;
@@ -317,8 +317,6 @@ package enum RenderLoop {
             try await parts.denoiser(judged, height: height, width: width, pending: host)
         }
         try await parts.give(dit!)
-        let told = request.detail.modelSigmas(schedule, start: start, bell: denoising.detailBell,
-                                              scale: Detail.scale(width: request.width, height: request.height))
         var pending: [KeptLatents.Image] = []
         var imageStart = totalStart
         for (n, seed) in seeds.enumerated() {
@@ -350,7 +348,7 @@ package enum RenderLoop {
                 }
                 let stepStart = Date()
                 dit!.expect(evaluations: plan.evaluations - done + (seeds.count - n - 1) * plan.evaluations)
-                let derivative = try await dit!.derivative(latent, sigma: told[step], solver: request.solver, first: step == start)
+                let derivative = try await dit!.derivative(latent, sigma: schedule[step], solver: request.solver, first: step == start)
                 precondition(derivative.count == count, "the derivative: \(derivative.count) values for streams of \(count)")
                 latent.withUnsafeMutableBufferPointer { x in
                     derivative.withUnsafeBufferPointer { m in
@@ -478,7 +476,7 @@ package enum RenderLoop {
                 model: denoising.model, prompt: request.prompt, seed: seeds[n], steps: steps, loras: request.loras,
                 image: ImageRGB(pixels: pixels, height: space.factor * height, width: space.factor * width),
                 evaluations: plan.evaluations, startStep: plan.startStep, startSigma: plan.startSigma,
-                timings: t, footprints: Engine.Footprints(), tokens: tokens, detail: request.detail, solver: request.solver,
+                timings: t, footprints: Engine.Footprints(), tokens: tokens, solver: request.solver,
                 variations: request.variations.filter { $0.effectiveStrength > 0 }, modelName: model.card.name,
                 isImportedModel: model.card.isImported)
             render.movie = decoded.movie

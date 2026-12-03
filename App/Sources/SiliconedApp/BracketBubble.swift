@@ -84,8 +84,6 @@ struct BracketBubble: View {
         case .loraStrength, .startStrength: numberPills
         case .solver:
             choicePills(app.offeredSolvers, label: \.choice, selected: Binding(get: { draft.solvers }, set: { draft.solvers = $0 }))
-        case .detail:
-            choicePills(Detail.allCases, label: \.choice, selected: Binding(get: { draft.details }, set: { draft.details = $0 }))
         case .comparedLoRAs:
             VStack(alignment: .leading, spacing: 8) {
                 choicePills([""] + app.compatibleLoras.map(\.path), label: { $0.isEmpty ? String(localized: "No LoRA") : app.loraName($0) },

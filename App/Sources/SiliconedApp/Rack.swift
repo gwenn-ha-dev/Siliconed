@@ -7,7 +7,7 @@
 //   └──┼──────────────────┬─────────────┘   from. The text's wire passes behind it
 //   ▣ Text encoder  Qwen3-4B      1.4 s     one line each: icon, name, module, time — a click opens the « Chain »
 //   ▣ Image encoder VAE Flux      0.3 s     inspector at that stage, where its weights, memory and unit are said
-//   ┌──┴──────────── DiT ──────────┴───┐   model ▾ Models…, license · weights · latent, size, seed, images, detail,
+//   ┌──┴──────────── DiT ──────────┴───┐   model ▾ Models…, license · weights · latent, size, seed, images,
 //   └────────────────┬─────────────────┘   LoRA stack — and, running, its steps
 //   ▣ VAE decoder   VAE Flux      0.7 s
 //   ≈ 1024 × 1024 · ≈ 24 s
