@@ -37,9 +37,10 @@ struct TextBox: View {
             }
         }
         .onAppear { model.watchRender(); model.refresh() }
-        // A model installed or removed: the writer may come or go — the box said « No writer is installed yet » until a
-        // render ended.
+        // A model or the writer installed or removed: the writer may come or go — the box said « No writer is installed
+        // yet » until a render ended.
         .onChange(of: model.rack.readySet) { model.refresh() }
+        .onChange(of: model.rack.libraryRead) { model.refresh() }
     }
 
     /// What the model reads of the text — the field greys the rest. Refused (too many images): no reference greyed. A start

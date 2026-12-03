@@ -63,6 +63,7 @@ extension RemoteControl {
         guard ids.count == 1, let id = ids.first else {
             throw Refusal("usage", String(localized: "install expects one model id"), help: "silicontrol models")
         }
+        if id == "writer" { return try installWriter(named.first) }
         let b = app.library
         guard let card = b.cards().first(where: { $0.id == id || $0.family.rawValue == id }) else {
             let visible = visibleCards(b).map(\.id).joined(separator: ", ")
@@ -95,6 +96,31 @@ extension RemoteControl {
         app.offerInstall(card.family, variant: variant)
         NSApp.activate()
         return ["ok": true, "model": card.id, "installed": false, "variant": variant.rawValue,
+                "message": String(localized: "the app shows the license and the space on disk: the user accepts there")]
+    }
+
+    /// **`install writer`**: the Prompt Lab's writer alone (`Installer.installWriter`), without the image model its encoder
+    /// comes with — offered in the Models sheet like a model, on this Mac only. Writing already (installed alone, or with
+    /// its model) and no version named: nothing to do.
+    private func installWriter(_ asked: Variant?) throws -> [String: Any] {
+        if let mirror = app.mirror {
+            throw Refusal("remote", String(localized: "following “\(mirror.macName)”, the writer is that Mac’s"),
+                          help: String(localized: "Render › Compute On › This Mac, then retry"))
+        }
+        guard let family = Family.writers.first else { throw Refusal("model", String(localized: "no writer installs alone")) }
+        let installer = Installer(library: app.library)
+        let alone = installer.writer(family)
+        if asked == nil || asked == alone, PromptWriter.family(in: app.library) != nil {
+            return ["ok": true, "model": "writer", "installed": true, "variant": (alone ?? app.library.variant(of: family)).rawValue,
+                    "message": String(localized: "already installed")]
+        }
+        guard app.managementPossible else {
+            throw Refusal("busy", String(localized: "a render or an installation is running"), help: "silicontrol wait, then retry")
+        }
+        let variant = asked ?? family.preselectedVariant
+        app.offerWriterInstall(family, variant: variant)
+        NSApp.activate()
+        return ["ok": true, "model": "writer", "installed": false, "variant": variant.rawValue,
                 "message": String(localized: "the app shows the license and the space on disk: the user accepts there")]
     }
 

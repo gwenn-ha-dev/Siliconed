@@ -3515,46 +3515,6 @@
         }
       }
     },
-    "%lld LoRAs: the app stacks %lld at most" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld LoRAs: Die App stapelt höchstens %2$lld"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld LoRA: la app apila %2$lld como máximo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld LoRA : l’app en empile %2$lld au plus"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld LoRA: l’app ne impila al massimo %2$lld"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LoRA %1$lld個：Appが重ねられるのは最大%2$lld個です"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld 个 LoRA：App 最多叠加 %lld 个"
-          }
-        }
-      }
-    },
     "%lld images" : {
       "localizations" : {
         "de" : {
@@ -6203,42 +6163,42 @@
         }
       }
     },
-    "A LoRA of this model (%lld at most), or one to import: a .safetensors file, as published on Civitai" : {
+    "A LoRA of this model, or one to import: a .safetensors file, as published on Civitai" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eine LoRA dieses Modells (höchstens %lld) oder eine zum Importieren: eine .safetensors-Datei, wie auf Civitai veröffentlicht"
+            "value" : "Eine LoRA dieses Modells oder eine zum Importieren: eine .safetensors-Datei, wie auf Civitai veröffentlicht"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Una LoRA de este modelo (%lld como máximo), o una para importar: un archivo .safetensors, tal como se publica en Civitai"
+            "value" : "Una LoRA de este modelo, o una para importar: un archivo .safetensors, tal como se publica en Civitai"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Une LoRA de ce modèle (%lld au plus), ou une à importer : un fichier .safetensors, tel que publié sur Civitai"
+            "value" : "Une LoRA de ce modèle, ou une à importer : un fichier .safetensors, tel que publié sur Civitai"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Una LoRA di questo modello (al massimo %lld), o una da importare: un file .safetensors, così come è pubblicato su Civitai"
+            "value" : "Una LoRA di questo modello, o una da importare: un file .safetensors, così come è pubblicato su Civitai"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このモデルのLoRA（最大%lld個）、または読み込むLoRA：Civitaiで公開されているままの.safetensorsファイル"
+            "value" : "このモデルのLoRA、または読み込むLoRA：Civitaiで公開されているままの.safetensorsファイル"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此模型的 LoRA（最多 %lld 个），或要导入的 LoRA：按 Civitai 上发布原样的 .safetensors 文件"
+            "value" : "此模型的 LoRA，或要导入的 LoRA：按 Civitai 上发布原样的 .safetensors 文件"
           }
         }
       }
@@ -12285,6 +12245,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "列"
+          }
+        }
+      }
+    },
+    "Comes with %@, installed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kommt mit %@, installiert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viene con %@, instalado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vient avec %@, installé"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viene con %@, installato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インストール済みの%@に含まれています"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "随已安装的 %@ 提供"
           }
         }
       }
@@ -21143,6 +21143,46 @@
         }
       }
     },
+    "Install the writer’s Compact version to write on this Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installiere die Compact-Version des Textmodells, um auf diesem Mac zu schreiben."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instala la versión Compacta del redactor para escribir en este Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installez la version Compact du rédacteur pour écrire sur ce Mac."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installa la versione Compact del redattore per scrivere su questo Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacで書くには、ライターのコンパクトバージョンをインストールしてください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请安装写作模型的紧凑版，以便在这台 Mac 上写作。"
+          }
+        }
+      }
+    },
     "Install, import, remove — and what each takes on disk (⇧⌘M)" : {
       "localizations" : {
         "de" : {
@@ -21179,6 +21219,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "安装、导入、移除——以及各自占用的磁盘空间（⇧⌘M）"
+          }
+        }
+      }
+    },
+    "Installed alone · %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allein installiert · %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalado solo · %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installé seul · %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installato da solo · %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "単独でインストール済み · %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已单独安装 · %@"
+          }
+        }
+      }
+    },
+    "Installed alone · shares its files with %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allein installiert · teilt seine Dateien mit %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalado solo · comparte sus archivos con %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installé seul · partage ses fichiers avec %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installato da solo · condivide i suoi file con %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "単独でインストール済み · ファイルを%@と共有"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已单独安装 · 与 %@ 共用文件"
           }
         }
       }
@@ -21259,6 +21379,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在安装 %@"
+          }
+        }
+      }
+    },
+    "Installing the writer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Textmodell wird installiert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalando el redactor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installation du rédacteur"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installazione del redattore"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライターをインストール中"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在安装写作模型"
           }
         }
       }
@@ -21499,6 +21659,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "其文件会从资料库中删除。如需恢复，请重新导入。"
+          }
+        }
+      }
+    },
+    "Its files are deleted, but those an installed model reads; installing it again downloads them again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seine Dateien werden gelöscht, außer denen, die ein installiertes Modell liest; eine erneute Installation lädt sie wieder."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sus archivos se eliminan del disco, salvo los que lee un modelo instalado; al volver a instalarlo se descargan de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ses fichiers partent du disque, sauf ceux qu’un modèle installé lit ; une nouvelle installation les retélécharge."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I suoi file vengono eliminati, tranne quelli letti da un modello installato; reinstallandolo, vengono scaricati di nuovo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インストール済みのモデルが読み込むファイルを除き、ファイルが削除されます。もう一度インストールすると再ダウンロードされます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其文件会被删除，已安装模型读取的文件除外；再次安装将重新下载它们。"
           }
         }
       }
@@ -25339,42 +25539,42 @@
         }
       }
     },
-    "No writer is installed yet. Install a model to have one." : {
+    "No writer is installed yet: install it in the Models window." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Es ist noch kein Textmodell installiert. Installiere ein Modell, um eines zu haben."
+            "value" : "Es ist noch kein Textmodell installiert: Installiere es im Fenster „Modelle“."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Todavía no hay ningún redactor instalado. Instala un modelo para tener uno."
+            "value" : "Todavía no hay ningún redactor instalado: instálalo en la ventana Modelos."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucun rédacteur n’est installé. Installez un modèle pour en avoir un."
+            "value" : "Aucun rédacteur n’est installé : installez-le dans la fenêtre Modèles."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nessun redattore è ancora installato. Installa un modello per averne uno."
+            "value" : "Nessun redattore è ancora installato: installalo nella finestra Modelli."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ライターはまだインストールされていません。モデルをインストールすると使えるようになります。"
+            "value" : "ライターはまだインストールされていません。「モデル」ウインドウでインストールしてください。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "尚未安装写作模型。请安装一个模型。"
+            "value" : "尚未安装写作模型：请在“模型”窗口中安装。"
           }
         }
       }
@@ -30282,6 +30482,46 @@
         }
       }
     },
+    "Remove the writer?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Textmodell entfernen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Quitar el redactor?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer le rédacteur ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovere il redattore?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライターを削除しますか？"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要移除写作模型吗？"
+          }
+        }
+      }
+    },
     "Remove this LoRA" : {
       "localizations" : {
         "de" : {
@@ -30478,6 +30718,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已移除"
+          }
+        }
+      }
+    },
+    "Remove…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entfernen …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovi…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除…"
           }
         }
       }
@@ -31656,6 +31936,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“改写”遵循你为 %@ 编写的指令，而非 Siliconed 的指令。"
+          }
+        }
+      }
+    },
+    "Rewrite, Describe and the writing out of short prompts, without the image model it comes with." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umschreiben, Beschreiben und das Ausschreiben kurzer Prompts, ohne das Bildmodell, mit dem es kommt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reescribir, Describir y la escritura de los prompts cortos, sin el modelo de imagen con el que viene."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réécrire, Décrire et l’écriture des prompts courts, sans le modèle d’image avec lequel il vient."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riscrivi, Descrivi e la scrittura dei prompt brevi, senza il modello di immagini con cui arriva."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「書き直す」「説明する」と短いプロンプトの書き出しを、付属する画像モデルなしで行います。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“改写”“描述”以及短提示词的扩写，无需它所随附的图像模型。"
           }
         }
       }
@@ -34035,6 +34355,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "两级尺寸"
+          }
+        }
+      }
+    },
+    "Smaller on disk and in memory: the version that writes on a Mac with little memory." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kleiner auf dem Volume und im Arbeitsspeicher: die Version, die auf einem Mac mit wenig Arbeitsspeicher schreibt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más pequeña en el disco y en memoria: la versión que escribe en un Mac con poca memoria."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus petite sur le disque et en mémoire : la version qui écrit sur un Mac à peu de mémoire."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Più piccola sul disco e in memoria: la versione che scrive su un Mac con poca memoria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ディスクとメモリの使用量が小さめ。メモリの少ないMacで書けるバージョンです。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "磁盘和内存占用更小：可在内存较少的 Mac 上写作的版本。"
           }
         }
       }
@@ -41263,6 +41623,46 @@
         }
       }
     },
+    "The writer is installed: Rewrite and Describe write with it" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Textmodell ist installiert: Umschreiben und Beschreiben schreiben damit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El redactor está instalado: Reescribir y Describir escriben con él"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le rédacteur est installé : Réécrire et Décrire écrivent avec lui"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il redattore è installato: Riscrivi e Descrivi scrivono con lui"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライターをインストールしました。「書き直す」と「説明する」はこれで書きます"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写作模型已安装：“改写”和“描述”将使用它"
+          }
+        }
+      }
+    },
     "The writer is writing the prompt." : {
       "localizations" : {
         "de" : {
@@ -46500,6 +46900,46 @@
         }
       }
     },
+    "Writer removed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Textmodell entfernt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redactor quitado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rédacteur retiré"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redattore rimosso"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライターを削除しました"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已移除写作模型"
+          }
+        }
+      }
+    },
     "Writes what the image shows into the text, at the caret." : {
       "localizations" : {
         "de" : {
@@ -48836,6 +49276,46 @@
         }
       }
     },
+    "following “%@”, the writer is that Mac’s" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "beim Folgen von „%@“ ist das Textmodell das jenes Macs"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "siguiendo «%@», el redactor es el de ese Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "en suivant « %@ », le rédacteur est celui de ce Mac-là"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "seguendo «%@», il redattore è quello di quel Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」に従っている間は、そのMacのライターが使われます"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跟随“%@”时，使用的是那台 Mac 的写作模型"
+          }
+        }
+      }
+    },
     "for %@ · rank %lld" : {
       "localizations" : {
         "de" : {
@@ -51119,6 +51599,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "当前没有显示窗口“%@”"
+          }
+        }
+      }
+    },
+    "no writer installs alone" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kein Textmodell lässt sich allein installieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ningún redactor se instala solo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aucun rédacteur ne s’installe seul"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nessun redattore si installa da solo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "単独でインストールできるライターはありません"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有可单独安装的写作模型"
           }
         }
       }

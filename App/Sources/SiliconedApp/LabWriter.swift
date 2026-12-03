@@ -77,12 +77,16 @@ struct LabWriter: Sendable {
             let need = needed <= budget
                 ? String(localized: "The writer went past this Mac’s memory limit of \(Figures.memory(budget)) every time it was tried: it is refused.")
                 : String(localized: "The writer needs \(Figures.memory(needed)) of memory, more than this Mac’s limit of \(Figures.memory(budget)).")
-            guard let family = PromptWriter.family(in: library), library.variant(of: family) == .standard else {
+            guard let family = PromptWriter.family(in: library), library.writerEncoderMap(family) == family.encoderMap(.standard) else {
                 return LabWriterFailure(need, code: "insufficient_memory")
             }
-            return LabWriterFailure(need + " " + String(localized: "Install the Compact version of \(family.name) to write on this Mac."), code: "insufficient_memory")
+            // Installed alone, its own Compact version; with its family, the family's.
+            let advice = Installer(library: library).writer(family) != nil
+                ? String(localized: "Install the writer’s Compact version to write on this Mac.")
+                : String(localized: "Install the Compact version of \(family.name) to write on this Mac.")
+            return LabWriterFailure(need + " " + advice, code: "insufficient_memory")
         case PromptWriter.Failure.notInstalled:
-            return LabWriterFailure(String(localized: "No writer is installed yet. Install a model to have one."), code: WriterPause.notInstalled.code)
+            return LabWriterFailure(String(localized: "No writer is installed yet: install it in the Models window."), code: WriterPause.notInstalled.code)
         case let PromptWriter.Failure.promptTooLong(tokens, limit):
             return LabWriterFailure(String(localized: "This text is too long for the writer: \(tokens) tokens, at most \(limit)."), code: "prompt_too_long")
         case let EngineError.engineStopped(budget?, _):

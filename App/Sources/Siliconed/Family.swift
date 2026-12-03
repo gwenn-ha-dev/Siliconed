@@ -36,6 +36,14 @@ package enum Family: String, CaseIterable, Sendable, Codable {
     package func encoderMap(_ v: Variant) -> String { traits.encoderMaps[v]! }
 }
 
+/// **A writer installed alone**: its model's name, and by version the published files it writes with — a part of the
+/// family's own files, downloaded once whoever asks for them first.
+package struct WriterAlone: Sendable {
+    package let name: String
+    package let files: [Variant: [PublishedFile]]
+    package init(name: String, files: [Variant: [PublishedFile]]) { (self.name, self.files) = (name, files) }
+}
+
 /// Why a model is in beta (`FamilyTraits.beta`), said on hover of its badge.
 package enum Beta: Sendable {
     /// The fast recipe is a community's distillation, not the publisher's: until the publisher releases its own.
@@ -57,6 +65,8 @@ package struct FamilyTraits: Sendable {
     package let presentation: FamilyPresentation
     /// How the prompt writer writes for the family, and tells an image for it (`PromptWriterInstructions`).
     package let writerStyle: PromptWriterInstructions.Style
+    /// **The family's writer installed without its image model** (`Installer.installWriter`), when its text encoder writes.
+    package var writerAlone: WriterAlone? = nil
     /// The version of the family's page on Civitai that its published DiT is a file of, written in an image's
     /// `parameters` (`Infotext`).
     package var civitaiModelVersion: Int? = nil
@@ -193,4 +203,11 @@ extension Library {
 
     /// The encoder map the family reads, by name in `store/` — that of its installed version.
     package func encoderMap(_ f: Family) -> String { f.encoderMap(variant(of: f)) }
+
+    /// **The encoder map the family's writer reads**: that of the version the writer was installed alone in
+    /// (`Installer.writer`) — a Compact taken for a Mac's memory writes, whichever version renders —, else the rendered
+    /// version's.
+    package func writerEncoderMap(_ f: Family) -> String {
+        Installer(library: self).writer(f).map(f.encoderMap) ?? encoderMap(f)
+    }
 }

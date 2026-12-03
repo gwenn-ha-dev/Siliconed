@@ -28,6 +28,7 @@ extension RemoteControlHelp {
       open                                     launches the app and waits until it answers
       models                                   installed models, formats, LoRAs, default steps
       install ID [--standard|--compact]        shows a model's license and size in the app, to accept there
+      install writer [--standard|--compact]    the same for the Prompt Lab's writer alone, without its image model
       import FILE.safetensors…                 brings a model or a LoRA, as published, into the library
       measure [options] [-- add options]       times and peak memory of a series of renders → a TSV and its summary
       add [options] "<prompt>" [format] [seed] puts a request in the queue → its job (t3)
@@ -124,6 +125,7 @@ extension RemoteControlHelp {
       open                                     lance l'app et attend qu'elle réponde
       models                                   modèles installés, formats, LoRA, pas par défaut
       install ID [--standard|--compact]        montre dans l'app la licence et la place d'un modèle, à accepter là
+      install writer [--standard|--compact]    de même pour le rédacteur de l'Atelier seul, sans son modèle d'image
       import FICHIER.safetensors…              fait entrer dans la bibliothèque un modèle ou un LoRA, tel que publié
       measure [options] [-- options de add]    temps et pic mémoire d'une série de rendus → un TSV et son résumé
       add [options] "<prompt>" [format] [seed] met une demande en file → son travail (t3)

@@ -7,7 +7,8 @@ extension RemoteControlHelp {
 
         The Prompt Lab's « Rewrite » (the Text box, at the head of the chain: View › Show Chain, ⌥⌘R), from the terminal: a language model rewrites a prompt the
         way the model it is aimed at reads best. That writer is Qwen-Image-2.1's text encoder (Qwen3-VL-8B), which writes
-        as installed: it is there once that model is (silicontrol install qwen-image-2.1), with nothing else to download.
+        as installed: it is there once that model is (silicontrol install qwen-image-2.1), or installed alone (silicontrol
+        install writer).
         The writer, its instructions for each model, the protection of the @names and the refusals are
         the Lab's own: a command and a click give the same text. Nothing is written to disk — the text comes back on
         the socket only (incognito). The text is one argument, in quotes, like « add »'s prompt.
@@ -48,8 +49,8 @@ extension RemoteControlHelp {
 
         « Réécrire » de l'Atelier de prompts (la boîte Texte, en tête de la chaîne : Présentation › Afficher la chaîne, ⌥⌘R), depuis le terminal : un modèle de langage
         réécrit un prompt comme le modèle visé le lit le mieux. Ce rédacteur est l'encodeur de texte de Qwen-Image-2.1
-        (Qwen3-VL-8B), qui écrit tel qu'installé : il est là dès que ce modèle l'est (silicontrol install qwen-image-2.1), sans
-        rien d'autre à télécharger. Le rédacteur, ses consignes pour chaque modèle, la protection des @noms et les refus sont
+        (Qwen3-VL-8B), qui écrit tel qu'installé : il est là dès que ce modèle l'est (silicontrol install qwen-image-2.1), ou
+        installé seul (silicontrol install writer). Le rédacteur, ses consignes pour chaque modèle, la protection des @noms et les refus sont
         ceux de l'Atelier : une commande et un clic donnent le même texte. Rien n'est écrit sur disque — le texte ne revient que
         par la socket (incognito). Le texte est un seul argument, entre guillemets, comme le prompt de « add ».
 

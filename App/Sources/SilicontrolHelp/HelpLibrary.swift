@@ -118,6 +118,7 @@ extension RemoteControlHelp {
 
         "install": Page(en: """
         silicontrol install ID [--standard|--compact]
+        silicontrol install writer [--standard|--compact]
         silicontrol install stop
 
         Opens the app's Models sheet on the model ID (an "id" of « models »), with its license and
@@ -139,6 +140,12 @@ extension RemoteControlHelp {
                     the disk can take it only in place of the other, the sheet says so and the user
                     accepts the removal there — the model cannot render until the new one is whole.
 
+        install writer offers the Prompt Lab's writer alone (Qwen3-VL-8B: Rewrite, Describe, the writing out of short
+        prompts) without the image model its encoder comes with, the same way: its license, what is left to download, and the
+        user accepts in the app. Installing that model afterwards downloads none of its files again, and removing one keeps
+        what the other reads. "installed": true when it already writes (alone, or with its model) and no other version is
+        named. On this Mac only: following another Mac, the writer is that Mac's (remote).
+
         install stop is « Stop » in the Models sheet and the sidebar: the installation in progress stops; what was downloaded is kept,
         the file in progress included, and the next installation resumes from it. It works on a Mac followed too (this Mac's
         own upload of a file to import there, deleted on both sides; else the lender's installation). Answer: {"ok": true, "stopped": true | false}.
@@ -148,6 +155,7 @@ extension RemoteControlHelp {
         another Mac: install acts on this one; install stop works there).
         """, fr: """
         silicontrol install ID [--standard|--compact]
+        silicontrol install writer [--standard|--compact]
         silicontrol install stop
 
         Ouvre la feuille Modèles de l'app sur le modèle ID (un "id" de « models »), avec sa licence
@@ -170,6 +178,12 @@ extension RemoteControlHelp {
                     propose son installation ; quand le disque ne peut la prendre qu'à la place de
                     l'autre, la feuille le dit et l'utilisateur y accepte le retrait — le modèle ne
                     peut plus rendre tant que la nouvelle n'est pas entière.
+
+        install writer propose le rédacteur de l'Atelier de prompts seul (Qwen3-VL-8B : Réécrire, Décrire, l'écriture des
+        prompts courts) sans le modèle d'image dont son encodeur vient, de la même façon : sa licence, ce qui reste à télécharger,
+        et l'utilisateur accepte dans l'app. Installer ce modèle ensuite ne retélécharge aucun de ses fichiers, et supprimer l'un
+        garde ce que l'autre lit. "installed": true quand il écrit déjà (seul, ou avec son modèle) et qu'aucune autre version
+        n'est nommée. Sur ce Mac seulement : en suivant un autre Mac, le rédacteur est celui de ce Mac (remote).
 
         install stop est « Arrêter » dans la feuille Modèles et la barre latérale : l'installation en cours s'arrête ; ce qui a été
         téléchargé est gardé, le fichier en cours compris, et la prochaine installation reprend de là. Il marche aussi sur un Mac suivi

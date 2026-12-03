@@ -27,6 +27,16 @@ extension Library {
         }
 
         package let families: [FamilyPart]
+        /// **A writer installed alone** (`Installer.writer`): its version, and the bytes of its files no installed version
+        /// of its family reads — counted here, not in the family's part.
+        package struct WriterPart: Sendable, Identifiable, Equatable {
+            package var id: Family { family }
+            package let family: Family
+            package let variant: Variant?
+            package let bytes: Int
+            package init(family: Family, variant: Variant?, bytes: Int) { (self.family, self.variant, self.bytes) = (family, variant, bytes) }
+        }
+        package let writers: [WriterPart]
         /// The models the user imported, each with its file's bytes.
         package struct ImportedPart: Sendable, Identifiable, Equatable {
             package var id: String { card.id }
@@ -45,14 +55,14 @@ extension Library {
         /// disk once (`Installer.placesRead`).
         package let shared: Int
 
-        package init(families: [FamilyPart], imported: [ImportedPart] = [], downloads: Int, legacy: Int = 0, free: Int?,
-                     shared: Int = 0) {
-            self.families = families; self.imported = imported; self.downloads = downloads; self.legacy = legacy
+        package init(families: [FamilyPart], writers: [WriterPart] = [], imported: [ImportedPart] = [], downloads: Int,
+                     legacy: Int = 0, free: Int?, shared: Int = 0) {
+            self.families = families; self.writers = writers; self.imported = imported; self.downloads = downloads; self.legacy = legacy
             self.free = free; self.shared = shared
         }
 
         package var total: Int {
-            families.reduce(0) { $0 + $1.bytes } - shared + imported.reduce(0) { $0 + $1.bytes } + downloads + legacy
+            families.reduce(0) { $0 + $1.bytes } + writers.reduce(0) { $0 + $1.bytes } - shared + imported.reduce(0) { $0 + $1.bytes } + downloads + legacy
         }
     }
 
@@ -60,7 +70,8 @@ extension Library {
     /// reads it off the main thread. What a decision needs at once is read apart: `part(_:)`, `downloadsLeft()`.
     package func occupancy() -> Occupancy {
         let imported = importedCards().map { Occupancy.ImportedPart(card: $0, bytes: $0.map.flatMap { Self.fileSize(map($0)) } ?? 0) }
-        return Occupancy(families: Family.allCases.map(part), imported: imported, downloads: downloadsLeft(),
+        return Occupancy(families: Family.allCases.map(part), writers: Family.writers.map(writerPart), imported: imported,
+                         downloads: downloadsLeft(),
                          legacy: legacyFiles().reduce(0) { $0 + $1.bytes }, free: freeSpace(), shared: sharedBytes())
     }
 
@@ -73,12 +84,20 @@ extension Library {
         }
     }
 
-    /// A family's part: its declared files, one look at each — no walk.
+    /// A family's part: its declared files, one look at each — no walk; those its writer installed alone holds by itself
+    /// are the writer's (`writerPart`).
     package func part(_ f: Family) -> Occupancy.FamilyPart {
-        let installed = Installer(library: self).installed(f)
-        let places = Set(f.variants.flatMap { f.files($0) }.map(\.place))
+        let installer = Installer(library: self)
+        let installed = installer.installed(f)
+        let places = Set(f.variants.flatMap { f.files($0) }.map(\.place)).subtracting(installer.writerOwn(f).map(\.place))
         return .init(family: f, installed: installed, variant: installed.isEmpty ? nil : variant(of: f),
                      bytes: places.reduce(0) { $0 + (Self.fileSize(map($1)) ?? 0) })
+    }
+
+    /// The family's writer installed alone: its version, and its files no installed version of the family reads.
+    package func writerPart(_ f: Family) -> Occupancy.WriterPart {
+        let installer = Installer(library: self)
+        return .init(family: f, variant: installer.writer(f), bytes: installer.writerOwn(f).reduce(0) { $0 + (Self.fileSize(map($1.place)) ?? 0) })
     }
 
     /// What interrupted downloads left under `store/` (`.partiel`): a walk of it.

@@ -228,7 +228,8 @@ extension ButtonStyle where Self == ChartLinkStyle {
 
 extension View {
     /// **The ✕ of a hovered tile** (issue 16), in its top-right corner, `padding` from it: the lab's images and the history's
-    /// images and series. No question asked: what it removes comes back (⌘Z), or is dropped again.
+    /// images and series, the lab's subjects. No question asked when what it removes comes back (⌘Z), or is dropped again;
+    /// a subject's, which deletes it from the library, asks as Delete… does.
     func removalOnHover(_ hover: Bool, padding: CGFloat, help: LocalizedStringKey, label: LocalizedStringKey,
                         action: @escaping () -> Void) -> some View {
         overlay(alignment: .topTrailing) {

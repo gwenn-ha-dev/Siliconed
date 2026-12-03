@@ -71,7 +71,7 @@ extension LabModel {
     static func presentation(_ pause: WriterPause) -> (symbol: String, sentence: String) {
         switch pause {
         case .rendering: ("pause.circle", String(localized: "Rewrite and Describe wait while an image renders."))
-        case .notInstalled: ("shippingbox", String(localized: "No writer is installed yet. Install a model to have one."))
+        case .notInstalled: ("shippingbox", String(localized: "No writer is installed yet: install it in the Models window."))
         }
     }
 

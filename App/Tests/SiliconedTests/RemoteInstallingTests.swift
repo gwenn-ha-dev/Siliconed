@@ -128,7 +128,12 @@ final class RemoteInstallingTests: XCTestCase {
         XCTAssertEqual(anima.plan(.standard)?.others, [.compact])
         XCTAssertEqual(published.part(.zImage)?.installed, [])
         XCTAssertEqual(published.part(.zImage)?.accepted, false)
-        XCTAssertEqual(published.occupancy(), lender.occupancy())
+        // A writer installed alone is the lender's own line (`Installer.writer`): a borrower is not offered it, and its
+        // bytes count in its family's part.
+        let held = lender.occupancy()
+        XCTAssertEqual(published.occupancy().families, held.families)
+        XCTAssertEqual(published.occupancy().writers, [])
+        XCTAssertEqual(published.occupancy().total, held.total)
         XCTAssertEqual(published.loras, [.init(lora, bytes: 7)])
     }
 

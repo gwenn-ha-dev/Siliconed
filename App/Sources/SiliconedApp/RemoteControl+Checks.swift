@@ -66,13 +66,10 @@ extension RemoteControl {
         throw Refusal("video_format", String(localized: "\(name) doesn’t make videos"), help: String(localized: "leave out --video-format"))
     }
 
-    /// The stack as the rack allows it: `AppState.maxLoRA` at most, a negative strength only with its Beta option.
+    /// The stack as the rack allows it: the window's rule for each strength (`LoRAStrength`), no limit in number — memmax
+    /// holds the stack, the render refused before it starts beyond. A strength is finite once parsed (`AddOrder`).
     func checkLoRAs(_ d: AddOrder) throws {
-        guard d.loras.count <= AppState.maxLoRA else {
-            let n = d.loras.count, max = AppState.maxLoRA
-            throw Refusal("lora", String(localized: "\(n) LoRAs: the app stacks \(max) at most"))
-        }
-        guard app.negativeLoRAStrengths || !d.loras.contains(where: { $0.strength < 0 }) else {
+        guard d.loras.allSatisfy({ LoRAStrength.accepts($0.strength, negative: app.negativeLoRAStrengths) }) else {
             throw Refusal("lora", String(localized: "negative LoRA strengths are off"),
                           help: String(localized: "turn on Settings › Advanced › Negative LoRA Strengths (⌘,)"))
         }

@@ -108,6 +108,44 @@ extension AppState {
         }
     }
 
+    /// **Offers to install a family's writer alone** (`Installer.installWriter`), on this Mac: the Models sheet opens on its
+    /// line, its license and its place on disk shown. Nothing is downloaded before « Accept and Install ».
+    func offerWriterInstall(_ family: Family, variant: Variant? = nil) {
+        installOffer = InstallOffer(family: family, variant: variant ?? Installer(library: library).writer(family) ?? family.preselectedVariant,
+                                    writer: true)
+        managementOpen = true
+    }
+
+    /// **The writer alone, accepted**: under its family's license, recorded first; then its files not on disk yet.
+    func acceptAndInstallWriter(_ family: Family, variant: Variant) {
+        guard mirror == nil, managementPossible else { return }
+        do { try library.acceptLicense(ModelCard.of(family)) } catch {
+            problem = Problem(error)
+            return
+        }
+        installOffer = nil
+        launchLibraryJob(String(localized: "Installing the writer")) { b, cancellation, journal, progress in
+            var installer = Installer(library: b)
+            installer.journal = journal
+            installer.cancellation = cancellation
+            installer.progress = progress
+            try await installer.installWriter(family, variant: variant)
+        } end: { [weak self] (_: Void) in
+            self?.flash(String(localized: "The writer is installed: Rewrite and Describe write with it"))
+        }
+    }
+
+    /// Removes the writer installed alone: what an installed model reads stays.
+    func uninstallWriter(_ family: Family) {
+        libraryGesture(asking: nil) {
+            try Installer(library: library).uninstallWriter(family)
+            return String(localized: "Writer removed")
+        }
+    }
+
+    /// What installing the writer alone would do, on this Mac.
+    func writerPlan(_ family: Family, variant: Variant) -> RemotePlan { RemotePlan(Installer(library: library).writerPlan(family, variant)) }
+
     // MARK: Import
 
     /// What an import takes: a `.safetensors`, a LoRA or a model, as its author published it.
@@ -189,7 +227,7 @@ extension AppState {
                         try? library.acceptLicense(card)
                     }
                     said.append(String(localized: "Model imported: \(r.name)"))
-                } else if compatibleLoras.contains(where: { $0.path == r.path }) && loras.count < Self.maxLoRA {
+                } else if compatibleLoras.contains(where: { $0.path == r.path }) {
                     loras.append(LoRASlot(path: r.path))
                     said.append(String(localized: "LoRA imported: \(r.name)"))
                 } else {

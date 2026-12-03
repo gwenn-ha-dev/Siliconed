@@ -322,9 +322,6 @@ struct DiTBox: View {
         VStack(alignment: .leading, spacing: 6) {
             let header = HStack(spacing: 8) {
                 Text("LoRA").foregroundStyle(Palette.secondary)
-                if !app.loras.isEmpty {
-                    Text(verbatim: "\(app.loras.count)/\(AppState.maxLoRA)").monospacedDigit().foregroundStyle(Palette.secondary)
-                }
                 Spacer(minLength: 4)
                 LoRAAddMenu(app: app)
             }
@@ -371,8 +368,8 @@ struct DiTBox: View {
     }
 }
 
-/// **« Add »**, the stack's one way in: the model's LoRAs (those in the stack greyed; all greyed at `AppState.maxLoRA`, the
-/// limit), then Import… for a file from Civitai — the same import as File › Import a Model or LoRA… (`chooseToImport`).
+/// **« Add »**, the stack's one way in: the model's LoRAs (those in the stack greyed; no limit in number, memmax holds the
+/// stack: the planned memory counts each one, a render beyond is refused before it starts), then Import… for a file from Civitai — the same import as File › Import a Model or LoRA… (`chooseToImport`).
 /// The pick goes in at 0.8, on. Greyed only when it would open on nothing: no LoRA for this model and no import possible.
 struct LoRAAddMenu: View {
     let app: AppState
@@ -382,7 +379,7 @@ struct LoRAAddMenu: View {
         Menu {
             ForEach(app.compatibleLoras) { l in
                 Button(l.name) { app.loras.append(LoRASlot(path: l.path)) }
-                    .disabled(used.contains(l.path) || !app.canAddLoRA)
+                    .disabled(used.contains(l.path))
             }
             if !app.compatibleLoras.isEmpty { Divider() }
             Button("Import…") { app.chooseToImport() }
@@ -397,13 +394,13 @@ struct LoRAAddMenu: View {
             Label("Add", systemImage: "plus")
         }
         .menuStyle(.button).buttonStyle(.bordered).controlSize(.small).fixedSize()
-        .help(String(localized: "A LoRA of this model (\(AppState.maxLoRA) at most), or one to import: a .safetensors file, as published on Civitai"))
+        .help("A LoRA of this model, or one to import: a .safetensors file, as published on Civitai")
         .unavailable(app.compatibleLoras.isEmpty ? app.importRefusal : nil)
     }
 }
 
 /// **A LoRA of the stack, a card**: on top, its switch, its name and the button that takes it out; under them its strength,
-/// a slider and the figure, which can be typed; then its trigger words when its file gives them — without them many LoRAs
+/// a slider and the figure, which can be typed past the slider's range (`LoRAStrength`); then its trigger words when its file gives them — without them many LoRAs
 /// do nothing, and a hover was the only place they showed: a click puts them at the head of the prompt. Off, the card stays,
 /// greyed, its strength kept. Right-click: Replace With, Reset to 0.8, Remove.
 struct LoRARow: View {
@@ -471,10 +468,11 @@ struct LoRARow: View {
         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Palette.well))
     }
 
-    /// The figure, typed: held within the slider's range.
+    /// The figure, typed: taken as it is when the rule takes it (`LoRAStrength`), the slider's range aside; otherwise the
+    /// strength stays.
     private var strength: Binding<Double> {
-        let range = app.loraStrengthRange
-        return Binding(get: { slot.strength }, set: { slot.strength = min(max($0, range.lowerBound), range.upperBound) })
+        let negative = app.negativeLoRAStrengths
+        return Binding(get: { slot.strength }, set: { if LoRAStrength.accepts($0, negative: negative) { slot.strength = $0 } })
     }
 
     private func remove() {

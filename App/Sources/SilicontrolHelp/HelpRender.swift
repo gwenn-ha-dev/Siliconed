@@ -46,9 +46,11 @@ extension RemoteControlHelp {
           --model ID          an "id" of « models ». Default: the window's model, the one « models »
                               marks "default".
           --lora NAME[:STRENGTH]
-                              repeatable, 3 at most. NAME = a "loras.lora" of « models » (or its
+                              repeatable, as many as memmax holds (a render past it is refused
+                              before it starts). NAME = a "loras.lora" of « models » (or its
                               displayed name, or a path). STRENGTH: 1 by default, 0.8 attenuates,
-                              > 1 emphasizes; below 0 (a « slider » LoRA), with Experimental →
+                              > 1 emphasizes, any finite figure (the window's slider stops at 1.5,
+                              its typed figure does not); below 0 (a « slider » LoRA), with Beta →
                               Negative LoRA Strengths on in the app's Settings.
           --steps N           number of steps, 1 to 50. Default: the model's "default_steps". A
                               model may have a schedule for some counts only (Qwen-Image-2.1: 8
@@ -184,9 +186,12 @@ extension RemoteControlHelp {
         OPTIONS
           --model ID          un "id" de « models ». Défaut : le modèle de la fenêtre, celui que
                               « models » marque "default".
-          --lora NOM[:FORCE]  répétable, 3 au plus. NOM = un "loras.lora" de « models » (ou son
-                              nom affiché, ou un chemin). FORCE : 1 par défaut, 0.8 atténue,
-                              > 1 appuie.
+          --lora NOM[:FORCE]  répétable, autant que memmax en tient (un rendu au-delà est refusé
+                              avant de partir). NOM = un "loras.lora" de « models » (ou son nom
+                              affiché, ou un chemin). FORCE : 1 par défaut, 0.8 atténue, > 1 appuie,
+                              tout chiffre fini (le curseur de la fenêtre s'arrête à 1,5, son
+                              chiffre tapé non) ; sous 0 (une LoRA « curseur »), avec Bêta →
+                              Forces de LoRA négatives allumé dans les Réglages de l'app.
           --steps N           nombre de pas, de 1 à 50. Défaut : "default_steps" du modèle. Un
                               modèle peut n'avoir de calendrier que pour certains (Qwen-Image-2.1 :
                               8 seulement).

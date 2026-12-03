@@ -138,8 +138,8 @@ final class AppState {
     var glass = UserDefaults.standard.object(forKey: AppState.glassKey) as? Bool ?? true {
         didSet { UserDefaults.standard.set(glass, forKey: Self.glassKey) }
     }
-    /// The range of a LoRA's strength slider.
-    var loraStrengthRange: ClosedRange<Double> { negativeLoRAStrengths ? -1.5...1.5 : 0...1.5 }
+    /// The range of a LoRA's strength slider; a figure typed goes past it (`LoRAStrength`).
+    var loraStrengthRange: ClosedRange<Double> { LoRAStrength.slider(negative: negativeLoRAStrengths) }
     /// `slot` with its strength at 0 if negative while the switch is off.
     func allowedStrength(_ slot: LoRASlot) -> LoRASlot {
         var s = slot
@@ -416,6 +416,8 @@ final class AppState {
         /// The version to install, chosen in the panel: the one rendered (else the preselected one) unless the
         /// user picks another.
         var variant: Variant = .standard
+        /// The family's writer alone (`Installer.installWriter`), not the family.
+        var writer = false
     }
     /// **The « Use this model » link being answered** (`HubSheet`): the repository, its files judged.
     var hubOffer: HubOffer?
@@ -518,7 +520,6 @@ final class AppState {
 
     func nextJobNumber() -> Int { lastJob += 1; return lastJob }
 
-    static let maxLoRA = 3
     /// A prompt's alternatives queue one render each, up to `PromptAlternatives.maxCombinations`:
     /// the queue holds that many, so that the largest series fits in an empty queue.
     static let maxQueueLength = PromptAlternatives.maxCombinations

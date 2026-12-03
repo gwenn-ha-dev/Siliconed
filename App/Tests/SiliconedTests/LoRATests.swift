@@ -166,4 +166,21 @@ final class LoRATests: XCTestCase {
         let path = try file("z.safetensors", peft("layers.0.attention.to_q", rank: 2, inn: 3840, out: 3840))
         XCTAssert(try LoRAStack([LoRAEntry(path, strength: 0)], on: .zImage).isEmpty)
     }
+
+    /// **A strength typed is taken past the slider's range**, finite, below 0 only with negative strengths: the window and
+    /// `silicontrol` judge it by the same rule, and a bracket goes past the range as well.
+    func testAStrengthTypedPassesTheSlidersRangeByOneRule() {
+        XCTAssertEqual(LoRAStrength.slider(negative: false), 0...1.5)
+        XCTAssertEqual(LoRAStrength.slider(negative: true), -1.5...1.5)
+        XCTAssertTrue(LoRAStrength.accepts(4, negative: false))
+        XCTAssertTrue(LoRAStrength.accepts(6, negative: true))
+        XCTAssertTrue(LoRAStrength.accepts(0, negative: false))
+        XCTAssertFalse(LoRAStrength.accepts(-0.5, negative: false))
+        XCTAssertTrue(LoRAStrength.accepts(-2, negative: true))
+        XCTAssertFalse(LoRAStrength.accepts(.nan, negative: true))
+        XCTAssertFalse(LoRAStrength.accepts(.infinity, negative: true))
+        XCTAssertEqual(Bracketing.around(1.4, step: 0.2, count: 3, in: LoRAStrength.taken(negative: false)), [1.2, 1.4, 1.6])
+        XCTAssertEqual(Bracketing.around(0.2, step: 0.2, count: 3, in: LoRAStrength.taken(negative: false)), [0, 0.2, 0.4])
+        XCTAssertEqual(Bracketing.around(-0.2, step: 0.2, count: 3, in: LoRAStrength.taken(negative: true)), [-0.4, -0.2, 0])
+    }
 }

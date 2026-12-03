@@ -205,6 +205,73 @@ final class InstallationTests: XCTestCase {
         }
     }
 
+    // ── the writer alone ───────────────────────────────────────────────────────────────────────
+
+    /// The writer's files laid, and its record: what a whole `installWriter` leaves.
+    private func layWriter(_ f: Family, _ v: Variant) throws {
+        for file in f.writerFiles(v) { try lay(library.map(file.place), bytes: file.bytes) }
+        let installer = Installer(library: library)
+        try Data(v.rawValue.utf8).write(to: URL(fileURLWithPath: installer.writerMarker(f)))
+    }
+
+    /// **The writer installs alone and writes without its image model**: its files are its family's, which its family's
+    /// installation then does not download again; on disk, they are the writer's line, not the family's.
+    func testTheWriterAloneWritesAndItsModelDownloadsNoneOfItAgain() throws {
+        let f = try XCTUnwrap(Family.writers.first)
+        let installer = Installer(library: library)
+        XCTAssertNil(installer.writer(f))
+        XCTAssertNil(PromptWriter.family(in: library))
+        try layWriter(f, .compact)
+        XCTAssertEqual(installer.writer(f), .compact)
+        XCTAssertEqual(installer.installed(f), [])
+        XCTAssertEqual(PromptWriter.family(in: library), f)
+        XCTAssertEqual(library.writerEncoderMap(f), f.encoderMap(.compact))
+        XCTAssertEqual(installer.writerPlan(f, .compact).files, [])
+        let plan = installer.plan(f, .compact)
+        XCTAssertFalse(plan.files.contains { f.writerFiles(.compact).contains($0) }, "nothing the writer brought")
+        XCTAssertEqual(plan.bytes, f.installedSize(.compact) - f.writerSize(.compact))
+        XCTAssertEqual(library.part(f).bytes, 0)
+        XCTAssertEqual(library.writerPart(f).bytes, f.writerSize(.compact))
+        XCTAssertEqual(library.occupancy().total, f.writerSize(.compact))
+        // With its family installed in the Standard, the writer installed alone in the Compact is the one that writes.
+        try lay(f, .standard)
+        XCTAssertEqual(library.writerEncoderMap(f), f.encoderMap(.compact))
+    }
+
+    /// **Removing one keeps what the other reads**: the family goes, the writer still writes; the writer goes, the family
+    /// still renders; the last takes the files.
+    func testRemovingTheWriterOrItsModelKeepsWhatTheOtherReads() throws {
+        let fm = FileManager.default
+        let f = try XCTUnwrap(Family.writers.first)
+        let installer = Installer(library: library)
+        try lay(f, .compact)
+        try layWriter(f, .compact)
+        XCTAssertEqual(library.writerPart(f).bytes, 0, "every file of the writer is the family's too")
+        XCTAssertEqual(try installer.uninstallWriter(f), 0)
+        XCTAssertNil(installer.writer(f))
+        XCTAssertEqual(installer.installed(f), [.compact])
+
+        try layWriter(f, .compact)
+        try installer.uninstall(f)
+        XCTAssertEqual(installer.writer(f), .compact)
+        XCTAssertEqual(PromptWriter.family(in: library), f)
+        for file in f.files(.compact) {
+            XCTAssertEqual(fm.fileExists(atPath: library.map(file.place)), f.writerFiles(.compact).contains(file), file.place)
+        }
+        XCTAssertEqual(try installer.uninstallWriter(f), f.writerSize(.compact))
+        XCTAssertFalse(fm.fileExists(atPath: library.components(f)))
+        XCTAssertEqual(Library.regularFiles(under: root.appendingPathComponent("store").path).count, 0)
+    }
+
+    /// No byte of the writer before its family's license.
+    func testNoByteOfTheWriterBeforeTheLicense() async throws {
+        let f = try XCTUnwrap(Family.writers.first)
+        await XCTAssertThrowsErrorAsync(try await Installer(library: library).installWriter(f, variant: .compact)) {
+            XCTAssertEqual($0 as? EngineError, .licenseNotAccepted(model: f.traits.card.id))
+        }
+        XCTAssertEqual(Library.regularFiles(under: root.path).count, 0)
+    }
+
     /// The disk may take a version only in place of the other: the plan says what the other gives back — its own
     /// files, never what the new version reads too —, and removing it for that keeps those.
     func testAVersionMayTakeTheOthersPlace() throws {

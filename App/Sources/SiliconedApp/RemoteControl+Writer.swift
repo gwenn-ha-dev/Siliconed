@@ -107,8 +107,7 @@ extension RemoteControl {
     static func refusal(_ pause: WriterPause) -> Refusal {
         let hint: String? = switch pause {
         case .rendering: "silicontrol wait, then retry"
-        // The model whose encoder writes, by the id `install` takes.
-        case .notInstalled: Family.allCases.first { $0.traits.writer != nil }.map { "silicontrol install \($0.rawValue)" }
+        case .notInstalled: "silicontrol install writer"
         }
         return Refusal(pause.code, LabModel.presentation(pause).sentence, help: hint)
     }

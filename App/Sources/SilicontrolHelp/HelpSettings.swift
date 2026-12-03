@@ -49,7 +49,7 @@ extension RemoteControlHelp {
           steps             Choose Steps: the step count in the DiT box, for step-distilled LoRAs (--steps of « add »
                             takes any count the model has a schedule for, on or off)
           size-scales       Size in Two Scales: the Size menu as a proportion, then 1K, 2K or 4K (3:4@2K, help add)
-          negative-lora     LoRA strengths from −1.5 to 1.5, for "slider" LoRAs (--lora NAME:-0.5)
+          negative-lora     LoRA strengths below 0, for "slider" LoRAs (--lora NAME:-0.5)
         "set beta" alone reads them; "set beta OPTION on|off" sets one (the setting's own name works too:
         size-in-two-scales, negative-lora-strengths, choose-steps). The effects are the switch's: turning More Solvers
         off puts a solver back to Euler; turning Choose Steps off puts the rack's steps back to the model's recipe;
@@ -134,7 +134,7 @@ extension RemoteControlHelp {
           steps             Choisir les pas : le nombre de pas dans la boîte DiT, pour les LoRA distillées en moins de
                             pas (--steps de « add » prend tout nombre que le modèle sait faire, allumé ou non)
           size-scales       Taille en deux échelles : le menu Taille en proportion, puis 1K, 2K ou 4K (3:4@2K, help add)
-          negative-lora     forces de LoRA de −1,5 à 1,5, pour les LoRA « curseur » (--lora NOM:-0.5)
+          negative-lora     forces de LoRA sous 0, pour les LoRA « curseur » (--lora NOM:-0.5)
         « set beta » seul les lit ; « set beta OPTION on|off » en règle une (le nom du réglage marche aussi :
         size-in-two-scales, negative-lora-strengths, choose-steps). Les effets sont ceux de l'interrupteur : éteindre More
         Solvers remet un solveur sur Euler ; éteindre Choose Steps remet les pas du rack à la recette du modèle ; éteindre

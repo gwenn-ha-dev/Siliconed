@@ -89,11 +89,11 @@ extension AppState {
     /// The brackets whose knob applies and that make a series (two values or more), in the order bracketed.
     var activeBrackets: [Bracket] { brackets.filter { applies($0.key) && $0.values > 1 } }
 
-    /// Whether the ± may open: « Compare LoRAs » needs two LoRAs for this model, one of them not already in the stack, and room
-    /// for it — a model with one compares it with the image without by its strength's ± (0 beside its value).
+    /// Whether the ± may open: « Compare LoRAs » needs two LoRAs for this model, one of them not already in the stack — a
+    /// model with one compares it with the image without by its strength's ± (0 beside its value).
     func canBracket(_ key: SeriesKey) -> Bool {
         guard case .comparedLoRAs = key, !varies(key) else { return true }
-        return compatibleLoras.count > 1 && canAddLoRA && compatibleLoras.contains { l in !loras.contains { $0.path == l.path } }
+        return compatibleLoras.count > 1 && compatibleLoras.contains { l in !loras.contains { $0.path == l.path } }
     }
 
     func bracket(_ key: SeriesKey) -> Bracket? { activeBrackets.first { $0.key == key } }
@@ -261,7 +261,7 @@ extension AppState {
         switch key {
         case .loraStrength(let path):
             let v = loras.first { $0.path == path }?.strength ?? LoRASlot().strength
-            return Bracket(key: key, numbers: Bracketing.around(v, step: 0.2, count: 3, in: loraStrengthRange))
+            return Bracket(key: key, numbers: Bracketing.around(v, step: 0.2, count: 3, in: LoRAStrength.taken(negative: negativeLoRAStrengths)))
         case .startStrength:
             return Bracket(key: key, numbers: Bracketing.around(startStrength, step: 0.15, count: 3, in: 0...1))
         case .solver: return Bracket(key: key, solvers: offeredSolvers)

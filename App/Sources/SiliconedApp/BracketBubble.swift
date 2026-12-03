@@ -101,7 +101,8 @@ struct BracketBubble: View {
     }
 
     private var isPercent: Bool { if case .startStrength = key { true } else { false } }
-    private var range: ClosedRange<Double> { isPercent ? 0...1 : app.loraStrengthRange }
+    /// Where the values stay: 0 to 1 for the start's strength; for a LoRA's, the strengths the rule takes (`LoRAStrength`).
+    private var range: ClosedRange<Double> { isPercent ? 0...1 : LoRAStrength.taken(negative: app.negativeLoRAStrengths) }
     private var center: Double {
         switch key {
         case .startStrength: app.startStrength

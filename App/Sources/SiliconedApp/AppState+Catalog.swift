@@ -14,7 +14,6 @@ extension AppState {
     var formats: [RecommendedFormat] { card?.formats ?? ModelCard.recommendedFormats }
     var orientationFormats: [RecommendedFormat] { formats.filter { $0.orientation == orientation } }
     func loraCard(_ path: String) -> LoRACard? { compatibleLoras.first { $0.path == path } }
-    var canAddLoRA: Bool { loras.count < Self.maxLoRA && !compatibleLoras.isEmpty }
     /// How many references the chosen model reads (0: it does no editing).
     var maxReferences: Int { mirror != nil ? traits?.maxReferences ?? 0 : chain?.denoising.maxReferences ?? 0 }
     var editingPossible: Bool { maxReferences > 0 }

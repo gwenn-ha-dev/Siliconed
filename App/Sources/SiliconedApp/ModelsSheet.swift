@@ -13,6 +13,10 @@
 // opens, under the model's row, its license and the place it will take; « Accept and Install » records
 // the acceptance in the library (`Library.acceptLicense`), then downloads. The families are shown in the
 // order of `AppState.frontFamilies`.
+//
+// **The writer installs alone** (`Installer.installWriter`), on its own line: the Prompt Lab writes without the image model
+// its encoder comes with. Its files are that family's: neither installation downloads what the other brought, and
+// removing one keeps what the other reads. On this Mac only: following another Mac, the writer is that Mac's.
 
 import AppKit
 import Siliconed
@@ -25,6 +29,7 @@ struct ModelManagement: View {
     @State private var importedRemoval: ModelCard?
     @State private var loraRemoval: LoRACard?
     @State private var legacyRemoval = false
+    @State private var writerRemoval: Family?
 
     /// What we are about to remove, for the duration of the confirmation: a family, or one of its versions.
     struct Removal: Identifiable {
@@ -45,6 +50,16 @@ struct ModelManagement: View {
                 } footer: {
                     Text("Each file is downloaded at a pinned revision and verified (sha256): the weights are the publishers’ files, as published.")
                         .font(.caption).foregroundStyle(Palette.secondary)
+                }
+                if app.mirror == nil, let writers = app.occupancy?.writers, !writers.isEmpty {
+                    Section {
+                        ForEach(writers) { writerLine($0) }
+                    } header: {
+                        Text("Writer")
+                    } footer: {
+                        Text("Rewrite, Describe and the writing out of short prompts, without the image model it comes with.")
+                            .font(.caption).foregroundStyle(Palette.secondary)
+                    }
                 }
                 if !imported.isEmpty {
                     Section("Imported models") {
@@ -114,6 +129,13 @@ struct ModelManagement: View {
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("Its file is deleted from the library. To get it back, import it again.")
+        }
+        .confirmationDialog("Remove the writer?", isPresented: Binding(get: { writerRemoval != nil }, set: { if !$0 { writerRemoval = nil } }),
+                            presenting: writerRemoval) { f in
+            Button("Remove", role: .destructive) { app.uninstallWriter(f) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Its files are deleted, but those an installed model reads; installing it again downloads them again.")
         }
         .confirmationDialog(removalTitle, isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }),
                             presenting: removal) { r in
@@ -264,21 +286,22 @@ struct ModelManagement: View {
 
     @ViewBuilder private func familyLine(_ p: Library.Occupancy.FamilyPart) -> some View {
         familyRow(p)
-        if let offer = app.installOffer, offer.family == p.family { installPanel(p, offer: offer) }
+        if let offer = app.installOffer, offer.family == p.family, !offer.writer { installPanel(p.family, offer: offer) }
     }
 
     /// **Before the first byte**: the version (when the family has several), the license, and the place on
     /// disk, then the user's answer.
-    private func installPanel(_ p: Library.Occupancy.FamilyPart, offer: AppState.InstallOffer) -> some View {
-        let card = ModelCard.of(p.family)
+    /// The writer's, alone (`offer.writer`): its files, under the family's license.
+    private func installPanel(_ family: Family, offer: AppState.InstallOffer) -> some View {
+        let card = ModelCard.of(family)
         // What the installation will do, read from the disk now (`Installer.plan`): what is left to download,
         // and whether the disk takes it only in place of the family's other version.
-        let plan = app.installPlan(p.family, variant: offer.variant)
-        let bytes = plan?.toDownload ?? p.family.installedSize(offer.variant)
+        let plan = offer.writer ? app.writerPlan(family, variant: offer.variant) : app.installPlan(family, variant: offer.variant)
+        let bytes = plan?.toDownload ?? (offer.writer ? family.writerSize(offer.variant) : family.installedSize(offer.variant))
         let choice = Binding(get: { app.installOffer?.variant ?? offer.variant }, set: { app.installOffer?.variant = $0 })
         return VStack(alignment: .leading, spacing: 12) {
-            if p.family.variants.count > 1 {
-                VersionChoice(family: p.family, variant: choice)
+            if family.variants.count > 1 {
+                VersionChoice(family: family, variant: choice, writer: offer.writer)
                 if let plan, plan.fitsReplacing, let replaced = plan.others.first {
                     Label("Not enough room to keep both: the \(VersionChoice.name(replaced)) version will be removed before the download (\(Figures.disk(plan.releasable)) freed). Until the installation is done, \(card.name) cannot render.",
                           systemImage: "exclamationmark.triangle")
@@ -313,7 +336,8 @@ struct ModelManagement: View {
                 Spacer()
                 Button("Cancel") { app.installOffer = nil }
                 Button("Accept and Install") {
-                    app.acceptAndInstall(p.family, variant: offer.variant, replacing: plan?.fitsReplacing ?? false)
+                    if offer.writer { app.acceptAndInstallWriter(family, variant: offer.variant) }
+                    else { app.acceptAndInstall(family, variant: offer.variant, replacing: plan?.fitsReplacing ?? false) }
                 }
                 .buttonStyle(.prominent)
                 .unavailable(app.libraryRefusal ?? (tooBig ? String(localized: "Not enough free space on this disk to install it.") : nil))
@@ -413,6 +437,72 @@ struct ModelManagement: View {
         return String(localized: "≈ \(Figures.disk(p.family.installedSize(p.family.preselectedVariant))) once installed · \(card.licenseName)")
     }
 
+    // ── The writer alone ──
+
+    @ViewBuilder private func writerLine(_ w: Library.Occupancy.WriterPart) -> some View {
+        writerRow(w)
+        if let offer = app.installOffer, offer.family == w.family, offer.writer { installPanel(w.family, offer: offer) }
+    }
+
+    /// Ready when it writes — installed alone, or with its family; the family's version, else its own, said.
+    private func writerRow(_ w: Library.Occupancy.WriterPart) -> some View {
+        let card = ModelCard.of(w.family)
+        let family = families.first { $0.family == w.family }
+        let ready = w.variant != nil || family?.isReady == true
+        return HStack(alignment: .center, spacing: 12) {
+            Image(systemName: ready ? "checkmark.circle.fill" : "arrow.down.circle")
+                .foregroundStyle(ready ? Color.green : Palette.secondary).frame(width: 18)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(verbatim: w.family.traits.writerAlone?.name ?? card.name).fontWeight(.medium)
+                    if w.family.variants.count > 1, let v = w.variant ?? family?.variant {
+                        Text(verbatim: VersionChoice.name(v)).font(.caption).foregroundStyle(Palette.secondary)
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .overlay(Capsule().strokeBorder(Palette.hairline))
+                    }
+                    if !card.license.commercial {
+                        Text("non-commercial").font(.caption).foregroundStyle(Palette.caution)
+                    }
+                }
+                Text(writerState(w, card: card, withFamily: family?.isReady == true)).font(.caption).foregroundStyle(Palette.secondary)
+            }
+            Spacer()
+            if w.bytes > 0 {
+                Text(Figures.disk(w.bytes)).monospacedDigit().foregroundStyle(Palette.secondary)
+            }
+            if w.variant == nil && family?.isReady != true {
+                Button("Install…") { app.offerWriterInstall(w.family) }
+                    .help(String(localized: "Shows the license and the space it takes; nothing is downloaded before you accept"))
+                    .unavailable(app.libraryRefusal
+                                 ?? (app.installOffer.map { $0.family == w.family && $0.writer } == true
+                                     ? String(localized: "Its license and the space it takes are shown below.") : nil))
+            }
+            if let v = w.variant {
+                Menu {
+                    ForEach(w.family.variants.filter { $0 != v }, id: \.self) { other in
+                        Button("Switch to \(VersionChoice.name(other))…") { app.offerWriterInstall(w.family, variant: other) }
+                    }
+                    Button("Remove…", role: .destructive) { writerRemoval = w.family }
+                } label: { Image(systemName: "ellipsis") }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .help("More Actions")
+                    .accessibilityLabel(Text("More Actions"))
+                    .unavailable(app.libraryRefusal)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    /// What the writer is on this disk, in one line.
+    private func writerState(_ w: Library.Occupancy.WriterPart, card: ModelCard, withFamily: Bool) -> String {
+        if w.variant != nil {
+            return withFamily ? String(localized: "Installed alone · shares its files with \(card.name)")
+                              : String(localized: "Installed alone · \(card.licenseName)")
+        }
+        if withFamily { return String(localized: "Comes with \(card.name), installed") }
+        return String(localized: "≈ \(Figures.disk(w.family.writerSize(w.family.preselectedVariant))) once installed · \(card.licenseName)")
+    }
+
     // ── Remove ──
 
     private var removalTitle: String {
@@ -428,12 +518,14 @@ struct ModelManagement: View {
 struct VersionChoice: View {
     let family: Family
     @Binding var variant: Variant
+    /// The family's writer alone: its files' sizes, and what its version changes.
+    var writer = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Picker("Version", selection: $variant) {
                 ForEach(family.variants, id: \.self) { v in
-                    let disk = Figures.disk(family.installedSize(v))
+                    let disk = Figures.disk(writer ? family.writerSize(v) : family.installedSize(v))
                     Group {
                         if v == family.preselectedVariant {
                             Text("\(Self.name(v)) · \(disk) on disk · recommended")
@@ -447,10 +539,17 @@ struct VersionChoice: View {
             .labelsHidden()
             // A version's line wraps rather than loses its end where the column is narrow (the welcome's cards).
             .fixedSize(horizontal: false, vertical: true)
-            Text(Self.summary(variant, family))
-                .font(.caption).foregroundStyle(Palette.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .help(Self.details(variant, family))
+            if writer {
+                Text(variant == .compact ? "Smaller on disk and in memory: the version that writes on a Mac with little memory."
+                                         : "The publisher’s weights, as published.")
+                    .font(.caption).foregroundStyle(Palette.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(Self.summary(variant, family))
+                    .font(.caption).foregroundStyle(Palette.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .help(Self.details(variant, family))
+            }
         }
     }
 

@@ -14,6 +14,22 @@ package struct LoRAEntry: Sendable, Hashable, Codable {
     package init(_ path: String, strength: Double = 1) { self.path = path; self.strength = strength }
 }
 
+/// **A LoRA's strength, judged once** for the window and `silicontrol`. The slider's range is the hand's, not a bound:
+/// "slider" LoRAs are used from −2 to +6. A figure typed is taken as it is when finite, below 0 only with Negative LoRA
+/// Strengths (Beta).
+package enum LoRAStrength {
+    /// The slider's range: 0 to 1.5, −1.5 to 1.5 with negative strengths.
+    package static func slider(negative: Bool) -> ClosedRange<Double> { negative ? -1.5...1.5 : 0...1.5 }
+
+    /// The strengths taken, typed or bracketed: every finite figure, none below 0 without negative strengths.
+    package static func taken(negative: Bool) -> ClosedRange<Double> {
+        (negative ? -Double.greatestFiniteMagnitude : 0)...Double.greatestFiniteMagnitude
+    }
+
+    /// Whether a figure typed is taken (`taken`: NaN and the infinities are not).
+    package static func accepts(_ strength: Double, negative: Bool) -> Bool { taken(negative: negative).contains(strength) }
+}
+
 /// **A request, and everything that distinguishes it from another — whatever the model.** What is
 /// specific to a model (Qwen-Image-2.1's reference images, for instance) lives on its module.
 ///

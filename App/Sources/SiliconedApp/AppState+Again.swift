@@ -169,7 +169,7 @@ extension AppState {
             stack = []
             var lost: [String] = []
             for entry in recipe.loras {
-                if stack.count < Self.maxLoRA, let found = library.lora(entry.path, for: target.id) {
+                if let found = library.lora(entry.path, for: target.id) {
                     stack.append(LoRASlot(path: found.path, strength: entry.strength))
                 } else {
                     lost.append(entry.path)

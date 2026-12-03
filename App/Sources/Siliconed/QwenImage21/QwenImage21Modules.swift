@@ -105,25 +105,25 @@ extension QwenImage21Published {
     /// The license and the model's card, pinned.
     package static let licenses = [qwen.page("LICENSE"), qwen.page("README.md")]
 
-    /// What both versions read: the tokenizer and the VAE.
-    static let shared: [PublishedFile] = [
-        PublishedFile(qwen, "processor/tokenizer.json", at: "composants/qwen-image-2.1/tokenizer/tokenizer.json",
-                      bytes: 11_422_650, sha256: "be75606093db2094d7cd20f3c2f385c212750648bd6ea4fb2bf507a6a4c55506"),
-        PublishedFile(qwen, "vae/diffusion_pytorch_model.safetensors", at: "composants/qwen-image-2.1/vae.safetensors",
-                      bytes: 675_508_656, sha256: "71879ffd5321e6d10c3c87513e2b474b1252efa7f3dec2969214a9bf06a6dd5c"),
+    static let tokenizer = PublishedFile(qwen, "processor/tokenizer.json", at: "composants/qwen-image-2.1/tokenizer/tokenizer.json",
+                                         bytes: 11_422_650, sha256: "be75606093db2094d7cd20f3c2f385c212750648bd6ea4fb2bf507a6a4c55506")
+    static let vae = PublishedFile(qwen, "vae/diffusion_pytorch_model.safetensors", at: "composants/qwen-image-2.1/vae.safetensors",
+                                   bytes: 675_508_656, sha256: "71879ffd5321e6d10c3c87513e2b474b1252efa7f3dec2969214a9bf06a6dd5c")
+    /// **What Qwen3-VL-8B writes with**, a version's: the tokenizer and the encoder — the writer installed alone.
+    package static let writerFiles: [Variant: [PublishedFile]] = [
+        .standard: [tokenizer, PublishedFile(comfy, "text_encoders/qwen3vl_8b_bf16.safetensors", at: "qwen3vl_8b_bf16.safetensors",
+                                             bytes: 17_534_334_616, sha256: "68bdc82bc1b66851162ae656225e7e2068166b603db19bd5d5a3b90eb12669a9")],
+        .compact: [tokenizer, PublishedFile(comfy, "text_encoders/qwen3vl_8b_int8_convrot.safetensors", at: "qwen3vl_8b_int8_convrot.safetensors",
+                                            bytes: 9_350_798_360, sha256: "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f")],
     ]
     package static let files: [Variant: [PublishedFile]] = [
-        .standard: shared + [
+        .standard: writerFiles[.standard]! + [vae,
             PublishedFile(comfy, "diffusion_models/qwen_image_2.1_turbo_bf16.safetensors", at: "qwen_image_2.1_turbo_bf16.safetensors",
                           bytes: 14_230_280_616, sha256: "8b74237a7f505773e2c66726fa696444b4c704585c93a347cff9044937f7914a"),
-            PublishedFile(comfy, "text_encoders/qwen3vl_8b_bf16.safetensors", at: "qwen3vl_8b_bf16.safetensors",
-                          bytes: 17_534_334_616, sha256: "68bdc82bc1b66851162ae656225e7e2068166b603db19bd5d5a3b90eb12669a9"),
         ],
-        .compact: shared + [
+        .compact: writerFiles[.compact]! + [vae,
             PublishedFile(comfy, "diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors", at: "qwen_image_2.1_turbo_int8_convrot.safetensors",
                           bytes: 7_256_787_829, sha256: "8144a0182964aa8403ad6dbc011db837304167d235161b9aabaa8532e967314c"),
-            PublishedFile(comfy, "text_encoders/qwen3vl_8b_int8_convrot.safetensors", at: "qwen3vl_8b_int8_convrot.safetensors",
-                          bytes: 9_350_798_360, sha256: "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f"),
         ],
     ]
 }
@@ -148,6 +148,7 @@ extension FamilyTraits {
         card: .qwenImage21,
         presentation: .qwenImage21,
         writerStyle: .qwenImage21,
+        writerAlone: WriterAlone(name: "Qwen3-VL-8B", files: QwenImage21Published.writerFiles),
         civitaiModelVersion: 3_400_828,
         // Its VAE divides by 16 and the pipeline floors a side to 32 without a word (`_unpack_latents`).
         sideMultiple: 32,
@@ -163,9 +164,10 @@ extension FamilyTraits {
             BaseCheckpoint("unsloth/Qwen-Image-2.1 Qwen-Image-2.1-INT8-ConvRot", 7258370288, "f5f30176b7314cdc0574fe80778c56ef6651a4ac2b89aa28bbc897818fb497f0"),
             BaseCheckpoint("unsloth/Qwen-Image-2.1 Qwen-Image-2.1-INT8", 7258361376, "51ed9fe73c8780e43d91c2ff2f36bf609369a8af2761d617b9a10c83d6ea3c60"),
         ],
-        // Qwen3-VL-8B's published file carries its final norm and its head: the encoder writes as it is installed.
+        // Qwen3-VL-8B's published file carries its final norm and its head: the encoder writes as it is installed, with
+        // Qwen-Image-2.1 or alone.
         writer: { library in
-            let map = library.map(library.encoderMap(.qwenImage21))
+            let map = library.map(library.writerEncoderMap(.qwenImage21))
             guard Library.exists(map) else { throw MissingFile(map, .published) }
             return PromptWriter.Source(map: map, tokenizer: try library.component(.qwenImage21, "tokenizer"), config: .qwenImage21)
         },

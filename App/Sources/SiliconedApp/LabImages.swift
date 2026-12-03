@@ -15,8 +15,10 @@
 //   comes in without a role and says so.
 // - **Under a model that starts from an image** (`startIsImg2Img`) an image comes in without a role: « Start From This
 //   Image » makes it the start (its tile then carries the rack's strength), Describe writes what it shows into the text.
-//   **No subject** under a model that reads no image: the field greys their `@names`.
-// - **Right-click**: Crop…, Replace…, Name…, Reuse These Settings (a PNG Siliconed wrote), Remove.
+//   **Subjects show under every model**: one is named under any model, then cited under one that reads images. Under a
+//   model that reads none they go nowhere — dashed, their `@names` greyed in the field — and are deleted from here all the same.
+// - **Right-click**: Crop…, Replace…, Name…, Reuse These Settings (a PNG Siliconed wrote), Remove. **The ✕ of a hovered
+//   tile** removes an image, or deletes a subject as Delete… does, asked first.
 // - A **subject** (`SubjectSheet.swift`) goes only when the text cites it by `@name`, after the images the roles send; the
 //   others stay at the end, to be cited by a click or a drag into the text.
 // - **A tile is as wide as its picture and its words**, these at most `LabTile.meta`: tiles flow side by side while the
@@ -61,7 +63,7 @@ struct LabImages: View {
     }
 
     /// **The tiles in their order**: what the render reads, by its number; then the images that do not go, as they came;
-    /// then the subjects the text does not cite, as the library keeps them. Under a model that reads no image, no subject.
+    /// then the subjects the text does not cite, as the library keeps them — all of them under a model that reads no image.
     private var entries: [Entry] {
         var plain: [InputImage.ID: Int] = [:], cited: [String: [Int]] = [:]
         if case .success(let carry) = model.rack.carried {
@@ -72,9 +74,8 @@ struct LabImages: View {
                 }
             }
         }
-        let subjects = model.capacity > 0 ? model.subjects.all : []
         let all = model.pictures.map { Entry.picture($0, number: plain[$0.id]) }
-            + subjects.map { Entry.subject($0, numbers: cited[$0.id] ?? []) }
+            + model.subjects.all.map { Entry.subject($0, numbers: cited[$0.id] ?? []) }
         let going = all.filter { $0.place != nil }.sorted { $0.place! < $1.place! }
         return going + all.filter { $0.place == nil }
     }
@@ -408,6 +409,7 @@ private struct SubjectTile: View {
     let model: LabModel
     let subject: NamedSubjects.Subject
     let numbers: [Int]
+    @State private var hover = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -421,6 +423,7 @@ private struct SubjectTile: View {
             .frame(width: LabTile.width(aspect: 0.75), height: LabTile.height).clipped()
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             .overlay { LabTile.edge(goes: !numbers.isEmpty, main: false) }
+            .removalOnHover(hover, padding: 2, help: "Delete…", label: "Delete…") { model.confirmDeletion(subject) }
             VStack(alignment: .leading, spacing: 3) {
                 Button { model.cite(subject) } label: {
                     Text(verbatim: (numbers.isEmpty ? "" : numbers.map(String.init).joined(separator: "+") + " · ") + "@" + subject.name)
@@ -436,6 +439,7 @@ private struct SubjectTile: View {
             }
             .cappedWidth(LabTile.meta)
         }
+        .onHover { hover = $0 }
         .contextMenu {
             Button("Cite in the Text") { model.cite(subject) }
             Button("Edit…") { model.edit(subject) }

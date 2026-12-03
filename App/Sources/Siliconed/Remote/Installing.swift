@@ -79,11 +79,13 @@ package struct RemoteLibrary: Codable, Equatable, Sendable {
     }
 
     /// The lender's snapshot of what it holds. Reads the disk for the plans: when the library changes, not at each tick.
-    /// `loras`: the library's LoRAs as the lender already read them (`AppState.installedLoRAs`).
+    /// `loras`: the library's LoRAs as the lender already read them (`AppState.installedLoRAs`). A writer installed alone
+    /// is the lender's own line, not offered to a borrower: its bytes go in its family's part, the total unchanged.
     package init(_ o: Library.Occupancy, loras: [(card: LoRACard, bytes: Int)], in library: Library) {
         let installer = Installer(library: library)
         parts = o.families.map { p in
-            Part(family: p.family, installed: p.installed, variant: p.variant, bytes: p.bytes,
+            Part(family: p.family, installed: p.installed, variant: p.variant,
+                 bytes: p.bytes + (o.writers.first { $0.family == p.family }?.bytes ?? 0),
                  accepted: library.isLicenseAccepted(ModelCard.of(p.family)),
                  plans: p.family.variants.map { RemotePlan(installer.plan(p.family, $0)) })
         }

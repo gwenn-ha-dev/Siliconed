@@ -93,11 +93,14 @@ package struct Installer {
 
     /// **A file of the store belongs to every installed version that reads it, every family's**, compared by its place:
     /// two families may read the same published file at the same place (one encoder, two DiTs), downloaded once
-    /// (`isPresent`). The places the installed versions read, but those of `going`.
-    func placesRead(besides going: [(family: Family, variant: Variant)]) -> Set<String> {
-        Set(Family.allCases.flatMap { g in
+    /// (`isPresent`) — and to a writer installed alone (`writer`). The places they read, but those of `going` and of the
+    /// writer of `writerGoing`.
+    func placesRead(besides going: [(family: Family, variant: Variant)], writerGoing: Family? = nil) -> Set<String> {
+        let versions = Family.allCases.flatMap { g in
             g.variants.filter { v in isInstalled(g, v) && !going.contains { $0.family == g && $0.variant == v } }.flatMap { g.files($0) }
-        }.map(\.place))
+        }
+        let writers = Family.allCases.filter { $0 != writerGoing }.flatMap { g in writer(g).map { g.writerFiles($0) } ?? [] }
+        return Set((versions + writers).map(\.place))
     }
 
     /// **The files that leave with `variants` of `f`**: theirs that no other installed version reads, of any family, nor
@@ -191,7 +194,7 @@ package struct Installer {
 
     /// What `Downloader.fetch` tells of one file, as the progress of the whole installation: `before` bytes came with
     /// the files before it.
-    private func told(_ file: PublishedFile, index: Int, count: Int, before: Int, total: Int) -> (@Sendable (Int) -> Void)? {
+    func told(_ file: PublishedFile, index: Int, count: Int, before: Int, total: Int) -> (@Sendable (Int) -> Void)? {
         guard let progress else { return nil }
         let label = file.label
         return { progress(Progress(file: label, index: index, count: count, received: before + $0, total: total)) }
@@ -224,7 +227,7 @@ package struct Installer {
     }
 
     /// The record of the shared files hashed in this library: a line `<place>\t<digest>` each.
-    private func hashedPath(_ f: Family) -> String { library.components(f) + "/hashed" }
+    func hashedPath(_ f: Family) -> String { library.components(f) + "/hashed" }
 
     private func hashed(_ f: Family) -> Set<String> {
         guard let text = try? String(contentsOfFile: hashedPath(f), encoding: .utf8) else { return [] }
@@ -234,7 +237,7 @@ package struct Installer {
     private func line(_ file: PublishedFile) -> String { "\(file.place)\t\(file.digest.text)" }
 
     /// A record that cannot be written costs a second hash at the next render, never the render itself.
-    private func record(_ f: Family, _ file: PublishedFile) {
+    func record(_ f: Family, _ file: PublishedFile) {
         let lines = hashed(f).union([line(file)]).sorted()
         try? (lines.joined(separator: "\n") + "\n").write(toFile: hashedPath(f), atomically: true, encoding: .utf8)
     }
@@ -267,29 +270,38 @@ package struct Installer {
     /// to take its place. Returns the bytes freed. A linked file loses its link, never its target.
     @discardableResult
     package func uninstall(_ f: Family, variant: Variant? = nil, keeping: Variant? = nil) throws(EngineError) -> Int {
+        let freed = try remove(leaving(f, variant.map { [$0] } ?? f.variants, keeping: keeping))
+        if installed(f).isEmpty { try? FileManager.default.removeItem(atPath: library.intendedVariantPath(f)) }
+        tidy(f)
+        return freed
+    }
+
+    /// Deletes `files` with what an interrupted download left of them; returns the bytes freed.
+    func remove(_ files: [PublishedFile]) throws(EngineError) -> Int {
         let fm = FileManager.default
-        let going = leaving(f, variant.map { [$0] } ?? f.variants, keeping: keeping)
         var freed = 0
         try EngineError.boundary {
-            for file in going {
+            for file in files {
                 for p in [path(file), Downloader.partial(path(file)), Downloader.ledger(path(file))] where (try? fm.attributesOfItem(atPath: p)) != nil {
                     freed += Library.reclaimable(p)
                     try fm.removeItem(atPath: p)
                 }
             }
-            if installed(f).isEmpty {
-                try? fm.removeItem(atPath: library.intendedVariantPath(f))
-                try? fm.removeItem(atPath: hashedPath(f))
-            }
-            // The folders the files leave empty, deepest first; never one that still holds something.
-            let folder = library.components(f)
-            let folders = (fm.enumerator(atPath: folder)?.allObjects as? [String] ?? []).filter { Library.isFolder(folder + "/" + $0) }
-            for sub in folders.sorted(by: { $0.count > $1.count }) + [""] {
-                let p = sub.isEmpty ? folder : folder + "/" + sub
-                if (try? fm.contentsOfDirectory(atPath: p).filter { $0 != ".DS_Store" })?.isEmpty == true { try? fm.removeItem(atPath: p) }
-            }
         }
         return freed
+    }
+
+    /// **The family's folder once nothing of it is installed**: its record of hashed files goes, and the folders the files
+    /// leave empty, deepest first — never one that still holds something.
+    func tidy(_ f: Family) {
+        let fm = FileManager.default
+        if installed(f).isEmpty && writer(f) == nil { try? fm.removeItem(atPath: hashedPath(f)) }
+        let folder = library.components(f)
+        let folders = (fm.enumerator(atPath: folder)?.allObjects as? [String] ?? []).filter { Library.isFolder(folder + "/" + $0) }
+        for sub in folders.sorted(by: { $0.count > $1.count }) + [""] {
+            let p = sub.isEmpty ? folder : folder + "/" + sub
+            if (try? fm.contentsOfDirectory(atPath: p).filter { $0 != ".DS_Store" })?.isEmpty == true { try? fm.removeItem(atPath: p) }
+        }
     }
 
     /// **Throws away what interrupted downloads left** under `store/` — never one being written: a download holds its
