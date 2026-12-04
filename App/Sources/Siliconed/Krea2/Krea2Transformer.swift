@@ -90,31 +90,29 @@ package enum Krea2Transformer {
         return all
     }
 
-    /// **Every module a LoRA may adapt**: the products of the DiT's 28 blocks and of the text fusion's four, the
-    /// timestep's three and the final layer's (`edges`), by their published names and by diffusers' (landing on the
-    /// product of the published name) — what the trainers adapt, and what the functions add a low rank beside
-    /// (`Krea2Block` and its edges, the fusion's `Krea2Functions`). Read 21/11: a distillation LoRA (lvladikov's 4-step, rank 64) adapts the 224
-    /// products of the blocks and the four edges, in either naming; two style LoRAs read 19/11, the 288 products of the
-    /// blocks and of the fusion. A file naming the projector, `txtmlp` or `first` is refused by name, never computed
-    /// without it.
+    /// **Every module a LoRA may adapt**: every product of the DiT (`products`) — the 28 blocks', the text fusion's four
+    /// blocks', its projector, `txtmlp`'s two, the timestep's three, the embedding's and the final layer's —, by their
+    /// published names and by diffusers' (landing on the product of the published name): what the functions add a low
+    /// rank beside (`Krea2Block` and its edges, the fusion's `Krea2Functions`). Read 21/11: a distillation LoRA
+    /// (lvladikov's 4-step, rank 64) adapts the 224 products of the blocks and the four edges, in either naming; two style
+    /// LoRAs read 19/11, the 288 products of the blocks and of the fusion. Reported 03/12: trainers that adapt every linear
+    /// layer touch the projector, `txtmlp` and `first` too (0.3 % to 0.4 % of a file's change in weight, in kohya's names
+    /// as in diffusers').
     package static func loraModules() -> [String: LoRAStack.Shape] {
-        let adapted = products().filter { name, _ in
-            ["blocks.", "txtfusion.layerwise_blocks.", "txtfusion.refiner_blocks."].contains(where: name.hasPrefix) || edges.contains(name)
-        }
+        let adapted = products()
         var all = adapted
         for (name, s) in adapted { all[diffusersName(name)] = LoRAStack.Shape(out: s.out, inn: s.inn, product: name) }
         return all
     }
 
-    /// The products besides the blocks' a LoRA reaches, computed once an evaluation: the timestep's and the final layer's.
-    static let edges = ["tmlp.0", "tmlp.2", "tproj.1", "last.linear"]
-
     /// **A product's name in diffusers' `Krea2Transformer2DModel`**, what a trainer on diffusers writes: the block
     /// `transformer_blocks.<i>.` (the fusion's `text_fusion.`), the attention's `to_q` `to_k` `to_v` `to_out.0` `to_gate`,
-    /// the feed-forward `ff.`; the edges by their own names (the former engine's table, v0.21 `Recipes.krea2`).
+    /// the feed-forward `ff.`; the edges and `txtmlp` (diffusers' `txt_in`) by their own names (the former engine's table,
+    /// v0.21 `Recipes.krea2`).
     static func diffusersName(_ name: String) -> String {
-        let edges = ["tmlp.0": "time_embed.linear_1", "tmlp.2": "time_embed.linear_2", "tproj.1": "time_mod_proj", "last.linear": "final_layer.linear"]
-        if let e = edges[name] { return e }
+        let own = ["tmlp.0": "time_embed.linear_1", "tmlp.2": "time_embed.linear_2", "tproj.1": "time_mod_proj", "last.linear": "final_layer.linear",
+                   "first": "img_in", "txtmlp.1": "txt_in.linear_1", "txtmlp.3": "txt_in.linear_2"]
+        if let e = own[name] { return e }
         var n = name.hasPrefix("blocks.") ? "transformer_blocks." + name.dropFirst("blocks.".count) : "text_fusion." + name.dropFirst("txtfusion.".count)
         for (comfy, diffusers) in [("wq", "to_q"), ("wk", "to_k"), ("wv", "to_v"), ("wo", "to_out.0"), ("gate", "to_gate")] where n.hasSuffix(".attn." + comfy) {
             n = String(n.dropLast(comfy.count)) + diffusers
