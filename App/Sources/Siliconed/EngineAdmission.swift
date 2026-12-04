@@ -20,12 +20,18 @@ package struct Admission: Sendable {
     package let plan: DenoisingPlan
 
     package static func judge(_ request: Request, chain: Chain) throws -> Admission {
-        guard !request.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        try judge(RequestOutline(request), steps: request.steps, cell: request.cell, chain: chain)
+    }
+
+    /// The judgment itself, on what it reads of a request: its outline (a picture only by its presence and its count),
+    /// its steps (`nil`: the denoiser's), its cell's solver and strength — the seed is not judged.
+    package static func judge(_ outline: RequestOutline, steps: Int?, cell: Request.Cell, chain: Chain) throws -> Admission {
+        guard !outline.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw Request.Failure.emptyPrompt
         }
         let denoising = chain.denoising, space = denoising.space
-        let height = request.height / space.factor, width = request.width / space.factor
-        let steps = request.steps ?? denoising.defaultSteps
+        let height = outline.height / space.factor, width = outline.width / space.factor
+        let steps = steps ?? denoising.defaultSteps
         guard (1...Request.maximumSteps).contains(steps) else { throw Request.Failure.steps(steps) }
         // **img2img is judged before any computation, too**: an out-of-range strength, a chain
         // without an encoder, a strength that leaves no evaluation all throw here.
@@ -33,27 +39,27 @@ package struct Admission: Sendable {
         // The strength's N is the schedule's length as diffusers' `get_timesteps` reads it (`len(timesteps)`): the
         // steps asked, but fewer where a family's schedule merges σs (MOSS-Image's, snapped to its training grid).
         let scheduled = denoising.sigmas(steps: steps).count - 1
-        if request.image != nil {
+        if outline.start != nil {
             guard chain.encoding != nil else { throw Strength.Failure.withoutEncoder(model: denoising.model) }
             // A frame the denoiser holds has no strength: every step runs (`DenoisingModule.holdsStartImage`).
             if !denoising.holdsStartImage {
-                guard request.strength > 0, request.strength <= 1 else { throw Strength.Failure.outOfBounds(request.strength) }
-                start = Strength.startStep(steps: scheduled, strength: request.strength)
+                guard cell.strength > 0, cell.strength <= 1 else { throw Strength.Failure.outOfBounds(cell.strength) }
+                start = Strength.startStep(steps: scheduled, strength: cell.strength)
             }
         }
         // A last frame, only where the denoiser holds its frames, from the same encoder.
-        if request.lastImage != nil {
+        if outline.last != nil {
             guard chain.encoding != nil, denoising.holdsStartImage else { throw Request.Failure.lastImage(model: denoising.model) }
         }
-        if !request.references.isEmpty {
-            guard chain.encoding != nil, request.references.count <= denoising.maxReferences else {
-                throw Request.Failure.references(request.references.count,
+        if !outline.references.isEmpty {
+            guard chain.encoding != nil, outline.references.count <= denoising.maxReferences else {
+                throw Request.Failure.references(outline.references.count,
                                                  max: chain.encoding == nil ? 0 : denoising.maxReferences)
             }
         }
-        try denoising.check(steps: steps, startImage: request.image != nil)
-        guard denoising.solvers.contains(request.solver) else {
-            throw Request.Failure.solver(request.solver, model: denoising.model)
+        try denoising.check(steps: steps, startImage: outline.start != nil)
+        guard denoising.solvers.contains(cell.solver) else {
+            throw Request.Failure.solver(cell.solver, model: denoising.model)
         }
         let plan = denoising.plan(height: height, width: width, steps: steps, start: start)
         guard plan.evaluations > 0 else {
@@ -62,7 +68,7 @@ package struct Admission: Sendable {
             let last = (0..<scheduled).last {
                 denoising.plan(height: height, width: width, steps: steps, start: $0).evaluations > 0
             } ?? 0
-            throw Strength.Failure.noEvaluation(strength: request.strength, steps: steps,
+            throw Strength.Failure.noEvaluation(strength: cell.strength, steps: steps,
                                                 floor: Double(scheduled - last - 1) / Double(scheduled))
         }
         return Admission(space: space, height: height, width: width, steps: steps, start: start, plan: plan)
@@ -90,6 +96,13 @@ package struct RequestOutline: Sendable, Equatable, Hashable {
         (self.prompt, self.width, self.height, self.references, self.start, self.last) = (prompt, width, height, references, start, last)
         self.workaround = workaround
     }
+
+    /// `request`'s outline: its pictures by their sides.
+    package init(_ request: Request) {
+        func side(_ image: ImageRGB) -> Side { Side(width: image.width, height: image.height) }
+        self.init(request.prompt, width: request.width, height: request.height, references: request.references.map(side),
+                  start: request.image.map(side), last: request.lastImage.map(side), workaround: request.workaround)
+    }
 }
 
 extension Admission {
@@ -107,6 +120,15 @@ extension Admission {
             guard !writes else { return }
             let typed = try short.tokens(outline.prompt, model)
             if typed < short.floor { throw Request.Failure.promptTooShort(tokens: typed, min: short.floor) }
+        }
+    }
+
+    /// **The queue's door, the render's own judgment** (`judge`): each cell of `outline` judged on `model` as the render
+    /// will judge it — its steps, its solver, its starting image's strength. A cell the render would refuse never enters:
+    /// a series' train (one call for its cells, `Engine.renderBatch`) is refused whole on any of its cells.
+    package static func cells(_ cells: [Request.Cell], of outline: RequestOutline, steps: Int?, model: Model) throws(EngineError) {
+        try EngineError.boundary {
+            for cell in cells { _ = try judge(outline, steps: steps, cell: cell, chain: model.chain) }
         }
     }
 }

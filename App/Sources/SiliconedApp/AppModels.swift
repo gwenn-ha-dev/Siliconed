@@ -226,6 +226,9 @@ struct Job: Identifiable {
 
     var name: String { "t\(ordinal)" }
 
+    /// **The steps the engine is asked for**: `nil` at the model's own count, which the engine resolves.
+    var requestedSteps: Int? { settings.steps == defaultSteps ? nil : settings.steps }
+
     /// **Its images as the engine renders them** (`Request.Cell`): a seed each, its solver, its strength.
     var cells: [Request.Cell] {
         seeds.map { Request.Cell(seed: $0, solver: settings.solver, strength: settings.strength ?? Strength.defaultValue) }

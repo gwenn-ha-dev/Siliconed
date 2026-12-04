@@ -106,6 +106,21 @@ final class RenderLoopTests: XCTestCase {
         XCTAssertEqual(plans, [3], "a plan an image")
     }
 
+    /// **A cell the render would refuse never enters the queue**: a train is one call, refused whole on any of its cells,
+    /// so the door judges each cell's strength as the render does — a series whose strengths reach 0 is refused at once.
+    func testTheDoorRefusesASeriesWithARefusedCell() throws {
+        let model = Model(card: .mossImage, chain: try Chain(
+            text: MossImageTextModule(map: "", tokenizer: ""), denoising: MossImageDenoisingModule(map: "", turbo: ""),
+            decoding: Flux2DecodingModule(path: ""), encoding: Flux2EncodingModule(path: "")))
+        let outline = RequestOutline("p", width: 512, height: 512, start: .init(width: 512, height: 512))
+        let strengths = [0.8, 0.4].map { Request.Cell(seed: 1, strength: $0) }
+        XCTAssertNoThrow(try Admission.cells(strengths, of: outline, steps: 8, model: model))
+        XCTAssertThrowsError(try Admission.cells(strengths + [Request.Cell(seed: 1, strength: 0)], of: outline, steps: 8,
+                                                 model: model)) {
+            XCTAssertEqual($0 as? EngineError, .strengthOutOfRange(strength: 0))
+        }
+    }
+
     /// Image 0's times hold the text and the DiT's opening (beside the text, from the tokens on: what is left of it once
     /// the text is done is image 0's denoising); another's, its own denoising and decoding alone.
     func testImageZerosTimesHoldTheTextAndTheOpening() async throws {

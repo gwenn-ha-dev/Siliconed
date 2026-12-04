@@ -26,7 +26,7 @@ extension AppState {
             }.value
             var request = Request(settings.modelPrompt ?? settings.prompt, width: settings.format.width,
                                   height: settings.format.height, seed: job.seeds[0],
-                                  steps: settings.steps == job.defaultSteps ? nil : settings.steps,
+                                  steps: job.requestedSteps,
                                   loras: loraEntries, image: start, strength: settings.strength ?? Strength.defaultValue,
                                   previews: job.previews)
             request.lastImage = end
