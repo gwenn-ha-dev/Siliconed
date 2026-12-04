@@ -13,8 +13,9 @@ package struct RemoteMeasures: Codable, Equatable, Sendable {
     package var job: RemoteJob
     /// Seconds since the render began, when this was sent (ignored when comparing two snapshots: it runs).
     package var elapsed: Double
-    /// The plan the engine announced: its evaluations per image.
-    package var evaluations: Int?
+    /// The plan the engine announced: each image's evaluations, in image order (a cell's strength sets its own,
+    /// `Request.Cell`); empty before it is announced.
+    package var evaluations: [Int]
     package var tokens: Int?
     package var tokenizer: Double?, encoder: Double?
     package var encoding: Double?
@@ -29,7 +30,7 @@ package struct RemoteMeasures: Codable, Equatable, Sendable {
     package var series: Engine.MachineSeries?
     package static let seriesBuckets = 300
 
-    package init(job: RemoteJob, elapsed: Double, evaluations: Int?, tokens: Int?, tokenizer: Double?,
+    package init(job: RemoteJob, elapsed: Double, evaluations: [Int], tokens: Int?, tokenizer: Double?,
                  encoder: Double?, encoding: Double?, textCached: Bool, stepSeconds: [[Double]], decodings: [Double],
                  timings: Engine.Timings?, footprints: Engine.Footprints?, series: Engine.MachineSeries? = nil) {
         self.job = job; self.elapsed = elapsed; self.evaluations = evaluations

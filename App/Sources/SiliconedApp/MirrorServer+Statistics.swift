@@ -15,7 +15,7 @@ extension MirrorServer {
         if let m = measured[identity], let job = m.job {
             st.measures = RemoteMeasures(
                 job: MirrorProjection.remote(job), elapsed: m.begin.map { Date().timeIntervalSince($0) } ?? 0,
-                evaluations: m.plan?.images.first?.evaluations,
+                evaluations: m.plan?.images.map(\.evaluations) ?? [],
                 tokens: m.tokens, tokenizer: m.tokenizer, encoder: m.encoder, encoding: m.encoding, textCached: m.textCached,
                 stepSeconds: m.stepSeconds, decodings: m.decodings, timings: m.timings, footprints: m.footprints,
                 series: m.series.isEmpty ? nil : m.series.thinned(to: RemoteMeasures.seriesBuckets))
