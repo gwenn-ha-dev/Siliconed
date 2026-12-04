@@ -260,6 +260,18 @@ package struct Qwen3VLVision {
 
     // MARK: - The run
 
+    /// **What `rows` would specialize for pictures of these grids** (`Layers.prepare`): each grid's stage, planned under
+    /// B as `rows` plans it, nothing read.
+    package static func prepare(grids: [(height: Int, width: Int)], config: Config = .eightB, prefix: String = "model.visual.",
+                                map path: String) throws -> [Preparation] {
+        guard !grids.isEmpty else { return [] }
+        let file = try SafeTensors(path)
+        return try grids.flatMap {
+            try Layers.prepare(Qwen3VLVision(config: config, prefix: prefix, gridHeight: $0.height, gridWidth: $0.width).declaration(),
+                               files: [file], budget: MemoryBudget.machineCeiling())
+        }
+    }
+
     /// **The pictures through the tower**, a layers' stage a picture, each planned under B: `merged` and `deepstack<j>`,
     /// each the pictures' rows one after the other; with `taps`, their streams after block 0 and the last.
     ///

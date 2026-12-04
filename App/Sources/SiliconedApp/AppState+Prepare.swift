@@ -4,8 +4,9 @@
 //
 // - **The form's key** (the model, the size, the LoRA, the Neural Engine, a start image, an edit's images, B, the
 //   catalog's reading — another version of a model, its other functions): once it rests
-//   (`pause`), its render's specializations replace what the form's last key left, first in line. The prompt is the
-//   form's (a stand-in while it is empty): it sets only the text's palier.
+//   (`pause`), its render's specializations replace what the form's last key left, first in line, then those of its
+//   family's workaround where the form offers it (`Request.formRenders`). The prompt is the form's (a stand-in while it
+//   is empty): it sets only the text's palier.
 // - **In the background**, after the form's: the default key (1024², no LoRA) of a model that becomes ready — an
 //   installation, an import, another library —, and at launch of every installed model whose preparation did not end
 //   under this app and this macOS (`CoreAI.unprepared`, marked as each ends: `CoreAI.markPrepared`): an update compiles
@@ -96,7 +97,7 @@ extension AppState {
         let format = ModelCard.recommendedFormats[0]
         for model in models {
             let request = Request(preparedPrompt, width: format.width, height: format.height)
-            EngineWorker.shared.prepare(request, model: model, library: library, background: true)
+            EngineWorker.shared.prepare([request], model: model, library: library, background: true)
         }
     }
 
@@ -138,6 +139,6 @@ extension AppState {
         request.lastImage = images.1
         request.references = images.2
         preparedKey = key
-        EngineWorker.shared.prepare(request, model: key.identifier, library: library)
+        EngineWorker.shared.prepare(request.formRenders(offeringWorkaround: offersWorkaround), model: key.identifier, library: library)
     }
 }

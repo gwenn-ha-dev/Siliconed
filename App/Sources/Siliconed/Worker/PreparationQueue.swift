@@ -23,12 +23,25 @@ package struct PreparationQueue<Piece> {
 
     package var isEmpty: Bool { pending.isEmpty && background.isEmpty }
 
-    /// **A key's pieces queued**: the form's in place of what its last left, the others after theirs.
-    package mutating func plan(_ pieces: [Piece], key: String, model: String, width: Int, height: Int, background later: Bool) {
-        let all = pieces.enumerated().map {
-            Queued(piece: $1, model: model, width: width, height: height, at: $0 + 1, of: pieces.count, key: key, erasures: erasures)
+    /// **A key to prepare**: its pieces, its key, its model and size.
+    package struct Planned {
+        package let pieces: [Piece]
+        package let key: String
+        package let model: String
+        package let width, height: Int
+        package init(pieces: [Piece], key: String, model: String, width: Int, height: Int) {
+            (self.pieces, self.key, self.model, self.width, self.height) = (pieces, key, model, width, height)
         }
-        failed.remove(key)
+    }
+
+    /// **Keys' pieces queued, key after key**: the form's in place of what its last left, the others after theirs.
+    package mutating func plan(_ keys: [Planned], background later: Bool) {
+        let all = keys.flatMap { k in
+            k.pieces.enumerated().map {
+                Queued(piece: $1, model: k.model, width: k.width, height: k.height, at: $0 + 1, of: k.pieces.count, key: k.key, erasures: erasures)
+            }
+        }
+        for k in keys { failed.remove(k.key) }
         if later { background += all } else { pending = all }
     }
 

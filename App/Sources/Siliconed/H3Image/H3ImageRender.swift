@@ -173,8 +173,11 @@ package enum H3ImageRender {
             let geometry = H3ImageSession.Geometry(latentHeight: 2 * height, latentWidth: 2 * width, text: ids.count,
                                                    references: grids.map { .init(height: $0.height, width: $0.width) },
                                                    pictures: presentation?.blocks ?? [])
-            // The references' tower is not prepared: it compiles as it loads, as H3's keyframes' and Qwen-Image 2.1's.
-            return try Qwen3Encoder(config: .miniMaxH3, path: inputs.text.map).prepare(tokens: ids.count)
+            // The references' tower on each picture's grid, the workaround's black among them: its click compiled it
+            // (`contournement-prepare-au-repos`, 04/12/2026: 4.9 MB written at the first click, the form at rest).
+            let towers = sides.map { H3ImageReferences.visionGrid(width: $0.width, height: $0.height) }
+            return try Qwen3VLVision.prepare(grids: towers, config: .thirtyTwoB, prefix: "visual.", map: inputs.text.map)
+                + Qwen3Encoder(config: .miniMaxH3, path: inputs.text.map).prepare(tokens: ids.count)
                 + (encoding.map { try MiniMaxH3VAEEncoder.prepare(path: $0.path, budget: MemoryBudget.machineCeiling()) } ?? [])
                 + MiniMaxH3Refiner.prepare(rows: ids.count, file: file, loras: inputs.loras, on: .h3Image)
                 + H3ImageSession.prepare(file: file, geometry: geometry, loras: inputs.loras, budget: MemoryBudget.machineCeiling())

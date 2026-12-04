@@ -136,25 +136,25 @@ final class EngineWorkerTests: XCTestCase {
             }
         }
         var q = queue()
-        q.plan(["text", "dit"], key: "a", model: "m", width: 64, height: 64, background: false)
-        q.plan(["text", "dit", "decoder"], key: "b", model: "m", width: 128, height: 128, background: true)
+        q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", width: 64, height: 64)], background: false)
+        q.plan([.init(pieces: ["text", "dit", "decoder"], key: "b", model: "m", width: 128, height: 128)], background: true)
         run(&q, gives: ["dit": ["dit-int8", "dit-f16"]])
         XCTAssertTrue(q.isReady("a"))
         XCTAssertTrue(q.isReady("b"))
 
         q = queue()
-        q.plan(["text", "dit"], key: "a", model: "m", width: 64, height: 64, background: false)
+        q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", width: 64, height: 64)], background: false)
         run(&q, failing: ["text"])
         XCTAssertFalse(q.isReady("a"))
-        q.plan(["text", "dit"], key: "a", model: "m", width: 64, height: 64, background: false)
+        q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", width: 64, height: 64)], background: false)
         run(&q)
         XCTAssertTrue(q.isReady("a"), "planned again, it runs whole")
 
         // The prompt changed while the first piece of the first ran.
         q = queue()
-        q.plan(["text", "dit", "decoder"], key: "a", model: "m", width: 64, height: 64, background: false)
+        q.plan([.init(pieces: ["text", "dit", "decoder"], key: "a", model: "m", width: 64, height: 64)], background: false)
         var (first, _, form) = try XCTUnwrap(q.take())
-        q.plan(["text 2", "dit"], key: "c", model: "m", width: 64, height: 64, background: false)
+        q.plan([.init(pieces: ["text 2", "dit"], key: "c", model: "m", width: 64, height: 64)], background: false)
         q.ended(first, form: form, more: [], failed: false)
         run(&q)
         XCTAssertFalse(q.isReady("a"))
@@ -162,17 +162,48 @@ final class EngineWorkerTests: XCTestCase {
 
         // An erasure while a key ran: its pieces before are gone.
         q = queue()
-        q.plan(["text", "dit"], key: "a", model: "m", width: 64, height: 64, background: true)
+        q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", width: 64, height: 64)], background: true)
         (first, _, form) = try XCTUnwrap(q.take())
         q.ended(first, form: form, more: [], failed: false)
         q.erase()
         run(&q)
         XCTAssertFalse(q.isReady("a"))
-        q.plan(["text", "dit"], key: "a", model: "m", width: 64, height: 64, background: true)
+        q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", width: 64, height: 64)], background: true)
         run(&q)
         XCTAssertTrue(q.isReady("a"))
         q.erase()
         XCTAssertFalse(q.isReady("a"))
+
+        // The form's renders, its own then its workaround's: queued in that order, each ready once its own pieces ran;
+        // the form's next preparation drops both.
+        q = queue()
+        q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", width: 64, height: 64),
+                .init(pieces: ["text w", "dit w"], key: "w", model: "m", width: 64, height: 64)], background: false)
+        var order: [String] = []
+        for _ in 0..<2 {
+            let (next, _, form) = try XCTUnwrap(q.take())
+            order.append(next.piece)
+            q.ended(next, form: form, more: [], failed: false)
+        }
+        XCTAssertEqual(order, ["text", "dit"])
+        XCTAssertTrue(q.isReady("a"))
+        XCTAssertFalse(q.isReady("w"))
+        q.plan([.init(pieces: ["text 2"], key: "b", model: "m", width: 64, height: 64)], background: false)
+        run(&q)
+        XCTAssertFalse(q.isReady("w"), "dropped by the form's next preparation")
+        XCTAssertTrue(q.isReady("b"))
+    }
+
+    /// **The form's renders, to prepare** (`Request.formRenders`): its own alone, or its own then the same with the
+    /// family's workaround, where the form offers it.
+    func testTheFormPreparesItsWorkaroundAfterItsOwn() {
+        let request = Request("a lighthouse", width: 64, height: 48)
+        XCTAssertEqual(request.formRenders(offeringWorkaround: false), [request])
+        let both = request.formRenders(offeringWorkaround: true)
+        XCTAssertEqual(both.map(\.workaround), [false, true])
+        var back = both[1]
+        back.workaround = false
+        XCTAssertEqual(back, request, "the workaround's render differs by its switch alone")
     }
 
     /// **A preparation's order** (`WorkerCall.prepare`): its request and its images as a render's, no seed, whether it
@@ -184,15 +215,19 @@ final class EngineWorkerTests: XCTestCase {
         let library = Library(root: URL(fileURLWithPath: "/tmp/models"), local: URL(fileURLWithPath: "/tmp/mac"))
         let (order, blobs) = RenderOrder.of(request, cells: [], model: "some-model", library: library, neuralEngine: true, firstBlob: 7)
         for background in [false, true] {
-            let (call, received) = try through(WorkerCall.prepare(id: 4, order, background: background), blobs: blobs, as: WorkerCall.self) {
-                if case .prepare(_, let o, _) = $0 { return o.blobs }
+            var workaround = Request("a lighthouse", width: 64, height: 48)
+            workaround.workaround = true
+            let (second, more) = RenderOrder.of(workaround, cells: [], model: "some-model", library: library, neuralEngine: true, firstBlob: 7 + UInt32(blobs.count))
+            let (call, received) = try through(WorkerCall.prepare(id: 4, [order, second], background: background), blobs: blobs + more, as: WorkerCall.self) {
+                if case .prepare(_, let o, _) = $0 { return o.flatMap(\.blobs) }
                 return []
             }
             guard case let .prepare(id, back, later) = call else { return XCTFail("\(call)") }
             XCTAssertEqual(id, 4)
             XCTAssertEqual(later, background)
-            XCTAssertEqual(back, order)
-            XCTAssertEqual(try back.request(received), request)
+            XCTAssertEqual(back, [order, second])
+            XCTAssertEqual(try back[0].request(received), request)
+            XCTAssertEqual(try back[1].request(received), workaround)
         }
         for told in [WorkerPreparation(model: "anima", width: 1024, height: 768, at: 12, of: 133, next: ["z-image", "krea2"]), nil] {
             let back = try WireJSON.decode(WorkerReply.self, from: WireJSON.encode(WorkerReply.preparing(told)))

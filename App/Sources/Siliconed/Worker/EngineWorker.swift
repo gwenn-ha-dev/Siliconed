@@ -125,11 +125,11 @@ package final class EngineWorker: @unchecked Sendable {
         return stream
     }
 
-    /// **What a render of `request` would compile, compiled ahead** (`WorkerCall.prepare`): the worker queues its
-    /// specializations — the form's in place of what its last left, first; `background` ones after — and runs them while
-    /// no call is in hand: a render asked meanwhile waits for the one under way at most. Nothing to wait for here: a
-    /// refusal is said on the standard error, and the render compiles what it needs as it loads it.
-    package func prepare(_ request: Request, model: String, library: Library, background: Bool = false) {
+    /// **What renders of `requests` would compile, compiled ahead** (`WorkerCall.prepare`): the worker queues their
+    /// specializations in their order — the form's in place of what its last left, first; `background` ones after — and
+    /// runs them while no call is in hand: a render asked meanwhile waits for the one under way at most. Nothing to wait
+    /// for here: a refusal is said on the standard error, and the render prepares its key before it computes.
+    package func prepare(_ requests: [Request], model: String, library: Library, background: Bool = false) {
         let id = register { reply, _ in
             if case .failed(_, let f) = reply {
                 FileHandle.standardError.write(Data("siliconed: \(model) not prepared: \(f.error)\n".utf8))
@@ -137,13 +137,18 @@ package final class EngineWorker: @unchecked Sendable {
         } stopped: { _ in }
         let neuralEngine = CoreAI.neuralEngine
         sending.async { [self] in
-            let first = lock.withLock { () -> UInt32 in
-                let f = lastBlob &+ 1
-                lastBlob &+= UInt32(1 + request.references.count)
-                return f
+            var orders: [RenderOrder] = [], blobs: [(UInt32, Data)] = []
+            for request in requests {
+                let first = lock.withLock { () -> UInt32 in
+                    let f = lastBlob &+ 1
+                    lastBlob &+= UInt32([request.image, request.lastImage].compactMap { $0 }.count + request.references.count)
+                    return f
+                }
+                let (order, b) = RenderOrder.of(request, cells: [], model: model, library: library, neuralEngine: neuralEngine, firstBlob: first)
+                orders.append(order)
+                blobs += b
             }
-            let (order, blobs) = RenderOrder.of(request, cells: [], model: model, library: library, neuralEngine: neuralEngine, firstBlob: first)
-            send(id, .prepare(id: id, order, background: background), blobs: blobs)
+            send(id, .prepare(id: id, orders, background: background), blobs: blobs)
         }
     }
 
