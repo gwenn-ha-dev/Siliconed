@@ -56,8 +56,7 @@ package enum H3ImageReferences {
     /// processor's `smart_resize` (`Qwen3VLImages.fitted`) — the grid `copies` then `Qwen3VLImages.pixels` give it.
     package static func visionGrid(width: Int, height: Int) -> (height: Int, width: Int) {
         let copy = bounded(width: width, height: height, visionBounds)
-        let fitted = Qwen3VLImages.smartResize(height: copy.height, width: copy.width, factor: Qwen3VLImages.patch * Qwen3VLImages.merge)
-        return Qwen3VLImages.grid(height: fitted.height, width: fitted.width)
+        return Qwen3VLImages.fittedGrid(height: copy.height, width: copy.width)
     }
 
     /// **`MiniMaxH3ImageEditResizeStep`'s two copies** of an upright picture.

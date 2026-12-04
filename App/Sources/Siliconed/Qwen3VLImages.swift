@@ -139,6 +139,12 @@ package enum Qwen3VLImages {
     /// The grid of patches of an image already at its size.
     package static func grid(height: Int, width: Int) -> (height: Int, width: Int) { (height / patch, width / patch) }
 
+    /// **The grid `pixels` gives an image of these sides**: the processor's resize (`smartResize`), then its patches.
+    package static func fittedGrid(height: Int, width: Int) -> (height: Int, width: Int) {
+        let fitted = smartResize(height: height, width: width, factor: patch * merge)
+        return grid(height: fitted.height, width: fitted.width)
+    }
+
     /// **The processor's resize**: `smart_resize`, the identity on multiples of 32, else torch's bicubic. What a text that
     /// reserves its slots ahead counts its grid on (`MiniMaxH3Text.presented`).
     package static func fitted(_ image: RGB8, factor: Int = patch * merge) -> RGB8 {

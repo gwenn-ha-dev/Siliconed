@@ -133,10 +133,12 @@ package enum QwenImage21Render {
                            : HostTensor([dit.loop.g.sequence.referenceRows, denoising.space.channels], floats: referenceTokens))
         }
 
-        /// An edit's vision tower is not prepared: it compiles as it loads, as any function the cache does not hold.
+        /// An edit's vision tower on each reference's grid, as `encode` gives it its pixels.
         func prepare(height: Int, width: Int) throws -> [Preparation] {
             let sequence = try QwenImage21DiT.Sequence(slots: Array(rows.dropFirst(dropped)), references: grids, height: height, width: width)
-            return try Qwen3Encoder(config: .qwenImage21, path: text.map).prepare(tokens: ids.count)
+            let towers = references.map { Qwen3VLImages.fittedGrid(height: $0.height, width: $0.width) }
+            return try Qwen3VLVision.prepare(grids: towers, map: text.map)
+                + Qwen3Encoder(config: .qwenImage21, path: text.map).prepare(tokens: ids.count)
                 + (encoding.map { e in try references.flatMap { try QwenImage21VAEEncoder.prepare(height: $0.height, width: $0.width, path: e.path) } } ?? [])
                 + QwenImage21Loop.prepare(map: denoising.map, sequence: sequence, loras: loras)
         }
