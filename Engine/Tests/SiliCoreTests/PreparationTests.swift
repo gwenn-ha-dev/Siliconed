@@ -8,7 +8,7 @@ import Testing
 @Suite struct PreparationOrder {
     @Test func aFormatThenTheANEThenTheRestInTheirOrder() {
         func specialization(_ name: String, _ unit: ComputeUnitKind?) -> Preparation {
-            .specialization(Functions.Specialization(URL(fileURLWithPath: "/functions/\(name)"), unit: unit))
+            .specialization(Functions.Specialization(URL(fileURLWithPath: "/functions/\(name)"), unit: unit, budget: 0))
         }
         let declaration = Block.Declaration("a block", rows: 16)
         let format = Preparation.format(Block.Format.Measurement(

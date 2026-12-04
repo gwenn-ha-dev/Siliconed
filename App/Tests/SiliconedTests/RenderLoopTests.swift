@@ -324,7 +324,7 @@ private struct LoopParts: RenderParts {
     func prepare(height: Int, width: Int) throws -> [Preparation] {
         XCTAssertEqual(RenderLoopTests.script.tokenized, 1, "prepared after its tokens")
         RenderLoopTests.script.prepared.append("part \(height)×\(width)")
-        return [.specialization(Functions.Specialization(URL(fileURLWithPath: "/part"), unit: .gpu))]
+        return [.specialization(Functions.Specialization(URL(fileURLWithPath: "/part"), unit: .gpu, budget: 0))]
     }
     var decoderPath: String { "" }
 }
@@ -357,7 +357,7 @@ private struct LoopDecoder: LatentDecoder {
     }
     static func prepare(path: String, latentHeight: Int, latentWidth: Int, budget: Int) throws -> [Preparation] {
         RenderLoopTests.script.prepared.append("decoder \(latentHeight)×\(latentWidth)")
-        return [.specialization(Functions.Specialization(URL(fileURLWithPath: "/decoder"), unit: .gpu))]
+        return [.specialization(Functions.Specialization(URL(fileURLWithPath: "/decoder"), unit: .gpu, budget: 0))]
     }
     func pixels(_ latent: [Float]) async throws -> [Float] {
         RenderLoopTests.script.decoded += 1
