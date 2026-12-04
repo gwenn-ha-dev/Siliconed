@@ -266,12 +266,33 @@ import Testing
     @Test func aCycleIsWeighedByItsCalls() {
         // The M1 Pro's fourth cycle (04/12/2026): 1.20 s of its start building forms, 4.11 of calls.
         let b = Block.Begun(at: 1_000_000_000, calls: 2_200_000_000, rows: 2048, unit: 512, trying: false, moved: nil, climbed: nil,
-                            first: false, refused: false)
+                            first: false, refused: false, compiled: false)
         #expect(abs(b.seconds(until: 6_310_000_000) - 4.11) < 1e-9)
         #expect(b.warm)
         let climbed = Block.Begun(at: 0, calls: 960_000_000, rows: 2048, unit: 512, trying: false, moved: nil, climbed: 0.4,
-                                  first: false, refused: false)
+                                  first: false, refused: false, compiled: false)
         #expect(abs(climbed.seconds(until: 6_240_000_000) - 5.28) < 1e-9 && !climbed.warm)
+    }
+
+    /// **What a move costs, before one was measured**: a cold cycle less the warm one after it, the same functions —
+    /// never the block's first against a cycle at another height —; a cold cycle whose loading compiled tells nothing.
+    @Test func theColdCostIsReadAtTheSameFunctions() {
+        func cost(_ cycles: [Block.Observed]) -> Double? {
+            var o = Block.Observation()
+            for c in cycles { o.observe(c) }
+            return o.cost
+        }
+        typealias O = Block.Observed
+        // The M1 Pro (04/12/2026): a first cycle at the opening's height, the calls climbed at the second, the third warm.
+        let climbed = cost([O(seconds: 24.16, warm: false, compiled: false), O(seconds: 22.47, warm: false, compiled: false),
+                            O(seconds: 21.96, warm: true, compiled: false)])
+        #expect(abs((climbed ?? 0) - 0.51) < 1e-9)
+        // No climb: the first cycle against the second.
+        #expect(abs((cost([O(seconds: 5.0, warm: false, compiled: false), O(seconds: 4.2, warm: true, compiled: false)]) ?? 0) - 0.8) < 1e-9)
+        #expect(cost([O(seconds: 9.0, warm: false, compiled: true), O(seconds: 4.2, warm: true, compiled: false)]) == nil)
+        // A climb that compiled.
+        #expect(cost([O(seconds: 5.0, warm: false, compiled: false), O(seconds: 9.0, warm: false, compiled: true),
+                      O(seconds: 4.2, warm: true, compiled: false)]) == nil)
     }
 
     /// **Forms weighed beside the cycles at another height are not the block's** (`weigh`): a climb begins them again,
@@ -288,6 +309,19 @@ import Testing
         #expect(Block.smoothing(nil, 1) == 1)
         let twice = Block.smoothing(Block.smoothing(1, 0), 0)
         #expect(abs(twice - 0.5) < 0.01)
+    }
+
+    /// **Calls are smoothed only at the same functions**: a cycle after a warm one at the same share smoothed into it; the
+    /// first warm cycle past a move or a climb taken as it is, nothing of the share left carried.
+    @Test func theSmoothingStartsOverAtEachMove() {
+        typealias T = Block.Timed
+        func cycle(_ ane: Double, _ beside: Double, rows: Int) -> [[T]] {
+            [[T(kind: .neural, step: "s", phase: 0, rows: rows, seconds: ane), T(kind: .past, step: "s", phase: 0, rows: 4096 - rows, seconds: beside)]]
+        }
+        let at1536 = cycle(6.0, 14.0, rows: 1536), at2560 = cycle(9.0, 6.0, rows: 2560)
+        #expect(Block.smoothed(at1536, at2560, continues: false)[0].map(\.seconds) == [9.0, 6.0])
+        let next = Block.smoothed(at2560, cycle(10.0, 7.0, rows: 2560), continues: true)
+        #expect(abs(next[0][0].seconds - 9.29) < 1e-9 && abs(next[0][1].seconds - 6.29) < 1e-9)
     }
 
     /// **The best share among those admitted**: one B refuses is never predicted, even the fastest.

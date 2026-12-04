@@ -180,16 +180,17 @@ extension Block {
         precondition(until == nil || form.steps.contains { $0.name == until }, "\(group): no step \(until!)")
         if group == declaration.cycle.first {
             let at = DispatchTime.now().uptimeNanoseconds
-            // The cycle before's calls' span (`Begun.seconds`), and whether it was warm.
-            let last = begun?.seconds(until: at), warm = begun?.warm ?? false
-            let first = begun == nil
+            // The cycle before, as the flight observes it (`Begun.observed`).
+            let last = begun?.observed(until: at)
+            let first = begun == nil, compilations = compilations
             let climbed = try await climb()
             var moved: Double?
-            if case .inFlight = share, units > 0 || zero != nil { moved = try await rebalance(last: last, warm: warm) }
+            if case .inFlight = share, units > 0 || zero != nil { moved = try await rebalance(last: last) }
             if case .inFlight = share, units > 0 { weigh() }
             cycled(until: at)
             begun = Begun(at: at, calls: DispatchTime.now().uptimeNanoseconds, rows: units * unit, unit: unit, trying: zero != nil,
-                          moved: moved, climbed: climbed, first: first, refused: zeroRefused)
+                          moved: moved, climbed: climbed, first: first, refused: zeroRefused,
+                          compiled: first ? stage.compiled : self.compilations > compilations)
             zeroRefused = false
         }
         let t0 = DispatchTime.now().uptimeNanoseconds
