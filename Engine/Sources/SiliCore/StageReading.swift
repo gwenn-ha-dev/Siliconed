@@ -10,12 +10,19 @@ extension Stage {
     /// functions written alike grows with what their calls hold, never faster, but where its kernels change with the
     /// shapes (`estimates(extents:)`).
     public struct Extent: Codable, Sendable, Equatable {
-        /// The digests of its kin's lines, sorted: the calls in flight, and what names each function apart from its
-        /// shapes. Nil in a file written before (one digest of every line): it bounds nothing and is bounded by nothing,
-        /// and the stage's next reading writes it again (`keep`).
-        public let lines: [String]?
-        public let elements: [String: Int]
-        public init(lines: [String], elements: [String: Int]) { (self.lines, self.elements) = (Array(Set(lines)).sorted(), elements) }
+        /// **Its kin's mark**: the digest of its elements' names, sorted. Two extents bound each other only under the
+        /// same; their elements kept without their names, which were 1.56 MB of the M5 Pro's 2.4 MB file (01/12/2026).
+        public let kin: String
+        /// The digests of its kin's lines, sorted: the calls in flight, and what names each function apart from its shapes.
+        public let lines: [String]
+        /// Its elements, in the order of their names sorted (`kin`).
+        public let values: [Int]
+        public init(lines: [String], elements: [String: Int]) {
+            let names = elements.keys.sorted()
+            kin = Block.digest(Data(names.joined(separator: "\n").utf8))
+            self.lines = Array(Set(lines)).sorted()
+            values = names.map { elements[$0]! }
+        }
 
         /// The kin of `lines` (what names the functions apart from their shapes, their ops among it: `Block.walk`),
         /// launched `inFlight` at a time. Not the engine that wrote them: a new binary that writes the same ops keeps its
@@ -26,16 +33,16 @@ extension Stage {
         }
 
         /// **How much more this holds than `read`**: of its arguments, the largest ratio of their elements — nil where
-        /// their arguments are not the same, or where `read` lacks one of its lines (the same calls in flight, each
+        /// their arguments are not the same (`kin`), or where `read` lacks one of its lines (the same calls in flight, each
         /// function's ops among `read`'s). A line of `read`'s more is a function more under one of these names, its
         /// elements in `read`'s: beside the ANE in the file's format, the GPU's call past the ANE's rows is built at none
         /// of them, with other ops than the calls beside it; a call a pass, which has none past them, is bounded by the
         /// calls of 2048 rows, never the reverse (03/12/2026: a transformer on codes at the share 1024 never climbed past 2048
         /// rows, nothing read bounding a call a pass).
         public func ratio(over read: Extent) -> Double? {
-            guard let lines, let theirs = read.lines, Set(lines).isSubset(of: theirs), Set(elements.keys) == Set(read.elements.keys),
-                  read.elements.values.allSatisfy({ $0 > 0 }) else { return nil }
-            return elements.map { Double($0.value) / Double(read.elements[$0.key]!) }.max() ?? 1
+            guard kin == read.kin, values.count == read.values.count, Set(lines).isSubset(of: read.lines),
+                  read.values.allSatisfy({ $0 > 0 }) else { return nil }
+            return zip(values, read.values).map { Double($0) / Double($1) }.max() ?? 1
         }
     }
 
@@ -101,7 +108,7 @@ extension Stage {
     /// their working memory. `extent`: what the new functions hold, kept beside their reading. `false`: nothing changed.
     public func rekey(_ key: String, expects: Int, extent: Extent? = nil) -> Bool {
         let (share, now, current) = read()
-        let reserve = measured.reserves?[key], extra = max(expects, 0)
+        let reserve = measured.reserve(key), extra = max(expects, 0)
         let old = lock.withLock { () -> (key: String, reading: Int, extent: Extent?)? in
             guard fits(share: share, now: now, current: current, extra: extra) else { return nil }
             let old = (readingKey, keyed, readingExtent)
@@ -112,8 +119,12 @@ extension Stage {
             return old
         }
         guard let old else { return false }
-        // The old key's reading, if its functions were called; the new key's needs calls of its own (`called`).
-        if called(again: true) { Self.keep(reading: old.reading, under: old.key, extent: old.extent, budget: plan.budget, first: !trailing) }
+        // The old key's reading, if its functions were called, kept at the stage's close (or the fuse's mark); the new
+        // key's needs calls of its own (`called`).
+        if called(again: true) {
+            let (budget, first) = (plan.budget, !trailing)
+            ThisMac.later { Self.keep(&$0, reading: old.reading, under: old.key, extent: old.extent, budget: budget, first: first) }
+        }
         opened(key)
         return true
     }
@@ -136,13 +147,11 @@ extension Stage {
 
     /// A reading kept at its largest, of a stage run under `budget` (`ThisMac.keep`: a mark −1 of this engine that holds
     /// under it kept as it is, another's or one taken under a smaller B replaced), and what its functions held beside it
-    /// (`ThisMac.extents`). `first` false (a stage planned on what trails, `Opening.trailing`): only over a reading kept.
-    static func keep(reading share: Int, under key: String, extent: Extent? = nil, budget: Int, first: Bool = true) {
-        try? ThisMac.update { m in
-            guard first || m.reading(key, budget: budget) != nil else { return }
-            m.keep(reading: share, under: key, budget: budget)
-            if let extent { m.extents = (m.extents ?? [:]).merging([key: extent]) { $1 } }
-        }
+    /// (`ThisMac.StageMeasure.extent`). `first` false (a stage planned on what trails, `Opening.trailing`): only over a
+    /// reading kept.
+    static func keep(_ m: inout ThisMac, reading share: Int, under key: String, extent: Extent?, budget: Int, first: Bool) {
+        guard first || m.reading(key, budget: budget, note: false) != nil else { return }
+        m.keep(reading: share, under: key, extent: extent, budget: budget)
     }
 
     /// The open stages' reading keys and names, by stage: what the fuse marks and says (`fused`).
@@ -159,7 +168,8 @@ extension Stage {
 
     /// **The fuse stopped the process** (`FootprintWatch`): the functions of the stage opened (or rekeyed) last marked −1
     /// on this system under the B it ran under, never taken again by this engine under a B no larger (`estimates`,
-    /// `ThisMac.fuse`), and named. Not every open stage's:
+    /// `ThisMac.fuse`), and named; what the process kept for its next write written with the mark (`ThisMac.later`: the
+    /// readings of the heights it climbed from). Not every open stage's:
     /// one opened before it held its place under B until it opened (a stage of bands its client holds idle until the
     /// process ends, `Bands`), and marking it
     /// would refuse it for good for another's fault.
@@ -244,9 +254,11 @@ extension Stage {
         forms.map { f in
             if let r = measured.reading(f.key, budget: budget) { return r == -1 ? .fused : .read(r) }
             guard let extent = f.extent else { return .unknown }
-            let bounds = (measured.extents ?? [:]).compactMap { key, read -> (bytes: Int, capped: Int)? in
-                guard let r = measured.reading(key), r >= 0, let ratio = extent.ratio(over: read) else { return nil }
-                return (Int((Double(r) * max(ratio, 1) * swing).rounded(.up)) + margin, ratio < 1 ? 1 : 0)
+            let bounds = measured.kin(of: extent).compactMap { kin -> (bytes: Int, capped: Int)? in
+                guard let ratio = extent.ratio(over: kin.extent) else { return nil }
+                // A reading a plan bounds from is read (`ThisMac.noted`).
+                ThisMac.note(.stage, kin.key)
+                return (Int((Double(kin.reading) * max(ratio, 1) * swing).rounded(.up)) + margin, ratio < 1 ? 1 : 0)
             }
             guard let least = bounds.min(by: { ($0.bytes, $0.capped) < ($1.bytes, $1.capped) }) else { return .unknown }
             return least.capped == 1 ? .capped(least.bytes) : .scaled(least.bytes)

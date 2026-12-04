@@ -97,8 +97,11 @@ public final class Block: @unchecked Sendable {
     /// **What the cycle under way executes**, by unit, added up as its calls are made (`Signature.flops`, counted once as
     /// each function was written): integers, no timing of their own; told with the cycle (`Stages.Cycle.flops`).
     var flops = Stages.Flops()
-    /// The last warm cycle's rates, kept on this Mac at the block's close (`keepMeasured`).
-    var warmRates: Stages.Rates?
+    /// **The share a move kept** (`move`), written with the stage's close (`keepMeasured`); nil, none since the
+    /// opening or the last judgment of the share of none (`zeroMeasured`, written at once).
+    var kept: ThisMac.Flight?
+    /// No share was kept for its key when it opened, none judged since: the share it runs at is kept at its close.
+    var keepsShare: Bool
     /// The mixed streams' first rows in the ANE's format (`convert`): beside a GPU in another format, what the last pass
     /// shared.
     var besideRows = 0
@@ -379,12 +382,12 @@ public final class Block: @unchecked Sendable {
     /// A hash's first 8 bytes in hexadecimal: what a key on this Mac names (`key`).
     static func digest(_ bytes: Data) -> String { Data(SHA256.hash(data: bytes)).prefix(8).map { String(format: "%02x", $0) }.joined() }
 
-    init(_ d: Declaration, stage: Stage, heights: [Height], height: Int, unit: Int, total: Int, units: Int, share: Share, rejudge: Bool = false, key: String,
+    init(_ d: Declaration, stage: Stage, heights: [Height], height: Int, unit: Int, total: Int, units: Int, share: Share, rejudge: Bool = false, keepsShare: Bool = false, key: String,
                  arithmetic: String, alone: Double?, shareable: Int, neuralRows: Set<String>, copies: Set<String>, named: Double,
                  signatures: [String: Signature], forms: [String: Form], fusions: [String: Fusion], groups: [String: Group], resolver: Resolver) {
         (declaration, self.stage, self.heights, self.height, self.unit, self.total, self.units, self.share) = (d, stage, heights, height, unit, total, units, share)
         (self.key, self.arithmetic, self.shareable, self.neuralRows) = (key, arithmetic, shareable, neuralRows)
-        (self.alone, self.rejudge) = (alone, rejudge)
+        (self.alone, self.rejudge, self.keepsShare) = (alone, rejudge, keepsShare)
         (self.copies, self.named, self.signatures, self.forms, self.groups, self.resolver) = (copies, named, signatures, forms, groups, resolver)
         self.fusions = fusions
         functions = stage.functions

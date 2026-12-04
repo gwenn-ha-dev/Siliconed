@@ -55,7 +55,7 @@ extension Runs {
         let budget = socle.p + Stage.keepClear + (64 << 20) + 5 * group / 2
         let plan = try Stage.plan(declaration(), files: [file], budget: budget, floor: floor)
         #expect(plan.kept.isEmpty && plan.depth == 2, "\(plan.line)")
-        print("stage run: " + plan.line + (ThisMac.current.reserves?[Stage.key(plan.declaration)].map { ", a reserve of \(Memory.mib($0))" } ?? ", no reserve read"))
+        print("stage run: " + plan.line + (ThisMac.current.reserve(Stage.key(plan.declaration)).map { ", a reserve of \(Memory.mib($0))" } ?? ", no reserve read"))
 
         let watch = FootprintWatch()
         watch.reset()
@@ -108,6 +108,6 @@ extension Runs {
         #expect(peak <= budget, "the peak \(Memory.mib(peak)), B \(Memory.mib(budget))")
         #expect(!kept.isEmpty)
         #expect(settled.within, "\(settled.line)")
-        #expect(ThisMac.current.reserves?[stage.key] != nil)
+        #expect(ThisMac.current.reserve(stage.key) != nil)
     }
 }

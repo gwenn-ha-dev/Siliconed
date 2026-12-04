@@ -131,7 +131,7 @@ import Testing
         let plan = try Stage.plan(d, files: [StagePlans.file], budget: budget, floor: StagePlans.floor, depth: 2)
         #expect(plan.kept.isEmpty && plan.depth == 2)
         var measured = ThisMac()
-        measured.reserves = reserve.map { [Stage.key(d): $0] }
+        if let reserve { measured.keep(reserve: reserve, under: Stage.key(d)) }
         let footprint = Footprint()
         let stage = try await Stage(device, plan: plan, files: [StagePlans.file], measured: measured) { footprint.bytes }
         defer { await stage.close() }
@@ -195,10 +195,7 @@ import Testing
                                          budget: 1 << 40) { BandPlans.plan(rows: 100, positions: $0).0 }
         #expect(BandStage.unread(c))
         let soberest = c.socles.last!.declaration
-        try ThisMac.update {
-            $0.readings = [Stage.key(soberest): 1 << 20]
-            $0.extents = [Stage.key(soberest): soberest.extent!]
-        }
+        try ThisMac.update { $0.keep(reading: 1 << 20, under: Stage.key(soberest), extent: soberest.extent!) }
         #expect(!BandStage.unread(c))
     }
 
@@ -206,10 +203,10 @@ import Testing
     /// (each reads, changes and writes under the file's lock).
     @Test func twoWritersAtOnceLoseNothing() throws {
         DispatchQueue.concurrentPerform(iterations: 2) { w in
-            for i in 0..<50 { try! ThisMac.update { $0.readings = ($0.readings ?? [:]).merging(["writer \(w) \(i)": i]) { $1 } } }
+            for i in 0..<50 { try! ThisMac.update { $0.keep(reading: i, under: "writer \(w) \(i)") } }
         }
-        let shares = ThisMac.current.readings ?? [:]
-        let lost = (0..<100).filter { shares["writer \($0 / 50) \($0 % 50)"] != $0 % 50 }
+        let m = ThisMac.current
+        let lost = (0..<100).filter { m.reading("writer \($0 / 50) \($0 % 50)", note: false) != $0 % 50 }
         #expect(lost.isEmpty, "\(lost.count) of 100 lost")
     }
 
@@ -217,18 +214,44 @@ import Testing
     /// wrote in its place (renamed in, as `update` writes) is read at once; a file gone reads as nothing kept.
     @Test func theFileKeptParsedIsTheOneOnDisk() throws {
         func kept(_ rows: Int) -> ThisMac.Flight { ThisMac.Flight(rows: rows, cut: nil) }
-        try ThisMac.update { $0.flights = ["block": kept(1024)] }
-        #expect(ThisMac.current.flights == ["block": kept(1024)])
-        // Another process's write: the same system's entry, another share, the file replaced.
+        func rows() -> [String: Int] { ThisMac.current.blocks.mapValues(\.rows) }
+        try ThisMac.update { $0.keep(flight: kept(1024), under: "block") }
+        #expect(rows() == ["block": 1024])
+        // Another process's write: another share, the file replaced.
         let url = ThisMac.file!
-        var other = try JSONDecoder().decode([String: ThisMac].self, from: Data(contentsOf: url))
-        other[ThisMac.system]?.flights = ["block": kept(512)]
-        try JSONEncoder().encode(other).write(to: url, options: .atomic)
-        #expect(ThisMac.current.flights == ["block": kept(512)])
-        try ThisMac.update { $0.flights = ($0.flights ?? [:]).merging(["other": kept(0)]) { $1 } }
-        #expect(ThisMac.current.flights == ["block": kept(512), "other": kept(0)])
+        var other = try ThisMac.from(Data(contentsOf: url))
+        other.keep(flight: kept(512), under: "block")
+        try ThisMac.encoded(other).write(to: url, options: .atomic)
+        #expect(rows() == ["block": 512])
+        try ThisMac.update { $0.keep(flight: kept(0), under: "other") }
+        #expect(rows() == ["block": 512, "other": 0])
         try FileManager.default.removeItem(at: url)
-        #expect(ThisMac.current.flights == nil)
+        #expect(rows().isEmpty)
+    }
+
+    /// **A read writes nothing; the next write dates it**: a key a plan read takes the day at the process's next write,
+    /// a key no plan read stays undated, and a write that changes nothing writes no file.
+    @Test func aKeyReadIsDatedAtTheNextWrite() throws {
+        try ThisMac.update { $0.keep(reading: 1 << 20, under: "stage dated"); $0.keep(reading: 1 << 20, under: "stage undated") }
+        let written = try FileManager.default.attributesOfItem(atPath: ThisMac.url.path)[.modificationDate] as? Date
+        try ThisMac.update { _ in }
+        #expect(try FileManager.default.attributesOfItem(atPath: ThisMac.url.path)[.modificationDate] as? Date == written, "nothing changed, nothing written")
+        #expect(ThisMac.current.reading("stage dated") == 1 << 20)
+        #expect(try ThisMac.from(Data(contentsOf: ThisMac.url)).stages["stage dated"]?.read == nil, "a read writes nothing")
+        ThisMac.flush()
+        let file = try ThisMac.from(Data(contentsOf: ThisMac.url))
+        #expect(file.stages["stage dated"]?.read == ThisMac.day() && file.stages["stage undated"]?.read == nil)
+    }
+
+    /// **What waits for the next write** (`ThisMac.later`: a climb's reading, a block's measures): seen in the process at
+    /// once, on disk at the next write.
+    @Test func whatWaitsIsSeenAndWrittenNext() throws {
+        ThisMac.later { $0.keep(reading: 5 << 20, under: "stage later") }
+        #expect(ThisMac.current.reading("stage later", note: false) == 5 << 20)
+        #expect((try? ThisMac.from(Data(contentsOf: ThisMac.url)))?.stages["stage later"] == nil)
+        try ThisMac.update { $0.keep(reading: 6 << 20, under: "stage now") }
+        let file = try ThisMac.from(Data(contentsOf: ThisMac.url))
+        #expect(file.reading("stage later", note: false) == 5 << 20 && file.reading("stage now", note: false) == 6 << 20)
     }
 
     /// **A stage closed with no call keeps no reading** (a render cancelled while its functions load, a refusal past
@@ -247,7 +270,7 @@ import Testing
         #expect(stage.rekey("never called, climbed", expects: 0))
         await stage.close()
         #expect(ThisMac.current.reading(Stage.key(d)) == nil && ThisMac.current.reading("never called, climbed") == nil)
-        #expect(ThisMac.current.reserves?[Stage.key(d)] == nil)
+        #expect(ThisMac.current.reserve(Stage.key(d)) == nil)
     }
 
     /// **A stage called keeps its reading**, its key's from its opening to a climb; the climb's key, its functions never
@@ -290,7 +313,7 @@ import Testing
         }
         try await run(share: 10 << 20)
         #expect(ThisMac.current.reading(Stage.key(d)) == nil)
-        try ThisMac.update { $0.readings = ($0.readings ?? [:]).merging([Stage.key(d): 8 << 20]) { $1 } }
+        try ThisMac.update { $0.keep(reading: 8 << 20, under: Stage.key(d)) }
         try await run(share: 10 << 20)
         #expect(ThisMac.current.reading(Stage.key(d)) == 10 << 20)
         try await run(share: 6 << 20)
@@ -305,21 +328,31 @@ import Testing
         let socle = try Stage.socle(d, files: [StagePlans.file], budget: 1 << 40)
         let (now, rested) = (try socle.on(floor: StagePlans.floor + (300 << 20)), try socle.on(floor: StagePlans.floor))
         let other = try Stage.plan(StagePlans.declaration("taller"), files: [StagePlans.file], budget: 1 << 40, floor: StagePlans.floor)
-        var read = ThisMac(), fused = ThisMac()
-        read.readings = [Stage.key(d): 10 << 20]
-        (fused.readings, fused.fusedBy) = ([Stage.key(d): -1], [Stage.key(d): ThisMac.engine])
+        let (read, fused) = (ThisMac.written([Stage.key(d): 10 << 20]), ThisMac.written([Stage.key(d): -1]))
         #expect(!Stage.waits(now: now, rested: rested, measured: read))
         #expect(Stage.waits(now: now, rested: other, measured: read))
         #expect(Stage.waits(now: now, rested: rested, measured: ThisMac()))
         #expect(Stage.waits(now: now, rested: rested, measured: fused))
     }
 
-    @Test func whatThisMacMeasuredIsKeptBySystem() throws {
-        try ThisMac.update { $0.capacities = ["codes": .init(ratio: 0.37)]; $0.readings = ["stage f": 42] }
-        #expect(ThisMac.current.capacities?["codes"] == ThisMac.Capacity(ratio: 0.37))
-        #expect(ThisMac.current.readings?["stage f"] == 42)
+    /// **One system, one format**: the file says both; a file of another system or format (or written before, by
+    /// system) is no measure, and the first write replaces it.
+    @Test func whatThisMacMeasuredIsKeptUnderOneSystem() throws {
+        try ThisMac.update { $0.capacities = ["codes": .init(ratio: 0.37)]; $0.keep(reading: 42, under: "stage f") }
+        #expect(ThisMac.current.capacities["codes"] == ThisMac.Capacity(ratio: 0.37))
+        #expect(ThisMac.current.reading("stage f") == 42)
         let all = try JSONSerialization.jsonObject(with: Data(contentsOf: ThisMac.url)) as? [String: Any]
-        #expect(all?.keys.sorted() == [ThisMac.system])
+        #expect(all?["system"] as? String == ThisMac.system && all?["version"] as? Int == ThisMac.version)
+
+        let other = String(decoding: try Data(contentsOf: ThisMac.url), as: UTF8.self).replacingOccurrences(of: ThisMac.system, with: "another Mac")
+        try Data(other.utf8).write(to: ThisMac.url, options: .atomic)
+        #expect(ThisMac.current.reading("stage f") == nil && ThisMac.current.capacities.isEmpty, "another system's is no measure")
+        let before = #"{"\#(ThisMac.system)": {"readings": {"stage f": 42}}}"#
+        try Data(before.utf8).write(to: ThisMac.url, options: .atomic)
+        #expect(ThisMac.current.reading("stage f") == nil, "a file of the format before is no measure")
+        try ThisMac.update { $0.keep(reading: 7, under: "stage g") }
+        let replaced = try ThisMac.from(Data(contentsOf: ThisMac.url))
+        #expect(replaced.stages.keys.sorted() == ["stage g"] && replaced.system == ThisMac.system)
     }
 }
 
@@ -330,11 +363,7 @@ import Testing
     static let forms = [("tall", 4096), ("mid", 2048), ("low", 1024)].map { (key: $0.0, extent: Optional(extent($0.1))) }
     /// The readings, each −1 this engine's mark, each read beside its extent.
     static func measured(_ readings: [String: Int]) -> ThisMac {
-        var m = ThisMac()
-        m.readings = readings
-        m.extents = Dictionary(uniqueKeysWithValues: forms.filter { readings[$0.key] != nil }.map { ($0.key, $0.extent!) })
-        m.fusedBy = readings.filter { $0.value == -1 }.mapValues { _ in ThisMac.engine }
-        return m
+        .written(readings, extents: Dictionary(uniqueKeysWithValues: forms.map { ($0.key, $0.extent!) }))
     }
     /// A reading times its ratio, by the swing, the margin beside.
     static func bound(_ bytes: Int) -> Int { StageExtents.bound(bytes) }
@@ -384,8 +413,7 @@ import Testing
     /// The readings of `forms` beside one of their kin at another size (`other`, calls of `rows` rows' elements).
     static func measured(_ readings: [String: Int], other: (bytes: Int, rows: Int)) -> ThisMac {
         var m = measured(readings)
-        m.readings = (m.readings ?? [:]).merging(["other size": other.bytes]) { $1 }
-        m.extents = (m.extents ?? [:]).merging(["other size": extent(other.rows)]) { $1 }
+        m.keep(reading: other.bytes, under: "other size", extent: extent(other.rows))
         return m
     }
 
@@ -428,12 +456,12 @@ import Testing
         #expect(try Stage.choose(try Self.plans(1 << 40), e) == 1)
     }
 
-    /// **A mark another engine took is no reading** (decided 21/11/2026): the form tried once more, as never read — the
-    /// mark of a file written before any engine was named alike. Fused again, the mark is this engine's, and holds;
+    /// **A mark another engine took is no reading** (decided 21/11/2026): the form tried once more, as never read. Fused again, the mark is this engine's, and holds;
     /// read, the reading replaces it.
     @Test func anotherEnginesMarkIsTriedOnceMore() throws {
         var m = Self.measured(["tall": -1, "mid": -1, "low": 100 << 20])
-        m.fusedBy = ["tall": "another engine"]
+        m.fuse("tall", engine: "another engine")
+        m.fuse("mid", engine: "another engine")
         let e = Stage.estimates(extents: Self.forms, measured: m)
         #expect(e == [.scaled(Self.bound(400 << 20)), .scaled(Self.bound(200 << 20)), .read(100 << 20)])
         #expect(try Stage.choose(try Self.plans(1 << 40), e) == 0)
@@ -444,10 +472,10 @@ import Testing
         #expect(m.reading("tall") == -1, "this engine's mark outlives a reading")
 
         m.keep(reading: 300 << 20, under: "mid")
-        #expect(m.reading("mid") == 300 << 20 && m.fusedBy?["mid"] == nil)
+        #expect(m.reading("mid") == 300 << 20 && m.stages["mid"]?.engine == nil)
         m.fuse("tall", engine: "an older engine")
         m.keep(reading: 500 << 20, under: "tall")
-        #expect(m.reading("tall") == 500 << 20 && m.fusedBy?["tall"] == nil)
+        #expect(m.reading("tall") == 500 << 20 && m.stages["tall"]?.engine == nil)
     }
 
     /// **A mark holds under the B it was taken under, not a larger one** (decided 22/11/2026): the one thing kept that
@@ -457,7 +485,7 @@ import Testing
     @Test func aMarkHoldsUnderTheBItWasTakenUnder() throws {
         var m = Self.measured(["low": 100 << 20])
         m.fuse("tall", budget: 8 << 30)
-        #expect(m.fusedUnder?["tall"] == 8 << 30)
+        #expect(m.stages["tall"]?.under == 8 << 30)
         #expect(Stage.estimates(extents: Self.forms, measured: m, budget: 8 << 30)[0] == .fused)
         #expect(Stage.estimates(extents: Self.forms, measured: m, budget: 6 << 30)[0] == .fused)
         #expect(Stage.estimates(extents: Self.forms, measured: m)[0] == .fused, "no B: the mark holds")
@@ -466,7 +494,7 @@ import Testing
         m.keep(reading: 50 << 20, under: "tall", budget: 8 << 30)
         #expect(m.reading("tall") == -1, "under the same B, the mark outlives a reading")
         m.keep(reading: 500 << 20, under: "tall", budget: 12 << 30)
-        #expect(m.reading("tall") == 500 << 20 && m.fusedBy?["tall"] == nil && m.fusedUnder?["tall"] == nil)
+        #expect(m.reading("tall") == 500 << 20 && m.stages["tall"]?.engine == nil && m.stages["tall"]?.under == nil)
 
         m.fuse("mid")
         #expect(m.reading("mid", budget: 1 << 40) == -1, "a mark with no B holds under any")
@@ -525,11 +553,7 @@ import Testing
     /// A reading times its ratio, by the swing, the margin beside.
     static func bound(_ bytes: Int) -> Int { Int((Double(bytes) * Stage.swing).rounded(.up)) + Stage.margin }
     static func measured(_ read: [String: (reading: Int, extent: Stage.Extent)]) -> ThisMac {
-        var m = ThisMac()
-        m.readings = read.mapValues(\.reading)
-        m.extents = read.mapValues(\.extent)
-        m.fusedBy = read.filter { $0.value.reading == -1 }.mapValues { _ in ThisMac.engine }
-        return m
+        .written(read.mapValues(\.reading), extents: read.mapValues(\.extent))
     }
 
     /// Its own reading first; never read, the reading of its kin times its largest ratio of elements, by the swing, the margin beside.
@@ -589,13 +613,6 @@ import Testing
         #expect(flown.ratio(over: twice) == nil && twice.ratio(over: flown) == nil)
     }
 
-    /// An extent kept before its lines (one digest of every line, `kin`) decodes, bounds nothing and is bounded by nothing:
-    /// the file's other readings stay.
-    @Test func anExtentWrittenBeforeBoundsNothing() throws {
-        let old = try JSONDecoder().decode(Stage.Extent.self, from: Data(#"{"kin":"kin 0123","elements":{"f#0 x":1000}}"#.utf8))
-        let new = Stage.Extent(["f"], inFlight: 1, elements: ["f#0 x": 1000])
-        #expect(old.lines == nil && new.ratio(over: old) == nil && old.ratio(over: new) == nil)
-    }
 }
 
 /// **A stage opened beside the one that runs** (`Stage.beside`, `Ahead`, `planned`), on a simulated footprint: the one
@@ -613,7 +630,7 @@ import Testing
         d.once = ["first", "g0", "g1", "g2", "g3"]
         let plan = try Stage.plan(d, files: [StagePlans.file], budget: 1 << 40, floor: StagePlans.floor)
         var measured = ThisMac()
-        if read { measured.readings = [Stage.key(d): reading] }
+        if read { measured.keep(reading: reading, under: Stage.key(d)) }
         let footprint = StageSignals.Footprint()
         footprint.base = StagePlans.floor
         let stage = try await Stage(device, plan: plan, files: [StagePlans.file], measured: measured) { footprint.bytes }
@@ -628,7 +645,7 @@ import Testing
         d.functions = [:]
         d.inFlight = inFlight
         var measured = ThisMac()
-        if read { measured.readings = [Stage.key(d): 4 << 20] }
+        if read { measured.keep(reading: 4 << 20, under: Stage.key(d)) }
         return (try Stage.socle(d, files: [StagePlans.file], budget: 1 << 40), measured)
     }
 

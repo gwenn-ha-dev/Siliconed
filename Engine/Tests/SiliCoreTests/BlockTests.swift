@@ -41,7 +41,7 @@ import Testing
     /// hand: the file's, whatever this Mac measured.
     @Test func aFormatIsTheFasterOnThisMac() async throws {
         var mac = ThisMac()
-        mac.formats = ["any": 1.8]
+        mac.keep(ratio: 1.8, under: "any")
         #expect(try await Block.Format.measured(file: Self.declaration, f16: Self.declaration, files: [], budget: 0, mac: mac) == .file)
         #expect(Block.Format.chosen(ratio: nil) == .file)
         #expect(Block.Format.chosen(ratio: 0.95) == .file && Block.Format.chosen(ratio: 1) == .file)
@@ -238,17 +238,6 @@ import Testing
         #expect(Block.count(rows: 4096, of: 512, shareable: 4096) == 7)
     }
 
-    /// The entries of the rules before (`units`, `neuralUnits`: a unit by key; `capacities`' `unit`: a unit by
-    /// arithmetic, tried; `paces`; `zeros`: a block's share of none, timed by key; `flight`: a share kept without the
-    /// height it was judged at) are no decision: the unit is the arithmetic's (`neuralUnit`), the share of none is
-    /// predicted from κ, measured once by arithmetic, and a share kept carries its height (`flights`).
-    @Test func anOldEntryDecidesNothing() throws {
-        let old = #"{"units": {"block k": 256}, "neuralUnits": {"block k": 512}, "paces": {"pace p": 1.5}, "zeros": {"block k": 5.6}, "flight": {"block k": 1024}, "readings": {"stage s": 7}}"#
-        let m = try JSONDecoder().decode(ThisMac.self, from: Data(old.utf8))
-        #expect(m.capacities == nil && m.flights == nil && m.readings == ["stage s": 7])
-        let tried = #"{"capacities": {"codes": {"unit": 1024, "ratio": 0.37}}}"#
-        #expect(try JSONDecoder().decode(ThisMac.self, from: Data(tried.utf8)).capacities == ["codes": ThisMac.Capacity(ratio: 0.37)])
-    }
 
     /// **A share kept at another height is judged again**, the share of none measured whatever predicted; a share of
     /// none kept is not (calls of another height cost the GPU alone more where they are shorter), nor a share kept at
@@ -514,7 +503,8 @@ import Testing
         // own constants (the SiLU's), a few elements more.
         #expect(two.ratio(over: one)! >= 1.5 && two.ratio(over: one)! < 1.001 * 1.5 && pass.ratio(over: one) == 2)
         #expect(one.ratio(over: pass)! > 0.5 && one.ratio(over: pass)! < 1)
-        #expect(one.elements["f.s results"]! > 2048 * 16 && one.elements["f.s largest"] == 2048 * 16)
+        // In the names' order: "f.s largest", then "f.s results".
+        #expect(one.values.count == 2 && one.values[1] > 2048 * 16 && one.values[0] == 2048 * 16)
     }
 
     /// Other ops are another kin: no reading of one bounds the other.
@@ -529,11 +519,10 @@ import Testing
     @Test func tallerCallsBesideTheANEAreBoundedByShorter() throws {
         let short = try Block.extent(["f.s~ane1024.4096-2048": Self.step(2048), "f.s~ane0.4096-2048": Self.step(2048, silu: false)], inFlight: 1)
         let pass = try Block.extent(["f.s~ane1024.4096-4096": Self.step(4096)], inFlight: 1)
-        #expect(Set(pass.elements.keys) == Set(short.elements.keys) && pass.lines != short.lines)
+        #expect(pass.kin == short.kin && pass.lines != short.lines)
         #expect(pass.ratio(over: short) != nil && short.ratio(over: pass) == nil)
         var m = ThisMac()
-        m.readings = ["short": 100 << 20]
-        m.extents = ["short": short]
+        m.keep(reading: 100 << 20, under: "short", extent: short)
         guard case .scaled = Stage.estimates(extents: [("pass", pass)], measured: m)[0] else { Issue.record("a call a pass unbounded"); return }
     }
 }

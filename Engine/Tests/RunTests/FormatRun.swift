@@ -52,16 +52,16 @@ extension Runs {
         }
 
         let first = try await prepared()
-        let ratio = try #require(ThisMac.current.formats?[key], "a ratio kept under the block's key")
+        let ratio = try #require(ThisMac.current.ratio(key), "a ratio kept under the block's key")
         print(String(format: "the ratio f16 / the file's format: %.3f, %@ prepared (%d pieces)", ratio,
                      Block.Format.chosen(ratio: ratio).description, first.pieces.count))
         #expect(ratio > 0)
         #expect(first.ane == (Block.Format.chosen(ratio: ratio) == .f16), "the ANE's functions prepared in f16 alone")
 
         for kept in [7.0, 0.5] {
-            try ThisMac.update { $0.formats = [key: kept] }
+            try ThisMac.update { $0.keep(ratio: kept, under: key) }
             let again = try await prepared()
-            #expect(ThisMac.current.formats?[key] == kept, "a ratio kept is not measured again")
+            #expect(ThisMac.current.ratio(key) == kept, "a ratio kept is not measured again")
             #expect(again.ane == (kept > 1), "\(kept): its format alone prepared")
         }
     }

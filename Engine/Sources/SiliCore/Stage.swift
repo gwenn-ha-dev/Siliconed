@@ -116,7 +116,7 @@ public final class Stage: @unchecked Sendable {
         key = Self.key(plan.declaration)
         readingKey = key
         readingExtent = plan.declaration.extent
-        reserve = measured.reserves?[key]
+        reserve = measured.reserve(key)
         before = footprint()
         rest = min(Memory.footprint(), opening.beside?.running.stage?.rest ?? .max)
         frozen = opening.beside != nil
@@ -274,26 +274,26 @@ public final class Stage: @unchecked Sendable {
     }
 
     /// **What this stage read, kept on this Mac**, at its largest: the share read since its key, the reading of the
-    /// functions it names (`ThisMac.readings`); what Core AI's share grew past the first signal, the reserve of its
-    /// functions (`ThisMac.reserves`) — not past a climb: a reserve counts from a stage's first signal on its functions,
-    /// where a stage opened on them gives it (20/11: read past a climb from a signal of the main pass, 31 MiB; opened on
-    /// the same functions, the first signal in a pass of keys before it, the share grew 194 MiB past the margin and the
-    /// fuse stopped a run at B = 10). At the close or the stage let go, and wherever its client knows every function was
-    /// called (`Bands`, a pass done: a client may hold its stage until the process ends). A stage none of whose functions
-    /// was called since its opening or its last climb keeps nothing (`called`).
+    /// functions it names (`ThisMac.StageMeasure.reading`); what Core AI's share grew past the first signal, the reserve
+    /// of its functions (`ThisMac.StageMeasure.reserve`) — not past a climb: a reserve counts from a stage's first signal
+    /// on its functions, where a stage opened on them gives it (20/11: read past a climb from a signal of the main pass,
+    /// 31 MiB; opened on the same functions, the first signal in a pass of keys before it, the share grew 194 MiB past the
+    /// margin and the fuse stopped a run at B = 10). At the close or the stage let go, and wherever its client knows every
+    /// function was called (`Bands`, a pass done: a client may hold its stage until the process ends). One write, with
+    /// what the process kept for it (`ThisMac.later`: the heights it climbed from, the block's measures) — a close wrote
+    /// the whole file twice, and a run of a few stages ten times. A stage none of whose functions was called since its opening or its
+    /// last climb keeps nothing of its own (`called`).
     public func keep() {
-        guard called() else { return }
+        guard called() else { ThisMac.flush(); return }
         // Frozen (`beside`), the share as it froze: past it, the footprint holds the stage beside.
         let share = lock.withLock { frozenShare } ?? read().share
-        let (keyed, readingKey, extent, first, climbed) = lock.withLock { (self.keyed, self.readingKey, self.readingExtent, self.first, self.climbed != nil) }
-        Self.keep(reading: keyed, under: readingKey, extent: extent, budget: plan.budget, first: !trailing)
-        if let first, !climbed {
-            let reading = max(share - first, 0), key = readingKey, trailing = trailing
+        let (keyed, key, extent, first, climbed) = lock.withLock { (self.keyed, self.readingKey, self.readingExtent, self.first, self.climbed != nil) }
+        let (budget, trailing) = (plan.budget, trailing)
+        let reserve = climbed ? nil : first.map { max(share - $0, 0) }
+        try? ThisMac.update { m in
+            Self.keep(&m, reading: keyed, under: key, extent: extent, budget: budget, first: !trailing)
             // A growth read while what trails left comes out short by it: over one kept, at its largest, it does nothing.
-            try? ThisMac.update { m in
-                guard !trailing || m.reserves?[key] != nil else { return }
-                m.reserves = (m.reserves ?? [:]).merging([key: reading]) { max($0, $1) }
-            }
+            if let reserve, !trailing || m.reserve(key, note: false) != nil { m.keep(reserve: reserve, under: key) }
         }
     }
 

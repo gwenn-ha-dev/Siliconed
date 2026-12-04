@@ -102,15 +102,6 @@ public enum Stages {
     public struct Rates: Codable, Sendable, Equatable {
         public let block: Double
         public let ane, gpu: Double?
-
-        /// Whether `other` moved by 1 % or more from these, any of the three.
-        func moved(_ other: Rates) -> Bool {
-            func far(_ a: Double?, _ b: Double?) -> Bool {
-                guard let a, let b else { return (a == nil) != (b == nil) }
-                return abs(a - b) >= 0.01 * max(abs(a), abs(b))
-            }
-            return far(block, other.block) || far(ane, other.ane) || far(gpu, other.gpu)
-        }
     }
 
     /// **A cycle's calls, their seconds summed**: the ANE's; the GPU's beside them (past the ANE's rows); the GPU's

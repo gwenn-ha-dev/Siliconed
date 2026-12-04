@@ -302,8 +302,8 @@ extension Block {
     /// faster than that prediction: not against the share left alone — a first opening starts at half, far from where
     /// the units finish together, and its share of none won there and stayed, its cycles no longer timed (a transformer of
     /// 13 billion weights in f16 on the M5 Pro, 25/11/2026: 5.40 s at 0 against 7.63 at 2048, kept, where 1024 rows took
-    /// 4.82). Kept for the next openings where it is the fastest (`flights`). The rows to go to where that pays its move
-    /// over the cycles left (`pays`); nil: it stays at 0.
+    /// 4.82). Kept for the next openings where it is the fastest (`ThisMac.blocks`), written at once: a judgment waits for
+    /// no close. The rows to go to where that pays its move over the cycles left (`pays`); nil: it stays at 0.
     func zeroMeasured(at zero: Double, share rows: Int, _ seconds: Double) -> Int? {
         self.zero = nil
         let measured = smoothedAt.flatMap { Self.aloneRate(smoothed, measured: $0, zero: zero) }
@@ -312,14 +312,11 @@ extension Block {
                                                       admitted: admitted ?? [], alone: alone ?? 1) } ?? (seconds: seconds, rows: rows)
         let (blockKey, arithmetic, wins) = (key, arithmetic, zero <= target.seconds)
         // Judged at this height, none or the share left: a move back from none keeps its own (`move`).
-        let kept = ThisMac.Flight(rows: wins ? 0 : rows, cut: cut)
+        let judged = ThisMac.Flight(rows: wins ? 0 : rows, cut: cut)
+        (kept, keepsShare) = (nil, false)
         try? ThisMac.update {
-            if let measured {
-                var c = $0.capacities?[arithmetic] ?? ThisMac.Capacity()
-                c.alone = Self.smoothing(c.alone, measured)
-                $0.capacities = ($0.capacities ?? [:]).merging([arithmetic: c]) { $1 }
-            }
-            $0.flights = ($0.flights ?? [:]).merging([blockKey: kept]) { $1 }
+            if let measured { $0.capacities[arithmetic, default: ThisMac.Capacity()].alone = Self.smoothing($0.capacities[arithmetic]?.alone, measured) }
+            $0.keep(flight: judged, under: blockKey)
         }
         return wins || !pays(zero - target.seconds) ? nil : target.rows
     }
@@ -352,7 +349,7 @@ extension Block {
     /// **The ANE's share moved to `n` units**, if what the move loads holds under B: the functions it loads, their
     /// estimate — their reading on this Mac, or a bound from the share now (`shared`) —,
     /// holding under B beside what is kept (`Stage.rekey`); a set the fuse stopped or with no bound never taken. Its rows
-    /// kept on this Mac. The seconds the loading took; nil, nothing moved.
+    /// kept on this Mac at the block's close (`kept`). The seconds the loading took; nil, nothing moved.
     func move(units n: Int, keep: Bool = true) async throws -> Double? {
         let rows = n * unit, moving = try form(units: n, cut: cut), share = max(stage.observe(), 0)
         guard let estimate = shared([(n, moving)], share: share)[0].bytes,
@@ -367,15 +364,12 @@ extension Block {
         // A load that compiled says what a compilation costs, not a move.
         if !compiled { cost = Self.smoothing(cost, loaded) }
         told()
-        let blockKey = key
-        let kept = ThisMac.Flight(rows: rows, cut: cut)
-        if keep { try? ThisMac.update { $0.flights = ($0.flights ?? [:]).merging([blockKey: kept]) { $1 } } }
+        if keep { kept = ThisMac.Flight(rows: rows, cut: cut) }
         return loaded
     }
 
     /// **The cycle begun last, told done at `end`** (`Stages.Event.cycle`): at the next cycle's first group, or at the
-    /// block's close. Its rates noted where it ran warm at the share kept — nothing loaded at its start, not the first, not
-    /// the share of none's —: kept on this Mac at the block's close (`keepMeasured`), no file written in flight.
+    /// block's close.
     func cycled(until end: UInt64) {
         defer { lastCalls = nil; flops = Stages.Flops() }
         if traced { told(until: end) }
@@ -385,9 +379,6 @@ extension Block {
                                  trying: b.trying, seconds: Double(end &- b.at) * 1e-9, end: end, moved: b.moved, climbed: b.climbed,
                                  calls: lastCalls, refused: b.refused, flops: flops)
         Stages.tell(.cycle(cycle))
-        // The last cycle beside the ANE has no calls timed (`rebalance` times them at the next cycle's start): the one before kept.
-        guard b.moved == nil, b.climbed == nil, !b.first, !b.trying, b.rows == 0 || lastCalls != nil else { return }
-        if !key.isEmpty { warmRates = cycle.rates }
     }
 
     /// **The trace's calls told** (`Stages.Trace.calls`): those recorded since the cycle under way began and the copies
@@ -432,22 +423,20 @@ extension Block {
         Stages.tell(.traced(.calls(stage: stage.plan.declaration.name, cycle: run.cycle, Stages.occupancy(calls, start: start, end: stop))))
     }
 
-    /// **What the block measured, kept on this Mac** at its close, once a block: its last warm cycle's rates
-    /// (`ThisMac.rates`, where they moved by 1 % or more), and its arithmetic's ANE rate against the GPU's, smoothed from
-    /// block to block as from cycle to cycle (`ThisMac.Capacity.ratio`).
+    /// **What the block measured, kept on this Mac** with its stage's close (`ThisMac.later`, `Stage.keep`), once a block:
+    /// its arithmetic's ANE rate against the GPU's, smoothed from block to block as from cycle to cycle
+    /// (`ThisMac.Capacity.ratio`); its share — the one a move kept (`kept`), or, where none was kept for its key when it
+    /// opened (`keepsShare`), the one it ran at, at its calls' height (no share of none under way): a block that never
+    /// moved kept nothing, and the next opening started from the ratio again (the M5 Pro's file, 04/12/2026, kept none).
     func keepMeasured() {
-        let (key, arithmetic, rates, ratio) = (key, arithmetic, warmRates, ratio)
+        let ran = keepsShare && zero == nil && !key.isEmpty ? ThisMac.Flight(rows: units * unit, cut: cut) : nil
+        let (key, arithmetic, ratio, flight) = (key, arithmetic, ratio, kept ?? ran)
         // Kept once: a block closed by its owner is closed again by its `deinit`.
-        (warmRates, self.ratio) = (nil, nil)
-        let moved = rates.map { r in ThisMac.current.rates?[key].map { $0.moved(r) } ?? true } ?? false
-        guard moved || ratio != nil else { return }
-        try? ThisMac.update {
-            if moved, let rates { $0.rates = ($0.rates ?? [:]).merging([key: rates]) { $1 } }
-            if let ratio {
-                var c = $0.capacities?[arithmetic] ?? ThisMac.Capacity()
-                c.ratio = Self.smoothing(c.ratio, ratio)
-                $0.capacities = ($0.capacities ?? [:]).merging([arithmetic: c]) { $1 }
-            }
+        (self.ratio, kept, keepsShare) = (nil, nil, false)
+        guard flight != nil || ratio != nil else { return }
+        ThisMac.later {
+            if let ratio { $0.capacities[arithmetic, default: ThisMac.Capacity()].ratio = Self.smoothing($0.capacities[arithmetic]?.ratio, ratio) }
+            if let flight { $0.keep(flight: flight, under: key) }
         }
     }
 
@@ -527,8 +516,7 @@ extension Block {
     /// any reading, never scaled below it.
     private func estimated(_ forms: [(key: String, extent: Stage.Extent)], share: Int, now: (key: String, extent: Stage.Extent)) -> [Stage.Estimate] {
         var measured = ThisMac.current
-        measured.keep(reading: share, under: now.key)
-        measured.extents = (measured.extents ?? [:]).merging([now.key: now.extent]) { $1 }
+        measured.keep(reading: share, under: now.key, extent: now.extent)
         return Stage.estimates(extents: forms.map { ($0.key, $0.extent) }, measured: measured, budget: stage.plan.budget)
     }
 

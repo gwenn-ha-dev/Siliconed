@@ -44,9 +44,10 @@ import Testing
         let small = try Self.plan(rows: 100).0.extent("p", inFlight: 2), wide = try Self.plan(rows: 200, width: 96).0.extent("p", inFlight: 2)
         let tall = try Self.plan(rows: 100, positions: 1 << 12).0.extent("p", inFlight: 2), other = try Self.plan(rows: 100).0.extent("q", inFlight: 2)
         #expect(small.lines == wide.lines && small.lines == tall.lines && small.lines != other.lines)
-        #expect(Set(small.elements.keys) == ["conv#0 x", "conv#0 y out", "up#0 x", "up#0 y out"])
-        // 2¹¹ positions over 64 columns: bands of 32 rows, the window's one row each side.
-        #expect(small.elements["conv#0 x"] == 34 * 64 * 8 && small.elements["conv#0 y out"] == 32 * 64 * 8)
+        let names = ["conv#0 x", "conv#0 y out", "up#0 x", "up#0 y out"]
+        #expect(small.kin == Stage.Extent(lines: [], elements: Dictionary(uniqueKeysWithValues: names.map { ($0, 0) })).kin)
+        // 2¹¹ positions over 64 columns: bands of 32 rows, the window's one row each side (the values in the names' order).
+        #expect(small.values[0] == 34 * 64 * 8 && small.values[1] == 32 * 64 * 8)
         // Twice the positions: every output twice, the windows less (their rows each side the same); the other way, the
         // ×2's window the largest ratio (8 + 2 rows of 16 + 2).
         #expect(tall.ratio(over: small) == 2 && small.ratio(over: tall) == 10.0 / 18)

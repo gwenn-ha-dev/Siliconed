@@ -54,9 +54,11 @@ extension Block {
         p.opening.start = began
         let (heights, height) = (p.value.heights, p.value.height)
         let stage = try await Stage(device, plan: p.plan, files: files, measured: measured, opening: p.opening)
-        let rejudge = o.inFlight && Block.rejudges(measured.flights?[o.key], units: o.units, cut: heights[height].cut)
+        let kept = o.inFlight ? measured.flight(o.key) : nil
+        let rejudge = o.inFlight && Block.rejudges(kept, units: o.units, cut: heights[height].cut)
         let block = Block(d, stage: stage, heights: heights, height: height, unit: o.unit, total: o.total, units: o.units, share: share, rejudge: rejudge,
-                          key: o.key, arithmetic: o.arithmetic, alone: measured.capacities?[o.arithmetic]?.alone,
+                          keepsShare: o.inFlight && o.units > 0 && kept == nil,
+                          key: o.key, arithmetic: o.arithmetic, alone: measured.capacities[o.arithmetic]?.alone,
                           shareable: d.shareable, neuralRows: o.neuralRows,
                           copies: o.copies, named: named, signatures: o.signatures, forms: o.forms, fusions: o.fusions, groups: o.groups,
                           resolver: o.resolver)
@@ -160,7 +162,7 @@ extension Block {
 
         // The unit and the share.
         let key = shareable > 0 ? try Self.key(used, shareable: shareable) : ""
-        let arithmetic = Self.arithmetic(d), capacity = measured.capacities?[arithmetic]
+        let arithmetic = Self.arithmetic(d), capacity = measured.capacities[arithmetic]
         var unit = Self.neuralUnit(arithmetic, shareable: shareable), units = 0
         let inFlight = share == .inFlight && shareable > 0 && !d.tapped
         switch share {
@@ -175,8 +177,9 @@ extension Block {
         case .inFlight:
             let total = shareable / unit
             // A block whose share of none was kept here (`probe`) runs on the GPU alone, its ANE neither built nor placed.
-            if total > 1, measured.flights?[key]?.rows != 0 {
-                let rows = measured.flights?[key]?.rows ?? startRows(ratio: capacity?.ratio, shareable: shareable)
+            let kept = measured.flight(key)
+            if total > 1, kept?.rows != 0 {
+                let rows = kept?.rows ?? startRows(ratio: capacity?.ratio, shareable: shareable)
                 units = Self.count(rows: rows, of: unit, shareable: shareable)
             }
         }

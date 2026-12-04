@@ -172,9 +172,9 @@ import Testing
             try await Block.Format.measured(file: Self.declaration(.plain(.bf16)), f16: Self.declaration(.guarded(neural: false)),
                                             files: [plain], budget: 1 << 40, mac: mac)
         }
-        mac.formats = [key: 1.8]
+        mac.keep(ratio: 1.8, under: key)
         #expect(try await format() == .f16)
-        mac.formats = [key: 0.95]
+        mac.keep(ratio: 0.95, under: key)
         #expect(try await format() == .file)
     }
 }

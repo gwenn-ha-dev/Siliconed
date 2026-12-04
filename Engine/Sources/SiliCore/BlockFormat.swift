@@ -31,14 +31,14 @@ extension Block {
                                     mac: ThisMac = .current) async throws -> Format {
             guard file.forms.contains(where: \.flows) else { return .file }
             let key = try key(file, files: files)
-            if let ratio = mac.formats?[key] { return chosen(ratio: ratio) }
+            if let ratio = mac.ratio(key) { return chosen(ratio: ratio) }
             guard let device = MTLCreateSystemDefaultDevice() else { throw Failure("no Metal device") }
             let start = DispatchTime.now().uptimeNanoseconds
             Stages.tell(.measuring(stage: file.name))
             defer { Stages.tell(.measured(stage: file.name, seconds: Functions.seconds(since: start))) }
             let ratio = try await cycleSeconds(device, file, files: files, budget: budget)
                 / cycleSeconds(device, f16, files: files, budget: budget)
-            try ThisMac.update { $0.formats = ($0.formats ?? [:]).merging([key: ratio]) { $1 } }
+            try ThisMac.update { $0.keep(ratio: ratio, under: key) }
             return chosen(ratio: ratio)
         }
 
@@ -76,7 +76,7 @@ extension Block {
 
             public var name: String { "the format of \(file.declaration.name)" }
             /// The ratio this Mac keeps under the block's key (`ThisMac.formats`); nil, never measured here.
-            public var ratio: Double? { (try? Format.key(file.declaration, files: files)).flatMap { ThisMac.current.formats?[$0] } }
+            public var ratio: Double? { (try? Format.key(file.declaration, files: files)).flatMap { ThisMac.current.ratio($0) } }
 
             /// **The ratio measured and kept, where this Mac has none under the block's key; then what `open` would
             /// specialize in the format it gives** (`Format.measured`, `Block.prepare`) — the other format's functions
