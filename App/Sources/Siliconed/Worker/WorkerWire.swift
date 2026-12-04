@@ -221,7 +221,6 @@ package struct WriteOrder: Codable, Sendable, Equatable {
     }
 }
 
-/// A library by its two folders (`Library.root`, `Library.local`).
 extension RenderOrder {
     /// **What a render's compilations depend on** (`WorkerServer`'s prepared keys): the order without what changes no
     /// function's shape — the seeds, the steps, the solver, the strength and the variations (a preparation reads the grid,
@@ -242,6 +241,7 @@ extension RenderOrder {
     }
 }
 
+/// A library by its two folders (`Library.root`, `Library.local`).
 package struct WorkerLibrary: Codable, Sendable, Equatable {
     package var root: String, local: String
     package init(_ library: Library) { root = library.root.path; local = library.local.path }

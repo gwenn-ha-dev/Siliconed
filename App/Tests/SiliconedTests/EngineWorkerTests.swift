@@ -124,6 +124,57 @@ final class EngineWorkerTests: XCTestCase {
         XCTAssertNotEqual(key(form, formats: standard), prepared)
     }
 
+    /// **A key is ready once its every piece ran** (`PreparationQueue`): its last piece ended, the pieces a format
+    /// measured gave counted among them; not when a piece failed, nor when the form's next preparation dropped the rest
+    /// of it (a render of the first prompt again would compile), nor when an erasure came while it ran.
+    func testAKeyIsReadyOnceItsEveryPieceRan() throws {
+        typealias Queue = PreparationQueue<String>
+        func queue() -> Queue { Queue(ordered: { $0 }) }
+        func run(_ q: inout Queue, gives: [String: [String]] = [:], failing: Set<String> = []) {
+            while let (next, _, form) = q.take() {
+                q.ended(next, form: form, more: gives[next.piece] ?? [], failed: failing.contains(next.piece))
+            }
+        }
+        var q = queue()
+        q.plan(["text", "dit"], key: "a", model: "m", width: 64, height: 64, background: false)
+        q.plan(["text", "dit", "decoder"], key: "b", model: "m", width: 128, height: 128, background: true)
+        run(&q, gives: ["dit": ["dit-int8", "dit-f16"]])
+        XCTAssertTrue(q.isReady("a"))
+        XCTAssertTrue(q.isReady("b"))
+
+        q = queue()
+        q.plan(["text", "dit"], key: "a", model: "m", width: 64, height: 64, background: false)
+        run(&q, failing: ["text"])
+        XCTAssertFalse(q.isReady("a"))
+        q.plan(["text", "dit"], key: "a", model: "m", width: 64, height: 64, background: false)
+        run(&q)
+        XCTAssertTrue(q.isReady("a"), "planned again, it runs whole")
+
+        // The prompt changed while the first piece of the first ran.
+        q = queue()
+        q.plan(["text", "dit", "decoder"], key: "a", model: "m", width: 64, height: 64, background: false)
+        var (first, _, form) = try XCTUnwrap(q.take())
+        q.plan(["text 2", "dit"], key: "c", model: "m", width: 64, height: 64, background: false)
+        q.ended(first, form: form, more: [], failed: false)
+        run(&q)
+        XCTAssertFalse(q.isReady("a"))
+        XCTAssertTrue(q.isReady("c"))
+
+        // An erasure while a key ran: its pieces before are gone.
+        q = queue()
+        q.plan(["text", "dit"], key: "a", model: "m", width: 64, height: 64, background: true)
+        (first, _, form) = try XCTUnwrap(q.take())
+        q.ended(first, form: form, more: [], failed: false)
+        q.erase()
+        run(&q)
+        XCTAssertFalse(q.isReady("a"))
+        q.plan(["text", "dit"], key: "a", model: "m", width: 64, height: 64, background: true)
+        run(&q)
+        XCTAssertTrue(q.isReady("a"))
+        q.erase()
+        XCTAssertFalse(q.isReady("a"))
+    }
+
     /// **A preparation's order** (`WorkerCall.prepare`): its request and its images as a render's, no seed, whether it
     /// goes after the form's; and the compilation it tells outside any call (`WorkerReply.preparing`).
     func testAPreparationComesBackAsItLeft() throws {
