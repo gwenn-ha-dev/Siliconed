@@ -22,11 +22,21 @@ extension Aicode.Block {
     /// k for f = 2^k, f a power of two within f16's normals: `binade` + 1, an exact integer in f16.
     public func exponent16(_ f: Int) -> Int { scale("add", binade(f), 1) }
 
-    /// 2^e for e an integer within [−14, 15] in f16: a quotient of two powers of a non-negative exponent, `pow` exact at an
-    /// integer on both units (`ranged16`'s).
+    /// **2^e for e an integer within [−14, 15]**, of exact products only: e + 14 read by its five bits, each a step
+    /// clipped to 0 or 1 (exact on an integer), and 2⁻¹⁴ times 2^(2^i) for each bit set — 2¹⁶ as two factors of 2⁸,
+    /// every partial product between 2⁻¹⁴ and the result, within f16's normals. No `pow` and no quotient: where Core AI
+    /// fuses them in f32 their approximations stay in the factor (04/12/2026 on the M1 Pro, a quotient of two `pow`
+    /// shared by two products came out 1 − 2⁻²³ for 1, `aProductsBiasIsAddedToItsSum`; alone in its function, exact).
     public func power16(_ e: Int) -> Int {
-        func power(_ k: Int) -> Int { scale("pow", scale("maximum", k, 0), 2, scalarFirst: true) }
-        return binary(.divide, power(e), power(scale("mul", e, -1)))
+        var a = scale("add", e, 14), factors: [Int] = []
+        for i in stride(from: 4, through: 0, by: -1) {
+            let w = Double(1 << i)
+            let bit = i == 0 ? a : scale("minimum", scale("maximum", scale("sub", a, w - 1), 0), 1)
+            if i > 0 { a = binary(.sub, a, scale("mul", bit, w)) }
+            let f = scale("add", scale("mul", bit, i == 4 ? 255 : Foundation.pow(2, w) - 1), 1)
+            factors += i == 4 ? [f, f] : [f]
+        }
+        return factors.dropFirst().reduce(scale("mul", factors[0], 0x1p-14)) { binary(.mul, $0, $1) }
     }
 
     /// t · 2^e for e ≤ 0 an integer, possibly under −14: in two steps, each a normal power of f16, the first leaving t
