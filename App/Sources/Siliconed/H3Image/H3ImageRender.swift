@@ -173,8 +173,8 @@ package enum H3ImageRender {
             let geometry = H3ImageSession.Geometry(latentHeight: 2 * height, latentWidth: 2 * width, text: ids.count,
                                                    references: grids.map { .init(height: $0.height, width: $0.width) },
                                                    pictures: presentation?.blocks ?? [])
-            // The references' tower on each picture's grid, the workaround's black among them: its click compiled it
-            // (`contournement-prepare-au-repos`, 04/12/2026: 4.9 MB written at the first click, the form at rest).
+            // The references' tower on each picture's grid, the workaround's black among them: unprepared, the click
+            // compiled it (`contournement-prepare-au-repos`, 04/12/2026: 4.9 MB written, the form at rest).
             let towers = sides.map { H3ImageReferences.visionGrid(width: $0.width, height: $0.height) }
             return try Qwen3VLVision.prepare(grids: towers, config: .thirtyTwoB, prefix: "visual.", map: inputs.text.map)
                 + Qwen3Encoder(config: .miniMaxH3, path: inputs.text.map).prepare(tokens: ids.count)

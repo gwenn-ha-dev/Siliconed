@@ -187,8 +187,10 @@ package enum H3Render {
             let file = try MapWeights.dit(inputs.denoising.map, marker: H3Session.marker)
             let geometry = H3Session.Geometry(frames: shape.latentFrames, latentHeight: shape.latentHeight, latentWidth: shape.latentWidth,
                                               audio: shape.audio, text: ids.count, anchors: anchors, pictures: presentation?.blocks ?? [])
-            // A keyframe's tower is not prepared: it compiles as it loads, as Qwen-Image 2.1's edit's.
-            return try Qwen3Encoder(config: .miniMaxH3, path: inputs.text.map).prepare(tokens: ids.count)
+            // The keyframes' tower on each one's grid, as `encode` gives it its pixels.
+            let towers = keyframes.map { Qwen3VLImages.fittedGrid(height: $0.image.height, width: $0.image.width) }
+            return try Qwen3VLVision.prepare(grids: towers, config: .thirtyTwoB, prefix: "visual.", map: inputs.text.map)
+                + Qwen3Encoder(config: .miniMaxH3, path: inputs.text.map).prepare(tokens: ids.count)
                 + (keyframes.first.map { try MiniMaxH3VAEEncoder.prepare(path: $0.encoding.path, budget: MemoryBudget.machineCeiling()) } ?? [])
                 + MiniMaxH3Refiner.prepare(rows: ids.count, file: file, loras: inputs.loras, on: .h3)
                 + H3Session.prepare(file: file, geometry: geometry, loras: inputs.loras, budget: MemoryBudget.machineCeiling())
