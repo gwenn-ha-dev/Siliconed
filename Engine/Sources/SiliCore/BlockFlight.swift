@@ -67,7 +67,7 @@ extension Block {
     /// taken where it gains more than the noise between two warm cycles, and its gain over the cycles left more than its
     /// move costs and the noise (`pays`); its rows kept on this Mac, the GPU's functions at the new rows loaded (built and
     /// specialized where first met) and the others let go. A cold cycle moves no share: its calls carry the
-    /// specialization. `last`: the cycle before's own seconds.
+    /// specialization. `last`: the cycle before's calls' span (`Begun.seconds`).
     func rebalance(last: Double?, warm: Bool) async throws -> Double? {
         defer { cycleRecords = [] }
         observe(last: last, warm: warm)
@@ -194,14 +194,24 @@ extension Block {
     /// they held both units idle 0.27 to 0.36 s (30/11/2026, the M5 Pro: two transformers of 4096 rows, seven shares of 512 rows).
     func weighed(_ range: [Int]) async throws -> [(key: String, extent: Stage.Extent)] {
         defer { weighing = nil }
-        if let w = weighing, w.cut == cut, w.base == Set(base(1).keys), let forms = await w.forms.value { return forms }
+        if let w = weighing, Self.upToDate((w.cut, w.base), cut: cut, base: Set(base(1).keys)), let forms = await w.forms.value { return forms }
         return try range.map { try form(units: $0, cut: cut) }
     }
 
+    /// **Whether forms weighed beside the cycles are the block's still** (`weigh`, `weighed`): built at the calls' height
+    /// now (`cut`), with the edges' and the ANE's functions loaded now (`base`).
+    static func upToDate(_ weighed: (cut: Int?, base: Set<String>), cut: Int?, base: Set<String>) -> Bool {
+        weighed.cut == cut && weighed.base == base
+    }
+
     /// **The forms `admit` will weigh, begun beside the cycle** (`weighed`), once a block, from what they are a function
-    /// of, copied: nothing of the block is read while it runs.
+    /// of, copied: nothing of the block is read while it runs. Begun again past a climb, whose height makes those begun
+    /// before it another block's: `admit` built them again at the first warm cycle's start, both units idle 1.20 s on the
+    /// M1 Pro (04/12/2026, a transformer of 2 billion weights on its codes, seven shares, its calls climbed at the second
+    /// cycle).
     func weigh() {
-        guard admitted == nil, weighing == nil else { return }
+        guard admitted == nil else { return }
+        if let w = weighing, Self.upToDate((w.cut, w.base), cut: cut, base: Set(base(1).keys)) { return }
         let (d, fusions, base, unit, cut, range) = (declaration, fusions, base(1), unit, cut, admissible)
         let inFlight = stage.plan.declaration.inFlight
         let forms = Task.detached(priority: .userInitiated) {

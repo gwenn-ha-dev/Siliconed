@@ -168,7 +168,7 @@ extension Block {
         let end = DispatchTime.now().uptimeNanoseconds
         // A run that ended on its measured cycle at 0 rows: decided here, the next opening at the share kept.
         if case .measured(let rows, let seconds) = zero, let b = begun {
-            _ = zeroMeasured(at: Double(end &- b.at) * 1e-9 - (b.moved ?? 0) - (b.climbed ?? 0), share: rows, seconds)
+            _ = zeroMeasured(at: b.seconds(until: end), share: rows, seconds)
         }
         cycled(until: end)
         if traced { toldLast() }

@@ -86,11 +86,31 @@ public final class Block: @unchecked Sendable {
     /// **The calls Metal leaves unordered** (`ordered`): those put on the stream and not known done that read or wrote a
     /// tensor outside the heaps, each its spans and the task done once it is.
     var unordered: [(spans: [Span], done: Task<UInt64, Never>)] = []
-    /// The cycle under way, told once done (`Stages.Event.cycle`): its start, the ANE's rows over it and their unit, whether
-    /// it measures the share of none (`zero`), what its start loaded, whether its start's move to the share of none was refused under B;
-    /// the calls of the cycle before, summed once timed (`rebalance`).
-    var begun: (at: UInt64, rows: Int, unit: Int, trying: Bool, moved: Double?, climbed: Double?, first: Bool, refused: Bool)?
+    /// The cycle under way, told once done (`Stages.Event.cycle`); the calls of the cycle before, summed once timed
+    /// (`rebalance`).
+    var begun: Begun?
     var lastCalls: Stages.Calls?
+    /// **A cycle begun** (`run`, at its first group): its start and its calls' first — what its start did between them (a
+    /// climb, the share judged, a move, the forms weighed: `climb`, `rebalance`, `weigh`) is the engine's work, not the
+    /// share's —; the ANE's rows over it and their unit, whether it measures the share of none (`zero`), what its start
+    /// loaded, whether it is the block's first, whether its start's move to the share of none was refused under B.
+    struct Begun {
+        let at, calls: UInt64
+        let rows, unit: Int
+        let trying: Bool
+        let moved, climbed: Double?
+        let first, refused: Bool
+
+        /// **The seconds the share is weighed by**, the next cycle starting at `end`: its calls' span. Counted from its
+        /// start, less what a move or a climb loaded, the forms of every share built at a first warm cycle's start, both
+        /// units idle, passed for the share's: 1.20 s of a cycle of 5.31 on the M1 Pro (04/12/2026, a transformer of 2
+        /// billion weights on its codes, 4096 rows), the noise read 0.80 for ≈ 0.4, the share of none judged against 5.31
+        /// for ≈ 4.1 and kept, its last two cycles 1.6 s slower each.
+        func seconds(until end: UInt64) -> Double { Double(end &- calls) * 1e-9 }
+
+        /// Its functions the ones the cycle before it called: nothing moved nor climbed at its start, not the first.
+        var warm: Bool { moved == nil && climbed == nil && !first }
+    }
     /// The share of none refused under B at this cycle's start (`probe`): told with the cycle, measured again at the next
     /// opening (its pace not kept).
     var zeroRefused = false

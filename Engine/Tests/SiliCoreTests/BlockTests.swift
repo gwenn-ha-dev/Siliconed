@@ -261,6 +261,28 @@ import Testing
         #expect(!pays(0.1, left: 0))        // the last: one cycle at most
     }
 
+    /// **A cycle is weighed by its calls' span** (`Begun.seconds`): what its start did — the forms of every share built,
+    /// the share judged — left out, whether or not it moved or climbed.
+    @Test func aCycleIsWeighedByItsCalls() {
+        // The M1 Pro's fourth cycle (04/12/2026): 1.20 s of its start building forms, 4.11 of calls.
+        let b = Block.Begun(at: 1_000_000_000, calls: 2_200_000_000, rows: 2048, unit: 512, trying: false, moved: nil, climbed: nil,
+                            first: false, refused: false)
+        #expect(abs(b.seconds(until: 6_310_000_000) - 4.11) < 1e-9)
+        #expect(b.warm)
+        let climbed = Block.Begun(at: 0, calls: 960_000_000, rows: 2048, unit: 512, trying: false, moved: nil, climbed: 0.4,
+                                  first: false, refused: false)
+        #expect(abs(climbed.seconds(until: 6_240_000_000) - 5.28) < 1e-9 && !climbed.warm)
+    }
+
+    /// **Forms weighed beside the cycles at another height are not the block's** (`weigh`): a climb begins them again,
+    /// so that `admit` never builds them while both units wait.
+    @Test func formsWeighedBeforeAClimbAreWeighedAgain() {
+        let base: Set<String> = ["edge-embed", "ane-f.s@512"]
+        #expect(Block.upToDate((1024, base), cut: 1024, base: base))
+        #expect(!Block.upToDate((1024, base), cut: nil, base: base))     // climbed to a call a pass
+        #expect(!Block.upToDate((nil, ["edge-embed"]), cut: nil, base: base))
+    }
+
     /// **A value smoothed** at a half-life of two cycles: the first taken as it is.
     @Test func aValueIsSmoothedOverTwoCycles() {
         #expect(Block.smoothing(nil, 1) == 1)
