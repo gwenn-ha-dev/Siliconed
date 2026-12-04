@@ -15,6 +15,10 @@ import Synchronization
 /// - **A preparation compiles between the calls** (`WorkerCall.prepare`): its pieces one at a time in the work's order
 ///   while no call is in hand — a call that comes waits for the one under way, the others after it —, each function
 ///   specialized, and a stage of bands whose kin this Mac never read read once (`Preparation`).
+/// - **A render computes nothing before its key is prepared** (`ready`): a key whose preparation ended in this process
+///   renders at once; any other is prepared first, its pieces run in the render's call, told as a preparation, outside
+///   the render's seconds. The background preparation is a head start, not what the first render rests on (04/12/2026:
+///   two full passes measured first renders that compiled, a model's version brought while the app was quit never prepared).
 package enum WorkerServer {
     package static func run() -> Never {
         _ = MemoryBudget.machineCeiling()
@@ -41,6 +45,8 @@ private final class Server: @unchecked Sendable {
     /// Under `lock`: what the form's last preparation left to specialize, then the others' (`WorkerCall.prepare`), the
     /// ANE's first in each; whether one is on the queue.
     private var pending: [Queued] = [], background: [Queued] = [], queued = false
+    /// Under `lock`: the keys (`RenderOrder.preparationKey`) whose every piece ran in this process, and those of which a piece failed.
+    private var ready: Set<String> = [], failed: Set<String> = []
 
     /// **A piece of a preparation queued** (`Preparation`: a specialization, or a stage of bands read), **and what it is
     /// for**: its key's model and size, its place among the key's (from 1).
@@ -48,7 +54,9 @@ private final class Server: @unchecked Sendable {
         let piece: Preparation
         let model: String
         let width, height, at, of: Int
+        let key: String
     }
+
 
     /// A call in hand: its token, and what stops it once it runs (the writer's own cancel).
     final class Call: @unchecked Sendable {
@@ -116,6 +124,8 @@ private final class Server: @unchecked Sendable {
         case .erase(let id):
             lock.withLock { calls[id] = Call() }
             enqueue {
+                // What was prepared is gone with the compilations: every key is to prepare again.
+                self.lock.withLock { self.ready.removeAll(); self.failed.removeAll() }
                 self.out.send(WorkerReply.erased(id: id, bytes: CoreAI.erase()))
                 self.ended(id, nil)
             }
@@ -138,11 +148,14 @@ private final class Server: @unchecked Sendable {
         do {
             let request = try order.request(blobs)
             let model = try Model.named(order.model, in: order.library.library)
-            let planned = try await Engine().prepare(request, model: model)
+            let planned = try await Engine().prepare(request, model: model), key = order.preparationKey(model.formats)
             let all = planned.enumerated().map {
-                Queued(piece: $1, model: order.model, width: order.width, height: order.height, at: $0 + 1, of: planned.count)
+                Queued(piece: $1, model: order.model, width: order.width, height: order.height, at: $0 + 1, of: planned.count, key: key)
             }
-            lock.withLock { if later { background += all } else { pending = all } }
+            lock.withLock {
+                failed.remove(key)
+                if later { background += all } else { pending = all }
+            }
             ended(id, nil)
         } catch {
             ended(id, WorkerFailure(error))
@@ -194,8 +207,12 @@ private final class Server: @unchecked Sendable {
             if !more.isEmpty { lock.withLock { form ? (pending = Self.following(next, more, pending)) : (background = Self.following(next, more, background)) } }
         } catch {
             FileHandle.standardError.write(Data("silicore-worker: \(next.piece.name) not prepared: \(error)\n".utf8))
+            _ = lock.withLock { failed.insert(next.key) }
         }
         observation.cancel()
+        lock.withLock {
+            if !(pending + background).contains(where: { $0.key == next.key }), !failed.contains(next.key) { ready.insert(next.key) }
+        }
         if !form, lock.withLock({ !background.contains { $0.model == next.model } }) { out.send(WorkerReply.prepared(model: next.model)) }
         specializeNext()
     }
@@ -204,10 +221,10 @@ private final class Server: @unchecked Sendable {
     /// what is left of its key at the front of `queue`, in the order a preparation runs (`Preparation.ordered`); the
     /// key's places counted again.
     private static func following(_ done: Queued, _ more: [Preparation], _ queue: [Queued]) -> [Queued] {
-        let same = queue.prefix { $0.model == done.model && $0.width == done.width && $0.height == done.height && $0.of == done.of }
+        let same = queue.prefix { $0.key == done.key && $0.of == done.of }
         let pieces = Preparation.ordered(more + same.map(\.piece)), of = done.of + more.count
         return pieces.enumerated().map {
-            Queued(piece: $1, model: done.model, width: done.width, height: done.height, at: done.at + 1 + $0, of: of)
+            Queued(piece: $1, model: done.model, width: done.width, height: done.height, at: done.at + 1 + $0, of: of, key: done.key)
         } + queue.dropFirst(same.count)
     }
 
@@ -239,6 +256,7 @@ private final class Server: @unchecked Sendable {
         do {
             let request = try order.request(blobs)
             let model = try Model.named(order.model, in: order.library.library)
+            try await prepared(order, request, model, call)
             _ = try await Engine().renderBatch(request, cells: order.cells, model: model, cancellation: call.token) { event in
                 let (e, data) = WorkerEvent.of(event, blob: self.nextBlob())
                 self.out.send(WorkerReply.event(id: id, e), blobs: data.map { [(e.blob!, $0)] } ?? [])
@@ -247,6 +265,44 @@ private final class Server: @unchecked Sendable {
         } catch {
             ended(id, WorkerFailure(error))
         }
+    }
+
+    /// **The render's key prepared before it computes** (`ready`): nothing to do for a key whose preparation ended in this
+    /// process; else the render's own preparation (`Engine.prepare`), every piece run in order — a function already in Core
+    /// AI's cache a lookup, a format measured giving its block's pieces —, told as a preparation (`WorkerReply.preparing`),
+    /// the cancellation checked between the pieces. A piece that fails is said, and left to the render, as a background one.
+    private func prepared(_ order: RenderOrder, _ request: Request, _ model: Model, _ call: Call) async throws {
+        let key = order.preparationKey(model.formats)
+        guard !lock.withLock({ ready.contains(key) }) else { return }
+        var queue = try await Engine().prepare(request, model: model)
+        var at = 0, of = queue.count, clean = true
+        let out = out, under = Mutex(0), told = Mutex(WorkerPreparation(model: order.model, width: order.width, height: order.height, at: 0, of: of, next: []))
+        let observation = Stages.observe { event in
+            let by: Int
+            switch event {
+            case .compiling, .measuring: by = 1
+            case .compiled, .measured: by = -1
+            default: return
+            }
+            let now = under.withLock { $0 = max(0, $0 + by); return $0 }
+            if by > 0, now == 1 { out.send(WorkerReply.preparing(told.withLock { $0 })) } else if by < 0, now == 0 { out.send(WorkerReply.preparing(nil)) }
+        }
+        defer { observation.cancel() }
+        while !queue.isEmpty {
+            try call.token.check()
+            let piece = queue.removeFirst()
+            at += 1
+            told.withLock { $0 = WorkerPreparation(model: order.model, width: order.width, height: order.height, at: at, of: of, next: []) }
+            do {
+                let more = try await piece.run()
+                of += more.count
+                queue = Preparation.ordered(more + queue)
+            } catch {
+                FileHandle.standardError.write(Data("silicore-worker: \(piece.name) not prepared: \(error)\n".utf8))
+                clean = false
+            }
+        }
+        if clean { _ = lock.withLock { ready.insert(key) } }
     }
 
     private func writing(_ id: UInt32, _ order: WriteOrder, _ blobs: [UInt32: Data], _ call: Call) async {

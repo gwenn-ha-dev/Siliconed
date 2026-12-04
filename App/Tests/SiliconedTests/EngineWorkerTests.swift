@@ -91,6 +91,39 @@ final class EngineWorkerTests: XCTestCase {
         XCTAssertEqual(again, request)
     }
 
+    /// **A render's key is what it compiles** (`RenderOrder.preparationKey`, `WorkerServer`'s prepared keys): the form's
+    /// preparation (no seed, no steps) and its render (cells, steps, a solver, previews, other blob numbers) share it;
+    /// another prompt, size, LoRA, image size, Neural Engine switch or version of the model does not.
+    func testAPreparationKeyIsWhatARenderCompiles() throws {
+        let library = Library(root: URL(fileURLWithPath: "/tmp/models"), local: URL(fileURLWithPath: "/tmp/mac"))
+        let compact = WeightFormats(dit: .int8, text: .int8, vae: .bf16), standard = WeightFormats(dit: .bf16, text: .bf16, vae: .bf16)
+        func key(_ request: Request, cells: [Request.Cell] = [], neuralEngine: Bool = true, formats: WeightFormats? = nil, firstBlob: UInt32 = 1) -> String {
+            RenderOrder.of(request, cells: cells, model: "some-model", library: library, neuralEngine: neuralEngine, firstBlob: firstBlob)
+                .order.preparationKey(formats ?? compact)
+        }
+        let loras = [LoRAEntry("/a/flat.safetensors", strength: 0.8)]
+        let form = Request("a lighthouse", width: 64, height: 48, loras: loras, image: image(64, 48, alpha: false, seed: 1), strength: 0.55)
+        var render = Request("a lighthouse", width: 64, height: 48, seed: 7, steps: 8, loras: loras, image: image(64, 48, alpha: false, seed: 1),
+                             strength: 0.4, previews: true)
+        render.solver = .dpmpp2m
+        let prepared = key(form)
+        XCTAssertEqual(key(render, cells: [Request.Cell(seed: 7), Request.Cell(seed: 8, solver: .unipc, strength: 0.3)], firstBlob: 40), prepared)
+        var other = form
+        other.prompt = "a lighthouse at dusk, rain on the glass"
+        XCTAssertNotEqual(key(other), prepared)
+        other = form
+        other.width = 128
+        XCTAssertNotEqual(key(other), prepared)
+        other = form
+        other.loras = []
+        XCTAssertNotEqual(key(other), prepared)
+        other = form
+        other.image = image(32, 48, alpha: false, seed: 1)
+        XCTAssertNotEqual(key(other), prepared)
+        XCTAssertNotEqual(key(form, neuralEngine: false), prepared)
+        XCTAssertNotEqual(key(form, formats: standard), prepared)
+    }
+
     /// **A preparation's order** (`WorkerCall.prepare`): its request and its images as a render's, no seed, whether it
     /// goes after the form's; and the compilation it tells outside any call (`WorkerReply.preparing`).
     func testAPreparationComesBackAsItLeft() throws {

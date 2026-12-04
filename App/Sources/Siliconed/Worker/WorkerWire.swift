@@ -222,6 +222,26 @@ package struct WriteOrder: Codable, Sendable, Equatable {
 }
 
 /// A library by its two folders (`Library.root`, `Library.local`).
+extension RenderOrder {
+    /// **What a render's compilations depend on** (`WorkerServer`'s prepared keys): the order without what changes no
+    /// function's shape — the seeds, the steps, the solver, the strength and the variations (a preparation reads the grid,
+    /// the prompt's tokens, the LoRAs and the images: `RenderLoop.preparation`), the previews, the video's codec, the
+    /// trace, the latents' file, the images' blob numbers —, and the weights' formats the model reads now: another version
+    /// of a model is another key. The form's preparation and its render thus share a key. The prompt whole: its palier is
+    /// the family's to say.
+    package func preparationKey(_ formats: WeightFormats) -> String {
+        var o = self
+        (o.seed, o.cells, o.steps, o.solver, o.strength, o.variations) = (0, [], nil, .euler, 0, [])
+        (o.previews, o.videoFormat, o.keeping, o.trace) = (false, .hevc, nil, false)
+        func plain(_ i: WorkerImage) -> WorkerImage { WorkerImage(blob: 0, width: i.width, height: i.height, alpha: i.alpha) }
+        (o.image, o.lastImage, o.references) = (o.image.map(plain), o.lastImage.map(plain), o.references.map(plain))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        func text(_ v: some Encodable) -> String { (try? encoder.encode(v)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
+        return text(o) + text(formats)
+    }
+}
+
 package struct WorkerLibrary: Codable, Sendable, Equatable {
     package var root: String, local: String
     package init(_ library: Library) { root = library.root.path; local = library.local.path }
