@@ -90,7 +90,7 @@ extension Block {
                 }
             }
         }
-        return try Stage.specializations(functions)
+        return try Stage.specializations(functions, budget: budget)
     }
 
     /// **Whether `open` would hold over `floor`**, nothing allocated nor any weight read — its functions' assets are written

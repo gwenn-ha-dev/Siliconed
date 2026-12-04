@@ -138,27 +138,85 @@ public enum Functions {
         return (try main(try await AIModel(contentsOf: url, options: options), url), true)
     }
 
-    /// **A function to specialize before its stage opens** (`Stage.prepare`): its asset, written, and the unit its stage
-    /// loads it for.
+    /// **A function to specialize before its stage opens** (`Stage.prepare`): its asset, written, the unit its stage
+    /// loads it for, and B, under which its stage was planned (its first call's, `specialize`).
     public struct Specialization: Hashable, Sendable {
         public let asset: URL
         public let unit: ComputeUnitKind?
-        public init(_ asset: URL, unit: ComputeUnitKind?) { (self.asset, self.unit) = (asset, unit) }
+        public let budget: Int
+        public init(_ asset: URL, unit: ComputeUnitKind?, budget: Int) { (self.asset, self.unit, self.budget) = (asset, unit, budget) }
     }
 
     /// **`s` specialized ahead of its load, nothing kept** (`AIModel.specialize`): its load then finds it in Core AI's
     /// cache, as any function specialized before; a compilation told as `load` tells one, a function the cache holds a
     /// lookup. The ANE's program is compiled here, not at the load: measured 25/11/2026 on the M1 Pro, four ANE functions
     /// never compiled on that Mac specialized in 5.55 s, then loaded by another process in 0.017 s, against 4.92 s for
-    /// four never specialized.
+    /// four never specialized. A function off the ANE is then called once (`firstCall`), inside the compilation told.
     public static func specialize(_ s: Specialization) async throws {
         let options = options(s.unit)
         if (try? AIModelCache.default.model(for: s.asset, options: options)) != nil { return }
         let t = DispatchTime.now().uptimeNanoseconds
         Stages.tell(.compiling(stage: nil))
         defer { Stages.tell(.compiled(stage: nil, seconds: seconds(since: t))) }
-        _ = try await AIModel.specialize(contentsOf: s.asset, options: options)
+        let model = try await AIModel.specialize(contentsOf: s.asset, options: options)
+        if s.unit != .neuralEngine { await firstCall(try main(model, s.asset), s) }
     }
+
+    /// **A GPU function's first call, made by its preparation**: Metal compiles its pipelines at a function's very first
+    /// call, not at its specialization nor its load, and keeps them in the user's Metal cache (`DARWIN_USER_CACHE_DIR/
+    /// com.apple.metal`, apart from Core AI's, which its erasure leaves), for every process after. Measured 04/12/2026 on
+    /// the M5 Pro: a function never called, 19 ms at its first call (64 × 64) and 34 ms (a product [512, 2048] · [2048,
+    /// 2048]) against 0.7 and 1.6 at the next ones, in a new process too; called once by another process, 1.7 and 3.2; the
+    /// ANE pays nothing. A client's chain of stages prepared (a transformer of 6 billion weights in bf16, 1024² of its
+    /// work), that cache empty: its first run 8.5 s over its next one, 0.09 s with the cache as it was. Core AI offers no
+    /// warming but a call.
+    ///
+    /// The call reads zeros: one buffer, as long as the longest input, that every input reads as a view of its own over
+    /// it (read alone, overlapping); its outputs Core AI's own. No weight read: the values matter nothing, the shapes do.
+    /// What it holds — that buffer and the outputs, the function's working memory besides — lies within what its stage
+    /// opens with (an input is a tensor of its arena or a weight of a group the arena holds; Core AI takes a function's
+    /// working memory at its second call, `BandStage.read`), which the preparation judged under B on the resting floor;
+    /// the buffer and the outputs are counted over the footprint before it, and a call that would pass B is not made,
+    /// said: the stage's first run pays it. A call that fails is said and leaves the specialization done.
+    static func firstCall(_ f: InferenceFunction, _ s: Specialization) async {
+        func say(_ why: String) {
+            FileHandle.standardError.write(Data("SiliCore: \(s.asset.lastPathComponent) not called ahead: \(why)\n".utf8))
+        }
+        let d = f.descriptor
+        func arrays(_ names: [String], _ of: (String) -> InferenceValue.Descriptor?) -> [(String, NDArrayDescriptor)]? {
+            var all: [(String, NDArrayDescriptor)] = []
+            for n in names {
+                guard case .ndArray(let a)? = of(n), !a.hasDynamicShape else { return nil }
+                all.append((n, a))
+            }
+            return all
+        }
+        guard let inputs = arrays(d.inputNames, d.inputDescriptor(of:)), let outputs = arrays(d.outputNames, d.outputDescriptor(of:)) else { return }
+        let read = inputs.map(\.1.minimumByteCount).max() ?? 0, written = outputs.map(\.1.minimumByteCount).reduce(0, +)
+        let need = Memory.footprint() + Arena.aligned(max(read, 1)) + written + Stage.margin
+        guard need <= s.budget else { return say("\(Memory.mib(need)) past B \(Memory.mib(s.budget))") }
+        do {
+            let (device, stream) = try caller()
+            guard let buffer = device.makeBuffer(length: Arena.aligned(max(read, 1)), options: .storageModeShared) else { throw Failure("no buffer of \(read) bytes") }
+            memset(buffer.contents(), 0, buffer.length)
+            let views = Dictionary(uniqueKeysWithValues: inputs.map { ($0.0, View(buffer: buffer, type: $0.1.scalarType, shape: $0.1.shape, strides: $0.1.preferredStrides)) })
+            _ = try await Run.encode(f, stream, inputs: views, outputs: [])
+            await Run.finish(stream)
+        } catch {
+            say("\(error)")
+        }
+    }
+
+    /// The device and the stream of the preparation's first calls, made once.
+    private static func caller() throws -> (MTLDevice, SerialStream) {
+        try lock.withLock {
+            if let calling { return calling }
+            guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { throw Failure("no Metal device") }
+            calling = (device, SerialStream(commandQueue: queue))
+            return calling!
+        }
+    }
+    nonisolated(unsafe) private static var calling: (MTLDevice, SerialStream)?
 
     private static func options(_ unit: ComputeUnitKind?) -> SpecializationOptions {
         unit.map { SpecializationOptions(preferredComputeUnitKind: $0) } ?? .default

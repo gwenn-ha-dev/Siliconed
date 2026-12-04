@@ -241,4 +241,41 @@ extension Runs {
         #expect(told.withLock { $0 } == ["compiling", "compiled"], "the second load was told: \(told.withLock { $0 })")
         #expect(arena.halves(y1, n) == arena.halves(y2, n))
     }
+
+    /// **A GPU function prepared is called by its preparation** (`Functions.specialize`, `firstCall`): Metal compiles
+    /// its pipelines at its very first call. A function of bytes never seen (a constant drawn now), prepared under a B
+    /// that holds its call, then loaded from Core AI's cache: its first call within 5 × its second (1.8 × measured on
+    /// 04/12/2026 for a function another process called, 25 × for one never called); prepared under a B of 0, its call
+    /// not made, its first call past 5 × its second — the bar separates the two cases.
+    @Test(.enabled(if: metalEnabled))
+    func aPreparedFunctionsFirstCallIsMade() async throws {
+        let bench = try await Bench()
+        let n = 64 * 64
+        func drawn() throws -> URL {
+            let c = Double(UInt32.random(in: 1...1_000_000)) / 1_000_000
+            var m = Aicode.Module(arguments: [("x", Aicode.tensor([64, 64], .f16))])
+            let b = m.body
+            m.outputs = [("y", b.binary(.add, b.binary(.mul, m.argument("x"), b.scalar(c, .f16)), b.scalar(c, .f16)))]
+            return try Functions.asset(m, try Functions.named(m, prefix: "run-first-call"))
+        }
+        let arena = try Arena(bench.device, bytes: 2 * Arena.aligned(n * 2))
+        let x = arena.take(n * 2), y = arena.take(n * 2)
+        _ = arena.write((0..<n).map { Float($0 % 97) / 97 }, at: x)
+        func call(_ f: InferenceFunction) async throws -> Double {
+            let t = DispatchTime.now().uptimeNanoseconds
+            try await Run.call(f, bench.stream, inputs: ["x": View(buffer: arena.buffer(x), type: .float16, shape: [64, 64])],
+                               outputs: [("y", View(buffer: arena.buffer(y), type: .float16, shape: [64, 64]))])
+            return Functions.seconds(since: t)
+        }
+        for (budget, made) in [(1 << 40, true), (0, false)] {
+            let url = try drawn()
+            try await Functions.specialize(Functions.Specialization(url, unit: .gpu, budget: budget))
+            let (f, compiled) = try await Functions.loaded(url)
+            #expect(!compiled, "the preparation left it to the load")
+            let first = try await call(f), second = try await call(f)
+            print("B \(budget): first call \(String(format: "%.2f", first * 1e3)) ms, second \(String(format: "%.2f", second * 1e3)) ms")
+            #expect((first <= 5 * second) == made, "B \(budget): first \(first * 1e3) ms, second \(second * 1e3) ms")
+        }
+    }
 }
+

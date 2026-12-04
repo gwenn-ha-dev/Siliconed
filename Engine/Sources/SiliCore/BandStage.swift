@@ -107,7 +107,9 @@ public final class BandStage: @unchecked Sendable {
     /// Pro, a stage of 4 candidates: opened at the finest the first time, prepared, at the tallest the next, never
     /// prepared, and compiled it). Nothing of its kin read on this Mac, its reading after them (`read`).
     public static func prepare(_ c: Candidates) throws -> [Preparation] {
-        try Stage.specializations(choice(c, floor: Stage.restingFloor()).holding.flatMap(\.declaration.functions.values))
+        // The candidates are planned under one B (`candidates`).
+        let holding = try choice(c, floor: Stage.restingFloor()).holding
+        return try Stage.specializations(holding.flatMap(\.declaration.functions.values), budget: holding.first?.budget ?? 0)
             + (unread(c) ? [.reading(c)] : [])
     }
 
