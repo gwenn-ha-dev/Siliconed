@@ -264,7 +264,7 @@ final class RemoteTests: XCTestCase {
                             previews: true)
         var t = Engine.Timings(); t.total = 12.5
         var st = RemoteStatistics()
-        st.measures = RemoteMeasures(job: job, elapsed: 4.5, evaluations: 8, tokens: 12, tokenizer: 0.01,
+        st.measures = RemoteMeasures(job: job, elapsed: 4.5, evaluations: [8, 5], tokens: 12, tokenizer: 0.01,
                                      encoder: 0.4, encoding: nil, textCached: false, stepSeconds: [[1.5, 1.4]], decodings: [0.9],
                                      timings: t, footprints: Engine.Footprints())
         st.speeds = ["z-image|1024×1024": RemoteSpeed(full: 1.4, text: nil, image: 0, decoding: 0.9)]

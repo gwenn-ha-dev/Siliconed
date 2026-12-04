@@ -52,8 +52,8 @@ struct Measures {
     /// The footprint and the calls' FLOP over the render's whole time (`Engine.Event.series`): the render under way's,
     /// then the last one's until the next begins (`beginJob` clears it).
     private(set) var series = Engine.MachineSeries()
-    /// A mirror has no `plan`: the other Mac's evaluations per image (`RemoteMeasures`).
-    private(set) var remoteEvaluations: Int?
+    /// A mirror has no `plan`: the other Mac's evaluations of each image (`RemoteMeasures`).
+    private(set) var remoteEvaluations: [Int] = []
     /// When each stage was last heard compiling (`compiling(_:at:)`).
     private(set) var compiledAt: [Engine.Stage: Date] = [:]
 
@@ -93,7 +93,8 @@ struct Measures {
     /// The evaluations planned for `image` of the call (each cell's strength sets its own), here or on the Mac that
     /// renders.
     func planned(_ image: Int) -> Int {
-        plan.map { $0.images.indices.contains(image) ? $0.images[image].evaluations : 0 } ?? remoteEvaluations ?? 0
+        let evaluations = plan?.images.map(\.evaluations) ?? remoteEvaluations
+        return evaluations.indices.contains(image) ? evaluations[image] : 0
     }
 
     mutating func beginJob(_ t: Job) {

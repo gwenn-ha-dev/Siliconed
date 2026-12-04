@@ -27,8 +27,9 @@ package struct Hello: Codable, Equatable, Sendable {
     /// footprint, `Engine.MachineSeries.compute`, `RemoteMeasures.series`; 20: the Prompt Lab's writer lent, `write`, `writing`,
     /// `stopWriting` (`Writing.swift`), and the catalog says whether the lender has one, `MirrorCatalog.writes`; 21: Detail
     /// retired, from a render's settings, a job, a grid's axes, a model's traits and the refusals; 22: a job carries its
-    /// family's workaround, `RemoteJob.workaround`).
-    package static let protocolVersion = 22
+    /// family's workaround, `RemoteJob.workaround`; 23: the plan's evaluations of each image of a call,
+    /// `RemoteMeasures.evaluations`).
+    package static let protocolVersion = 23
 
     package let protocolVersion: Int
     /// The Mac's name, as the user knows it ("Mac mini de Gwenn").
