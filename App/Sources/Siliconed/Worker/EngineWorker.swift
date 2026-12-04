@@ -63,7 +63,7 @@ package final class EngineWorker: @unchecked Sendable {
     /// **A render, as the engine's stream of events** (`Engine.Event`, as `Engine.renderBatch` emits them in the worker):
     /// the images in it, an error ends it by throwing (always an `EngineError`), and stopping the iteration cancels the
     /// render — the stream then ends without throwing (`AsyncThrowingStream`).
-    package func render(_ request: Request, seeds: [UInt64], model: String, library: Library) -> AsyncThrowingStream<Engine.Event, Error> {
+    package func render(_ request: Request, cells: [Request.Cell], model: String, library: Library) -> AsyncThrowingStream<Engine.Event, Error> {
         let (stream, continuation) = AsyncThrowingStream<Engine.Event, Error>.makeStream()
         let neuralEngine = CoreAI.neuralEngine, trace = CoreAI.debugLive
         let id = register { reply, blobs in
@@ -84,7 +84,7 @@ package final class EngineWorker: @unchecked Sendable {
             }
             try? FileManager.default.createDirectory(at: latents, withIntermediateDirectories: true)
             let kept = latents.appendingPathComponent("\(id).latents")
-            let (order, blobs) = RenderOrder.of(request, seeds: seeds, model: model, library: library,
+            let (order, blobs) = RenderOrder.of(request, cells: cells, model: model, library: library,
                                                 neuralEngine: neuralEngine, trace: trace, keeping: kept, firstBlob: first)
             lock.withLock {
                 calls[id]?.kept = kept
@@ -142,7 +142,7 @@ package final class EngineWorker: @unchecked Sendable {
                 lastBlob &+= UInt32(1 + request.references.count)
                 return f
             }
-            let (order, blobs) = RenderOrder.of(request, seeds: [], model: model, library: library, neuralEngine: neuralEngine, firstBlob: first)
+            let (order, blobs) = RenderOrder.of(request, cells: [], model: model, library: library, neuralEngine: neuralEngine, firstBlob: first)
             send(id, .prepare(id: id, order, background: background), blobs: blobs)
         }
     }

@@ -349,11 +349,9 @@ package final class Engine: Sendable {
 
     /// **What is about to be paid for**, announced before any computation (`Event.start`).
     package struct Plan: Sendable {
-        /// The denoiser's plan, for each image: evaluations (the last `total` of the `step`
-        /// events), starting step and σ.
-        package let denoising: DenoisingPlan
-        /// The batch's seeds, in image order; just one outside a batch.
-        package let seeds: [UInt64]
+        /// The denoiser's plan of each image, in image order (one outside a batch): its evaluations (the last `total` of
+        /// its `step` events), starting step and σ — its cell's strength sets them (`Request.Cell`).
+        package let images: [DenoisingPlan]
         /// The stages that will run, in order — `image` only in img2img. The text and the input
         /// image run only once per batch; denoising and decoding, per image.
         package let stages: [Stage]
@@ -419,7 +417,7 @@ package final class Engine: Sendable {
     /// **An honest progress fraction, and the time remaining**, drawn from the events alone.
     ///
     /// The unit is **the DiT evaluation**, which dominates everything: a render is worth
-    /// `text + [image] + images × (evaluations + decoding)` units. The non-DiT stages weigh what
+    /// `text + [image] + Σ evaluations + images × decoding` units. The non-DiT stages weigh what
     /// they weighed in measured 512² renders, rounded up: text 0.5 evaluation (Z-Image 0.54 · Anima
     /// 0.22 · Krea 2 0.25), input image 0.15 (0.06 to 0.14), decoding 0.2 (0.05 to 0.17). The
     /// fraction never goes backwards and is 1 once the last image is delivered or lost.
@@ -432,6 +430,7 @@ package final class Engine: Sendable {
         package static let textWeights = 0.5, imageWeights = 0.15, decodingWeights = 0.2
 
         private var total = 1.0, done = 0.0
+        /// The images, and the evaluations of them all.
         private var images = 0, evaluations = 0
         private var secondsSteps = 0.0, stepsDone = 0
         private var decoding: Double?, decodingsDone = 0
@@ -445,7 +444,7 @@ package final class Engine: Sendable {
         package var estimatedRemaining: Double? {
             guard stepsDone > 0 else { return nil }
             let step = secondsSteps / Double(stepsDone)
-            let remainingSteps = max(0, images * evaluations - stepsDone)
+            let remainingSteps = max(0, evaluations - stepsDone)
             let remainingDecodings = max(0, images - decodingsDone)
             return Double(remainingSteps) * step
                 + Double(remainingDecodings) * (decoding ?? Progress.decodingWeights * step)
@@ -457,10 +456,10 @@ package final class Engine: Sendable {
                 // A single `Progress` for an app's whole life: a render's time remaining is drawn
                 // only from ITS steps, not from the previous render's (another model, another format).
                 self = Progress()
-                images = plan.seeds.count
-                evaluations = plan.denoising.evaluations
+                images = plan.images.count
+                evaluations = plan.images.reduce(0) { $0 + $1.evaluations }
                 total = Progress.textWeights + (plan.stages.contains(.image) ? Progress.imageWeights : 0)
-                    + Double(images) * (Double(evaluations) + Progress.decodingWeights)
+                    + Double(evaluations) + Double(images) * Progress.decodingWeights
             case .text: done += Progress.textWeights
             case .encoding: done += Progress.imageWeights
             case let .step(_, _, _, _, seconds, _, _):

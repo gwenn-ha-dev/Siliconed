@@ -208,7 +208,7 @@ extension AppState {
     }
 
     /// **The cells that render with `job`**: the queue's next ones, of its series, that are the same render under
-    /// another seed (`Job.rendersAs`). They stay in the queue.
+    /// another cell (`Job.rendersAs`). They stay in the queue.
     private func riders(of job: Job) -> [Job] {
         guard let grid = gridCells[job.ordinal]?.grid else { return [] }
         return Array(file.prefix(Self.maxTrain - 1).prefix { gridCells[$0.ordinal]?.grid == grid && $0.rendersAs(job) })

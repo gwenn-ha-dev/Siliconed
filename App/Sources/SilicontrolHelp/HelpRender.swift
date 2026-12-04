@@ -300,7 +300,7 @@ extension RemoteControlHelp {
         writes it anywhere, any time (help sheet), the tile's menu has Export Sheet… and Copy Sheet.
         Nothing is written to disk without --out, save or sheet.
         Options and arguments are those of « add » (help add), except --batch: a cell is one image.
-        Neighbouring cells that differ only by their seed (up to 8) render in one pass: the prompt encoded once,
+        Neighbouring cells that differ only by their seed, solver or starting strength (up to 8) render in one pass: the prompt encoded once,
         every denoising, then every decoding — their images come together, at the end of the pass.
         The window's series (« Bracket… » on a knob, a {…} group in the prompt, the Seeds) are grids too, with the same cells and
         the same tile: « Generate » with N seeds queues a grid whose cells differ only by the seed, rendered in one pass.
@@ -369,7 +369,7 @@ extension RemoteControlHelp {
         sheet), le menu de la tuile a Exporter la planche… et Copier la planche.
         Rien n'est écrit sur disque sans --out, save ou sheet.
         Options et arguments sont ceux de « add » (help add), sauf --batch : une case est une image.
-        Des cases voisines qui ne diffèrent que par la graine (8 au plus) se rendent en une passe : le prompt encodé
+        Des cases voisines qui ne diffèrent que par la graine, le solveur ou la force de départ (8 au plus) se rendent en une passe : le prompt encodé
         une fois, tous les débruitages, puis tous les décodages — leurs images arrivent ensemble, à la fin de la passe.
         Les séries de la fenêtre (« Bracketer… » sur une molette, un groupe {…} dans le prompt, les Graines) sont aussi des grilles,
         avec les mêmes cases et la même tuile : « Générer » avec N graines met en file une grille dont les cases ne diffèrent

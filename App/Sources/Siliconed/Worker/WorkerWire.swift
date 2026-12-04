@@ -122,7 +122,7 @@ package struct WorkerImage: Codable, Sendable, Equatable {
     }
 }
 
-/// **A render, asked of the worker**: a `Request` and its seeds, the model by its identifier in a library, the
+/// **A render, asked of the worker**: a `Request` and its cells (`Request.Cell`), the model by its identifier in a library, the
 /// Neural Engine switch the app plans under.
 package struct RenderOrder: Codable, Sendable, Equatable {
     package var prompt: String
@@ -144,7 +144,7 @@ package struct RenderOrder: Codable, Sendable, Equatable {
     package var image: WorkerImage?
     package var lastImage: WorkerImage?
     package var references: [WorkerImage]
-    package var seeds: [UInt64]
+    package var cells: [Request.Cell]
     package var model: String
     package var library: WorkerLibrary
     /// The app's Neural Engine switch (`CoreAI.neuralEngine`), the process's in the worker: every render plans under it.
@@ -157,7 +157,7 @@ package struct RenderOrder: Codable, Sendable, Equatable {
     package var trace = false
 
     /// The order of `request`, its images numbered from `firstBlob`; the blobs to send before it, in order.
-    package static func of(_ request: Request, seeds: [UInt64], model: String, library: Library, neuralEngine: Bool,
+    package static func of(_ request: Request, cells: [Request.Cell], model: String, library: Library, neuralEngine: Bool,
                            trace: Bool = false, keeping: URL? = nil, firstBlob: UInt32) -> (order: RenderOrder, blobs: [(UInt32, Data)]) {
         var blobs: [(UInt32, Data)] = []
         func carried(_ image: ImageRGB) -> WorkerImage {
@@ -171,7 +171,7 @@ package struct RenderOrder: Codable, Sendable, Equatable {
                                 variations: request.variations, rewrite: request.rewrite, videoFormat: request.videoFormat,
                                 image: request.image.map(carried), lastImage: request.lastImage.map(carried),
                                 references: request.references.map(carried),
-                                seeds: seeds, model: model, library: WorkerLibrary(library), neuralEngine: neuralEngine,
+                                cells: cells, model: model, library: WorkerLibrary(library), neuralEngine: neuralEngine,
                                 keeping: keeping?.path, trace: trace)
         var o = order
         o.workaround = request.workaround
@@ -232,7 +232,7 @@ package struct WorkerLibrary: Codable, Sendable, Equatable {
 
 /// **`Engine.Event` on the wire**: the same cases, an image and a preview's pixels carried by a blob.
 package enum WorkerEvent: Codable, Sendable {
-    case start(startStep: Int, startSigma: Float, evaluations: Int, seeds: [UInt64], stages: [Engine.Stage])
+    case start(images: [DenoisingPlan], stages: [Engine.Stage])
     case stage(Engine.Stage, image: Int)
     case written(String)
     case text(tokens: Int, tokenizer: Double, encoder: Double, cached: Bool)
@@ -250,8 +250,7 @@ package enum WorkerEvent: Codable, Sendable {
     package static func of(_ event: Engine.Event, blob id: UInt32) -> (event: WorkerEvent, blob: Data?) {
         switch event {
         case .start(let p):
-            return (.start(startStep: p.denoising.startStep, startSigma: p.denoising.startSigma,
-                           evaluations: p.denoising.evaluations, seeds: p.seeds, stages: p.stages), nil)
+            return (.start(images: p.images, stages: p.stages), nil)
         case let .stage(s, image): return (.stage(s, image: image), nil)
         case .written(let w): return (.written(w), nil)
         case let .text(tokens, tokenizer, encoder, cached):
@@ -284,9 +283,8 @@ package enum WorkerEvent: Codable, Sendable {
             return d
         }
         switch self {
-        case let .start(startStep, startSigma, evaluations, seeds, stages):
-            return .start(Engine.Plan(denoising: DenoisingPlan(startStep: startStep, startSigma: startSigma, evaluations: evaluations),
-                                      seeds: seeds, stages: stages))
+        case let .start(images, stages):
+            return .start(Engine.Plan(images: images, stages: stages))
         case let .stage(s, image): return .stage(s, image: image)
         case .written(let w): return .written(w)
         case let .text(tokens, tokenizer, encoder, cached):

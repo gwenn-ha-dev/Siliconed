@@ -126,7 +126,7 @@ extension ImageRGB {
 }
 
 /// What a denoiser announces before starting: where it starts, how many evaluations.
-package struct DenoisingPlan: Sendable {
+package struct DenoisingPlan: Sendable, Codable {
     /// The first step executed of the full schedule: 0 in txt2img, `t_start` in img2img.
     package let startStep: Int
     /// The starting σ, `σ[startStep]`: 1 in txt2img.

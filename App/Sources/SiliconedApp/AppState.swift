@@ -479,8 +479,9 @@ final class AppState {
     private(set) var completed: [Int: (job: Job, issue: Issue, images: [Int], warnings: [String])] = [:]
     var jobImages: [Int] = []
     /// **The jobs the running engine call renders, one image each, in its images' order** — the running job alone, or
-    /// with the cells of its series that follow it in the queue and are the same render under another seed
-    /// (`riders`): the text once, one DiT session, then one decoder session, as a lot. Measured on Z-Image at 512²,
+    /// with the cells of its series that follow it in the queue and are the same render under another cell — seed,
+    /// solver, starting image's strength (`riders`, `Job.rendersAs`): the text once, one DiT session, then one decoder
+    /// session, as a lot. Measured on Z-Image at 512²,
     /// four seeds, text already kept: 6.13 s a cell alone, 5.0–5.1 s an image of a lot (M5 Pro).
     /// **Each stays its own job**: the one whose image the engine works on is `currentJob`, the others wait in `file`
     /// (`turn`) — a job is never out of both before it ends, which is what a mirror reads.

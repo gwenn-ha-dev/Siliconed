@@ -188,8 +188,9 @@ extension TextParts {
 }
 
 /// **The render every family runs**: the stages announced and timed, the text and the image stage once a batch, one
-/// DiT for the batch and an image a seed — its noise, its start, the solver's walk, a step's event and preview, the
-/// cancellation read at every one —, the DiT let go, one decoder for the batch, the pictures checked and handed back.
+/// DiT for the batch and an image a cell (`Request.Cell`) — its seed's noise, its strength's start, its solver's walk, a
+/// step's event and preview, the cancellation read at every one —, the DiT let go, one decoder for the batch, the
+/// pictures checked and handed back.
 ///
 /// **The sampler stays on the CPU, between two runs**: the four solvers, the previews and the
 /// cancellation read the latent at every step, and a step is a few vector operations on the latent's floats against
@@ -200,9 +201,9 @@ package enum RenderLoop {
     /// **A family's render** (`FamilyTraits.render`): its part made of the request (`RenderParts.init`), then `run`.
     package static func render<Parts: RenderParts>(
         _ parts: Parts.Type
-    ) -> @Sendable (Request, Admission, [UInt64], Model, Cancellation?, @escaping @Sendable (Engine.Event) -> Void) async throws -> [Engine.Render] {
-        { request, admitted, seeds, model, cancellation, emit in
-            try await run(Parts.self, request, admitted, seeds: seeds, model: model, cancellation: cancellation, emit: emit)
+    ) -> @Sendable (Request, [Admission], [Request.Cell], Model, Cancellation?, @escaping @Sendable (Engine.Event) -> Void) async throws -> [Engine.Render] {
+        { request, admitted, cells, model, cancellation, emit in
+            try await run(Parts.self, request, admitted, cells: cells, model: model, cancellation: cancellation, emit: emit)
         }
     }
 
@@ -225,24 +226,25 @@ package enum RenderLoop {
         }
     }
 
-    package static func run<Parts: RenderParts>(_: Parts.Type, _ request: Request, _ admitted: Admission, seeds: [UInt64], model: Model,
+    /// `admitted`: each cell's admission, in their order — one grid and one schedule for them all (the cells differ by
+    /// seed, solver and strength only), a start and a plan each.
+    package static func run<Parts: RenderParts>(_: Parts.Type, _ request: Request, _ admitted: [Admission], cells: [Request.Cell], model: Model,
                                                 cancellation: Cancellation?, emit: (Engine.Event) -> Void) async throws -> [Engine.Render] {
-        var parts = try Parts(request, admitted, model: model)
+        var parts = try Parts(request, admitted[0], model: model)
         let chain = model.chain, denoising = chain.denoising
-        let plan = admitted.plan
         let space = denoising.space
-        let (height, width, steps, start) = (admitted.height, admitted.width, admitted.steps, admitted.start)
+        let (height, width, steps) = (admitted[0].height, admitted[0].width, admitted[0].steps)
         let totalStart = Date()
         // A decoding taken again (`keeping`): the latents its DiT left, decoded alone.
         if let kept = keeping.flatMap(KeptLatents.read) {
             let decoder = try await judged(hash: { try await Preflight.shared(model, cancellation: cancellation) { emit(.warning($0)) } }) {
                 try parts.admitDecoder(height: height, width: width, budget: MemoryBudget.machineCeiling())
             }
-            return try await decode(parts, kept, request, admitted, seeds: seeds, model: model, cancellation: cancellation, emit: emit) {
+            return try await decode(parts, kept, request, admitted, cells: cells, model: model, cancellation: cancellation, emit: emit) {
                 try await DecoderSession<Parts.Decoder>(decoder)
             }
         }
-        emit(.start(Engine.Plan(denoising: plan, seeds: seeds, stages: parts.encodes ? [.text, .image, .denoising, .decoding] : [.text, .denoising, .decoding])))
+        emit(.start(Engine.Plan(images: admitted.map(\.plan), stages: parts.encodes ? [.text, .image, .denoising, .decoding] : [.text, .denoising, .decoding])))
 
         // ── the text, once ──
         try cancellation.check()
@@ -252,7 +254,7 @@ package enum RenderLoop {
         // A walk a stream, each over its own values of the latent and on its own σ.
         let streams = parts.streams(space, height: height, width: width, schedule: schedule)
         let count = streams.reduce(0) { $0 + $1.count }
-        let host = held(values: count, request: request, images: seeds.count, encodes: parts.encodes)
+        let host = held(values: count, request: request, cells: cells, encodes: parts.encodes)
         // **The DiT and the decoder judged under B before any computation**, each on the floor the process comes back to,
         // once the tokens give the DiT its shapes: a render refused now, not after its text's minutes. The DiT by a task
         // of its own, its functions built and named while the decoder is judged here: what its opening opens, nothing
@@ -322,7 +324,10 @@ package enum RenderLoop {
         try await parts.give(dit!)
         var pending: [KeptLatents.Image] = []
         var imageStart = totalStart
-        for (n, seed) in seeds.enumerated() {
+        for (n, cell) in cells.enumerated() {
+            let (seed, solver, start, plan) = (cell.seed, cell.solver, admitted[n].start, admitted[n].plan)
+            // The evaluations of the cells after this one: what the DiT weighs a move of the ANE's share against.
+            let after = admitted[(n + 1)...].reduce(0) { $0 + $1.plan.evaluations }
             try cancellation.check()
             if n > 0 { timings = Engine.Timings(); imageStart = Date() }
             try await parts.begin(dit!, seed: seed)
@@ -337,21 +342,21 @@ package enum RenderLoop {
             var offset = 0
             let walks = streams.map { stream in
                 defer { offset += stream.count }
-                return (offset, SolverWalk(solver: request.solver, schedule: stream.schedule, start: start, count: stream.count, seed: seed))
+                return (offset, SolverWalk(solver: solver, schedule: stream.schedule, start: start, count: stream.count, seed: seed))
             }
             var done = 0
             for step in start..<(schedule.count - 1) {
                 try cancellation.check()
                 // The decoder opened beside the batch's last evaluation, where B holds both (`Stage.Ahead.open`) — not
                 // for a batch already lost: no image waits for it, and the last latent is not finite.
-                if n == seeds.count - 1 && step == schedule.count - 2 && (!pending.isEmpty || FiniteImage.isFinite(latent)) {
+                if n == cells.count - 1 && step == schedule.count - 2 && (!pending.isEmpty || FiniteImage.isFinite(latent)) {
                     let beside = Stage.Ahead()
                     beside.open()
                     decoding = Beside(beside) { try await DecoderSession<Parts.Decoder>(decoder) }
                 }
                 let stepStart = Date()
-                dit!.expect(evaluations: plan.evaluations - done + (seeds.count - n - 1) * plan.evaluations)
-                let derivative = try await dit!.derivative(latent, sigma: schedule[step], solver: request.solver, first: step == start)
+                dit!.expect(evaluations: plan.evaluations - done + after)
+                let derivative = try await dit!.derivative(latent, sigma: schedule[step], solver: solver, first: step == start)
                 precondition(derivative.count == count, "the derivative: \(derivative.count) values for streams of \(count)")
                 latent.withUnsafeMutableBufferPointer { x in
                     derivative.withUnsafeBufferPointer { m in
@@ -392,7 +397,7 @@ package enum RenderLoop {
         // The decoder opened beside stays under the `defer`'s join: a cancellation before its session is taken waits for
         // its opening, which lets it go, rather than leaving it to open past the render.
         let session = decoding
-        return try await decode(parts, kept, request, admitted, seeds: seeds, model: model, cancellation: cancellation, emit: emit) {
+        return try await decode(parts, kept, request, admitted, cells: cells, model: model, cancellation: cancellation, emit: emit) {
             if let session { try await session.get() } else { try await DecoderSession<Parts.Decoder>(decoder) }
         }
     }
@@ -421,11 +426,11 @@ package enum RenderLoop {
     /// of `values` floats, the DiT opening before any of them is made (from the tokens on, beside the text) — the seed's
     /// noise and the latent it walks, the derivative a step hands back (an upper bound: a family whose DiT negates its
     /// velocities in their own storage, counted on its floor, hands none of its own), the solver's pages
-    /// (`Solver.history`), the latents of the batch's images already denoised, waiting for the decoder, the image to start
+    /// (`Solver.history`, the most a cell's solver keeps), the latents of the batch's images already denoised, waiting for the decoder, the image to start
     /// from where the render encodes one, and a variation's second draw while the noise is mixed. At MiniMax H3's largest
     /// frames a latent is 14.3 MB: a few of them are past the stage's margin.
-    static func held(values: Int, request: Request, images: Int, encodes: Bool) -> Int {
-        let latents = 3 + request.solver.history + (images - 1) + (encodes ? 1 : 0)
+    static func held(values: Int, request: Request, cells: [Request.Cell], encodes: Bool) -> Int {
+        let latents = 3 + cells.map(\.solver.history).max()! + (cells.count - 1) + (encodes ? 1 : 0)
             + (request.variations.contains { $0.effectiveStrength > 0 } ? 1 : 0)
         return latents * values * MemoryLayout<Float>.size
     }
@@ -440,12 +445,12 @@ package enum RenderLoop {
     /// **The decoding, image by image, one decoder session**: the latents of `kept`, those its file still holds when
     /// taken again (`keeping`), by the decoder `judged` (`RenderParts.admitDecoder`).
     private static func decode<Parts: RenderParts>(_ parts: Parts, _ kept: KeptLatents,
-                                                   _ request: Request, _ admitted: Admission,
-                                                   seeds: [UInt64], model: Model, cancellation: Cancellation?,
+                                                   _ request: Request, _ admitted: [Admission],
+                                                   cells: [Request.Cell], model: Model, cancellation: Cancellation?,
                                                    emit: (Engine.Event) -> Void,
                                                    session: () async throws -> DecoderSession<Parts.Decoder>) async throws -> [Engine.Render] {
-        let denoising = model.chain.denoising, space = denoising.space, plan = admitted.plan
-        let (height, width, steps, tokens) = (admitted.height, admitted.width, admitted.steps, kept.tokens)
+        let denoising = model.chain.denoising, space = denoising.space
+        let (height, width, steps, tokens) = (admitted[0].height, admitted[0].width, admitted[0].steps, kept.tokens)
         var left = kept
         let pending = kept.images
         // Never empty: `run` decodes only once a latent came out finite, and the worker hands a render on to the next
@@ -475,11 +480,12 @@ package enum RenderLoop {
             emit(.decoding(seconds: t.decoding))
             defer { left.hand(n, to: keeping) }
             guard FiniteImage.isFinite(pixels) else { emit(.unusable(image: n, stage: .decoding)); continue }
+            let plan = admitted[n].plan
             var render = Engine.Render(
-                model: denoising.model, prompt: request.prompt, seed: seeds[n], steps: steps, loras: request.loras,
+                model: denoising.model, prompt: request.prompt, seed: cells[n].seed, steps: steps, loras: request.loras,
                 image: ImageRGB(pixels: pixels, height: space.factor * height, width: space.factor * width),
                 evaluations: plan.evaluations, startStep: plan.startStep, startSigma: plan.startSigma,
-                timings: t, footprints: Engine.Footprints(), tokens: tokens, solver: request.solver,
+                timings: t, footprints: Engine.Footprints(), tokens: tokens, solver: cells[n].solver,
                 variations: request.variations.filter { $0.effectiveStrength > 0 }, modelName: model.card.name,
                 isImportedModel: model.card.isImported)
             render.movie = decoded.movie

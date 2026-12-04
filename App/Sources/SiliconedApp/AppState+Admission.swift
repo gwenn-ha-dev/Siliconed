@@ -6,8 +6,9 @@ import Siliconed
 extension AppState {
     /// **Each job judged on its model before it enters the queue** (`Admission.outline`): its text and its pictures by the
     /// rules its render applies, on the pictures' sides alone (the prompt past its bound, an edit's text past its encoder's,
-    /// a reference under the model's floor, a short prompt that will not be written out), and each picture still there to
-    /// be read. All or none: the first refusal throws, nothing has entered. What only the render can know — the memory,
+    /// a reference under the model's floor, a short prompt that will not be written out), each cell as the render judges it
+    /// (`Admission.cells`: its steps, its solver, its strength — a series' cells render together, `Job.rendersAs`), and
+    /// each picture still there to be read. All or none: the first refusal throws, nothing has entered. What only the render can know — the memory,
     /// the license — stays the engine's.
     ///
     /// The click, `silicontrol add`, `grid`, `again` and a borrower's request all come through `enqueue`, here. Distinct
@@ -21,9 +22,11 @@ extension AppState {
                                          references: job.references.map(Self.side), start: job.start.map(Self.side),
                                          last: job.end.map(Self.side), workaround: s.workaround)
             let asksWriter = LabModel.shared.shortPromptInstruction(s.identifier, prompt: s.prompt) != nil
-            guard judged.insert(Judged(model: s.identifier, outline: outline, asksWriter: asksWriter)).inserted else { continue }
             if models[s.identifier] == nil { models[s.identifier] = try Model.named(s.identifier, in: library) }
-            try Admission.outline(outline, model: models[s.identifier]!, asksWriter: asksWriter)
+            let model = models[s.identifier]!
+            try Admission.cells(job.cells, of: outline, steps: job.requestedSteps, model: model)
+            guard judged.insert(Judged(model: s.identifier, outline: outline, asksWriter: asksWriter)).inserted else { continue }
+            try Admission.outline(outline, model: model, asksWriter: asksWriter)
         }
     }
 

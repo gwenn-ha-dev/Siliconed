@@ -171,6 +171,28 @@ package struct Request: Sendable, Equatable {
                   loras: loras, image: image, strength: strength, previews: previews)
     }
 
+    /// **An image of a call**: what may differ from one image of a render to the next while every stage stays open — the
+    /// seed, the solver's walk, the starting image's strength (`Engine.renderBatch`). A lot is cells that differ by their
+    /// seed; a series' train, cells that differ by any of these (`SiliconedApp`'s `Job.rendersAs`).
+    package struct Cell: Sendable, Hashable, Codable {
+        package var seed: UInt64
+        package var solver: Solver
+        package var strength: Double
+        package init(seed: UInt64, solver: Solver = .euler, strength: Double = Strength.defaultValue) {
+            (self.seed, self.solver, self.strength) = (seed, solver, strength)
+        }
+    }
+
+    /// The request's own image: its seed, its solver, its strength.
+    package var cell: Cell { Cell(seed: seed, solver: solver, strength: strength) }
+
+    /// The request as it renders `cell`.
+    package func rendering(_ cell: Cell) -> Request {
+        var r = self
+        (r.seed, r.solver, r.strength) = (cell.seed, cell.solver, cell.strength)
+        return r
+    }
+
     /// The image at the current format. A format refused by `Format` is not fitted (the render
     /// will throw on the format, not here); an image already at the format comes back as is, bit
     /// for bit.

@@ -26,7 +26,7 @@ extension AppState {
             }.value
             var request = Request(settings.modelPrompt ?? settings.prompt, width: settings.format.width,
                                   height: settings.format.height, seed: job.seeds[0],
-                                  steps: settings.steps == job.defaultSteps ? nil : settings.steps,
+                                  steps: job.requestedSteps,
                                   loras: loraEntries, image: start, strength: settings.strength ?? Strength.defaultValue,
                                   previews: job.previews)
             request.lastImage = end
@@ -38,13 +38,13 @@ extension AppState {
             request.rewrite = LabModel.shared.shortPromptInstruction(settings.identifier, prompt: settings.prompt)
 
             var progress = Engine.Progress()
-            // A train: its jobs' seeds, one image each, in order.
+            // A train: its jobs' cells, one image each, in order.
             let together = train.count > 1
             // When the denoising under way began: its box says the seconds from there to the decoding, its DiT's plan
             // included.
             var denoisingBegan: Date?
             // The engine renders in its own process (`EngineWorker`): the model is read there, under B.
-            for try await item in EngineWorker.shared.render(request, seeds: together ? train.map { $0.seeds[0] } : job.seeds,
+            for try await item in EngineWorker.shared.render(request, cells: (together ? train : [job]).flatMap(\.cells),
                                                             model: settings.identifier, library: library) {
                 progress.receive(item)
                 measurements.receive(item)
@@ -89,11 +89,12 @@ extension AppState {
                     // moved on to the next image of the batch.
                     // A job `silicontrol add "@name"` translated: the PNG keeps the prompt typed, the model's beside it.
                     // Any other job (the rack's, which reads what it holds): the engine's metadata, untouched.
+                    // The image's own job's: in a train, its cell's solver and strength.
+                    var settings = job.settings
                     let named = settings.modelPrompt.map {
                         NamedSubjects.metadata(renderResult.metadata, typed: settings.prompt, modelPrompt: $0)
                     }
                     // A short prompt the render wrote out: the model's prompt beside the typed one, as a named subject's.
-                    var settings = settings
                     if renderResult.typed != nil { settings.modelPrompt = renderResult.prompt }
                     let finished = try await Task.detached(priority: .userInitiated) {
                         try FinishedImage(renderResult, metadata: named)
