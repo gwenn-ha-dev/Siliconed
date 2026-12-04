@@ -200,8 +200,8 @@ final class AppTests: XCTestCase {
     // ── progress ────────────────────────────────────────────────────────────────────────
 
     func testProgressGoesFromZeroToOneWithoutGoingBack() {
-        let plan = Engine.Plan(denoising: DenoisingPlan(startStep: 0, startSigma: 1, evaluations: 2),
-                               seeds: [1, 2], stages: [.text, .denoising, .decoding])
+        let plan = Engine.Plan(images: [DenoisingPlan(startStep: 0, startSigma: 1, evaluations: 2),
+                                        DenoisingPlan(startStep: 0, startSigma: 1, evaluations: 2)], stages: [.text, .denoising, .decoding])
         var a = Engine.Progress()
         var events: [Engine.Event] = [.start(plan), .stage(.text, image: 0), .text(tokens: 3, tokenizer: 0, encoder: 1)]
         for n in 0..<2 {
@@ -238,8 +238,8 @@ final class AppTests: XCTestCase {
     /// An image lost at the DiT is never decoded: its decoding counts as done, the fraction reaches 1 and the time
     /// remaining no longer counts it.
     func testAnImageLostAtTheDiTCountsAsDecoded() {
-        let plan = Engine.Plan(denoising: DenoisingPlan(startStep: 0, startSigma: 1, evaluations: 2),
-                               seeds: [1, 2], stages: [.text, .denoising, .decoding])
+        let plan = Engine.Plan(images: [DenoisingPlan(startStep: 0, startSigma: 1, evaluations: 2),
+                                        DenoisingPlan(startStep: 0, startSigma: 1, evaluations: 2)], stages: [.text, .denoising, .decoding])
         var p = Engine.Progress()
         p.receive(.start(plan))
         p.receive(.text(tokens: 3, tokenizer: 0, encoder: 1))

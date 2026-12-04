@@ -66,12 +66,14 @@ struct Measures {
     }
     func compiling(at now: Date = Date()) -> Bool { held.contains { compiling($0.stage, at: now) } }
 
-    /// **The DiT's cycles of image `image`** (`Engine.Held.cycles`): one block for the batch, its evaluations in turn.
+    /// **The DiT's cycles of image `image`** (`Engine.Held.cycles`): one block for the batch, its evaluations in turn —
+    /// each image's as many as its plan's.
     func cycles(image: Int) -> ArraySlice<Engine.Cycle> {
         let all = held.first { $0.stage == .denoising }?.cycles ?? []
-        guard planned > 0 else { return all[...] }
-        let from = min(max(image, 0) * planned, all.count)
-        return all[from..<min(from + planned, all.count)]
+        let image = max(image, 0)
+        guard planned(image) > 0 else { return all[...] }
+        let from = min((0..<image).reduce(0) { $0 + planned($1) }, all.count)
+        return all[from..<min(from + planned(image), all.count)]
     }
 
     init() {}
@@ -88,8 +90,11 @@ struct Measures {
         series = r.series ?? Engine.MachineSeries()
     }
 
-    /// The evaluations planned per image, here or on the Mac that renders.
-    var planned: Int { plan?.denoising.evaluations ?? remoteEvaluations ?? 0 }
+    /// The evaluations planned for `image` of the call (each cell's strength sets its own), here or on the Mac that
+    /// renders.
+    func planned(_ image: Int) -> Int {
+        plan.map { $0.images.indices.contains(image) ? $0.images[image].evaluations : 0 } ?? remoteEvaluations ?? 0
+    }
 
     mutating func beginJob(_ t: Job) {
         self = Measures()
@@ -101,7 +106,7 @@ struct Measures {
         switch item {
         case .start(let p):
             plan = p
-            stepSeconds = Array(repeating: [], count: p.seeds.count)
+            stepSeconds = Array(repeating: [], count: p.images.count)
         case let .text(j, t, e, cached):
             tokens = j; tokenizer = t; encoder = e; textCached = cached
         case .encoding(let s):

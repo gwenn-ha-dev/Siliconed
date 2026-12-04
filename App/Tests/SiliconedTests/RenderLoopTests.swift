@@ -51,10 +51,14 @@ final class RenderLoopTests: XCTestCase {
     }
 
     private func run(seeds: [UInt64]) async throws -> (renders: [Engine.Render], events: [Engine.Event]) {
+        try await run(cells: seeds.map { Request.Cell(seed: $0) })
+    }
+
+    private func run(cells: [Request.Cell]) async throws -> (renders: [Engine.Render], events: [Engine.Event]) {
         let model = try model(), request = Request("a prompt", width: 64, height: 64, steps: 2)
-        let admitted = try Admission.judge(request, chain: model.chain)
+        let admitted = try cells.map { try Admission.judge(request.rendering($0), chain: model.chain) }
         var events: [Engine.Event] = []
-        let renders = try await RenderLoop.run(LoopParts.self, request, admitted, seeds: seeds, model: model,
+        let renders = try await RenderLoop.run(LoopParts.self, request, admitted, cells: cells, model: model,
                                          cancellation: Self.script.cancellation) { events.append($0) }
         return (renders, events)
     }
@@ -86,6 +90,20 @@ final class RenderLoopTests: XCTestCase {
     func testTheDiTIsToldTheEvaluationsLeft() async throws {
         _ = try await run(seeds: [1, 2, 3])
         XCTAssertEqual(Self.script.told, [6, 5, 4, 3, 2, 1])
+    }
+
+    /// **A train of cells**: one DiT, one decoder, each image walked by its own cell's solver and handed over with it, in
+    /// the cells' order — a seed repeated under another solver is another image.
+    func testATrainWalksEachCellsSolver() async throws {
+        let cells = [Request.Cell(seed: 1), Request.Cell(seed: 1, solver: .unipc), Request.Cell(seed: 2, solver: .dpmpp2m)]
+        let (renders, events) = try await run(cells: cells)
+        XCTAssertEqual(renders.map(\.seed), [1, 1, 2])
+        XCTAssertEqual(renders.map(\.solver), [.euler, .unipc, .dpmpp2m])
+        XCTAssertEqual(Self.script.opened.count, 1, "one DiT for the train")
+        XCTAssertEqual(Self.script.decoderOpened, 1, "one decoder for the train")
+        XCTAssertEqual(Self.script.told, [6, 5, 4, 3, 2, 1])
+        let plans = events.compactMap { if case .start(let p) = $0 { p.images.count } else { nil } }
+        XCTAssertEqual(plans, [3], "a plan an image")
     }
 
     /// Image 0's times hold the text and the DiT's opening (beside the text, from the tokens on: what is left of it once
@@ -178,7 +196,8 @@ final class RenderLoopTests: XCTestCase {
         var unusable: [(Int, Engine.Stage)] = []
         let model = try model(), request = Request("a prompt", width: 64, height: 64, steps: 2)
         let admitted = try Admission.judge(request, chain: model.chain)
-        await XCTAssertThrowsErrorAsync(try await RenderLoop.run(LoopParts.self, request, admitted, seeds: [1, 2], model: model, cancellation: nil) {
+        await XCTAssertThrowsErrorAsync(try await RenderLoop.run(LoopParts.self, request, [admitted, admitted], cells: [Request.Cell(seed: 1), Request.Cell(seed: 2)],
+                                                                 model: model, cancellation: nil) {
             if case let .unusable(image, stage) = $0 { unusable.append((image, stage)) }
         }) { XCTAssertEqual($0 as? EngineError, .nonFiniteImage(stage: .decoding)) }
         XCTAssertEqual(unusable.map(\.0), [0, 1])
@@ -225,17 +244,18 @@ final class RenderLoopTests: XCTestCase {
     }
 
     /// **What the loop holds beside its DiT is on the DiT's floor** (`RenderLoop.held`): a latent's bytes for the noise,
-    /// the latent and a step's derivative, each page of the solver, each image of the batch already denoised, the image
-    /// to start from, a variation's second draw.
+    /// the latent and a step's derivative, each page of the solver (the most a cell's keeps), each image of the batch
+    /// already denoised, the image to start from, a variation's second draw.
     func testTheLoopsLatentsAreCountedOnTheDiTsFloor() {
         let latent = 1000 * MemoryLayout<Float>.size
         var request = Request("a prompt", width: 64, height: 64)
-        XCTAssertEqual(RenderLoop.held(values: 1000, request: request, images: 1, encodes: false), 3 * latent)
-        request.solver = .unipc
-        XCTAssertEqual(RenderLoop.held(values: 1000, request: request, images: 1, encodes: false), (3 + 4) * latent)
-        XCTAssertEqual(RenderLoop.held(values: 1000, request: request, images: 4, encodes: true), (3 + 4 + 3 + 1) * latent)
+        let euler = Request.Cell(seed: 1), unipc = Request.Cell(seed: 1, solver: .unipc)
+        XCTAssertEqual(RenderLoop.held(values: 1000, request: request, cells: [euler], encodes: false), 3 * latent)
+        XCTAssertEqual(RenderLoop.held(values: 1000, request: request, cells: [unipc], encodes: false), (3 + 4) * latent)
+        let four = [euler, unipc, euler, euler]
+        XCTAssertEqual(RenderLoop.held(values: 1000, request: request, cells: four, encodes: true), (3 + 4 + 3 + 1) * latent)
         request.variations = [Variation(seed: 7, strength: 0.3)]
-        XCTAssertEqual(RenderLoop.held(values: 1000, request: request, images: 4, encodes: true), (3 + 4 + 3 + 1 + 1) * latent)
+        XCTAssertEqual(RenderLoop.held(values: 1000, request: request, cells: four, encodes: true), (3 + 4 + 3 + 1 + 1) * latent)
     }
 }
 
@@ -251,6 +271,7 @@ private struct LoopDenoising: DenoisingModule {
     var defaultSteps: Int { 2 }
     func sigmas(steps: Int) -> [Float] { [1, 0.5, 0] }
     func plan(height: Int, width: Int, steps: Int, start: Int) -> DenoisingPlan { DenoisingPlan(startStep: 0, startSigma: 1, evaluations: 2) }
+    var solvers: [Solver] { Solver.allCases }
 }
 
 private struct LoopDecoding: DecodingModule {

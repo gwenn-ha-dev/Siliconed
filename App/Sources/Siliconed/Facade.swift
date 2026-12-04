@@ -10,21 +10,22 @@ import SiliCore
 // the next boundary, which throws `EngineError.cancelled`. Both go through `renderBatchInTurn`, the seam where a family's
 // render runs.
 //
-// **Same parameters, in the same order**: `(request, [seeds:], model:, [cancellation:], [onProgress:])`. A custom chain
+// **Same parameters, in the same order**: `(request, [cells:], model:, [cancellation:], [onProgress:])`. A custom chain
 // enters as a `Model(card:chain:)`. `onProgress` is called by the render's task, synchronously: it must return quickly.
 
 extension Engine {
     /// **Renders an image, one render at a time in the process.** **Throws only `EngineError`**.
     package func render(_ request: Request, model: Model, cancellation: Cancellation? = nil,
                         onProgress: (@Sendable (Event) -> Void)? = nil) async throws(EngineError) -> Render {
-        try await renderBatch(request, seeds: [request.seed], model: model, cancellation: cancellation, onProgress: onProgress)[0]
+        try await renderBatch(request, cells: [request.cell], model: model, cancellation: cancellation, onProgress: onProgress)[0]
     }
 
-    /// **A batch: the same request under several seeds.** `request.seed` is ignored.
-    package func renderBatch(_ request: Request, seeds: [UInt64], model: Model, cancellation: Cancellation? = nil,
+    /// **A batch: the same request under several cells** (`Request.Cell`: a seed, a solver, a strength each), every stage
+    /// opened once for them all. `request.seed`, `request.solver` and `request.strength` are ignored.
+    package func renderBatch(_ request: Request, cells: [Request.Cell], model: Model, cancellation: Cancellation? = nil,
                              onProgress: (@Sendable (Event) -> Void)? = nil) async throws(EngineError) -> [Render] {
         try await EngineError.boundary {
-            try await Engine.inTurn { try await renderBatchInTurn(request, seeds: seeds, model: model, cancellation: cancellation,
+            try await Engine.inTurn { try await renderBatchInTurn(request, cells: cells, model: model, cancellation: cancellation,
                                                                   onProgress: onProgress) }
         }
     }
@@ -45,16 +46,16 @@ extension Engine {
     }
 
     /// **The render, in the engine's turn**, in this order: the request's own refusals (`Admission`, pure: a request the model
-    /// cannot render is refused for what it is), the preflights (`Preflight`: installed, license, format, no other render)
+    /// cannot render is refused for what it is; each cell's, its solver and its strength), the preflights (`Preflight`: installed, license, format, no other render)
     /// — all before any computation; the render's own judgment under B and its shared files hashed once come with its
     /// loop (`RenderLoop.judged`). Then the family's render runs — one line here, the rest in the family's folder — and
     /// each image it hands over is stamped with what the request, not the family, says of it.
-    func renderBatchInTurn(_ request: Request, seeds: [UInt64], model: Model, cancellation: Cancellation?,
+    func renderBatchInTurn(_ request: Request, cells: [Request.Cell], model: Model, cancellation: Cancellation?,
                            onProgress: (@Sendable (Event) -> Void)?) async throws -> [Render] {
         precondition(Engine.holding, "a render outside the engine's turn")
-        guard !seeds.isEmpty else { return [] }
+        guard !cells.isEmpty else { return [] }
         try cancellation.check()
-        let admitted = try Admission.judge(request, chain: model.chain)
+        let admitted = try cells.map { try Admission.judge(request.rendering($0), chain: model.chain) }
         let lock = try Preflight.run(model, width: request.width, height: request.height) { onProgress?(.warning($0)) }
         defer { withExtendedLifetime(lock) {} }
         // What the render's stages held and what the Neural Engine computed of it: the engine's stages' own account,
@@ -83,24 +84,28 @@ extension Engine {
             var known: [String: Render.LoRAOrigin] = [:]
             for entry in request.loras where known[entry.path] == nil { known[entry.path] = await Render.LoRAOrigin(entry) }
             let origins = known
-            @Sendable func stamped(_ render: Render) -> Render {
+            // Each image stamped once, as the family hands it over: what the render returns.
+            let delivered = OSAllocatedUnfairLock<[Render]>(initialState: [])
+            @Sendable func stamped(_ render: Render, index: Int) -> Render {
                 var render = render
                 render.typed = typed
                 // The writer ran once, before the batch's first image: its seconds are that image's, as the text's are.
-                if writing > 0, render.seed == seeds.first {
+                if writing > 0, index == 0 {
                     render.timings.writing = writing
                     render.timings.total += writing
                 }
-                render.strength = Render.strength(of: request, holdsStart: model.chain.denoising.holdsStartImage)
+                render.strength = Render.strength(of: request.rendering(cells[index]), holdsStart: model.chain.denoising.holdsStartImage)
                 render.workaround = model.card.family.traits.runsWorkaround(request)
                 render.loraOrigins = render.loras.map { origins[$0.path] ?? Render.LoRAOrigin($0, sha256: nil) }
                 (render.footprints.stages, render.footprints.neuralEngine) = stages.held()
                 return render
             }
-            let renders = try await model.card.family.traits.render(request, admitted, seeds, model, cancellation) { event in
+            _ = try await model.card.family.traits.render(request, admitted, cells, model, cancellation) { event in
                 switch event {
                 case .image(let index, let render):
-                    onProgress?(.image(index: index, stamped(render)))
+                    let render = stamped(render, index: index)
+                    delivered.withLock { $0.append(render) }
+                    onProgress?(.image(index: index, render))
                 case .stage(let stage, _):
                     stages.begin(stage)
                     onProgress?(event)
@@ -114,7 +119,7 @@ extension Engine {
             }
             // The open bucket and what the last result left: the series ends with the render.
             tell(final: true)
-            return renders.map(stamped)
+            return delivered.withLock { $0 }
         }
     }
 

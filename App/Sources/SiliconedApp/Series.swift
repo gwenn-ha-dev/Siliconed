@@ -26,8 +26,8 @@
 // - **The lot is the seed axis**: « Seeds 3 » is three seeds from the rack's (s, s+1, s+2) — drawn, or the fixed
 //   one's. Its stepper and the ± on the Seed's line set the same count (`batch`), under one name, Seeds; the ± also chooses
 //   the axis. Alone or beside another axis it is a series, a row or a column of the grid, its tile
-//   in the history like any other; its cells still render in one pass, as a lot (`enqueueGrid` trains cells that differ
-//   only by their seed). No seed is typed in the app: listed seeds are `silicontrol grid`'s.
+//   in the history like any other; its cells still render in one pass, as a lot (the queue trains cells that differ
+//   only by their seed, solver or starting image's strength: `Job.rendersAs`). No seed is typed in the app: listed seeds are `silicontrol grid`'s.
 // - **Neither the model nor the steps**: the five models are distilled for their step count, and a sweep across
 //   models is `silicontrol grid`'s; so is each image of an edit alone.
 // - **A bracket that no longer applies does not vary** (its LoRA switched off or removed, no starting image): its values wait, unseen, and come back with their knob.

@@ -156,7 +156,8 @@ package struct FamilyTraits: Sendable {
     /// **What it refuses of a request before the queue** (`RenderLoop.admission`, `Admission.outline`): its render's own
     /// rules on the text and the pictures, on their sides alone.
     package let admit: @Sendable (_ outline: RequestOutline, _ model: Model) throws -> Void
-    package let render: @Sendable (_ request: Request, _ admitted: Admission, _ seeds: [UInt64], _ model: Model,
+    /// **Its render of a call's cells** (`RenderLoop.render`), each cell's admission beside it, in their order.
+    package let render: @Sendable (_ request: Request, _ admitted: [Admission], _ cells: [Request.Cell], _ model: Model,
                                    _ cancellation: Cancellation?, _ emit: @escaping @Sendable (Engine.Event) -> Void) async throws -> [Engine.Render]
     /// **What its render of a request would specialize** (`RenderLoop.preparation`), compiled before the render comes.
     package let prepare: @Sendable (_ request: Request, _ admitted: Admission, _ model: Model) throws -> [Preparation]

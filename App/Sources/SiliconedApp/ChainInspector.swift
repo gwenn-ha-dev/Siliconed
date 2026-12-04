@@ -144,7 +144,8 @@ struct ChainInspector: View {
         case .denoising:
             let image = min(app.batchImage, max(0, m.stepSeconds.count - 1))
             let done = m.stepSeconds.indices.contains(image) ? m.stepSeconds[image].count : 0
-            if m.planned > 0 { return String(localized: "\(done)/\(m.planned) steps") }
+            let planned = m.planned(image)
+            if planned > 0 { return String(localized: "\(done)/\(planned) steps") }
         case .decoding:
             if !m.decodings.isEmpty { return m.decodings.map(Figures.seconds).joined(separator: " · ") }
         }

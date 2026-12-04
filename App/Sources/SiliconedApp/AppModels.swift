@@ -226,10 +226,18 @@ struct Job: Identifiable {
 
     var name: String { "t\(ordinal)" }
 
-    /// **The same render under another seed**: one image each, everything else the engine reads equal. What lets the
-    /// queue render two cells of a series in one pass (`AppState.train`).
+    /// **Its images as the engine renders them** (`Request.Cell`): a seed each, its solver, its strength.
+    var cells: [Request.Cell] {
+        seeds.map { Request.Cell(seed: $0, solver: settings.solver, strength: settings.strength ?? Strength.defaultValue) }
+    }
+
+    /// **The same render under another cell**: one image each, everything else the engine reads equal — the seed, the
+    /// solver and the starting image's strength may differ, each image's own in the call (`Request.Cell`). What lets the
+    /// queue render cells of a series in one pass (`AppState.train`).
     func rendersAs(_ other: Job) -> Bool {
-        seeds.count == 1 && other.seeds.count == 1 && settings == other.settings
+        var mine = settings
+        (mine.solver, mine.strength) = (other.settings.solver, other.settings.strength)
+        return seeds.count == 1 && other.seeds.count == 1 && mine == other.settings
             && references.map(\.id) == other.references.map(\.id) && start?.id == other.start?.id
             && previews == other.previews && defaultSteps == other.defaultSteps
     }

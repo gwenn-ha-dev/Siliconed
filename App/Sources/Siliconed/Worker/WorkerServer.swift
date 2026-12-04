@@ -239,7 +239,7 @@ private final class Server: @unchecked Sendable {
         do {
             let request = try order.request(blobs)
             let model = try Model.named(order.model, in: order.library.library)
-            _ = try await Engine().renderBatch(request, seeds: order.seeds, model: model, cancellation: call.token) { event in
+            _ = try await Engine().renderBatch(request, cells: order.cells, model: model, cancellation: call.token) { event in
                 let (e, data) = WorkerEvent.of(event, blob: self.nextBlob())
                 self.out.send(WorkerReply.event(id: id, e), blobs: data.map { [(e.blob!, $0)] } ?? [])
             }

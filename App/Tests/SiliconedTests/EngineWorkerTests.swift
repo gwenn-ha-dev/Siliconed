@@ -73,7 +73,7 @@ final class EngineWorkerTests: XCTestCase {
         request.videoFormat = .proRes
         request.workaround = true
         let library = Library(root: URL(fileURLWithPath: "/tmp/models"), local: URL(fileURLWithPath: "/tmp/mac"))
-        let (order, blobs) = RenderOrder.of(request, seeds: [7, 8], model: "some-model", library: library,
+        let (order, blobs) = RenderOrder.of(request, cells: [Request.Cell(seed: 7), Request.Cell(seed: 8, solver: .unipc, strength: 0.4)], model: "some-model", library: library,
                                             neuralEngine: true, firstBlob: 40)
         XCTAssertEqual(blobs.map(\.0), [40, 41, 42])
         let (call, received) = try through(WorkerCall.render(id: 3, order), blobs: blobs, as: WorkerCall.self) {
@@ -83,7 +83,7 @@ final class EngineWorkerTests: XCTestCase {
         guard case let .render(id, back) = call else { return XCTFail("\(call)") }
         XCTAssertEqual(id, 3)
         XCTAssertEqual(back, order)
-        XCTAssertEqual(back.seeds, [7, 8])
+        XCTAssertEqual(back.cells, [Request.Cell(seed: 7), Request.Cell(seed: 8, solver: .unipc, strength: 0.4)])
         XCTAssertEqual(back.library.library.root, library.root)
         XCTAssertEqual(back.library.library.local, library.local)
         XCTAssertTrue(back.neuralEngine)
@@ -98,7 +98,7 @@ final class EngineWorkerTests: XCTestCase {
                               image: image(64, 48, alpha: false, seed: 1), strength: 0.55)
         request.references = [image(32, 40, alpha: true, seed: 2)]
         let library = Library(root: URL(fileURLWithPath: "/tmp/models"), local: URL(fileURLWithPath: "/tmp/mac"))
-        let (order, blobs) = RenderOrder.of(request, seeds: [], model: "some-model", library: library, neuralEngine: true, firstBlob: 7)
+        let (order, blobs) = RenderOrder.of(request, cells: [], model: "some-model", library: library, neuralEngine: true, firstBlob: 7)
         for background in [false, true] {
             let (call, received) = try through(WorkerCall.prepare(id: 4, order, background: background), blobs: blobs, as: WorkerCall.self) {
                 if case .prepare(_, let o, _) = $0 { return o.blobs }
@@ -148,7 +148,7 @@ final class EngineWorkerTests: XCTestCase {
         trace.runs = [occupancy]
         held.traces = [trace, Engine.StageTrace(name: "decoder")]
         let events: [Engine.Event] = [
-            .start(Engine.Plan(denoising: DenoisingPlan(startStep: 2, startSigma: 0.7, evaluations: 6), seeds: [42, 43], stages: [.text, .image, .denoising, .decoding])),
+            .start(Engine.Plan(images: [DenoisingPlan(startStep: 2, startSigma: 0.7, evaluations: 6), DenoisingPlan(startStep: 3, startSigma: 0.6, evaluations: 5)], stages: [.text, .image, .denoising, .decoding])),
             .stage(.denoising, image: 1),
             .stage(.writing, image: 0),
             .written("A lighthouse at dawn, seen from the shore."),
@@ -385,7 +385,7 @@ final class EngineWorkerTests: XCTestCase {
     private func events(_ worker: EngineWorker, _ folder: URL) async -> (events: [Engine.Event], error: Error?) {
         var seen: [Engine.Event] = []
         do {
-            for try await e in worker.render(Request("a lighthouse", width: 64, height: 64), seeds: [1], model: "m", library: Library(root: folder)) {
+            for try await e in worker.render(Request("a lighthouse", width: 64, height: 64), cells: [Request.Cell(seed: 1)], model: "m", library: Library(root: folder)) {
                 seen.append(e)
             }
             return (seen, nil)
