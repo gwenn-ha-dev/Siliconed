@@ -9,13 +9,13 @@ final class RemoteWritingTests: XCTestCase {
     func testTheWriterWaitsForTheRenderThenTheDisk() {
         XCTAssertEqual(WriterPause.decide(rendering: true, installed: false, hasTarget: false), .rendering)
         XCTAssertEqual(WriterPause.decide(rendering: false, installed: false, hasTarget: true), .notInstalled)
-        XCTAssertEqual(WriterPause.decide(rendering: false, installed: true, hasTarget: false), .notInstalled)
+        XCTAssertEqual(WriterPause.decide(rendering: false, installed: true, hasTarget: false), .noModel)
         XCTAssertNil(WriterPause.decide(rendering: false, installed: true, hasTarget: true))
     }
 
     func testEachRefusalHasItsOwnStableCode() {
-        let all: [WriterPause] = [.rendering, .notInstalled]
-        XCTAssertEqual(all.map(\.code) + [RemoteWrite.Refusal.writerBusy.code], ["busy", "writer_absent", "writer_busy"])
+        let all: [WriterPause] = [.rendering, .notInstalled, .noModel]
+        XCTAssertEqual(all.map(\.code) + [RemoteWrite.Refusal.writerBusy.code], ["busy", "writer_absent", "model_absent", "writer_busy"])
     }
 
     // ── The writer lent to a Mac that follows ─────────────────────────────────────────────

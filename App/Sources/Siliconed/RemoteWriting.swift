@@ -16,20 +16,26 @@ package enum WriterPause: Equatable, Sendable {
     case rendering
     /// No installed model carries a writer.
     case notInstalled
+    /// A writer is there, but no image model to write for: the writer installed alone (`Installer.installWriter`) on a Mac
+    /// that renders with nothing yet.
+    case noModel
 
     /// The `error` of the remote control's refusal.
     package var code: String {
         switch self {
         case .rendering: "busy"
         case .notInstalled: "writer_absent"
+        case .noModel: "model_absent"
         }
     }
 
-    /// The reasons in order: the render, then the disk.
-    /// `installed`: some installed model carries a writer; `hasTarget`: some installed model to write for.
+    /// The reasons in order: the render, then the disk — the writer, then a model to write for.
+    /// `installed`: some installed model carries a writer, or the writer is installed alone; `hasTarget`: some installed
+    /// model to write for.
     package static func decide(rendering: Bool, installed: Bool, hasTarget: Bool) -> WriterPause? {
         if rendering { return .rendering }
-        return installed && hasTarget ? nil : .notInstalled
+        if !installed { return .notInstalled }
+        return hasTarget ? nil : .noModel
     }
 }
 

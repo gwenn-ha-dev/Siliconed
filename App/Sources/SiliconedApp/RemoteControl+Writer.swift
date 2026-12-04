@@ -108,6 +108,7 @@ extension RemoteControl {
         let hint: String? = switch pause {
         case .rendering: "silicontrol wait, then retry"
         case .notInstalled: "silicontrol install writer"
+        case .noModel: "silicontrol models"
         }
         return Refusal(pause.code, LabModel.presentation(pause).sentence, help: hint)
     }
