@@ -24,9 +24,9 @@ extension Block {
 
     /// **The block of `d` under `budget`**: the ANE's unit (`unit`, its arithmetic's) and share (`Share`; in flight, this
     /// Mac's last), its functions built at the calls' rows and named by their bytes, the plan of the first cut whose socle
-    /// holds, the stage made; the ANE's share said (`Stages.computed`). In flight, its share of none (the GPU alone, the
-    /// same functions) is a point of the same curve, legitimate wherever the ANE gains nothing: predicted from this Mac's
-    /// κ, or its bound where it is not known yet, and visited where it is predicted the fastest (`zero`).
+    /// holds, the stage made; the ANE's share said (`Stages.computed`). In flight, its share of none (the GPU alone, its
+    /// steps grouped as at none) is a point of the same curve, legitimate wherever the ANE gains nothing: predicted from
+    /// this Mac's κ, or its bound where it is not known yet, and visited where it is predicted the fastest (`zero`).
     /// `pending`: the bytes the caller will hold beside the stage that the footprint does not show yet, what grows once
     /// it runs (an encoder's buffers): counted on the floor the plan is judged on.
     public static func open(_ device: MTLDevice, _ d: Declaration, files: [SafeTensors], budget: Int, share: Share,

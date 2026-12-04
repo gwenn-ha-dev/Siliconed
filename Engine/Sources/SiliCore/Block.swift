@@ -64,10 +64,10 @@ public final class Block: @unchecked Sendable {
     /// The shareable rows; the per-row tensors the ANE reads, on surfaces (`places`).
     let shareable: Int
     let neuralRows: Set<String>
-    /// **The share of none, visited** (`probe`): two cycles at 0 rows — the GPU alone on the same functions and weights —,
-    /// the first cold (its calls carry their first calls), the second against a warm cycle at the share; the faster kept.
-    /// Visited where the curve predicts it the fastest (`rebalance`): a point of the curve like any other share, predicted
-    /// from the cycles at a share and κ (`ThisMac.Capacity.alone`) — where κ is not known yet, at its bound, which the
+    /// **The share of none, visited** (`probe`): two cycles at 0 rows — the GPU alone on the same weights, its steps grouped
+    /// as at none (`Fusion.alone`) —, the first cold (its calls carry their first calls), the second against a warm cycle at
+    /// the share; the faster kept. Visited from the share the curve predicts the best, where it predicts none the fastest
+    /// (`rebalance`): a point of the curve like any other share, predicted from the cycles at a share and κ (`ThisMac.Capacity.alone`) — where κ is not known yet, at its bound, which the
     /// visit then measures —, not measured on each key. `cold`, `measured`: at 0 now, the share it left and that share's
     /// cycle seconds. Nil: none to run.
     var zero: Zero?

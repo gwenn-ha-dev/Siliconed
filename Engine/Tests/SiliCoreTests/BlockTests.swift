@@ -399,7 +399,8 @@ import Testing
         let beside = 6.60 / 2108 * 4156
         #expect(abs(Block.predicted(cycle, measured: 2048, rows: 0, unit: 512) - (beside + 3.15)) < 1e-9)
         #expect(abs(Block.predicted(cycle, measured: 2048, rows: 0, unit: 512, alone: 1.24) - (beside / 1.24 + 3.15)) < 1e-9)
-        // κ leaves the share measured, and those past it, as measured.
+        // κ leaves every other share as measured, below the share measured as past it.
+        #expect(Block.predicted(cycle, measured: 2048, rows: 1024, unit: 512, alone: 1.24) == Block.predicted(cycle, measured: 2048, rows: 1024, unit: 512))
         #expect(Block.predicted(cycle, measured: 2048, rows: 2048, unit: 512, alone: 1.24) == Block.predicted(cycle, measured: 2048, rows: 2048, unit: 512))
         #expect(Block.predicted(cycle, measured: 2048, rows: 3072, unit: 512, alone: 1.24) == Block.predicted(cycle, measured: 2048, rows: 3072, unit: 512))
         #expect(Block.aloneRate(cycle, measured: 2048, zero: beside / 1.24 + 3.15).map { abs($0 - 1.24) < 1e-9 } == true)
@@ -408,28 +409,36 @@ import Testing
         #expect(Block.aloneRate(cycle, measured: 2048, zero: 3.0) == nil)
     }
 
-    /// **Between none and the share measured, the GPU's seconds a row on a straight line** from 1/κ of them to them: the
-    /// GPU slows as the ANE beside it takes more. A bf16 block of 4096 rows on the M5 Pro (25/11/2026): at 2048 rows the ANE
-    /// 6.55 s, the GPU beside 2.93 for 2048 rows, its `gpu` steps 1.00; at 0, 5.40 s; 1024 rows told took 4.82. The
-    /// constant predicted 1024 at 5.40, no faster than none, and the share of none stayed.
-    @Test func theGPUSlowsAsTheANETakesMore() {
+    /// **The GPU beside the ANE at its seconds a row measured, at every share but none**: κ predicts none alone, where the
+    /// GPU's steps are grouped otherwise. A block on codes on the M5 Pro (01/12/2026), its cycle's calls summed by step at
+    /// 1024 ANE rows of 4096, the ANE past the GPU in every phase: 512 rows ran 5.9 % slower a cycle, its GPU at the same
+    /// seconds a row; a line from none to 1024 put 512 faster from κ 1.2 on, and the share went there and back.
+    @Test func theGPUBesideRunsAsMeasuredAtEveryShareButNone() {
         typealias C = Block.Timed
-        let cycle: [[C]] = [[C(kind: .neural, step: "ffn", phase: 0, rows: 2048, seconds: 6.55),
-                             C(kind: .past, step: "ffn", phase: 0, rows: 2048, seconds: 2.93),
-                             C(kind: .fixed, step: "heads", phase: 1, rows: 4096, seconds: 1.00)]]
-        let kappa = Block.aloneRate(cycle, measured: 2048, zero: 5.40)!
-        #expect(abs(kappa - 1.332) < 0.001)
-        #expect(abs(Block.predicted(cycle, measured: 2048, rows: 0, unit: 512, alone: kappa) - 5.40) < 1e-9)
-        #expect(abs(Block.predicted(cycle, measured: 2048, rows: 1024, unit: 512) - 5.395) < 0.001)
-        #expect(abs(Block.predicted(cycle, measured: 2048, rows: 1024, unit: 512, alone: kappa) - 4.848) < 0.001)
-        let best = Block.bestShare(cycle, measured: 2048, unit: 1024, shareable: 4096, alone: kappa)
-        #expect(best.rows == 1024 && best.seconds < 5.40 - 0.5)
+        let cycle: [[C]] = [[C(kind: .neural, step: "pre", phase: 0, rows: 1024, seconds: 0.09354),
+                             C(kind: .past, step: "pre", phase: 0, rows: 3072, seconds: 0.06778),
+                             C(kind: .fixed, step: "heads", phase: 1, rows: 4096, seconds: 0.06906),
+                             C(kind: .fixed, step: "attention", phase: 1, rows: 512, seconds: 0.18255 / 8, first: true),
+                             C(kind: .fixed, step: "attention", phase: 1, rows: 3584, seconds: 0.18255 * 7 / 8),
+                             C(kind: .neural, step: "out", phase: 2, rows: 1024, seconds: 0.10952),
+                             C(kind: .past, step: "out", phase: 2, rows: 3072, seconds: 0.07812),
+                             C(kind: .fixed, step: "cross", phase: 2, rows: 512, seconds: 0.04649 / 8, first: true),
+                             C(kind: .fixed, step: "cross", phase: 2, rows: 3584, seconds: 0.04649 * 7 / 8),
+                             C(kind: .neural, step: "ffn", phase: 3, rows: 1024, seconds: 0.06199 + 0.22132),
+                             C(kind: .past, step: "ffn", phase: 3, rows: 3072, seconds: 0.04306 + 0.21044)]]
+        func t(_ a: Int, _ kappa: Double = 1) -> Double { Block.predicted(cycle, measured: 1024, rows: a, unit: 512, alone: kappa) }
+        #expect(abs(t(1024) - 0.72326) < 1e-5 && abs(t(512) - 0.76407) < 1e-5)
+        #expect(abs(t(512, 1.24) - t(512)) < 1e-12 && abs(t(1536, 1.24) - t(1536)) < 1e-12)
+        #expect(t(512, 1.24) > t(1024, 1.24) * 1.05)
+        #expect(abs(t(0, 1.24) - 0.72756) < 1e-5 && t(0, 1.24) < t(0))
+        #expect(Block.bestShare(cycle, measured: 1024, unit: 512, shareable: 4096).rows == 1024)
     }
 
     /// **κ not known yet, at its bound** (`Block.aloneAtMost`): the share of none visited only where it could win with it.
     /// The block on codes on the M1 Pro (ρ 1.69): none 9.66 s at best against 8.15 at 2560 rows, never visited (the
-    /// visit cost its first run 16 s); the bf16 block on the M5 Pro (ρ ≈ 0.3): none 3.93 at best against 4.30 at
-    /// 1024, visited, and once κ is measured (1.33) left: 5.40 against 4.85.
+    /// visit cost its first run 16 s); the f16 block on the M5 Pro (ρ ≈ 0.3, 25/11/2026) at the share it went to from
+    /// 2048 rows, 1024, the GPU beside at 1.20 ms a row: none 3.46 at best against 4.69, visited, and once κ is measured
+    /// (1.12, none 5.40) left.
     @Test func theShareOfNoneIsVisitedWhereItCouldWin() {
         typealias C = Block.Timed
         let codes: [[C]] = [[C(kind: .neural, step: "ffn", phase: 0, rows: 2048, seconds: 3.84),
@@ -438,12 +447,15 @@ import Testing
         func cycle(_ r: [[C]]) -> Double { Block.predicted(r, measured: 2048, rows: 2048, unit: 512) }
         let m1 = Block.zeroAgainstBest(codes, measured: 2048, seconds: cycle(codes), unit: 512, shareable: 4096, alone: nil)
         #expect(abs(m1.zero - 9.656) < 0.001 && abs(m1.best - 8.147) < 0.001)
-        let bf16: [[C]] = [[C(kind: .neural, step: "ffn", phase: 0, rows: 2048, seconds: 6.55),
-                            C(kind: .past, step: "ffn", phase: 0, rows: 2048, seconds: 2.93),
-                            C(kind: .fixed, step: "heads", phase: 1, rows: 4096, seconds: 1.00)]]
-        let m5 = Block.zeroAgainstBest(bf16, measured: 2048, seconds: cycle(bf16), unit: 1024, shareable: 4096, alone: nil)
-        #expect(abs(m5.zero - 3.93) < 0.001 && abs(m5.best - 4.296) < 0.001)
-        let known = Block.zeroAgainstBest(bf16, measured: 2048, seconds: cycle(bf16), unit: 1024, shareable: 4096, alone: 1.332)
+        let f16: [[C]] = [[C(kind: .neural, step: "ffn", phase: 0, rows: 1024, seconds: 3.275),
+                           C(kind: .past, step: "ffn", phase: 0, rows: 3072, seconds: 3.686),
+                           C(kind: .fixed, step: "heads", phase: 1, rows: 4096, seconds: 1.00)]]
+        let at1024 = Block.predicted(f16, measured: 1024, rows: 1024, unit: 1024)
+        let m5 = Block.zeroAgainstBest(f16, measured: 1024, seconds: at1024, unit: 1024, shareable: 4096, alone: nil)
+        #expect(abs(m5.zero - 3.457) < 0.001 && abs(m5.best - 4.686) < 0.001)
+        let kappa = Block.aloneRate(f16, measured: 1024, zero: 5.40)!
+        #expect(abs(kappa - 1.117) < 0.001)
+        let known = Block.zeroAgainstBest(f16, measured: 1024, seconds: at1024, unit: 1024, shareable: 4096, alone: kappa)
         #expect(known.zero > known.best)
     }
 
@@ -457,19 +469,19 @@ import Testing
     }
 
     /// **The share of none, measured, against the best share as a cycle takes it** (`Block.zeroTarget`): the curve's calls
-    /// scaled by the cycle measured over its calls predicted at the share measured. The bf16 block on the M5 Pro, its cycle
-    /// at 2048 rows 7.80 s where its calls predict 7.55: 1024 rows predicted 4.848 s in calls, 5.008 as a cycle; none at
-    /// 4.95 wins, which the calls alone would have lost. A best share no faster than the one measured: that one.
+    /// scaled by the cycle measured over its calls predicted at the share measured. The f16 block on the M5 Pro, its cycle
+    /// at 2048 rows 7.80 s where its calls predict 7.55: 1024 rows predicted 5.395 s in calls, 5.573 as a cycle; none at
+    /// 5.50 wins, which the calls alone would have lost. A best share no faster than the one measured: that one.
     @Test func theShareOfNoneIsWeighedAsACycle() {
         typealias C = Block.Timed
         let bf16: [[C]] = [[C(kind: .neural, step: "ffn", phase: 0, rows: 2048, seconds: 6.55),
                             C(kind: .past, step: "ffn", phase: 0, rows: 2048, seconds: 2.93),
                             C(kind: .fixed, step: "heads", phase: 1, rows: 4096, seconds: 1.00)]]
         #expect(abs(Block.predicted(bf16, measured: 2048, rows: 2048, unit: 1024) - 7.55) < 1e-9)
-        let t = Block.zeroTarget(bf16, measured: 2048, seconds: 7.80, unit: 1024, shareable: 4096, alone: 1.332)
-        #expect(t.rows == 1024 && abs(t.seconds - 4.848 * 7.80 / 7.55) < 0.001)
-        #expect(4.95 <= t.seconds && 4.95 > Block.bestShare(bf16, measured: 2048, unit: 1024, shareable: 4096, alone: 1.332).seconds)
-        let measured = Block.zeroTarget(bf16, measured: 2048, seconds: 7.80, unit: 1024, shareable: 4096, admitted: [2], alone: 1.332)
+        let t = Block.zeroTarget(bf16, measured: 2048, seconds: 7.80, unit: 1024, shareable: 4096)
+        #expect(t.rows == 1024 && abs(t.seconds - 5.395 * 7.80 / 7.55) < 0.001)
+        #expect(5.50 <= t.seconds && 5.50 > Block.bestShare(bf16, measured: 2048, unit: 1024, shareable: 4096).seconds)
+        let measured = Block.zeroTarget(bf16, measured: 2048, seconds: 7.80, unit: 1024, shareable: 4096, admitted: [2])
         #expect(measured.rows == 2048 && measured.seconds == 7.80)
     }
 
