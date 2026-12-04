@@ -149,26 +149,39 @@ package enum Arithmetic: Equatable, Sendable, CustomStringConvertible {
     }
 
     /// **The arithmetic a render of a map takes**: `planned` in the format a control says (`CoreAI.format`), else the one
-    /// this Mac's ratio says for its block's form (`Block.Format.chosen`, the declaration asked once in the file's format:
-    /// its edges still take it).
-    static func taken(file: SafeTensors, codes marker: String, _ declaration: (Arithmetic) -> Block.Declaration) throws -> Arithmetic {
+    /// this Mac's ratio says for its block's form — measured first under `budget` where this Mac has none
+    /// (`Block.Format.measured`): a render waits for its format, it never opens in one it would leave at the next.
+    static func taken(file: SafeTensors, codes marker: String, budget: Int, _ declaration: (Arithmetic) -> Block.Declaration) async throws -> Arithmetic {
         let (codes, neuralEngine) = (Self.codes(file, marker: marker), CoreAI.neuralEngineInForce)
-        let format = try CoreAI.format ?? Block.Format.chosen(declaration(.file(codes: codes, .gpu)), files: [file])
+        if let format = CoreAI.format { return planned(codes: codes, neuralEngine: neuralEngine, format: format) }
+        func declared(_ format: Block.Format) -> Block.Declaration { declaration(planned(codes: codes, neuralEngine: neuralEngine, format: format)) }
+        let format = try await Block.Format.measured(file: declared(.file), f16: declared(.f16), files: [file], budget: budget)
         return planned(codes: codes, neuralEngine: neuralEngine, format: format)
+    }
+
+    /// **A DiT's two formats, to measure** (`Block.Format.Measurement`): its block declared in each, beside the ANE as
+    /// the switch says.
+    private static func measurement(file: SafeTensors, codes: Bool, neuralEngine: Bool, budget: Int,
+                                    _ declaration: (Arithmetic) -> Block.Declaration) -> Block.Format.Measurement {
+        func candidate(_ format: Block.Format) -> Block.Format.Measurement.Candidate {
+            let a = planned(codes: codes, neuralEngine: neuralEngine, format: format)
+            return .init(declaration(a), share: a.share)
+        }
+        return .init(file: candidate(.file), f16: candidate(.f16), files: [file], budget: budget)
     }
 
     /// **Whether a DiT's file holds the Compact's codes**: its product `marker` (a key of the file, `.weight` included)
     /// stored I8.
     package static func codes(_ file: SafeTensors, marker: String) -> Bool { file.tensors[marker]?.dtype == "I8" }
 
-    /// **A render's DiT, judged**: its arithmetic (`taken`), then the block of that
+    /// **A render's DiT, judged**: its arithmetic (`taken`, its format measured first where this Mac has none), then the block of that
     /// `declaration` judged under `budget` on the floor the process comes back to, `pending` on it (`Block.admit`), nothing
     /// allocated nor read: refused with its figure (`OverBudget`) before any computation of the render. What it judged —
     /// its functions built and named — is what `block` opens. `marker`: the product whose element says the Compact
     /// (`codes`). `pending`: what the render's loop will hold beside it (`RenderLoop.held`).
     package static func admit(file: SafeTensors, codes marker: String, budget: Int, pending: Int = 0,
-                              _ declaration: (Arithmetic) -> Block.Declaration) throws -> Admitted {
-        let arithmetic = try taken(file: file, codes: marker, declaration)
+                              _ declaration: (Arithmetic) -> Block.Declaration) async throws -> Admitted {
+        let arithmetic = try await taken(file: file, codes: marker, budget: budget, declaration)
         let block = try Block.admit(declaration(arithmetic), files: [file], budget: budget, share: arithmetic.share,
                                     floor: Stage.restingFloor() + pending)
         return Admitted(block: block, arithmetic: arithmetic)
@@ -189,19 +202,21 @@ package enum Arithmetic: Equatable, Sendable, CustomStringConvertible {
     }
 
     /// **What `block` would specialize** (`Block.prepare`): the same arithmetic and declaration, nothing allocated. Where
-    /// no control says the format: its format measured first where this Mac has no ratio for its block's form, then its
-    /// preparation in that format only (`Block.Format.Measurement`).
+    /// no control says the format and this Mac has no ratio for its block's form: its format measured first, then its
+    /// preparation in that format only (`Block.Format.Measurement`); a format known, its pieces at once, counted from the
+    /// start.
     package static func prepare(file: SafeTensors, codes marker: String, budget: Int,
                                 _ declaration: (Arithmetic) -> Block.Declaration) throws -> [Preparation] {
-        if CoreAI.format == nil {
-            let (codes, neuralEngine) = (Self.codes(file, marker: marker), CoreAI.neuralEngineInForce)
-            func candidate(_ format: Block.Format) -> Block.Format.Measurement.Candidate {
-                let a = planned(codes: codes, neuralEngine: neuralEngine, format: format)
-                return .init(declaration(a), share: a.share)
-            }
-            return [.format(.init(file: candidate(.file), f16: candidate(.f16), files: [file], budget: budget))]
+        let (codes, neuralEngine) = (Self.codes(file, marker: marker), CoreAI.neuralEngineInForce)
+        let format: Block.Format
+        if let f = CoreAI.format {
+            format = f
+        } else {
+            let m = measurement(file: file, codes: codes, neuralEngine: neuralEngine, budget: budget, declaration)
+            guard let ratio = m.ratio else { return [.format(m)] }
+            format = .chosen(ratio: ratio)
         }
-        let arithmetic = try taken(file: file, codes: marker, declaration)
+        let arithmetic = planned(codes: codes, neuralEngine: neuralEngine, format: format)
         return try Block.prepare(declaration(arithmetic), files: [file], budget: budget, share: arithmetic.share)
     }
 
@@ -392,21 +407,34 @@ package enum CoreAI {
         try? installed.write(to: mark(folder), atomically: true, encoding: .utf8)
     }
 
-    /// **This app on this macOS**, as the preparations' mark names it (`preparationDue`): Core AI files what it specialized
+    /// **This app on this macOS**, as the preparations' mark names it (`unprepared`): Core AI files what it specialized
     /// under macOS's build (`coreai-cache/<build>`), so an update of either compiles every function again.
     package static var preparedFor: String { "\(thisApp) · \(ProcessInfo.processInfo.operatingSystemVersionString)" }
 
-    /// **Whether every installed model's render is to be prepared again** (`AppState.prepareAtLaunch`): this app or this
-    /// macOS is not the one it was last prepared for.
-    package static func preparationDue(folder: URL = functions) -> Bool {
-        (try? String(contentsOf: mark(folder, "prepared-for"), encoding: .utf8)) != preparedFor
+    /// **Which of `models` are to be prepared** (`AppState.prepareAtLaunch`): every one when this app or this macOS is
+    /// not the one the mark names, else those whose preparation in the background never ended under it (`markPrepared`):
+    /// an app quit during a preparation takes it up at its next launch, where it marked at the sending left the other
+    /// models to their renders until the next update (03/12/2026, the mini's full pass: three families' first renders
+    /// 7 to 30 % over their bar).
+    package static func unprepared(_ models: [String], folder: URL = functions) -> [String] {
+        let done = prepared(folder)
+        return models.filter { !done.contains($0) }
     }
 
-    /// The preparation for `preparedFor` sent: written as it is, not once its compilations end — an app quit meanwhile
-    /// leaves the rest to the renders, which compile what they load.
-    package static func markPrepared(folder: URL = functions) {
+    /// **`model`'s preparation in the background ended for `preparedFor`** (`WorkerReply.prepared`): the mark names this
+    /// app on this macOS on its first line, then the models done, one a line.
+    package static func markPrepared(_ model: String, folder: URL = functions) {
+        let done = prepared(folder)
+        guard !done.contains(model) else { return }
         try? FileManager.default.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? preparedFor.write(to: mark(folder, "prepared-for"), atomically: true, encoding: .utf8)
+        try? ([preparedFor] + done + [model]).joined(separator: "\n").write(to: mark(folder, "prepared-for"), atomically: true, encoding: .utf8)
+    }
+
+    /// The models the mark says done, none when it names another app or macOS.
+    private static func prepared(_ folder: URL) -> [String] {
+        let lines = (try? String(contentsOf: mark(folder, "prepared-for"), encoding: .utf8))?.components(separatedBy: "\n") ?? []
+        guard lines.first == preparedFor else { return [] }
+        return lines.dropFirst().filter { !$0.isEmpty }
     }
 
     /// Beside the functions' folder, not in it: erased with them, it would say nothing.

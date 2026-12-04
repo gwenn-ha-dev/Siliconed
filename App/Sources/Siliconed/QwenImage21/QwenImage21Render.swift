@@ -117,9 +117,9 @@ package enum QwenImage21Render {
             return nil
         }
 
-        func admitDenoiser(height: Int, width: Int, pending: Int) throws -> Arithmetic.Admitted {
+        func admitDenoiser(height: Int, width: Int, pending: Int) async throws -> Arithmetic.Admitted {
             let sequence = try QwenImage21DiT.Sequence(slots: Array(rows.dropFirst(dropped)), references: grids, height: height, width: width)
-            return try QwenImage21Loop.admit(map: denoising.map, sequence: sequence, loras: loras, pending: pending)
+            return try await QwenImage21Loop.admit(map: denoising.map, sequence: sequence, loras: loras, pending: pending)
         }
 
         func denoiser(_ judged: Arithmetic.Admitted, height: Int, width: Int, pending: Int) async throws -> any RenderDenoiser {

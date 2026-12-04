@@ -71,7 +71,7 @@ package enum ZImageLowRankCheck {
         guard let device = MTLCreateSystemDefaultDevice() else { throw Failure("no Metal device") }
         let file = try ZImageDiT.file(path)
         let g = try ZImageTransformer.Geometry(latentHeight: h, latentWidth: w, capLength: capLength)
-        let arithmetic = try Arithmetic.taken(file: file, codes: ZImageDiT.codesMarker) { ZImageTransformer.declaration(g, $0) }
+        let arithmetic = try await Arithmetic.taken(file: file, codes: ZImageDiT.codesMarker, budget: MemoryBudget.machineCeiling()) { ZImageTransformer.declaration(g, $0) }
         precondition(x.count == g.sequence * d && g.sequence >= rows && adaln.count == ZImageBlock.adalnDim,
                      "x of \(x.count) values for \(g.sequence) rows, adaln of \(adaln.count)")
         // Everything the check keeps, made before any stage: what the stages' floor counts.

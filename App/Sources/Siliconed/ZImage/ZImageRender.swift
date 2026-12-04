@@ -63,9 +63,9 @@ package enum ZImageRender {
 
         func image(ahead: Stage.Ahead?) async throws -> Latent? { try await inputs.image(ahead: ahead) { try await FluxVAEEncoder.latent(of: $0, path: $1.path) } }
 
-        func admitDenoiser(height: Int, width: Int, pending: Int) throws -> Arithmetic.Admitted {
+        func admitDenoiser(height: Int, width: Int, pending: Int) async throws -> Arithmetic.Admitted {
             let geometry = try ZImageTransformer.Geometry(latentHeight: height, latentWidth: width, capLength: ids.count)
-            return try ZImageTransformer.admit(file: try ZImageDiT.file(inputs.denoising.map), geometry: geometry, loras: inputs.loras, pending: pending)
+            return try await ZImageTransformer.admit(file: try ZImageDiT.file(inputs.denoising.map), geometry: geometry, loras: inputs.loras, pending: pending)
         }
 
         func denoiser(_ judged: Arithmetic.Admitted, height: Int, width: Int, pending: Int) async throws -> any RenderDenoiser {

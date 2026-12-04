@@ -131,22 +131,28 @@ final class CompilationsTests: XCTestCase {
         XCTAssertFalse(CoreAI.due(installed: "1.0 (1)", folder: functions))
     }
 
-    /// **The preparation's mark**: absent, every model is to be prepared; written, not until this app or this macOS
-    /// changes; stale, prepared again. Its own file beside the functions, apart from the compilations' mark.
-    func testThePreparationIsDueUntilMarkedForThisAppAndThisMacOS() throws {
+    /// **The preparation's mark**: absent, every model is to be prepared; a model marked once its preparation ended, not
+    /// again until this app or this macOS changes; stale, every model prepared again. Its own file beside the functions,
+    /// apart from the compilations' mark.
+    func testAModelIsPreparedOnceItsPreparationEndedForThisAppAndThisMacOS() throws {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("prepared-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: root) }
         let functions = root.appendingPathComponent("Siliconed/functions")
-        XCTAssertTrue(CoreAI.preparationDue(folder: functions), "no mark")
+        let models = ["z-image", "anima", "krea2"]
+        XCTAssertEqual(CoreAI.unprepared(models, folder: functions), models, "no mark")
         CoreAI.markCompiled(for: CoreAI.preparedFor, folder: functions)
-        XCTAssertTrue(CoreAI.preparationDue(folder: functions), "the compilations' mark is not the preparation's")
-        CoreAI.markPrepared(folder: functions)
-        XCTAssertFalse(CoreAI.preparationDue(folder: functions))
+        XCTAssertEqual(CoreAI.unprepared(models, folder: functions), models, "the compilations' mark is not the preparation's")
+        CoreAI.markPrepared("z-image", folder: functions)
+        XCTAssertEqual(CoreAI.unprepared(models, folder: functions), ["anima", "krea2"], "the others' preparation left undone")
+        CoreAI.markPrepared("krea2", folder: functions)
+        CoreAI.markPrepared("z-image", folder: functions)
+        XCTAssertEqual(CoreAI.unprepared(models, folder: functions), ["anima"])
         let mark = root.appendingPathComponent("Siliconed/prepared-for")
-        XCTAssertEqual(try String(contentsOf: mark, encoding: .utf8), CoreAI.preparedFor, "beside the functions, not in them")
-        try "0.34 (1) · Version 27.1 (Build 27B5)".write(to: mark, atomically: true, encoding: .utf8)
-        XCTAssertTrue(CoreAI.preparationDue(folder: functions), "another app or macOS")
+        XCTAssertEqual(try String(contentsOf: mark, encoding: .utf8), [CoreAI.preparedFor, "z-image", "krea2"].joined(separator: "\n"),
+                       "beside the functions, not in them; a model once")
+        try "0.34 (1) · Version 27.1 (Build 27B5)\nz-image\nanima\nkrea2".write(to: mark, atomically: true, encoding: .utf8)
+        XCTAssertEqual(CoreAI.unprepared(models, folder: functions), models, "another app or macOS")
     }
 
     /// The mark names the engine's binary too: its UUID read from the Mach-O, this test's own process standing for it

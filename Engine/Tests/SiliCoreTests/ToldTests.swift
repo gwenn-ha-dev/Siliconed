@@ -160,18 +160,22 @@ import Testing
     }
 
     /// **A format's ratio is kept by the block's form** (`Block.Format.key`): the same key at another size and whatever
-    /// the emission declared, another on the file's codes; the format chosen by this Mac's ratio under that key, the
-    /// file's where none was measured.
-    @Test func aFormatIsKeptByTheBlocksForm() throws {
+    /// the emission declared, another on the file's codes; the format chosen by this Mac's ratio under that key, nothing
+    /// measured again (a key without one is measured: `FormatRun`).
+    @Test func aFormatIsKeptByTheBlocksForm() async throws {
         let (plain, codes) = (try Self.file(codes: false), try Self.file(codes: true))
         let key = try Block.Format.key(Self.declaration(.plain(.bf16)), files: [plain])
         #expect(try Block.Format.key(Self.declaration(.guarded(neural: false), rows: 4 * Self.rows), files: [plain]) == key)
         #expect(try Block.Format.key(Self.declaration(.plain(.bf16)), files: [codes]) != key)
         var mac = ThisMac()
-        #expect(try Block.Format.chosen(Self.declaration(.plain(.bf16)), files: [plain], measured: mac) == .file)
+        func format() async throws -> Block.Format {
+            try await Block.Format.measured(file: Self.declaration(.plain(.bf16)), f16: Self.declaration(.guarded(neural: false)),
+                                            files: [plain], budget: 1 << 40, mac: mac)
+        }
         mac.formats = [key: 1.8]
-        #expect(try Block.Format.chosen(Self.declaration(.plain(.bf16)), files: [plain], measured: mac) == .f16)
-        #expect(try Block.Format.chosen(Self.declaration(.plain(.bf16)), files: [codes], measured: mac) == .file)
+        #expect(try await format() == .f16)
+        mac.formats = [key: 0.95]
+        #expect(try await format() == .file)
     }
 }
 

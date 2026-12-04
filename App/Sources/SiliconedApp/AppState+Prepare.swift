@@ -7,9 +7,10 @@
 //   (`pause`), its render's specializations replace what the form's last key left, first in line. The prompt is the
 //   form's (a stand-in while it is empty): it sets only the text's palier.
 // - **In the background**, after the form's: the default key (1024², no LoRA) of a model that becomes ready — an
-//   installation, an import, another library —, and of every installed model when this app or this macOS is not the one
-//   they were last prepared for (`CoreAI.preparationDue`): an update compiles again, on battery too, shown as any
-//   compilation (`compilingCoreAI`): Core AI's light at the foot of the column says what, and how far (`CoreAIMark`).
+//   installation, an import, another library —, and at launch of every installed model whose preparation did not end
+//   under this app and this macOS (`CoreAI.unprepared`, marked as each ends: `CoreAI.markPrepared`): an update compiles
+//   again, on battery too, and an app quit meanwhile takes it up where it was; shown as any compilation
+//   (`compilingCoreAI`): Core AI's light at the foot of the column says what, and how far (`CoreAIMark`).
 
 import Foundation
 import Siliconed
@@ -43,16 +44,15 @@ extension AppState {
     }
 
     /// **At launch, after the compilations of another installation are erased** (`compiledAtLaunch`, the engine's calls
-    /// in their order): every installed model in the background when due, then the form's key for as long as the app lives.
+    /// in their order): every installed model not yet prepared in the background, then the form's key for as long as the
+    /// app lives.
     func prepareAtLaunch() {
         guard mirror == nil else { return }
         EngineWorker.shared.preparing = { what in
             DispatchQueue.main.async { MainActor.assumeIsolated { MainWindow.shared.local.preparationTold(what) } }
         }
-        if libraryReachable, CoreAI.preparationDue() {
-            prepareInBackground(cards.map(\.id).filter(readySet.contains))
-            CoreAI.markPrepared()
-        }
+        EngineWorker.shared.prepared = { model in DispatchQueue.main.async { CoreAI.markPrepared(model) } }
+        if libraryReachable { prepareInBackground(CoreAI.unprepared(cards.map(\.id).filter(readySet.contains))) }
         watchPreparation()
         keyChanged()
     }

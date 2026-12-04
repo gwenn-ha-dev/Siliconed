@@ -155,10 +155,10 @@ package enum H3Render {
         /// Its text refined before its DiT opens, their stages one after the other.
         var opensAhead: Bool { false }
 
-        func admitDenoiser(height: Int, width: Int, pending: Int) throws -> Arithmetic.Admitted {
+        func admitDenoiser(height: Int, width: Int, pending: Int) async throws -> Arithmetic.Admitted {
             let geometry = H3Session.Geometry(frames: shape.latentFrames, latentHeight: shape.latentHeight, latentWidth: shape.latentWidth,
                                               audio: shape.audio, text: ids.count, anchors: anchors, pictures: presentation?.blocks ?? [])
-            return try H3Session.admit(file: try MapWeights.dit(inputs.denoising.map, marker: H3Session.marker), geometry: geometry,
+            return try await H3Session.admit(file: try MapWeights.dit(inputs.denoising.map, marker: H3Session.marker), geometry: geometry,
                                        loras: inputs.loras, budget: MemoryBudget.machineCeiling(), pending: pending)
         }
 

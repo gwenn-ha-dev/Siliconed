@@ -20,11 +20,26 @@ extension Block {
         /// where no ratio was measured, the file's: the base path, f16 a gain this Mac has to show.
         public static func chosen(ratio: Double?) -> Format { (ratio ?? 0) > 1 ? .f16 : .file }
 
-        /// **The format this Mac's ratio says for the block `d` declares**, its weights in `files` (`ThisMac.formats`, by
-        /// `key`); the file's for a block of steps written by hand, outside the vocabulary: the engine emits no other.
-        public static func chosen(_ d: Declaration, files: [SafeTensors], measured: ThisMac = .current) throws -> Format {
-            guard d.forms.contains(where: \.flows) else { return .file }
-            return chosen(ratio: measured.formats?[try key(d, files: files)])
+        /// **The format of the block `file` and `f16` declare in each format, its weights in `files`**: the one this Mac's
+        /// ratio says (`ThisMac.formats`, by `key`), the ratio measured first where this Mac has none — two blocks' cycles
+        /// timed on the GPU alone under `budget` (`cycleSeconds`), once a Mac, then kept —; the file's for a block of steps
+        /// written by hand, outside the vocabulary: the engine emits no other. A run asks it before it opens, so that it
+        /// never opens in the file's format for want of a ratio and computes the next one in f16, its functions compiled
+        /// and its weights read again (03/12/2026, the M1 Pro: a transformer on its codes, its first run in the file's
+        /// format, the next in f16, compiling at the third). `mac`: what this Mac kept, read for the ratio.
+        public static func measured(file: Declaration, f16: Declaration, files: [SafeTensors], budget: Int,
+                                    mac: ThisMac = .current) async throws -> Format {
+            guard file.forms.contains(where: \.flows) else { return .file }
+            let key = try key(file, files: files)
+            if let ratio = mac.formats?[key] { return chosen(ratio: ratio) }
+            guard let device = MTLCreateSystemDefaultDevice() else { throw Failure("no Metal device") }
+            let start = DispatchTime.now().uptimeNanoseconds
+            Stages.tell(.measuring(stage: file.name))
+            defer { Stages.tell(.measured(stage: file.name, seconds: Functions.seconds(since: start))) }
+            let ratio = try await cycleSeconds(device, file, files: files, budget: budget)
+                / cycleSeconds(device, f16, files: files, budget: budget)
+            try ThisMac.update { $0.formats = ($0.formats ?? [:]).merging([key: ratio]) { $1 } }
+            return chosen(ratio: ratio)
         }
 
         /// **The key a block's ratio is measured and kept under** (`ThisMac.formats`): its Flow forms' row-wise steps as
@@ -64,16 +79,11 @@ extension Block {
             public var ratio: Double? { (try? Format.key(file.declaration, files: files)).flatMap { ThisMac.current.formats?[$0] } }
 
             /// **The ratio measured and kept, where this Mac has none under the block's key; then what `open` would
-            /// specialize in the format it gives** (`Block.prepare`) — the other format's functions never prepared.
+            /// specialize in the format it gives** (`Format.measured`, `Block.prepare`) — the other format's functions
+            /// never prepared.
             public func run() async throws -> [Preparation] {
-                let key = try Format.key(file.declaration, files: files)
-                if ThisMac.current.formats?[key] == nil {
-                    guard let device = MTLCreateSystemDefaultDevice() else { throw Failure("no Metal device") }
-                    let ratio = try await Format.cycleSeconds(device, file.declaration, files: files, budget: budget)
-                        / Format.cycleSeconds(device, f16.declaration, files: files, budget: budget)
-                    try ThisMac.update { $0.formats = ($0.formats ?? [:]).merging([key: ratio]) { $1 } }
-                }
-                let c = Format.chosen(ratio: ThisMac.current.formats?[key]) == .f16 ? f16 : file
+                let format = try await Format.measured(file: file.declaration, f16: f16.declaration, files: files, budget: budget)
+                let c = format == .f16 ? f16 : file
                 return try Block.prepare(c.declaration, files: files, budget: budget, share: c.share)
             }
         }

@@ -148,11 +148,11 @@ package enum H3ImageRender {
         var opensAhead: Bool { false }
 
         /// `height`, `width`: the render's grid (32 px a cell); the DiT's latent is the VAE's, twice as fine.
-        func admitDenoiser(height: Int, width: Int, pending: Int) throws -> Arithmetic.Admitted {
+        func admitDenoiser(height: Int, width: Int, pending: Int) async throws -> Arithmetic.Admitted {
             let geometry = H3ImageSession.Geometry(latentHeight: 2 * height, latentWidth: 2 * width, text: ids.count,
                                                    references: grids.map { .init(height: $0.height, width: $0.width) },
                                                    pictures: presentation?.blocks ?? [])
-            return try H3ImageSession.admit(file: try MapWeights.dit(inputs.denoising.map, marker: H3ImageSession.marker), geometry: geometry,
+            return try await H3ImageSession.admit(file: try MapWeights.dit(inputs.denoising.map, marker: H3ImageSession.marker), geometry: geometry,
                                             loras: inputs.loras, budget: MemoryBudget.machineCeiling(), pending: pending)
         }
 

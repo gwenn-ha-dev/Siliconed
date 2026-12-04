@@ -1,5 +1,6 @@
 import Foundation
 import SiliCore
+import Synchronization
 
 /// **The engine's process, `silicore-worker`**: the app's renders and writer run here, never in the app (`EngineWorker`).
 /// It reads its calls on its standard input and answers on its standard output (`WorkerWire.swift`), one piece of work
@@ -159,9 +160,12 @@ private final class Server: @unchecked Sendable {
     }
 
     /// **One piece of a preparation** (`Preparation`), unless a call came since it was queued; a compilation told to the
-    /// app — what it is for, and the models queued after it (`WorkerReply.preparing`) —, a failure on the standard error:
-    /// the render that needs it compiles it, or opens its stage of bands at its soberest, and says why. A function
-    /// already in Core AI's cache compiles nothing, a stage read since it was queued reads nothing, and tells nothing.
+    /// app — what it is for, and the models queued after it (`WorkerReply.preparing`) —, from the first that begins to the
+    /// last that ends, a format measured among them (seconds of a block's cycles timed, nothing compiled: untold, the
+    /// app's light went out and its count started again); a failure on the standard error: the render that needs it
+    /// compiles it, or opens its stage of bands at its soberest, and says why. A function already in Core AI's cache
+    /// compiles nothing, a stage read since it was queued reads nothing, and tells nothing. A model's last piece in the
+    /// background done, said (`WorkerReply.prepared`).
     private func specialize() async {
         let taken = lock.withLock { () -> (Queued, [String], Bool)? in
             queued = false
@@ -174,12 +178,16 @@ private final class Server: @unchecked Sendable {
         }
         guard let (next, after, form) = taken else { return }
         let out = out, told = WorkerPreparation(model: next.model, width: next.width, height: next.height, at: next.at, of: next.of, next: after)
+        let under = Mutex(0)
         let observation = Stages.observe { event in
+            let by: Int
             switch event {
-            case .compiling: out.send(WorkerReply.preparing(told))
-            case .compiled: out.send(WorkerReply.preparing(nil))
-            default: break
+            case .compiling, .measuring: by = 1
+            case .compiled, .measured: by = -1
+            default: return
             }
+            let now = under.withLock { $0 = max(0, $0 + by); return $0 }
+            if by > 0, now == 1 { out.send(WorkerReply.preparing(told)) } else if by < 0, now == 0 { out.send(WorkerReply.preparing(nil)) }
         }
         do {
             let more = try await next.piece.run()
@@ -188,6 +196,7 @@ private final class Server: @unchecked Sendable {
             FileHandle.standardError.write(Data("silicore-worker: \(next.piece.name) not prepared: \(error)\n".utf8))
         }
         observation.cancel()
+        if !form, lock.withLock({ !background.contains { $0.model == next.model } }) { out.send(WorkerReply.prepared(model: next.model)) }
         specializeNext()
     }
 

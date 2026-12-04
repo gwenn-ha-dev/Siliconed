@@ -137,8 +137,9 @@ final class H3ImageSession {
             throw ProgramError("h3-image: final_layer.video_out is not \(heads) heads of \(patch)")
         }
         let ranks = MiniMaxH3Block.ranks(loras, on: .h3Image)
-        let (block, arithmetic) = try await Arithmetic.block(admitted ?? admit(file: file, geometry: geometry, loras: loras, taps: taps, budget: budget, pending: pending),
-                                                             pending: pending)
+        let judged: Arithmetic.Admitted
+        if let admitted { judged = admitted } else { judged = try await admit(file: file, geometry: geometry, loras: loras, taps: taps, budget: budget, pending: pending) }
+        let (block, arithmetic) = try await Arithmetic.block(judged, pending: pending)
         let session = H3ImageSession(block, geometry: geometry, streams: streams(rank, geometry), arithmetic: arithmetic)
         try MiniMaxH3Block.writeLowRank(loras, on: .h3Image, ranks: ranks, arithmetic: arithmetic, into: block.stage)
         await session.writeTables()
@@ -148,10 +149,10 @@ final class H3ImageSession {
     /// **Whether `open` would hold** (`Arithmetic.admit`): the same declaration judged under `budget`, `pending` on the
     /// floor the process comes back to, nothing allocated nor read; what `open` opens. The Compact alone.
     static func admit(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false, budget: Int,
-                      pending: Int = 0) throws -> Arithmetic.Admitted {
+                      pending: Int = 0) async throws -> Arithmetic.Admitted {
         guard Arithmetic.codes(file, marker: marker) else { throw ProgramError("h3-image: \(marker) is not int8: the Compact alone") }
         let rank = try MiniMaxH3Curve.rank(file), ranks = MiniMaxH3Block.ranks(loras, on: .h3Image)
-        return try Arithmetic.admit(file: file, codes: marker, budget: budget, pending: pending) { declaration(geometry, $0, rank: rank, ranks: ranks, taps: taps) }
+        return try await Arithmetic.admit(file: file, codes: marker, budget: budget, pending: pending) { declaration(geometry, $0, rank: rank, ranks: ranks, taps: taps) }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.

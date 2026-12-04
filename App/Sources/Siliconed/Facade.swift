@@ -336,29 +336,29 @@ package final class StageWatch: @unchecked Sendable {
                 }
             }
         // A compilation counted on the engine stage that loads: a DiT opening beside the text may end its compilation
-        // after the text has closed, its end meeting its start.
-        case .compiling(let name):
-            guard lock.withLock({ () -> Bool in
-                if let name, let i = entry(name) { entries[i].compiling += 1; return true }
-                guard let stage = order.last else { return false }
-                compiling[stage, default: 0] += 1
-                return true
-            }) else { return }
-            changed?()
-        case .compiled(let name, let seconds):
-            guard lock.withLock({ () -> Bool in
-                if let name, let i = entry(name) {
-                    entries[i].compiling = max(0, entries[i].compiling - 1)
-                    entries[i].compilation += seconds
-                    return true
-                }
-                guard let stage = order.last else { return false }
-                compiling[stage] = max(0, compiling[stage, default: 0] - 1)
-                compiled[stage, default: 0] += seconds
-                return true
-            }) else { return }
-            changed?()
+        // after the text has closed, its end meeting its start. A format measured before a stage opens is told as a
+        // compilation, its seconds apart: what this Mac learns once, not what loading costs.
+        case .compiling(let name): compiling(name, 1)
+        case .compiled(let name, let seconds): compiling(name, -1, seconds: seconds)
+        case .measuring(let name): compiling(name, 1)
+        case .measured(let name, _): compiling(name, -1)
         }
+    }
+
+    /// A compilation begun (`by` 1) or ended (−1, in `seconds`), on the engine stage named `name` or the last one begun.
+    private func compiling(_ name: String?, _ by: Int, seconds: Double = 0) {
+        guard lock.withLock({ () -> Bool in
+            if let name, let i = entry(name) {
+                entries[i].compiling = max(0, entries[i].compiling + by)
+                entries[i].compilation += seconds
+                return true
+            }
+            guard let stage = order.last else { return false }
+            compiling[stage] = max(0, compiling[stage, default: 0] + by)
+            if seconds > 0 { compiled[stage, default: 0] += seconds }
+            return true
+        }) else { return }
+        changed?()
     }
 
     /// Under `lock`: the engine stage named `name`, the last open one, else the last one.

@@ -120,8 +120,9 @@ final class MossDiT {
     static func open(file: SafeTensors, geometry g: Geometry, budget: Int, pending: Int = 0, tapped: Bool = false, loras: LoRAStack = .none,
                      admitted: Arithmetic.Admitted? = nil) async throws -> MossDiT {
         let ranks = Self.ranks(loras)
-        let (block, arithmetic) = try await Arithmetic.block(admitted ?? admit(file: file, geometry: g, budget: budget, pending: pending, tapped: tapped, loras: loras),
-                                                             pending: pending)
+        let judged: Arithmetic.Admitted
+        if let admitted { judged = admitted } else { judged = try await admit(file: file, geometry: g, budget: budget, pending: pending, tapped: tapped, loras: loras) }
+        let (block, arithmetic) = try await Arithmetic.block(judged, pending: pending)
         for i in 0..<layers where !ranks.isEmpty {
             try loras.write(Self.loraProducts(i), on: .mossImage, ranks: ranks, element: arithmetic.element, prefix: "layers.\(i).") {
                 block.stage.pointer($0)
@@ -133,9 +134,9 @@ final class MossDiT {
     /// **Whether `open` would hold** (`Arithmetic.admit`): the same declaration judged under `budget`, `pending` on the
     /// floor the process comes back to, nothing allocated nor read; what `open` opens.
     static func admit(file: SafeTensors, geometry g: Geometry, budget: Int, pending: Int = 0, tapped: Bool = false,
-                      loras: LoRAStack = .none) throws -> Arithmetic.Admitted {
+                      loras: LoRAStack = .none) async throws -> Arithmetic.Admitted {
         let ranks = Self.ranks(loras)
-        return try Arithmetic.admit(file: file, codes: marker, budget: budget, pending: pending) { declaration(g, $0, tapped: tapped, ranks: ranks) }
+        return try await Arithmetic.admit(file: file, codes: marker, budget: budget, pending: pending) { declaration(g, $0, tapped: tapped, ranks: ranks) }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.

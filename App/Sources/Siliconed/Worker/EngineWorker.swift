@@ -155,6 +155,14 @@ package final class EngineWorker: @unchecked Sendable {
     }
     private var _preparing: (@Sendable (WorkerPreparation?) -> Void)?
 
+    /// **A model's preparation in the background done** (`WorkerReply.prepared`), told on the worker's reading thread: it
+    /// must return at once.
+    package var prepared: (@Sendable (String) -> Void)? {
+        get { lock.withLock { _prepared } }
+        set { lock.withLock { _prepared = newValue } }
+    }
+    private var _prepared: (@Sendable (String) -> Void)?
+
     /// **The compilations erased by the worker** (`CoreAI.erase`), between two pieces of work: sent now, in the order of
     /// the calls — after what was asked before, before what is asked after, which compiles again what it needs. `done`
     /// is handed what it freed, in bytes, or why it failed.

@@ -25,6 +25,11 @@ public enum Stages {
         /// other runs, and may end its compilation after the other closed.
         case compiling(stage: String?)
         case compiled(stage: String?, seconds: Double)
+        /// **The engine measures this Mac's numbers for a stage before it opens** (`Block.Format.measured`: a block's
+        /// two formats timed on the GPU alone), and has done so, in `seconds`: once a Mac, no work of the client's run
+        /// meanwhile — told as a compilation is, apart from its seconds.
+        case measuring(stage: String)
+        case measured(stage: String, seconds: Double)
         /// A cycle of a block, done (`Block.run`): told at the next cycle's first group, or at the block's close.
         case cycle(Cycle)
         /// **What a stage's calls executed, over their span** (`Work`), in every run: a block's at its close (every call

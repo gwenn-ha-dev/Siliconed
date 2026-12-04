@@ -59,9 +59,9 @@ package enum AnimaRender {
 
         func image(ahead: Stage.Ahead?) async throws -> Latent? { try await inputs.image(ahead: ahead) { try await QwenImageVAEEncoder.latent(of: $0, path: $1.path) } }
 
-        func admitDenoiser(height: Int, width: Int, pending: Int) throws -> Arithmetic.Admitted {
+        func admitDenoiser(height: Int, width: Int, pending: Int) async throws -> Arithmetic.Admitted {
             let geometry = AnimaEvaluation.Geometry(height: height, width: width, context: contextRows)
-            return try AnimaEvaluation.admit(inputs.denoising.map, geometry: geometry, loras: inputs.loras, budget: MemoryBudget.machineCeiling(), pending: pending)
+            return try await AnimaEvaluation.admit(inputs.denoising.map, geometry: geometry, loras: inputs.loras, budget: MemoryBudget.machineCeiling(), pending: pending)
         }
 
         func denoiser(_ judged: Arithmetic.Admitted, height: Int, width: Int, pending: Int) async throws -> any RenderDenoiser {

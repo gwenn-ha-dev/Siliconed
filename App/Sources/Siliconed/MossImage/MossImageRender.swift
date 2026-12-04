@@ -59,8 +59,8 @@ package enum MossImageRender {
 
         func image(ahead: Stage.Ahead?) async throws -> Latent? { try await inputs.image(ahead: ahead) { try await Flux2VAEEncoder.latent(of: $0, path: $1.path) } }
 
-        func admitDenoiser(height: Int, width: Int, pending: Int) throws -> Arithmetic.Admitted {
-            try MossDiT.admit(file: try MossDiT.file(inputs.denoising.map), geometry: MossDiT.Geometry(height: height, width: width, text: ids.count),
+        func admitDenoiser(height: Int, width: Int, pending: Int) async throws -> Arithmetic.Admitted {
+            try await MossDiT.admit(file: try MossDiT.file(inputs.denoising.map), geometry: MossDiT.Geometry(height: height, width: width, text: ids.count),
                               budget: MemoryBudget.machineCeiling(), pending: pending,
                               loras: try MossImageRender.recipe(inputs.denoising.turbo, then: inputs.loras))
         }

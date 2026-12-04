@@ -156,7 +156,9 @@ final class ZImageTransformer {
     static func open(file: SafeTensors, geometry g: Geometry, loras: LoRAStack = .none,
                      budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0, admitted: Arithmetic.Admitted? = nil) async throws -> ZImageTransformer {
         let ranks = ZImageDiT.loraRanks(loras)
-        let (block, arithmetic) = try await Arithmetic.block(admitted ?? admit(file: file, geometry: g, loras: loras, budget: budget, pending: pending), pending: pending)
+        let judged: Arithmetic.Admitted
+        if let admitted { judged = admitted } else { judged = try await admit(file: file, geometry: g, loras: loras, budget: budget, pending: pending) }
+        let (block, arithmetic) = try await Arithmetic.block(judged, pending: pending)
         let dit = try await ZImageTransformer(block, g, arithmetic, ranks: ranks)
         try dit.writeLowRank(loras)
         return dit
@@ -165,9 +167,9 @@ final class ZImageTransformer {
     /// **Whether `open` would hold** (`Arithmetic.admit`): the same declaration judged under `budget`, `pending` on the
     /// floor the process comes back to, nothing allocated nor read; what `open` opens.
     static func admit(file: SafeTensors, geometry g: Geometry, loras: LoRAStack = .none,
-                      budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0) throws -> Arithmetic.Admitted {
+                      budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0) async throws -> Arithmetic.Admitted {
         let ranks = ZImageDiT.loraRanks(loras)
-        return try Arithmetic.admit(file: file, codes: ZImageDiT.codesMarker, budget: budget, pending: pending) { declaration(g, $0, ranks: ranks) }
+        return try await Arithmetic.admit(file: file, codes: ZImageDiT.codesMarker, budget: budget, pending: pending) { declaration(g, $0, ranks: ranks) }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.

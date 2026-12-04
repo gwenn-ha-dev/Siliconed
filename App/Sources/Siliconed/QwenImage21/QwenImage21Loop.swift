@@ -127,8 +127,9 @@ package final class QwenImage21Loop {
                              budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0,
                              admitted: Arithmetic.Admitted? = nil) async throws -> QwenImage21Loop {
         let g = Geometry(sequence), ranks = Self.ranks(loras)
-        let (block, arithmetic) = try await Arithmetic.block(admitted ?? admit(map: map, sequence: sequence, loras: loras, tapped: tapped, budget: budget, pending: pending),
-                                                             pending: pending)
+        let judged: Arithmetic.Admitted
+        if let admitted { judged = admitted } else { judged = try await admit(map: map, sequence: sequence, loras: loras, tapped: tapped, budget: budget, pending: pending) }
+        let (block, arithmetic) = try await Arithmetic.block(judged, pending: pending)
         let loop = QwenImage21Loop(block, g, arithmetic, ranks: ranks)
         try loop.write(loras)
         return loop
@@ -137,9 +138,9 @@ package final class QwenImage21Loop {
     /// **Whether `open` would hold** (`Arithmetic.admit`): the same declaration judged under `budget`, `pending` on the
     /// floor the process comes back to, nothing allocated nor read; what `open` opens.
     package static func admit(map: String, sequence: QwenImage21DiT.Sequence, loras: LoRAStack = .none, tapped: Bool = false,
-                              budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0) throws -> Arithmetic.Admitted {
+                              budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0) async throws -> Arithmetic.Admitted {
         let g = Geometry(sequence), ranks = Self.ranks(loras)
-        return try Arithmetic.admit(file: try Self.file(map), codes: marker, budget: budget, pending: pending) { declaration(g, $0, ranks: ranks, tapped: tapped) }
+        return try await Arithmetic.admit(file: try Self.file(map), codes: marker, budget: budget, pending: pending) { declaration(g, $0, ranks: ranks, tapped: tapped) }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.

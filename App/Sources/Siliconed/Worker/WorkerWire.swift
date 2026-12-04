@@ -9,7 +9,7 @@ import Foundation
 //     app → worker   render(id, order) · write(id, order) · prepare(id, order, background) · erase(id) · cancel(id)
 //                    the images: blobs, before their call
 //     worker → app   event(id, …) · written(id, …) · erased(id, bytes) · finished(id) · failed(id, error)
-//                    preparing(what it compiles, or nil), outside any call
+//                    preparing(what it compiles, or nil) · prepared(model), outside any call
 //                    an image or a preview: a blob, before its event (a video's movie in its image's blob, after it)
 //
 // **One piece of work at a time**: the worker runs its calls in their order, a call waiting for the one before it. A
@@ -21,7 +21,7 @@ import Foundation
 /// `version` goes up with any change to what crosses below; the hello's own shape never changes — every build reads it
 /// first.
 package struct WorkerHello: Codable, Sendable, Equatable {
-    package static let version = 15
+    package static let version = 16
     package var protocolVersion: Int
 
     package init(protocolVersion: Int = WorkerHello.version) { self.protocolVersion = protocolVersion }
@@ -56,8 +56,12 @@ package enum WorkerReply: Codable, Sendable {
     /// The call is over, its last event sent.
     case finished(id: UInt32)
     case failed(id: UInt32, WorkerFailure)
-    /// A preparation's compilation begins — what it compiles for — or ends (`nil`), outside any call.
+    /// A preparation's compilation begins — what it compiles for — or ends (`nil`), outside any call; a format measured
+    /// is told as a compilation.
     case preparing(WorkerPreparation?)
+    /// **The last piece of a model's preparation in the background done**, outside any call: none of its pieces is left
+    /// to run, those that failed compiled by its render (`CoreAI.markPrepared`).
+    case prepared(model: String)
 }
 
 /// **What a preparation compiles now** (`WorkerCall.prepare`): the model and the size its specializations are for, the

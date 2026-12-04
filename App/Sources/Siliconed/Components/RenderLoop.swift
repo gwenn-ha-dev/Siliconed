@@ -34,7 +34,7 @@ package protocol RenderParts: SendableMetatype {
     /// read, on the floor the process comes back to (`Arithmetic.admit`): `OverBudget` before any computation of the
     /// render, the text's included. Its functions built and named once: what `denoiser` opens. `pending`: the bytes the
     /// loop will hold beside it once it runs (`RenderLoop.held`), counted on that floor.
-    func admitDenoiser(height: Int, width: Int, pending: Int) throws -> Judged
+    func admitDenoiser(height: Int, width: Int, pending: Int) async throws -> Judged
     /// **The DiT `judged`, opened under B**, the text not read yet (`give`): by a task of its own, beside the family's
     /// last stage before it where B holds both (`opensAhead`); its plan judged again on the floor then, `pending` on it.
     func denoiser(_ judged: Judged, height: Int, width: Int, pending: Int) async throws -> any RenderDenoiser
@@ -263,7 +263,7 @@ package enum RenderLoop {
             timings.tokenizer = Date().timeIntervalSince(textStart)
             try cancellation.check()
             let judging = Beside<Parts.Judged>(nil) { [p = UncheckedSendable(parts)] in
-                try p.value.admitDenoiser(height: height, width: width, pending: host)
+                try await p.value.admitDenoiser(height: height, width: width, pending: host)
             }
             let decoder: Parts.Decoder.Admitted
             do {

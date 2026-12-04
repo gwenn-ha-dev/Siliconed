@@ -69,8 +69,9 @@ package final class AnimaEvaluation {
                              admitted: Arithmetic.Admitted? = nil) async throws -> AnimaEvaluation {
         let file = try Self.file(path)
         let quantized = blocks.indices.map { Self.quantized($0, in: file) }, ranks = ranks(loras)
-        let (block, arithmetic) = try await Arithmetic.block(admitted ?? admit(path, geometry: geometry, taps: taps, loras: loras, budget: budget, pending: pending),
-                                                             pending: pending)
+        let judged: Arithmetic.Admitted
+        if let admitted { judged = admitted } else { judged = try await admit(path, geometry: geometry, taps: taps, loras: loras, budget: budget, pending: pending) }
+        let (block, arithmetic) = try await Arithmetic.block(judged, pending: pending)
         let dit = AnimaEvaluation(block, geometry, arithmetic, quantized: quantized, taps: taps)
         for i in blocks.indices {
             try loras.write(loraProducts(block: i), on: .anima, ranks: ranks, element: arithmetic.element, prefix: "\(Self.block(i)).") {
@@ -83,10 +84,10 @@ package final class AnimaEvaluation {
     /// **Whether `open` would hold** (`Arithmetic.admit`): the same declaration judged under `budget`, `pending` on the
     /// floor the process comes back to, nothing allocated nor read; what `open` opens.
     package static func admit(_ path: String, geometry: Geometry, taps: Bool = false, loras: LoRAStack = .none, budget: Int,
-                              pending: Int = 0) throws -> Arithmetic.Admitted {
+                              pending: Int = 0) async throws -> Arithmetic.Admitted {
         let file = try Self.file(path)
         let quantized = blocks.indices.map { Self.quantized($0, in: file) }, ranks = ranks(loras)
-        return try Arithmetic.admit(file: file, codes: codesMarker, budget: budget, pending: pending) {
+        return try await Arithmetic.admit(file: file, codes: codesMarker, budget: budget, pending: pending) {
             declaration(geometry, $0, quantized: quantized, taps: taps, ranks: ranks)
         }
     }

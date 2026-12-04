@@ -39,10 +39,10 @@ import Testing
     /// file's format, the file's elsewhere and where nothing was measured; a ratio by the file's format. In the file's
     /// format the ANE shares no row of the Flow forms, whatever the switch; in f16, the pass's. A block of steps written by
     /// hand: the file's, whatever this Mac measured.
-    @Test func aFormatIsTheFasterOnThisMac() throws {
+    @Test func aFormatIsTheFasterOnThisMac() async throws {
         var mac = ThisMac()
         mac.formats = ["any": 1.8]
-        #expect(try Block.Format.chosen(Self.declaration, files: [], measured: mac) == .file)
+        #expect(try await Block.Format.measured(file: Self.declaration, f16: Self.declaration, files: [], budget: 0, mac: mac) == .file)
         #expect(Block.Format.chosen(ratio: nil) == .file)
         #expect(Block.Format.chosen(ratio: 0.95) == .file && Block.Format.chosen(ratio: 1) == .file)
         #expect(Block.Format.chosen(ratio: 1.8) == .f16)

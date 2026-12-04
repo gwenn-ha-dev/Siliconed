@@ -244,7 +244,7 @@ private struct LoopParts: RenderParts {
         return false
     }
     mutating func image(ahead: Stage.Ahead?) async throws -> Latent? { nil }
-    func admitDenoiser(height: Int, width: Int, pending: Int) throws -> Int {
+    func admitDenoiser(height: Int, width: Int, pending: Int) async throws -> Int {
         if RenderLoopTests.script.refusesDiT { throw DiTRefused() }
         return Self.judged
     }

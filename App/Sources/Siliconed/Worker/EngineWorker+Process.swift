@@ -157,6 +157,9 @@ extension EngineWorker {
         case .preparing(let what):
             preparing?(what)
             return
+        case .prepared(let model):
+            prepared?(model)
+            return
         }
         let p = lock.withLock { last ? calls.removeValue(forKey: id) : calls[id] }
         if last { p?.ended() }

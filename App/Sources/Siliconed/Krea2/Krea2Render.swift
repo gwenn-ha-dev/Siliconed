@@ -62,9 +62,9 @@ package enum Krea2Render {
         /// Its text fused before its DiT opens, their stages one after the other: the DiT opens after the text.
         var opensAhead: Bool { false }
 
-        func admitDenoiser(height: Int, width: Int, pending: Int) throws -> Arithmetic.Admitted {
+        func admitDenoiser(height: Int, width: Int, pending: Int) async throws -> Arithmetic.Admitted {
             let geometry = Krea2Session.Geometry(latentHeight: height, latentWidth: width, text: ids.count - Krea2Text.templateTokens)
-            return try Krea2Session.admit(file: try MapWeights.dit(inputs.denoising.map, marker: Krea2Session.marker), geometry: geometry,
+            return try await Krea2Session.admit(file: try MapWeights.dit(inputs.denoising.map, marker: Krea2Session.marker), geometry: geometry,
                                           loras: inputs.loras, budget: MemoryBudget.machineCeiling(), pending: pending)
         }
 
