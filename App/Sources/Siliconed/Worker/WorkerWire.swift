@@ -21,7 +21,7 @@ import Foundation
 /// `version` goes up with any change to what crosses below; the hello's own shape never changes — every build reads it
 /// first.
 package struct WorkerHello: Codable, Sendable, Equatable {
-    package static let version = 16
+    package static let version = 17
     package var protocolVersion: Int
 
     package init(protocolVersion: Int = WorkerHello.version) { self.protocolVersion = protocolVersion }
@@ -36,10 +36,11 @@ package struct WorkerHello: Codable, Sendable, Equatable {
 package enum WorkerCall: Codable, Sendable, Equatable {
     case render(id: UInt32, RenderOrder)
     case write(id: UInt32, WriteOrder)
-    /// **What a render of the order would specialize, compiled ahead** (`Engine.prepare`): ended once its specializations
-    /// are queued; they run one at a time while no call is in hand. The form's (`background` false) replace what the
-    /// form's before it left and go first; the others (an installation's, an update's) are added after them.
-    case prepare(id: UInt32, RenderOrder, background: Bool)
+    /// **What renders of the orders would specialize, compiled ahead** (`Engine.prepare`): ended once their
+    /// specializations are queued, order after order; they run one at a time while no call is in hand. The form's
+    /// (`background` false) — the renders its form may take: its own, then its family's workaround where offered —
+    /// replace what the form's before it left and go first; the others (an installation's, an update's) are added after.
+    case prepare(id: UInt32, [RenderOrder], background: Bool)
     /// The compilations erased (`CoreAI.erase`), in the order of the calls: after the work before it, before the work after.
     case erase(id: UInt32)
     case cancel(id: UInt32)

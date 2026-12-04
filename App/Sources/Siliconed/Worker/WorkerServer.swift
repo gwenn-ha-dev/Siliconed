@@ -105,10 +105,10 @@ private final class Server: @unchecked Sendable {
             let blobs = inbox.take(order.blobs), c = Call()
             lock.withLock { calls[id] = c }
             enqueue { await self.write(id, order, blobs, c) }
-        case let .prepare(id, order, background):
-            let blobs = inbox.take(order.blobs)
+        case let .prepare(id, orders, background):
+            let blobs = inbox.take(orders.flatMap(\.blobs))
             lock.withLock { calls[id] = Call() }
-            enqueue { await self.prepare(id, order, blobs, background: background) }
+            enqueue { await self.prepare(id, orders, blobs, background: background) }
         case .erase(let id):
             lock.withLock { calls[id] = Call() }
             enqueue {
@@ -128,22 +128,25 @@ private final class Server: @unchecked Sendable {
         specializeNext()
     }
 
-    /// **What a render of `order` would specialize** (`Engine.prepare`): the form's in place of what its last left, the
-    /// others after theirs. The call ends there, the specializations come after it.
-    private func prepare(_ id: UInt32, _ order: RenderOrder, _ blobs: [UInt32: Data], background later: Bool) async {
-        CoreAI.neuralEngine = order.neuralEngine
-        CoreAI.place(order.library.library)
-        do {
-            let request = try order.request(blobs)
-            let model = try Model.named(order.model, in: order.library.library)
-            let planned = try await Engine().prepare(request, model: model), key = order.preparationKey(model.formats)
-            lock.withLock {
-                preparations.plan(planned, key: key, model: order.model, width: order.width, height: order.height, background: later)
+    /// **What renders of `orders` would specialize** (`Engine.prepare`), order after order: the form's in place of what
+    /// its last left, the others after theirs. An order refused leaves the others planned; the first refusal fails the
+    /// call. The call ends there, the specializations come after it.
+    private func prepare(_ id: UInt32, _ orders: [RenderOrder], _ blobs: [UInt32: Data], background later: Bool) async {
+        var keys: [PreparationQueue<Preparation>.Planned] = [], failure: WorkerFailure?
+        for order in orders {
+            CoreAI.neuralEngine = order.neuralEngine
+            CoreAI.place(order.library.library)
+            do {
+                let request = try order.request(blobs)
+                let model = try Model.named(order.model, in: order.library.library)
+                let planned = try await Engine().prepare(request, model: model)
+                keys.append(.init(pieces: planned, key: order.preparationKey(model.formats), model: order.model, width: order.width, height: order.height))
+            } catch {
+                failure = failure ?? WorkerFailure(error)
             }
-            ended(id, nil)
-        } catch {
-            ended(id, WorkerFailure(error))
         }
+        lock.withLock { preparations.plan(keys, background: later) }
+        ended(id, failure)
     }
 
     /// **The next specialization put in the work's order**, where no call is in hand and none is queued.

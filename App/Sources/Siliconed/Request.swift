@@ -202,3 +202,15 @@ package struct Request: Sendable, Equatable {
         if let source = lastImage, source.width != width || source.height != height { lastImage = source.fitted(width: width, height: height) }
     }
 }
+
+extension Request {
+    /// **The renders a form may take, to prepare ahead** (`EngineWorker.prepare`): this one, then the family's
+    /// workaround where the form offers it (`FamilyTraits.workaround`, no picture read): its button's first click then
+    /// compiles nothing, and the text to image keeps its preparation first.
+    package func formRenders(offeringWorkaround: Bool) -> [Request] {
+        guard offeringWorkaround else { return [self] }
+        var w = self
+        w.workaround = true
+        return [self, w]
+    }
+}
