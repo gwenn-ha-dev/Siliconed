@@ -36,8 +36,8 @@ import SiliCore
 /// What a port by analogy would miss: **the modulation is shared** — `temb_mod` once an evaluation, each block adding its
 /// own table `mod.lin` `[6 · d]`. Every sum of an edge in the GPU's element, as the reference sums them: the file's tables
 /// and biases in f32 (the Standard's) are read in f32 and cast to the value they are added to, the value first. A LoRA
-/// lands on the timestep's three products and the final layer's (`Krea2Session.edgeProducts`), its factors read beside
-/// them as a block's are.
+/// lands on the timestep's three products, the embedding's and the final layer's (`Krea2Session.edgeProducts`), its
+/// factors read beside them as a block's are.
 ///
 /// `taps`: block 0's attention (`o · Wo`, before its gate) and feed-forward (`down`'s product), true values in f32,
 /// written by a check's tapped run — what `siliconed check krea2 dit` reads.

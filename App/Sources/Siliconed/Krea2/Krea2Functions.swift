@@ -14,7 +14,8 @@ import SiliCore
 /// their cost is nothing.
 ///
 /// **A LoRA beside a product** (`ranks`, by argument: `LoRA.swift`): `<name>_down` `[in, R]` and `<name>_up` `[R, out]` in
-/// bf16, `y + (x · down) · up` on x as the product reads it (`Aicode.Block.lowRank`).
+/// bf16, `y + (x · down) · up` on x as the product reads it (`Aicode.Block.lowRank`) — the blocks' and `txtmlp`'s; the
+/// projector's, of one output, added to its twelve weights.
 package enum Krea2Functions {
     package static let textWidth = 2560, textHeads = 20, textHidden = 6912, taps = 12
     /// A head's width, the norms' ε, and the width the fused text lands in: the DiT's (`Krea2Block`).
@@ -28,9 +29,10 @@ package enum Krea2Functions {
     /// The arguments of `function` in the order it declares them. `rows`: a tile's or the text's palier; `keys`: the
     /// sequence's length the attention reads; `ranks`: the LoRAs' by product (none: the function as it is).
     package static func arguments(_ function: String, rows: Int, keys: Int, ranks: [String: LowRank.Layout] = [:]) -> [Argument] {
-        func product(_ name: String, _ inn: Int, _ out: Int) -> [Argument] {
-            [(name, [out, inn], .bf16)] + (ranks[name].map { l in let s = l.shapes(inn: inn, out: out); return [(name + "_down", s.down, .bf16), (name + "_up", s.up, .bf16)] } ?? [])
+        func factors(_ name: String, _ inn: Int, _ out: Int) -> [Argument] {
+            ranks[name].map { l in let s = l.shapes(inn: inn, out: out); return [(name + "_down", s.down, .bf16), (name + "_up", s.up, .bf16)] } ?? []
         }
+        func product(_ name: String, _ inn: Int, _ out: Int) -> [Argument] { [(name, [out, inn], .bf16)] + factors(name, inn, out) }
         switch function {
         case "layerwise", "refiner":
             let w = textWidth
@@ -39,10 +41,10 @@ package enum Krea2Functions {
                 + [("postnorm", [w], .f32)] + product("up", w, textHidden) + product("mgate", w, textHidden) + product("down", textHidden, w)
             return function == "refiner" ? block + [("mask", [1, rows], .bf16)] : block
         case "projector":
-            return [("x", [taps * rows, textWidth], .bf16), ("projector", [taps], .bf16)]
+            return [("x", [taps * rows, textWidth], .bf16), ("projector", [taps], .bf16)] + factors("projector", taps, 1)
         case "txtmlp":
-            return [("x", [rows, textWidth], .bf16), ("txt_norm", [textWidth], .f32), ("txt1", [d, textWidth], .bf16), ("txt1_bias", [d], .bf16),
-                    ("txt3", [d, d], .bf16), ("txt3_bias", [d], .bf16)]
+            return [("x", [rows, textWidth], .bf16), ("txt_norm", [textWidth], .f32)] + product("txt1", textWidth, d) + [("txt1_bias", [d], .bf16)]
+                + product("txt3", d, d) + [("txt3_bias", [d], .bf16)]
         default: preconditionFailure("krea2: no function \(function)")
         }
     }
@@ -87,8 +89,15 @@ package enum Krea2Functions {
             m.outputs = [("y", b.binary(.add, x1, mm(b.binary(.mul, b.silu(mm(f, "mgate")), mm(f, "up")), "down")))]
 
         case "projector":
-            // `permute(0, 1, 3, 2)` then `Linear(12, 1)`: each feature a sum over the taps, in f32, rounded once.
-            let x = b.cast(b.reshape(a("x"), [rows, taps, textWidth]), to: .f32), w = b.reshape(b.cast(a("projector"), to: .f32), [1, taps, 1])
+            // `permute(0, 1, 3, 2)` then `Linear(12, 1)`: each feature a sum over the taps, in f32, rounded once. A LoRA's
+            // change on a product of one output is twelve numbers, `down · up` `[12, 1]`: added to the weights in f32
+            // here, it is the sum the low-rank path would add beside, with no rounding of the weight's element.
+            var w = b.reshape(b.cast(a("projector"), to: .f32), [1, taps, 1])
+            if ranks["projector"] != nil {
+                let change = b.matmul(b.cast(a("projector_down"), to: .f32), b.cast(a("projector_up"), to: .f32), result: Aicode.tensor([taps, 1], .f32))
+                w = b.binary(.add, w, b.reshape(change, [1, taps, 1]))
+            }
+            let x = b.cast(b.reshape(a("x"), [rows, taps, textWidth]), to: .f32)
             m.outputs = [("y", bf16(b.reshape(b.sum(b.binary(.mul, x, w), axes: [1]), [rows, textWidth])))]
 
         case "txtmlp":

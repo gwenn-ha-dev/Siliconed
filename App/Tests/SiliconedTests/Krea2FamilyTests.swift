@@ -12,15 +12,26 @@ final class Krea2FamilyTests: XCTestCase {
         Dictionary(uniqueKeysWithValues: m.outputs.map { ($0.0, Aicode.shape(m.body.types[$0.1]).shape) })
     }
 
-    /// The text fusion's, bf16 on both files: 32 tokens' twelve taps a tile, the palier for the refiners and `txtmlp`.
+    /// The text fusion's, bf16 on both files: 32 tokens' twelve taps a tile, the palier for the refiners and `txtmlp`;
+    /// each with a LoRA's factors beside its products, the projector's folded into its twelve weights.
     func testTheFusionsFunctionsAreWritten() {
         let (w, t, p) = (Krea2Functions.textWidth, Krea2Functions.tokens, 512)
         for ranks in [[:], ["wq": LowRank.Layout(rank: 32), "up": LowRank.Layout(rank: 64)]] as [[String: LowRank.Layout]] {
             XCTAssertEqual(outputs(Krea2Functions.module("layerwise", rows: 12 * t, keys: 12 * t, ranks: ranks)), ["y": [12 * t, w]])
             XCTAssertEqual(outputs(Krea2Functions.module("refiner", rows: p, keys: p, ranks: ranks)), ["y": [p, w]])
         }
-        XCTAssertEqual(outputs(Krea2Functions.module("projector", rows: t, keys: t)), ["y": [t, w]])
-        XCTAssertEqual(outputs(Krea2Functions.module("txtmlp", rows: p, keys: p)), ["y": [p, d]])
+        for ranks in [[:], ["projector": LowRank.Layout(rank: 32)]] as [[String: LowRank.Layout]] {
+            XCTAssertEqual(outputs(Krea2Functions.module("projector", rows: t, keys: t, ranks: ranks)), ["y": [t, w]])
+        }
+        for ranks in [[:], ["txt1": LowRank.Layout(rank: 32), "txt3": LowRank.Layout(rank: 64)]] as [[String: LowRank.Layout]] {
+            XCTAssertEqual(outputs(Krea2Functions.module("txtmlp", rows: p, keys: p, ranks: ranks)), ["y": [p, d]])
+        }
+        let fusion = Krea2Fusion.declaration(palier: p, ranks: ["projector": ["projector": LowRank.Layout(rank: 32)], "txtmlp": ["txt3": LowRank.Layout(rank: 32)]])
+        let bytes = Dictionary(uniqueKeysWithValues: fusion.tensors.map { ($0.name, $0.bytes) })
+        XCTAssertEqual(bytes["lora.projector_down"], 12 * 32 * 2)
+        XCTAssertEqual(bytes["lora.projector_up"], 32 * 2)
+        XCTAssertEqual(bytes["lora.txt3_up"], 32 * d * 2)
+        XCTAssertNil(bytes["lora.txt1_down"])
     }
 
     /// **Each weight read by the recipe its reader is written for**: the fusion's as the file lays them (`bfloat16`,
@@ -71,6 +82,8 @@ final class Krea2FamilyTests: XCTestCase {
                 XCTAssertEqual(form.steps.filter(\.taps).map(\.name), taps ? ["out", "ffn"] : [])
                 let low = d.tensors.first { $0.name == "blocks.27.wq_down" }
                 XCTAssertEqual(low?.bytes, 6144 * 32 * 2)
+                let embedding = Krea2Session.declaration(g, arithmetic, ranks: ["first": LowRank.Layout(rank: 32)], taps: taps).tensors.first { $0.name == "first_down" }
+                XCTAssertEqual(embedding?.bytes, 64 * 32 * (arithmetic.element == .float32 ? 4 : 2))
                 XCTAssertNil(d.tensors.first { $0.name == "blocks.27.wk_down" })
             }
         }
@@ -82,31 +95,35 @@ final class Krea2FamilyTests: XCTestCase {
         XCTAssertEqual(Krea2Functions.named(["wq": LowRank.Layout(rank: 32), "down": LowRank.Layout(rank: 64)]), "-lora-down64-wq32")
     }
 
-    /// The published names: the blocks' and the fusion's blocks' products are adapted, the timestep's and the final
-    /// layer's too; a norm, a block past the 28th, the projector, `txtmlp` and `first`, which no function adapts, are not.
-    /// **Under diffusers' names as well** (issue 17: lvladikov's 4-step LoRA, refused by 0.30), each landing on the
-    /// published product, its shape the same.
+    /// The published names: every product is adapted — the blocks' and the fusion's blocks', the projector, `txtmlp`, the
+    /// timestep's, the embedding's and the final layer's (issue 25: trainers adapting every linear layer, refused by 0.34);
+    /// a norm and a block past the 28th are not. **Under diffusers' names as well** (issue 17: lvladikov's 4-step LoRA,
+    /// refused by 0.30), each landing on the published product, its shape the same.
     func testWhatALoRAAdapts() {
         let modules = Krea2Transformer.loraModules()
         for name in ["blocks.0.attn.wq", "blocks.27.attn.gate", "blocks.0.mlp.up", "txtfusion.refiner_blocks.0.attn.wo", "txtfusion.layerwise_blocks.1.mlp.down",
-                     "tmlp.0", "tmlp.2", "tproj.1", "last.linear"] {
+                     "tmlp.0", "tmlp.2", "tproj.1", "last.linear", "first", "txtfusion.projector", "txtmlp.1", "txtmlp.3"] {
             XCTAssertNotNil(modules[name], name)
             XCTAssertNil(modules[name]?.product, name)
         }
-        for name in ["blocks.28.attn.wq", "blocks.0.prenorm", "txtfusion.projector", "text_fusion.projector", "txtmlp.1", "first", "img_in"] {
+        for name in ["blocks.28.attn.wq", "blocks.0.prenorm", "txtmlp.0", "txt_in.norm"] {
             XCTAssertNil(modules[name], name)
         }
         let diffusers = ["transformer_blocks.3.attn.to_q": "blocks.3.attn.wq", "transformer_blocks.27.attn.to_out.0": "blocks.27.attn.wo",
                          "transformer_blocks.0.attn.to_gate": "blocks.0.attn.gate", "transformer_blocks.5.ff.gate": "blocks.5.mlp.gate",
                          "text_fusion.refiner_blocks.1.ff.down": "txtfusion.refiner_blocks.1.mlp.down",
                          "text_fusion.layerwise_blocks.0.attn.to_k": "txtfusion.layerwise_blocks.0.attn.wk",
-                         "time_embed.linear_1": "tmlp.0", "time_embed.linear_2": "tmlp.2", "time_mod_proj": "tproj.1", "final_layer.linear": "last.linear"]
+                         "time_embed.linear_1": "tmlp.0", "time_embed.linear_2": "tmlp.2", "time_mod_proj": "tproj.1", "final_layer.linear": "last.linear",
+                         "img_in": "first", "text_fusion.projector": "txtfusion.projector", "txt_in.linear_1": "txtmlp.1", "txt_in.linear_2": "txtmlp.3"]
         for (alias, product) in diffusers {
             XCTAssertEqual(modules[alias]?.product, product, alias)
             XCTAssertEqual(modules[alias].map { [$0.out, $0.inn] }, modules[product].map { [$0.out, $0.inn] }, alias)
         }
-        // 28 blocks × 8 and 4 fusion blocks × 8, the 4 edges, each under two names.
-        XCTAssertEqual(modules.count, 2 * (28 * 8 + 4 * 8 + 4))
+        // 28 blocks × 8 and 4 fusion blocks × 8, the 5 edges, the projector and txtmlp's 2, each under two names.
+        XCTAssertEqual(modules.count, 2 * (28 * 8 + 4 * 8 + 5 + 3))
+        XCTAssertEqual(modules["txtfusion.projector"].map { [$0.out, $0.inn] }, [1, 12])
+        XCTAssertEqual(modules["txtmlp.1"].map { [$0.out, $0.inn] }, [d, 2560])
+        XCTAssertEqual(modules["first"].map { [$0.out, $0.inn] }, [d, 64])
         XCTAssertEqual(modules["tproj.1"].map { [$0.out, $0.inn] }, [6 * d, d])
         XCTAssertEqual(modules["last.linear"].map { [$0.out, $0.inn] }, [64, d])
         XCTAssertEqual(modules["blocks.0.attn.wk"].map { [$0.out, $0.inn] }, [1536, d])

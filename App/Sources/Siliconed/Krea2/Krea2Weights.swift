@@ -13,11 +13,12 @@ extension Krea2Session {
     }
 
     /// **The edges' products a LoRA reaches** (`Krea2Block.edges`), by the edge computing each: the timestep's three, the
-    /// final layer's. Their factors in the GPU's element, as a block's.
+    /// embedding's, the final layer's. Their factors in the GPU's element, as a block's.
     static let edgeProducts: [(function: String, products: [LoRAProduct])] = {
         let shapes = Krea2Transformer.products()
         func p(_ name: String, _ key: String) -> LoRAProduct { LoRAProduct(name: name, key: key, inn: shapes[key]!.inn, out: shapes[key]!.out) }
-        return [("timestep", [p("tmlp0", "tmlp.0"), p("tmlp2", "tmlp.2"), p("tproj", "tproj.1")]), ("final", [p("last_linear", "last.linear")])]
+        return [("timestep", [p("tmlp0", "tmlp.0"), p("tmlp2", "tmlp.2"), p("tproj", "tproj.1")]), ("embed", [p("first", "first")]),
+                ("final", [p("last_linear", "last.linear")])]
     }()
 
     /// The DiT's other weights, resident: the timestep's, the embedding's, the final layer's, by their file's keys, whose
