@@ -47,6 +47,8 @@ package enum H3ImageRender {
         /// An edit's references: each one's two copies (`H3ImageReferences.copies`), the VAE's cut to whole cells, and the
         /// sides of its condition latent (whole patches); the encoder that reads them.
         private let vae: [(rgb: [UInt8], height: Int, width: Int)], vision: [Qwen3VLImages.RGB8]
+        /// The pictures' sides, as the text counts them: the request's, or the workaround's black (`H3ImageReferences.read`).
+        private let sides: [(width: Int, height: Int)]
         private let grids: [(height: Int, width: Int)]
         private let encoding: H3ImageEncodingModule?
         private var ids: [Int] = [], hidden: HostTensor?, presentation: MiniMaxH3Text.Presentation?
@@ -55,10 +57,12 @@ package enum H3ImageRender {
 
         init(_ request: Request, _ admitted: Admission, model: Model) throws {
             inputs = try RenderInputs(request, admitted, model: model)
-            encoding = request.references.isEmpty ? nil : model.chain.encoding as? H3ImageEncodingModule
-            guard request.references.isEmpty || encoding != nil else { throw EngineError.notOnEngine(model: model.identifier) }
+            let references = H3ImageReferences.read(request.references, workaround: request.workaround)
+            sides = references.map { ($0.width, $0.height) }
+            encoding = references.isEmpty ? nil : model.chain.encoding as? H3ImageEncodingModule
+            guard references.isEmpty || encoding != nil else { throw EngineError.notOnEngine(model: model.identifier) }
             var vae: [(rgb: [UInt8], height: Int, width: Int)] = [], vision: [Qwen3VLImages.RGB8] = []
-            for reference in request.references {
+            for reference in references {
                 try H3ImageReferences.check(width: reference.width, height: reference.height)
                 let copies = H3ImageReferences.copies(reference.rgb8)
                 vae.append(H3ImageReferences.cells(copies.vae))
@@ -74,15 +78,14 @@ package enum H3ImageRender {
 
         /// The prompt's tokens, after each reference's label and vision block (`text`).
         mutating func tokens() throws -> Int {
-            (ids, presentation) = try Self.text(inputs.request.prompt, references: inputs.request.references.map { (width: $0.width, height: $0.height) },
-                                                tokenizer: try Tokenizer(directory: inputs.text.tokenizer))
+            (ids, presentation) = try Self.text(inputs.request.prompt, references: sides, tokenizer: try Tokenizer(directory: inputs.text.tokenizer))
             return ids.count
         }
 
         static func admit(_ outline: RequestOutline, model: Model) throws {
-            for r in outline.references { try H3ImageReferences.check(width: r.width, height: r.height) }
-            _ = try text(outline.prompt, references: outline.references.map { (width: $0.width, height: $0.height) },
-                         tokenizer: try Tokenizer(directory: Inputs.text(of: model).tokenizer))
+            let sides = H3ImageReferences.sides(outline)
+            for r in sides { try H3ImageReferences.check(width: r.width, height: r.height) }
+            _ = try text(outline.prompt, references: sides, tokenizer: try Tokenizer(directory: Inputs.text(of: model).tokenizer))
         }
 
         /// The identifiers, and the references' presentation when there are some: each one's label and vision block, its

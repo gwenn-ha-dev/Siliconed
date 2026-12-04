@@ -7,6 +7,10 @@
 //     what stops it
 //     ● Core AI compiling                    [ Generate 3 Images ]
 //
+// - **A family's workaround** (`FamilyTraits.workaround`), where the model offers one and the render reads no picture: a
+//   second zone of « Generate », its symbol alone, for one render (⌥⌘↩) — what it is and what it costs said on hover, so
+//   that nothing moves the light. « Generate » stays the render by default.
+//
 // - **No « Explore » beside it**: a series is the knobs' and the words' bracketing, which « Generate » renders
 //   whole, in finished images; what varies is said above it, one line per axis (`SeriesSummary`).
 // - **No cost here**: the size, the memory, the time and how many renders are the chain's, said under it (`RenderEstimate`);
@@ -43,18 +47,38 @@ struct GenerateControls: View {
                 CoreAIMark(app: app)
             }
             Spacer(minLength: 8)
-            generate(blocker: blocker, renders: renders)
+            if let w = app.workaround, app.offersWorkaround {
+                HStack(spacing: 1) {
+                    generate(blocker: blocker, renders: renders, side: .leading)
+                    workaround(w, blocker: blocker)
+                }
+            } else {
+                generate(blocker: blocker, renders: renders, side: .whole)
+            }
         }
     }
 
-    private func generate(blocker: String?, renders: Int) -> some View {
+    private func generate(blocker: String?, renders: Int, side: ProminentButtonStyle.Side) -> some View {
         Button { app.render() } label: {
             Text(Self.title(app, renders: renders)).fontWeight(.semibold).lineLimit(1)
         }
-        .buttonStyle(.prominent)
+        .buttonStyle(.prominent(side))
         .controlSize(.large)
         .fixedSize()
         .help(Text(verbatim: "⌘↩"))
+        .unavailable(blocker)
+    }
+
+    /// The workaround's zone: its symbol, its name and what it costs on hover.
+    private func workaround(_ w: FamilyTraits.Workaround, blocker: String?) -> some View {
+        Button { app.render(workaround: true) } label: {
+            Image(systemName: w.symbol).fontWeight(.semibold)
+        }
+        .buttonStyle(.prominent(.trailing))
+        .controlSize(.large)
+        .fixedSize()
+        .accessibilityLabel(Text(w.label))
+        .help(Text(verbatim: String(localized: w.label) + " — ⌥⌘↩\n" + String(localized: w.note) + "\n" + String(localized: w.help)))
         .unavailable(blocker)
     }
 

@@ -174,23 +174,30 @@ struct IconTile: View {
 
 /// **The button that starts something** (« Generate », « Install… », « Crop »): filled with what runs, its label in
 /// `onLive`; at night, a halo of the same mint. Its size follows the control size it is given, as the system's does.
+/// `side`: one zone of a button in two (« Generate » and its family's workaround), rounded on that side alone.
 struct ProminentButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration) }
+    enum Side { case whole, leading, trailing }
+    var side = Side.whole
+
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, side: side) }
 
     private struct Face: View {
         let configuration: Configuration
+        let side: Side
         @Environment(\.isEnabled) private var enabled
         @Environment(\.controlSize) private var size
         @Environment(\.colorScheme) private var scheme
 
         var body: some View {
             let large = size == .large || size == .extraLarge
-            let shape = RoundedRectangle(cornerRadius: large ? 8 : 6, style: .continuous)
+            let r: CGFloat = large ? 8 : 6, leading: CGFloat = side == .trailing ? 0 : r, trailing: CGFloat = side == .leading ? 0 : r
+            let shape = UnevenRoundedRectangle(topLeadingRadius: leading, bottomLeadingRadius: leading, bottomTrailingRadius: trailing,
+                                               topTrailingRadius: trailing, style: .continuous)
             let night = enabled && scheme == .dark
             configuration.label
                 .font(.body)
                 .foregroundStyle(enabled ? AnyShapeStyle(Palette.onLive) : AnyShapeStyle(Palette.secondary))
-                .padding(.horizontal, large ? 14 : 10)
+                .padding(.horizontal, side == .whole ? (large ? 14 : 10) : (large ? 10 : 7))
                 .frame(minHeight: large ? 30 : 24)
                 .background(shape.fill(enabled ? AnyShapeStyle(Palette.live) : AnyShapeStyle(Palette.well)))
                 .overlay(shape.strokeBorder(.white.opacity(night ? 0.35 : 0), lineWidth: 0.5))
@@ -203,6 +210,7 @@ struct ProminentButtonStyle: ButtonStyle {
 
 extension ButtonStyle where Self == ProminentButtonStyle {
     static var prominent: ProminentButtonStyle { ProminentButtonStyle() }
+    static func prominent(_ side: ProminentButtonStyle.Side) -> ProminentButtonStyle { ProminentButtonStyle(side: side) }
 }
 
 /// **A link in the chart's indigo** (`.chartLink`): the system's `.link`, its words in `Palette.link`.

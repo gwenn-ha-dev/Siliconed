@@ -641,6 +641,8 @@ extension RemoteControlHelp {
                                                                            → leave it out
           video_format         --video-format h264|prores on a model that makes no video
                                                                            → leave it out
+          workaround           --workaround on a model that offers none, or beside images or a
+                               named subject                               → leave it out
           subject              a named subject: unknown, a name taken, too many images, a model
                                that reads none, a grid citing one          → help subjects
           grid                 an axis that does not read, two axes on one setting, a {…} group
@@ -724,6 +726,8 @@ extension RemoteControlHelp {
                                qu'Euler                                    → le retirer
           video_format         --video-format h264|prores sur un modèle qui ne fait pas de vidéo
                                                                            → le retirer
+          workaround           --workaround sur un modèle qui n'en propose pas, ou avec des images
+                               ou un sujet nommé                           → le retirer
           subject              un sujet nommé : inconnu, nom déjà pris, trop d'images, modèle qui
                                n'en lit pas, une grille qui en cite un     → help subjects
           grid                 un axe illisible, deux axes sur un même réglage, un groupe {…} sur

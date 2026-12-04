@@ -42,6 +42,8 @@ extension RemoteControlHelp {
                       start-image) — Z-Image, Anima, Krea 2, MOSS-Image; absent while it is not installed
         last_image  → "last_image": true when the model ends on an image too (a video's last frame:
                       add --last-image, lab role N end) — MiniMax H3
+        workaround  → "workaround": true when the model offers a workaround (add --workaround, the
+                      button beside Generate) — MiniMax-H3-Image
         formats     → the suggested formats; any valid WxH is accepted (help add)
         license_urls → the license file(s) on Hugging Face, at the revision the installation takes:
                       the model's, then each component under a license of its own (a Compact: the
@@ -99,6 +101,8 @@ extension RemoteControlHelp {
                       start-image) — Z-Image, Anima, Krea 2, MOSS-Image ; absent tant qu'il n'est pas installé
         last_image  → "last_image": true quand le modèle finit aussi sur une image (la dernière image
                       d'une vidéo : add --last-image, lab role N end) — MiniMax H3
+        workaround  → "workaround": true quand le modèle propose un contournement (add --workaround,
+                      le bouton à côté de Générer) — MiniMax-H3-Image
         formats     → les formats conseillés ; tout WxH valide est accepté (help add)
         license_urls → le(s) fichier(s) de licence sur Hugging Face, à la révision que l'installation
                       prend : celui du modèle, puis chaque composant sous une licence propre

@@ -133,6 +133,24 @@ package struct FamilyTraits: Sendable {
     /// **Its render is a video with its sound, not a picture** (`Engine.Render.movie`): its canvas is its publisher's, no
     /// size of the pictures' table offered (`SizeScales.offers`), and the help's pages on pictures do not name it.
     package var video = false
+    /// **A workaround the family offers for a defect of its published model**, a render of its own that the app proposes
+    /// beside « Generate » and never runs unasked (`Request.workaround`): what the interface says of it. `nil`: none.
+    package var workaround: Workaround? = nil
+    /// **Whether a render of `request` runs the family's workaround**: asked, declared, and no picture brought.
+    package func runsWorkaround(_ request: Request) -> Bool { request.workaround && workaround != nil && request.references.isEmpty }
+    package struct Workaround: Sendable {
+        /// The SF Symbol of its zone beside « Generate ».
+        package let symbol: String
+        /// Its name, short: the zone's on hover and for VoiceOver, the Render menu's.
+        package let label: LocalizedStringResource
+        /// That it is a workaround, what it buys and what it costs.
+        package let note: LocalizedStringResource
+        /// The defect, and that the render leaves the publisher's recipe.
+        package let help: LocalizedStringResource
+        package init(symbol: String, label: LocalizedStringResource, note: LocalizedStringResource, help: LocalizedStringResource) {
+            (self.symbol, self.label, self.note, self.help) = (symbol, label, note, help)
+        }
+    }
     /// The model over a DiT map: the published one, or an imported one's.
     package let model: @Sendable (_ library: Library, _ card: ModelCard, _ dit: String) throws -> Model
     /// **What it refuses of a request before the queue** (`RenderLoop.admission`, `Admission.outline`): its render's own

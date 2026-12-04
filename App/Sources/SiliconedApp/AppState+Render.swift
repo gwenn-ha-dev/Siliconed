@@ -12,9 +12,10 @@ extension AppState {
 
     /// **Puts a render in the queue**, and launches it if nothing is running. `imposedSeed`: "Redo" (the seed of a history
     /// image). `imposedFormat`: "Redo" (its size) — with edit images, `outputFormat` would derive another one from image 1.
-    /// **Something varies** (`Series.swift`): the series' grid, one finished image per cell.
-    func render(imposedSeed: UInt64? = nil, imposedFormat: RecommendedFormat? = nil) {
-        guard canRender else { return }
+    /// **Something varies** (`Series.swift`): the series' grid, one finished image per cell. `workaround`: the family's
+    /// (`FamilyTraits.workaround`), its button's or « Redo »'s, for this render alone.
+    func render(imposedSeed: UInt64? = nil, imposedFormat: RecommendedFormat? = nil, workaround: Bool = false) {
+        guard canRender, !workaround || offersWorkaround else { return }
         // Everything that reads the state is taken here: the job no longer depends on the form.
         let firstNumber = imposedSeed ?? (fixedSeed ? seed : Request.drawnSeed())
         // The seed drawn shown in the rack's field, greyed: Fixed then keeps it.
@@ -22,7 +23,7 @@ extension AppState {
         let format = imposedFormat ?? outputFormat
         guard let prompts = try? alternatives.get().prompts, (try? carried.get()) != nil else { return }
         if case .success(let g?) = seriesGrid(seed: firstNumber) {
-            renderSeries(g, format: format)
+            renderSeries(g, format: format, workaround: workaround)
             return
         }
         followsRender = true
@@ -34,6 +35,7 @@ extension AppState {
                                           format: format, steps: steps, loras: activeLoRAs,
                                           references: edit.count, variations: variations, solver: effectiveSolver)
             settings.videoFormat = effectiveVideoFormat
+            settings.workaround = workaround
             // **The subjects the text cites, translated here** (`namedJob`): their pictures after the edit's, the model
             // reading the rewrite, the text kept as typed.
             let (start, end) = (usedStart, usedEnd)
@@ -57,11 +59,12 @@ extension AppState {
     /// **The series « Generate » renders**: its grid, each cell a finished image into the history under the series'
     /// tile, the canvas showing the grid as the cells come (the history does not take the canvas from it: `followsRender`
     /// off). In a mirror, the other Mac makes the cells, as it makes a render, and publishes the series back.
-    private func renderSeries(_ g: RenderGrid, format: RecommendedFormat) {
+    private func renderSeries(_ g: RenderGrid, format: RecommendedFormat, workaround: Bool) {
         var settings = RenderSettings(identifier: identifier, modelName: card?.name ?? identifier, prompt: prompt,
                                       format: format, steps: steps, loras: activeLoRAs, references: renderReferences.count,
                                       variations: variations, solver: effectiveSolver)
         settings.videoFormat = effectiveVideoFormat
+        settings.workaround = workaround
         if usedStart != nil && !holdsStart { settings.strength = startStrength }
         followsRender = false
         if let mirror {

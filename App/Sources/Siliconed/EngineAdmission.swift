@@ -82,9 +82,13 @@ package struct RequestOutline: Sendable, Equatable, Hashable {
     package var references: [Side]
     /// The image to start from, a video's last frame.
     package var start: Side?, last: Side?
+    /// The family's workaround asked (`Request.workaround`).
+    package var workaround: Bool
 
-    package init(_ prompt: String, width: Int, height: Int, references: [Side] = [], start: Side? = nil, last: Side? = nil) {
+    package init(_ prompt: String, width: Int, height: Int, references: [Side] = [], start: Side? = nil, last: Side? = nil,
+                 workaround: Bool = false) {
         (self.prompt, self.width, self.height, self.references, self.start, self.last) = (prompt, width, height, references, start, last)
+        self.workaround = workaround
     }
 }
 

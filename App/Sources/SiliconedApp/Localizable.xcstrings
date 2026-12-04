@@ -1913,6 +1913,46 @@
         }
       }
     },
+    "%@ offers no workaround" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bietet keine Umgehung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no ofrece ningún rodeo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ne propose pas de contournement"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ non offre alcun espediente"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@には回避策がありません"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 没有变通办法"
+          }
+        }
+      }
+    },
     "%@ on disk" : {
       "localizations" : {
         "de" : {
@@ -18062,6 +18102,46 @@
         }
       }
     },
+    "Generate — %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generieren — %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generar — %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Générer — %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Genera — %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生成 — %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生成 — %@"
+          }
+        }
+      }
+    },
     "Generates, and edits a photo by instruction: “change her jacket to red”." : {
       "localizations" : {
         "de" : {
@@ -21729,42 +21809,42 @@
         }
       }
     },
-    "Large, detailed images from a long description, 2048 pixels and up. Made for the Macs with the most memory." : {
+    "Large, detailed images from a long description, best at 4096 pixels; at 2048, a workaround renders them cleaner. Made for the Macs with the most memory." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Große, detailreiche Bilder aus einer langen Beschreibung, ab 2048 Pixeln. Für die Macs mit dem meisten Arbeitsspeicher."
+            "value" : "Große, detailreiche Bilder aus einer langen Beschreibung, am besten mit 4096 Pixeln; bei 2048 macht eine Umgehung sie sauberer. Für die Macs mit dem meisten Arbeitsspeicher."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Imágenes grandes y detalladas a partir de una descripción larga, desde 2048 píxeles. Para los Mac con más memoria."
+            "value" : "Imágenes grandes y detalladas a partir de una descripción larga, mejor a 4096 píxeles; a 2048, un rodeo las deja más limpias. Para los Mac con más memoria."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De grandes images détaillées à partir d’une longue description, dès 2048 pixels. Pour les Mac qui ont le plus de mémoire."
+            "value" : "De grandes images détaillées à partir d’une longue description, au mieux en 4096 pixels ; en 2048, un contournement les rend plus propres. Pour les Mac qui ont le plus de mémoire."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Immagini grandi e dettagliate da una descrizione lunga, a partire da 2048 pixel. Per i Mac con più memoria."
+            "value" : "Immagini grandi e dettagliate da una descrizione lunga, al meglio a 4096 pixel; a 2048, un espediente le rende più pulite. Per i Mac con più memoria."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "長い説明文から、2048ピクセル以上の大きく精細な画像を生成します。メモリの多いMac向けです。"
+            "value" : "長い説明文から大きく精細な画像を生成します。4096ピクセルが最適で、2048では回避策でよりきれいになります。メモリの多いMac向けです。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "根据长描述生成 2048 像素起的大幅精细图像。适合内存最大的 Mac。"
+            "value" : "根据长描述生成大尺寸、细节丰富的图像，4096 像素时最佳；在 2048 时，一个变通办法能让图像更干净。适合内存最大的 Mac。"
           }
         }
       }
@@ -22730,6 +22810,46 @@
         }
       }
     },
+    "Made with the workaround: click “%@” to render it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit der Umgehung erstellt: Klicken Sie auf „%@“, um es erneut zu rendern."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hecha con el rodeo: haz clic en «%@» para volver a generarla."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rendue par le contournement : cliquez sur « %@ » pour la refaire."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fatta con l’espediente: fai clic su «%@» per rifarla."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回避策で生成されました。もう一度生成するには「%@」をクリックしてください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "由变通办法生成：点按“%@”再次生成。"
+          }
+        }
+      }
+    },
     "Make each group an axis, or write its braces as \\{ and \\}." : {
       "localizations" : {
         "de" : {
@@ -23046,6 +23166,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "MiniMax-H3-Image Community（年收入低于 100 万美元可商用，部分地区除外）"
+          }
+        }
+      }
+    },
+    "MiniMax-H3-Image renders a grainy skin at 2048²: an edit of a black image comes out cleaner. Not the publisher’s recipe." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax-H3-Image rendert bei 2048² eine körnige Haut: Eine Bearbeitung eines schwarzen Bildes wird sauberer. Nicht das Rezept des Herausgebers."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax-H3-Image da una piel granulada a 2048²: una edición de una imagen negra sale más limpia. No es la receta del editor."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax-H3-Image rend une peau granuleuse en 2048² : une édition d’une image noire sort plus propre. Ce n’est pas la recette de l’éditeur."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax-H3-Image rende una pelle granulosa a 2048²: una modifica di un’immagine nera esce più pulita. Non è la ricetta dell’editore."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax-H3-Imageは2048²で肌がざらつきます。黒い画像の編集にするとよりきれいになります。公開元のレシピではありません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniMax-H3-Image 在 2048² 时皮肤有颗粒感：改为编辑一张黑色图像会更干净。这不是发布者的配方。"
           }
         }
       }
@@ -26346,6 +26506,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "位于另一块磁盘"
+          }
+        }
+      }
+    },
+    "On Black" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf Schwarz"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sobre negro"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur fond noir"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su nero"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "黒の上で"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "基于黑图"
           }
         }
       }
@@ -45977,6 +46177,46 @@
         }
       }
     },
+    "Workaround: an edit of a black image, cleaner at 2048², nearly twice as slow." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umgehung: eine Bearbeitung eines schwarzen Bildes, sauberer bei 2048², fast doppelt so langsam."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rodeo: una edición de una imagen negra, más limpia a 2048², casi el doble de lenta."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contournement : une édition d’une image noire, plus propre en 2048², près de deux fois plus lente."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espediente: una modifica di un’immagine nera, più pulita a 2048², quasi due volte più lenta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回避策：黒い画像の編集。2048²でよりきれいになりますが、約2倍遅くなります。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "变通办法：编辑一张黑色图像，在 2048² 时更干净，速度慢近一倍。"
+          }
+        }
+      }
+    },
     "Working on the library of “%@”" : {
       "localizations" : {
         "de" : {
@@ -49749,6 +49989,126 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请去掉 --video-format"
+          }
+        }
+      }
+    },
+    "leave out --workaround" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--workaround weglassen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "quita --workaround"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "retirez --workaround"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "togli --workaround"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--workaround を外してください"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请去掉 --workaround"
+          }
+        }
+      }
+    },
+    "leave out --workaround, or the images" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--workaround oder die Bilder weglassen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "quita --workaround, o las imágenes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "retirez --workaround, ou les images"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "togli --workaround, o le immagini"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--workaround か画像を外してください"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请去掉 --workaround 或图像"
+          }
+        }
+      }
+    },
+    "leave out --workaround, or the subject" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--workaround oder das Motiv weglassen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "quita --workaround, o el sujeto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "retirez --workaround, ou le sujet"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "togli --workaround, o il soggetto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "--workaround か被写体を外してください"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请去掉 --workaround 或主体"
           }
         }
       }
@@ -53938,6 +54298,86 @@
         }
       }
     },
+    "the workaround renders without images, and the text cites a named subject" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "die Umgehung rendert ohne Bilder, und der Text nennt ein benanntes Motiv"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "el rodeo genera sin imágenes, y el texto cita un sujeto con nombre"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "le contournement rend sans image, et le texte cite un sujet nommé"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "l’espediente genera senza immagini, e il testo cita un soggetto con nome"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回避策は画像なしで生成しますが、テキストが名前付きの被写体を引用しています"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "变通办法不使用图像生成，而文本引用了一个命名主体"
+          }
+        }
+      }
+    },
+    "the workaround renders without images: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "die Umgehung rendert ohne Bilder: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "el rodeo genera sin imágenes: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "le contournement rend sans image : %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "l’espediente genera senza immagini: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回避策は画像なしで生成します：%@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "变通办法不使用图像生成：%@"
+          }
+        }
+      }
+    },
     "then %@" : {
       "localizations" : {
         "de" : {
@@ -54860,6 +55300,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "词"
+          }
+        }
+      }
+    },
+    "workaround" : {
+      "comment" : "The history caption of an image rendered by its family's workaround",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umgehung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "rodeo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "contournement"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "espediente"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回避策"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "变通办法"
           }
         }
       }

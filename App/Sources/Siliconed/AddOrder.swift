@@ -25,6 +25,9 @@ package struct AddOrder {
     package var videoFormat = Movie.Format.hevc
     /// `--solver NAME`: the rack's Solver (`Request.solver`); whether it is offered is the app's to judge.
     package var solver = Solver.euler
+    /// `--workaround`: the family's (`Request.workaround`), its button's beside « Generate »; whether it is offered is the
+    /// app's to judge.
+    package var workaround = false
     package var loras: [(name: String, strength: Double)] = []
     /// The `--ref`, in their order: the first is image 1, the one edited.
     package var references: [String] = []
@@ -74,7 +77,7 @@ package struct AddOrder {
     /// The flags of `add` and `grid`, by kind: those that take a value, and the switches.
     package static let valued: Set<String> = ["--model", "--steps", "--solver", "--batch", "--x", "--y", "--lora", "--ref",
                                               "--out", "--image", "--strength", "--last-image", "--video-format"]
-    package static let switches: Set<String> = ["--preview", "--no-preview", "--wait", "--no-sheet"]
+    package static let switches: Set<String> = ["--preview", "--no-preview", "--wait", "--no-sheet", "--workaround"]
 
     /// `--batch`'s range: the rack's « Seeds » stepper's.
     package static let batches = 1...8
@@ -130,6 +133,7 @@ package struct AddOrder {
         if let last = flags.last(of: ["--preview", "--no-preview"]) { d.previews = last == "--preview" }
         if flags.has("--wait") { d.wait = true }
         if flags.has("--no-sheet") { d.sheet = false }
+        if flags.has("--workaround") { d.workaround = true }
         d.image = flags.value("--image")
         d.lastImage = flags.value("--last-image")
         if let v = flags.value("--strength") {

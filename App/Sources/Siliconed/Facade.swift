@@ -92,6 +92,7 @@ extension Engine {
                     render.timings.total += writing
                 }
                 render.strength = Render.strength(of: request, holdsStart: model.chain.denoising.holdsStartImage)
+                render.workaround = model.card.family.traits.runsWorkaround(request)
                 render.loraOrigins = render.loras.map { origins[$0.path] ?? Render.LoRAOrigin($0, sha256: nil) }
                 (render.footprints.stages, render.footprints.neuralEngine) = stages.held()
                 return render

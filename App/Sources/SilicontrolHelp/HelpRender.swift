@@ -92,6 +92,11 @@ extension RemoteControlHelp {
                               (ProRes 422 HQ in a .mov, its sound uncompressed: for editing,
                               6 to 30 times larger). Written as the frames are decoded. Jobs say
                               "video_format", images "video.format", when it is not hevc.
+          --workaround        the model's workaround, the button beside Generate, for this render
+                              (a model with "workaround": true — MiniMax-H3-Image: an edit of a black
+                              image, cleaner at 2048², nearly twice as slow). The size stays the one
+                              asked; never with --ref, --image or a named subject. Jobs and images
+                              say "workaround": true.
           --preview, --no-preview
                               a preview at every step in the app (writes nothing). Default: the
                               DiT box's « Preview every step » switch.
@@ -231,6 +236,11 @@ extension RemoteControlHelp {
                               6 à 30 fois plus lourd). Écrite à mesure que les images sont
                               décodées. Travaux et images disent "video_format", "video.format",
                               s'il n'est pas hevc.
+          --workaround        le contournement du modèle, le bouton à côté de Générer, pour ce rendu
+                              (un modèle "workaround": true — MiniMax-H3-Image : une édition d'une
+                              image noire, plus propre à 2048², près de deux fois plus lente). La
+                              taille reste celle demandée ; jamais avec --ref, --image ou un sujet
+                              nommé. Travaux et images disent "workaround": true.
           --preview, --no-preview
                               un aperçu à chaque pas dans l'app (n'écrit rien). Défaut : l'interrupteur
                               « Aperçu à chaque pas » de la boîte DiT.

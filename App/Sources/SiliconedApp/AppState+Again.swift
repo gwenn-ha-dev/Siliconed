@@ -58,7 +58,7 @@ extension AppState {
     /// (`outputFormat`), and one typed on the command line (`add … 1024 --ref …`) came back at image 1's proportions.
     func redo(_ entry: Entry) {
         restoreSettings(entry)
-        render(imposedSeed: entry.seed, imposedFormat: entry.settings.format)
+        render(imposedSeed: entry.seed, imposedFormat: entry.settings.format, workaround: entry.settings.workaround)
     }
 
     func restoreSettings(_ entry: Entry) {
@@ -209,6 +209,10 @@ extension AppState {
                                        prompt: recipe.prompt ?? prompt, format: restoredFormat,
                                        steps: target == nil ? steps : (recipe.steps ?? target!.defaultSteps),
                                        loras: stack, solver: recipe.solver))
+        // The workaround is a button's, for one render: the rack keeps no switch of it.
+        if recipe.workaround, let w = model?.family.traits.workaround {
+            notes.append(String(localized: "Made with the workaround: click “\(String(localized: w.label))” to render it again."))
+        }
         if recipe.solver != .euler, !offeredSolvers.contains(recipe.solver) {
             notes.append(String(localized: "Made with the \(recipe.solver.choice) solver, offered when More Solvers is on: Euler will be used."))
         }

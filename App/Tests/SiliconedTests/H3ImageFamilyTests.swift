@@ -88,4 +88,45 @@ final class H3ImageFamilyTests: XCTestCase {
         }
         XCTAssertNoThrow(try H3ImageReferences.check(width: 32, height: 32))
     }
+
+    // ── the workaround ──
+
+    /// **The workaround is an edit of the black picture, only where nothing else is read**: asked of the family that
+    /// declares it, on a request without pictures — the black read then as any reference, 32 × 32 raised to 1024² for both
+    /// readers, its text counted on its sides at the queue's door as at the render; the image says it and gives it back.
+    func testTheWorkaroundEditsTheBlackPictureOnlyWithoutPictures() throws {
+        var request = Request("p", resolution: 2048)
+        XCTAssertFalse(Family.h3Image.traits.runsWorkaround(request))
+        request.workaround = true
+        XCTAssertTrue(Family.h3Image.traits.runsWorkaround(request))
+        XCTAssertFalse(Family.zImage.traits.runsWorkaround(request), "a family that declares none")
+        let photo = ImageRGB(pixels: [Float](repeating: 0, count: 3 * 64 * 48), height: 64, width: 48)
+        request.references = [photo]
+        XCTAssertFalse(Family.h3Image.traits.runsWorkaround(request), "an edit reads its own pictures")
+
+        let black = H3ImageReferences.black
+        XCTAssertEqual([black.width, black.height], [32, 32])
+        XCTAssertEqual(black.rgb8.bytes, [UInt8](repeating: 0, count: 3 * 32 * 32))
+        XCTAssertNoThrow(try H3ImageReferences.check(width: black.width, height: black.height))
+        XCTAssertEqual(H3ImageReferences.read([], workaround: true).map(\.width), [32])
+        XCTAssertEqual(H3ImageReferences.read([], workaround: false).count, 0)
+        XCTAssertEqual(H3ImageReferences.read([photo], workaround: true).map(\.width), [48])
+        let copies = H3ImageReferences.copies(black.rgb8)
+        XCTAssertEqual([copies.vae.width, copies.vae.height, copies.vision.width, copies.vision.height], [1024, 1024, 1024, 1024])
+
+        let outline = RequestOutline("p", width: 4096, height: 4096, workaround: true)
+        XCTAssertEqual(H3ImageReferences.sides(outline).map { [$0.width, $0.height] }, [[32, 32]])
+        XCTAssertEqual(H3ImageReferences.sides(RequestOutline("p", width: 4096, height: 4096)).count, 0)
+        XCTAssertEqual(H3ImageReferences.sides(RequestOutline("p", width: 2048, height: 2048, references: [.init(width: 48, height: 64)],
+                                                              workaround: true)).map(\.width), [48])
+
+        var render = Engine.Render(model: "h3-image", prompt: "p", seed: 765_866_350, steps: 6, loras: [],
+                                   image: ImageRGB(pixels: [Float](repeating: 0, count: 3 * 16 * 16), height: 16, width: 16), evaluations: 6,
+                                   strength: nil, startStep: 0, startSigma: 1, timings: .init(), footprints: .init(), tokens: 1)
+        XCTAssertNil(render.metadata["workaround"])
+        XCTAssertEqual(Engine.Render.Recipe(metadata: render.metadata)?.workaround, false)
+        render.workaround = true
+        XCTAssertEqual(render.metadata["workaround"], "yes")
+        XCTAssertEqual(try XCTUnwrap(Engine.Render.Recipe(metadata: PNG.text(try render.png()))).workaround, true)
+    }
 }
