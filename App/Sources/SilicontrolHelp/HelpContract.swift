@@ -387,7 +387,7 @@ extension RemoteControlHelp {
         beta               : the four Beta options of Settings (help set): more_solvers, steps, size_scales, negative_lora.
         neural_engine      : Settings' Neural Engine switch (help set): true or false.
         writer             : the Prompt Lab's writer (help rewrite): "state" is "ready", or "writer_absent", the code rewrite
-                             would refuse with (no installed model carries a writer: install qwen-image-2.1).
+                             would refuse with (no installed model carries a writer: install writer).
         start_image        : the rack's starting image (help start-image): {"name", "width", "height", "strength", "used", …}, or null.
         computing_on       : the other Mac the window computes on (Render › Compute On), or null for this Mac.
         memory             : B, the most a render holds on this Mac (help set): the user's, or the default (¾ of the memory
@@ -445,7 +445,7 @@ extension RemoteControlHelp {
         beta               : les quatre options Bêta des Réglages (help set) : more_solvers, steps, size_scales, negative_lora.
         neural_engine      : l'interrupteur Neural Engine des Réglages (help set) : true ou false.
         writer             : le rédacteur de l'Atelier (help rewrite) : "state" vaut "ready", ou "writer_absent", le code dont
-                             rewrite refuserait (aucun modèle installé n'a de rédacteur : install qwen-image-2.1).
+                             rewrite refuserait (aucun modèle installé n'a de rédacteur : install writer).
         start_image        : l'image de départ du rack (help start-image) : {"name", "width", "height", "strength", "used", …}, ou null.
         computing_on       : l'autre Mac sur lequel la fenêtre calcule (Rendu › Calculer sur), ou null pour ce Mac.
         memory             : B, le plus qu'un rendu tient sur ce Mac (help set) : celui de l'utilisateur, ou le défaut (¾ de

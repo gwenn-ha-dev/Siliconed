@@ -107,11 +107,12 @@ final class HelpTraitsTests: XCTestCase {
             XCTAssertFalse(edits.isEmpty, language)
             for m in edits { XCTAssertTrue(editing.contains(try XCTUnwrap(family(named: m[1]))), "\(language): \(m[0])") }
 
-            // The writer: the model to install for it, and whose encoder it is.
-            let writers = try matches(#"(?:carries a writer|n'a de rédacteur) ?(?::|→) install (\#(oneName))"#, in: text)
-                + (try matches(#"(?:That writer is |Ce rédacteur est l'encodeur de texte de )(\#(oneName))"#, in: text))
-            XCTAssertGreaterThanOrEqual(writers.count, 3, language)
-            for m in writers { XCTAssertNotNil(try XCTUnwrap(family(named: m[1])).traits.writer, "\(language): \(m[0])") }
+            // The writer: installed alone (`install writer`, never an image model), and whose encoder it is.
+            let installs = try matches(#"(?:carries a writer|n'a de rédacteur) ?(?::|→) install ([\w.-]+)"#, in: text)
+            for m in installs { XCTAssertEqual(m[1], "writer", "\(language): \(m[0])") }
+            let encoders = try matches(#"(?:That writer is |Ce rédacteur est l'encodeur de texte de )(\#(oneName))"#, in: text)
+            XCTAssertGreaterThanOrEqual(installs.count + encoders.count, 3, language)
+            for m in encoders { XCTAssertNotNil(try XCTUnwrap(family(named: m[1])).traits.writer, "\(language): \(m[0])") }
 
             for m in try matches(#"(?:on|sur) (\#(oneName))\W.{0,40}?\((\d+) px"#, in: text) {
                 XCTAssertEqual(try XCTUnwrap(family(named: m[1])).traits.maximumSide, Int(m[2]), "\(language): \(m[0])")
