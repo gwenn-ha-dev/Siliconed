@@ -71,6 +71,7 @@ final class EngineWorkerTests: XCTestCase {
         request.variations = [Variation(seed: 9, strength: 0.25)]
         request.rewrite = "Write it out."
         request.videoFormat = .proRes
+        request.workaround = true
         let library = Library(root: URL(fileURLWithPath: "/tmp/models"), local: URL(fileURLWithPath: "/tmp/mac"))
         let (order, blobs) = RenderOrder.of(request, seeds: [7, 8], model: "some-model", library: library,
                                             neuralEngine: true, firstBlob: 40)
@@ -125,7 +126,7 @@ final class EngineWorkerTests: XCTestCase {
                 h.cycles = [Engine.Cycle(rows: 2560, shareable: 4096, unit: 512, seconds: 8.39, tflops: 6.1, neuralEngine: 3.4, gpu: 4.2),
                             Engine.Cycle(rows: 0, shareable: 4096, unit: 512, zero: true, seconds: 9.1, tflops: 5.6)]
                 f.stages = [h]; f.neuralEngine = 0.25; return f }(),
-            tokens: 12, typed: "a lighthouse", solver: .dpmpp2m, variations: [Variation(seed: 1, strength: 0.5)], modelName: "M",
+            tokens: 12, typed: "a lighthouse", solver: .dpmpp2m, workaround: true, variations: [Variation(seed: 1, strength: 0.5)], modelName: "M",
             isImportedModel: true, loraOrigins: [.init(name: "x", sha256: "ab")])
         // Every field of a stage's held filled: its cycles' occupancy, its work, its traces and their runs.
         var held = Engine.Held(stage: .denoising)

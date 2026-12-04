@@ -198,6 +198,12 @@ final class AppState {
     var videoFormat = Movie.Format.hevc
     var makesVideo: Bool { mirror != nil ? traits?.video ?? false : model(identifier)?.family.traits.video ?? false }
     var effectiveVideoFormat: Movie.Format { makesVideo ? videoFormat : .hevc }
+    /// **The workaround the rack's model offers** (`FamilyTraits.workaround`), by its card's family — a lender's too, the
+    /// two Macs being the same build.
+    var workaround: FamilyTraits.Workaround? { card?.family.traits.workaround }
+    /// **Whether its button is offered**: the model has one, and the render reads no picture — an edit, or a text that
+    /// cites a subject, already reads its own.
+    var offersWorkaround: Bool { workaround != nil && references.isEmpty }
     /// **The solver** (`Solver`), offered with More Solvers on the models in front
     /// (`offeredSolvers`). What a render takes is `effectiveSolver`: a choice the form's model does
     /// not offer is Euler.

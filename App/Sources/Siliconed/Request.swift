@@ -91,6 +91,9 @@ package struct Request: Sendable, Equatable {
     /// written out first, as the render's own first stage (`Engine.Stage.writing`), and renders that. `nil`: the prompt
     /// as typed, whatever its length.
     package var rewrite: String? = nil
+    /// **The family's workaround** (`FamilyTraits.workaround`), asked by its button: read only by a family that declares
+    /// one, on a request that brings no picture — an edit already reads its own.
+    package var workaround = false
 
     /// The most steps a request may ask for. The Turbo models are distilled for 6 to 8; the cap is
     /// there for what does not come from the stepper — a PNG's metadata, `silicontrol --steps`, the

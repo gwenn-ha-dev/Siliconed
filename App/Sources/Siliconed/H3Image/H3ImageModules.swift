@@ -183,6 +183,7 @@ extension FamilyTraits {
             guard let text = model.chain.text as? H3ImageTextModule else { return Int.max }
             return try Tokenizer(directory: text.tokenizer).encode(prompt).count
         },
+        workaround: .h3Image,
         model: { try Model.h3Image(in: $0, card: $1, dit: $2) },
         admit: RenderLoop.admission(H3ImageRender.Parts.self),
         render: RenderLoop.render(H3ImageRender.Parts.self),

@@ -151,14 +151,17 @@ package struct RemoteJob: Codable, Equatable, Sendable {
     package var end: RemoteReference?
     /// **A video's codec** (`Request.videoFormat`); `nil`: HEVC.
     package var videoFormat: SiliconedMovie.Format?
+    /// **The family's workaround** (`Request.workaround`); `nil`: none.
+    package var workaround: Bool?
 
     package init(ordinal: Int, model: String, modelName: String, prompt: String, width: Int, height: Int, steps: Int,
                  defaultSteps: Int?, loras: [RemoteLoRA], seeds: [UInt64], solver: Solver,
                  previews: Bool, references: [RemoteReference] = [],
                  variations: [Variation] = [], modelPrompt: String? = nil, subjectImages: Int? = nil,
                  start: RemoteReference? = nil, strength: Double? = nil, end: RemoteReference? = nil,
-                 videoFormat: SiliconedMovie.Format? = nil) {
+                 videoFormat: SiliconedMovie.Format? = nil, workaround: Bool? = nil) {
         self.start = start; self.strength = strength; self.end = end; self.videoFormat = videoFormat
+        self.workaround = workaround
         self.references = references; self.variations = variations
         self.modelPrompt = modelPrompt; self.subjectImages = subjectImages
         self.ordinal = ordinal; self.model = model; self.modelName = modelName; self.prompt = prompt

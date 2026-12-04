@@ -19,7 +19,7 @@ extension AppState {
             let s = job.settings
             let outline = RequestOutline(s.modelPrompt ?? s.prompt, width: s.format.width, height: s.format.height,
                                          references: job.references.map(Self.side), start: job.start.map(Self.side),
-                                         last: job.end.map(Self.side))
+                                         last: job.end.map(Self.side), workaround: s.workaround)
             let asksWriter = LabModel.shared.shortPromptInstruction(s.identifier, prompt: s.prompt) != nil
             guard judged.insert(Judged(model: s.identifier, outline: outline, asksWriter: asksWriter)).inserted else { continue }
             if models[s.identifier] == nil { models[s.identifier] = try Model.named(s.identifier, in: library) }

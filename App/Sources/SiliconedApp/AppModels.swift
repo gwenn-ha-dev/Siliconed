@@ -57,6 +57,9 @@ struct RenderSettings: Equatable {
     var strength: Double? = nil
     /// **A video's codec** (`Request.videoFormat`): HEVC on any other render.
     var videoFormat: Movie.Format = .hevc
+    /// **The family's workaround** (`Request.workaround`), asked by its button for this render alone: « Redo » and
+    /// « Variations » render it again, the rack keeps no switch of it.
+    var workaround = false
     var isVariation: Bool { !variations.isEmpty }
 }
 
@@ -138,6 +141,7 @@ struct Entry: Identifiable {
         return base + (settings.strength.map { " · " + StartWords.legend($0) } ?? "")
             + (settings.solver == .euler ? "" : " · " + settings.solver.label)
             + (settings.videoFormat == .hevc ? "" : " · " + settings.videoFormat.label)
+            + (settings.workaround ? " · " + String(localized: "workaround", comment: "The history caption of an image rendered by its family's workaround") : "")
             + (enlarged.map { " · " + String(localized: "enlarged ×\(String($0))") } ?? "")
     }
 }

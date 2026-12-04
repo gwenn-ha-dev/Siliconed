@@ -52,6 +52,7 @@ extension RemoteControl {
                                     "default": f.id == app.identifier, "ready": app.readySet.contains(f.id)]
             if let t = catalog?.traits[f.id] {
                 o["start_image"] = t.startsFromImage
+                o["workaround"] = f.family.traits.workaround != nil
                 o["edit"] = t.maxReferences > 0
                 o["max_references"] = t.maxReferences
                 o["loras"] = (catalog?.loras[f.id] ?? []).map { l in
@@ -79,6 +80,7 @@ extension RemoteControl {
         let traits = app.mirrorCatalog?.traits[d.model]
         try checkSolver(d.solver, family: card.family, name: card.name)
         if let traits { try checkVideoFormat(d.videoFormat, video: traits.video, name: card.name) }
+        try checkWorkaround(d, family: card.family, name: card.name)
         guard let prompt = d.prompt, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw Refusal("usage", String(localized: "empty prompt"))
         }
@@ -142,11 +144,13 @@ extension RemoteControl {
         // a model that reads no images has none. A grid cites none, as here.
         let capacity = (traits?.readsImages ?? false) ? traits?.maxReferences ?? 0 : 0, citation = traits?.citation ?? .tag
         for v in variants {
-            if case .failure(let f)? = app.rewrite(v.prompt, capacity: capacity, citation: citation, editImages: references.count) {
+            let rewritten = app.rewrite(v.prompt, capacity: capacity, citation: citation, editImages: references.count)
+            if case .failure(let f)? = rewritten {
                 if grid { break }
                 let p = Problem(f)
                 throw Refusal("subject", p.title, help: p.suggestion ?? "silicontrol subjects")
             }
+            if !grid { try refuseCitedWorkaround(d, cites: rewritten != nil) }
         }
         if grid {
             if variants.contains(where: { app.rewrite($0.prompt, capacity: capacity, citation: citation) != nil }) {
@@ -161,6 +165,7 @@ extension RemoteControl {
                                           steps: steps, loras: stack, references: references.count, solver: d.solver)
             settings.strength = strength
             settings.videoFormat = d.videoFormat
+            settings.workaround = d.workaround
             let used = app.namedJob(v.prompt, settings: &settings, references: references, capacity: capacity, citation: citation,
                                     holding: traits?.holdsStartImage == true ? [start, end].compactMap { $0 }.count : 0)
             var job = Job(ordinal: 0, settings: settings, seeds: (0..<d.batch).map { firstNumber &+ UInt64($0) },
@@ -252,6 +257,7 @@ extension RemoteControl {
                                       loras: stack, references: references.count, solver: d.solver)
         settings.strength = strength
         settings.videoFormat = d.videoFormat
+        settings.workaround = d.workaround
         let on = mirror.macName
         do {
             try mirror.explore(g, settings: settings, references: references, start: start, end: end,

@@ -60,6 +60,27 @@ extension RemoteControl {
         throw Refusal("video_format", String(localized: "\(name) doesn’t make videos"), help: String(localized: "leave out --video-format"))
     }
 
+    /// **`--workaround`, where its button is offered** (`AppState.offersWorkaround`): a family that declares one, a render
+    /// that reads no picture — an edit already reads its own. Refused, never ignored. The subjects a text cites are judged
+    /// with the text (`refuseCitedWorkaround`).
+    func checkWorkaround(_ d: AddOrder, family: Family?, name: String) throws {
+        guard d.workaround else { return }
+        guard let w = family?.traits.workaround else {
+            throw Refusal("workaround", String(localized: "\(name) offers no workaround"), help: String(localized: "leave out --workaround"))
+        }
+        guard d.references.isEmpty, d.image == nil, d.lastImage == nil else {
+            throw Refusal("workaround", String(localized: "the workaround renders without images: \(String(localized: w.note))"),
+                          help: String(localized: "leave out --workaround, or the images"))
+        }
+    }
+
+    /// A text that cites a named subject reads its picture: no workaround beside it.
+    func refuseCitedWorkaround(_ d: AddOrder, cites: Bool) throws {
+        guard d.workaround, cites else { return }
+        throw Refusal("workaround", String(localized: "the workaround renders without images, and the text cites a named subject"),
+                      help: String(localized: "leave out --workaround, or the subject"))
+    }
+
     /// The stack as the rack allows it: the window's rule for each strength (`LoRAStrength`), no limit in number — memmax
     /// holds the stack, the render refused before it starts beyond. A strength is finite once parsed (`AddOrder`).
     func checkLoRAs(_ d: AddOrder) throws {

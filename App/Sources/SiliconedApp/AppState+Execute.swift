@@ -33,6 +33,7 @@ extension AppState {
             request.references = references
             request.solver = settings.solver
             request.videoFormat = settings.videoFormat
+            request.workaround = settings.workaround
             request.variations = settings.variations
             request.rewrite = LabModel.shared.shortPromptInstruction(settings.identifier, prompt: settings.prompt)
 

@@ -124,6 +124,14 @@ private struct AppCommands: Commands {
             Button("Generate") { if app.canRender { app.render() } else { RackColumnModel.shared.unfold() } }
                 .keyboardShortcut(.return)
                 .disabled(!window.carrier.mainIsKey)
+            // The family's workaround (`FamilyTraits.workaround`), the button beside « Generate », where it is offered.
+            if let w = app.workaround {
+                Button("Generate — \(String(localized: w.label))") {
+                    if app.canRender { app.render(workaround: true) } else { RackColumnModel.shared.unfold() }
+                }
+                .keyboardShortcut(.return, modifiers: [.command, .option])
+                .disabled(!window.carrier.mainIsKey || !app.offersWorkaround)
+            }
             Button("Render Again (Same Seed)") { app.selectedEntry.map(app.redo) }
                 .keyboardShortcut("r")
                 .disabled(app.selectedEntry == nil)

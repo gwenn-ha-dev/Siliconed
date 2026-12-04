@@ -193,6 +193,9 @@ package final class Engine: Sendable {
         package var typed: String? = nil
         /// **The update rule** (`Request.solver`); `euler` writes nothing in the metadata.
         package var solver: Solver = .euler
+        /// **Rendered by the family's workaround** (`FamilyTraits.runsWorkaround`): written in the metadata, read back by
+        /// « Reuse ». Stamped as the render hands the image over (`renderBatchInTurn`).
+        package var workaround = false
         /// **The variations its noise was turned by** (`Request.variations`), those of null
         /// strength left out; empty for an ordinary render.
         package var variations: [Variation] = []
@@ -223,6 +226,7 @@ package final class Engine: Sendable {
             }
             if typed != nil { m[NamedSubjects.modelPromptKey] = prompt }
             if solver != .euler { m["solver"] = solver.rawValue }
+            if workaround { m["workaround"] = "yes" }
             // `seed` stays the origin's: the variations turn its noise, in order (`Variation.text`).
             if !variations.isEmpty { m["variation"] = Variation.text(variations) }
             if !loras.isEmpty {
@@ -295,6 +299,8 @@ package final class Engine: Sendable {
             package var sourceImageMissing = false
             /// `Request.solver`; `euler` when the key is absent (every render before it).
             package var solver: Solver = .euler
+            /// `Request.workaround`; false when the key is absent.
+            package var workaround = false
             /// The variations its noise was turned by, in order (`Request.variations`); empty for an
             /// ordinary render.
             package var variations: [Variation] = []
@@ -322,6 +328,7 @@ package final class Engine: Sendable {
                 strength = read("strength") { Double($0).flatMap { $0 > 0 && $0 <= 1 ? $0 : nil } }
                 sourceImageMissing = strength != nil || m["image"] != nil
                 solver = read("solver") { Solver(rawValue: $0) } ?? .euler
+                workaround = read("workaround") { $0 == "yes" ? true : nil } ?? false
                 variations = read("variation") { Variation.parse($0) } ?? []
                 if let raw = m["lora"] {
                     // `name:0.80,…`, split at the LAST colon: the strength is always written.

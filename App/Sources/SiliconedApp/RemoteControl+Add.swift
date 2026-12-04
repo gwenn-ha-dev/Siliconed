@@ -169,6 +169,7 @@ extension RemoteControl {
         d.sized(for: model.card.family)
         try checkSolver(d.solver, family: card?.family, name: card?.name ?? model.name)
         try checkVideoFormat(d.videoFormat, video: model.family.traits.video, name: card?.name ?? model.name)
+        try checkWorkaround(d, family: model.family, name: card?.name ?? model.name)
         guard let prompt = d.prompt, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw Refusal("usage", String(localized: "empty prompt"))
         }
@@ -274,10 +275,12 @@ extension RemoteControl {
         // Named subjects (`Subjects.swift`): each expanded prompt rewritten, its
         // subjects' pictures after the --ref images — refused whole if one expansion is.
         for v in variants {
-            if case .failure(let f)? = app.rewrite(v.prompt, model: model, editImages: references.count) {
+            let rewritten = app.rewrite(v.prompt, model: model, editImages: references.count)
+            if case .failure(let f)? = rewritten {
                 let p = Problem(f)
                 throw Refusal("subject", p.title, help: p.suggestion ?? "silicontrol subjects")
             }
+            try refuseCitedWorkaround(d, cites: rewritten != nil)
         }
         let jobs = variants.map { v in
             var settings = RenderSettings(identifier: model.identifier, modelName: card?.name ?? model.name,
@@ -285,6 +288,7 @@ extension RemoteControl {
                                           loras: stack, references: references.count, solver: d.solver)
             settings.strength = strength
             settings.videoFormat = d.videoFormat
+            settings.workaround = d.workaround
             let used = app.namedJob(v.prompt, settings: &settings, references: references, model: model,
                                     holding: model.chain.denoising.holdsStartImage ? [start, end].compactMap { $0 }.count : 0)
             var job = Job(ordinal: app.nextJobNumber(), settings: settings,

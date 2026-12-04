@@ -22,6 +22,21 @@ package enum H3ImageReferences {
     /// `reference_min_short_edge`, `reference_max_short_edge`; `vision_min_short_edge`, `vision_max_short_edge`.
     package static let vaeBounds = 1024...2048, visionBounds = 1024...1024
 
+    /// **The workaround's picture** (`FamilyTraits.workaround`): black, 32 × 32, the smallest the pipeline takes — read as
+    /// any reference, raised to 1024² by `vaeBounds`. The community's: an edit of it renders 2048² without the grainy skin
+    /// of the text to image (issue 20; judged at 2048², seed 765866350, 04/12), 1.8 × its time on the mini.
+    package static let black = ImageRGB(pixels: [Float](repeating: -1, count: 3 * multiple * multiple), height: multiple, width: multiple)
+
+    /// **The pictures a render reads**: the request's own, or the workaround's black when it asks for it and brings none.
+    package static func read(_ references: [ImageRGB], workaround: Bool) -> [ImageRGB] {
+        references.isEmpty && workaround ? [black] : references
+    }
+
+    /// Their sides, from a request's outline (`RequestOutline`).
+    static func sides(_ outline: RequestOutline) -> [(width: Int, height: Int)] {
+        outline.references.isEmpty && outline.workaround ? [(black.width, black.height)] : outline.references.map { ($0.width, $0.height) }
+    }
+
     /// **`bound_short_edge`**: the size a picture is resized to for one of its readers.
     package static func bounded(width: Int, height: Int, _ bounds: ClosedRange<Int>) -> (width: Int, height: Int) {
         let short = min(width, height)

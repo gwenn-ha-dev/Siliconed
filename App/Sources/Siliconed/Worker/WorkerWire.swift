@@ -137,6 +137,8 @@ package struct RenderOrder: Codable, Sendable, Equatable {
     package var rewrite: String?
     /// A video's codec (`Request.videoFormat`).
     package var videoFormat: Movie.Format
+    /// The family's workaround asked (`Request.workaround`).
+    package var workaround = false
     /// The starting image and a video's last, already fitted to the format (`Request.image`, `Request.lastImage`); the
     /// references, as they are.
     package var image: WorkerImage?
@@ -171,7 +173,9 @@ package struct RenderOrder: Codable, Sendable, Equatable {
                                 references: request.references.map(carried),
                                 seeds: seeds, model: model, library: WorkerLibrary(library), neuralEngine: neuralEngine,
                                 keeping: keeping?.path, trace: trace)
-        return (order, blobs)
+        var o = order
+        o.workaround = request.workaround
+        return (o, blobs)
     }
 
     /// The request again, its images read from `blobs`.
@@ -191,6 +195,7 @@ package struct RenderOrder: Codable, Sendable, Equatable {
         r.variations = variations
         r.rewrite = rewrite
         r.videoFormat = videoFormat
+        r.workaround = workaround
         return r
     }
 
@@ -339,6 +344,7 @@ package struct WorkerRender: Codable, Sendable {
     package var tokens: Int
     package var typed: String?
     package var solver: Solver
+    package var workaround: Bool
     package var variations: [Variation]
     package var modelName: String?
     package var isImportedModel: Bool
@@ -350,7 +356,7 @@ package struct WorkerRender: Codable, Sendable {
         image = WorkerImage(blob: blob, width: r.image.width, height: r.image.height, alpha: r.image.rgba != nil)
         evaluations = r.evaluations; strength = r.strength; startStep = r.startStep; startSigma = r.startSigma
         timings = r.timings; footprints = r.footprints; tokens = r.tokens; typed = r.typed; solver = r.solver
-        variations = r.variations; modelName = r.modelName; isImportedModel = r.isImportedModel
+        workaround = r.workaround; variations = r.variations; modelName = r.modelName; isImportedModel = r.isImportedModel
         loraOrigins = r.loraOrigins.map { Origin(name: $0.name, sha256: $0.sha256) }
         movie = r.movie.map { Movie(bytes: $0.data.count, frames: $0.frames, framesPerSecond: $0.framesPerSecond,
                                     format: $0.format, sound: $0.sound?.count ?? 0) }
@@ -367,7 +373,7 @@ package struct WorkerRender: Codable, Sendable {
                                                              format: $0.format, sound: sound > 0 ? Data(rest.suffix(sound)) : nil) },
                       evaluations: evaluations, strength: strength, startStep: startStep, startSigma: startSigma,
                       timings: timings, footprints: footprints, tokens: tokens, typed: typed, solver: solver,
-                      variations: variations, modelName: modelName, isImportedModel: isImportedModel,
+                      workaround: workaround, variations: variations, modelName: modelName, isImportedModel: isImportedModel,
                       loraOrigins: loraOrigins.map { Engine.Render.LoRAOrigin(name: $0.name, sha256: $0.sha256) })
     }
 }
