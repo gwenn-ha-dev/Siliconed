@@ -64,10 +64,10 @@ public final class Block: @unchecked Sendable {
     /// The shareable rows; the per-row tensors the ANE reads, on surfaces (`places`).
     let shareable: Int
     let neuralRows: Set<String>
-    /// **The share of none, visited** (`probe`): two cycles at 0 rows — the GPU alone on the same functions and weights —,
-    /// the first cold (its calls carry their first calls), the second against a warm cycle at the share; the faster kept.
-    /// Visited where the curve predicts it the fastest (`rebalance`): a point of the curve like any other share, predicted
-    /// from the cycles at a share and κ (`ThisMac.Capacity.alone`) — where κ is not known yet, at its bound, which the
+    /// **The share of none, visited** (`probe`): two cycles at 0 rows — the GPU alone on the same weights, its steps grouped
+    /// as at none (`Fusion.alone`) —, the first cold (its calls carry their first calls), the second against a warm cycle at
+    /// the share; the faster kept. Visited from the share the curve predicts the best, where it predicts none the fastest
+    /// (`rebalance`): a point of the curve like any other share, predicted from the cycles at a share and κ (`ThisMac.Capacity.alone`) — where κ is not known yet, at its bound, which the
     /// visit then measures —, not measured on each key. `cold`, `measured`: at 0 now, the share it left and that share's
     /// cycle seconds. Nil: none to run.
     var zero: Zero?
@@ -86,11 +86,35 @@ public final class Block: @unchecked Sendable {
     /// **The calls Metal leaves unordered** (`ordered`): those put on the stream and not known done that read or wrote a
     /// tensor outside the heaps, each its spans and the task done once it is.
     var unordered: [(spans: [Span], done: Task<UInt64, Never>)] = []
-    /// The cycle under way, told once done (`Stages.Event.cycle`): its start, the ANE's rows over it and their unit, whether
-    /// it measures the share of none (`zero`), what its start loaded, whether its start's move to the share of none was refused under B;
-    /// the calls of the cycle before, summed once timed (`rebalance`).
-    var begun: (at: UInt64, rows: Int, unit: Int, trying: Bool, moved: Double?, climbed: Double?, first: Bool, refused: Bool)?
+    /// The cycle under way, told once done (`Stages.Event.cycle`); the calls of the cycle before, summed once timed
+    /// (`rebalance`).
+    var begun: Begun?
     var lastCalls: Stages.Calls?
+    /// **A cycle begun** (`run`, at its first group): its start and its calls' first — what its start did between them (a
+    /// climb, the share judged, a move, the forms weighed: `climb`, `rebalance`, `weigh`) is the engine's work, not the
+    /// share's —; the ANE's rows over it and their unit, whether it measures the share of none (`zero`), what its start
+    /// loaded, whether it is the block's first, whether its start's move to the share of none was refused under B,
+    /// whether a load at its start compiled (the first: the stage's opening).
+    struct Begun {
+        let at, calls: UInt64
+        let rows, unit: Int
+        let trying: Bool
+        let moved, climbed: Double?
+        let first, refused, compiled: Bool
+
+        /// **The seconds the share is weighed by**, the next cycle starting at `end`: its calls' span. Counted from its
+        /// start, less what a move or a climb loaded, the forms of every share built at a first warm cycle's start, both
+        /// units idle, passed for the share's: 1.20 s of a cycle of 5.31 on the M1 Pro (04/12/2026, a transformer of 2
+        /// billion weights on its codes, 4096 rows), the noise read 0.80 for ≈ 0.4, the share of none judged against 5.31
+        /// for ≈ 4.1 and kept, its last two cycles 1.6 s slower each.
+        func seconds(until end: UInt64) -> Double { Double(end &- calls) * 1e-9 }
+
+        /// Its functions the ones the cycle before it called: nothing moved nor climbed at its start, not the first.
+        var warm: Bool { moved == nil && climbed == nil && !first }
+
+        /// The cycle as the flight observes it (`Observation`), the next starting at `end`.
+        func observed(until end: UInt64) -> Observed { Observed(seconds: seconds(until: end), warm: warm, compiled: compiled) }
+    }
     /// The share of none refused under B at this cycle's start (`probe`): told with the cycle, measured again at the next
     /// opening (its pace not kept).
     var zeroRefused = false
@@ -139,15 +163,15 @@ public final class Block: @unchecked Sendable {
     let key: String, arithmetic: String
     /// **What the share follows** (`rebalance`): the shares of whole units that hold under B as estimated (`admit`; a
     /// move refused in flight takes its share out); each cycle's calls smoothed (`smoothed`); the noise between two warm
-    /// cycles at one share and what a move costs, both measured on this block; the cycles its client said are left
-    /// (`expect`); the cycle before's own seconds and share, and the first's; the ANE's rate against the GPU's, smoothed.
+    /// cycles at one share and what a move costs, both measured on this block (`observation`); the cycles its client said
+    /// are left (`expect`); the ANE's rate against the GPU's, smoothed; the loads in flight that compiled (`load`).
     var admitted: Set<Int>?
     /// The forms `admit` will weigh, built beside the cycles (`weigh`): the height and the functions they were built from.
     var weighing: (cut: Int?, base: Set<String>, forms: Task<[(key: String, extent: Stage.Extent)]?, Never>)?
     var smoothed: [[Timed]] = [], smoothedAt: Int?
-    var noise: Double?, cost: Double?, left: Int?
-    var previous: (seconds: Double, rows: Int, warm: Bool)?, firstCycle: Double?
+    var observation = Observation(), left: Int?
     var ratio: Double?
+    var compilations = 0
     var functions: [String: InferenceFunction]
     var signatures: [String: Signature]
     /// Each form's functions of the GPU's rows (`Fusion`).

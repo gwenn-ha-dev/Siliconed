@@ -2,7 +2,8 @@ import CoreAI
 import Foundation
 
 /// **The ANE's share followed in flight**: the calls' height climbed, the share moved to the one predicted to finish
-/// first where it pays its move, the share of none among them (visited where predicted the fastest, or to measure κ).
+/// first where it pays its move, the share of none among them (visited from the best share where predicted the fastest,
+/// or to measure κ).
 extension Block {
     /// **The cycles its client says are left**, said before each, that one included (its loop's calls, and those it will
     /// run after): what a move at that cycle's start is weighed against (`pays`). Never said, a move must pay itself back
@@ -67,10 +68,13 @@ extension Block {
     /// taken where it gains more than the noise between two warm cycles, and its gain over the cycles left more than its
     /// move costs and the noise (`pays`); its rows kept on this Mac, the GPU's functions at the new rows loaded (built and
     /// specialized where first met) and the others let go. A cold cycle moves no share: its calls carry the
-    /// specialization. `last`: the cycle before's own seconds.
-    func rebalance(last: Double?, warm: Bool) async throws -> Double? {
+    /// specialization. `cycle`: the cycle before, observed (`Begun.observed`).
+    func rebalance(last cycle: Observed?) async throws -> Double? {
         defer { cycleRecords = [] }
-        observe(last: last, warm: warm)
+        // Smoothed into the calls before only where they are the same functions: this cycle warm, the one before it too.
+        let continues = cycle?.warm == true && observation.previous?.warm == true
+        if let cycle { observation.observe(cycle) }
+        let last = cycle?.seconds, warm = cycle?.warm ?? false
         // At 0 rows: the visit goes on (its cycles' calls are not timed).
         if let z = zero, let last { return try await probe(z, last: last) }
         var records: [[Timed]] = []
@@ -98,15 +102,19 @@ extension Block {
         let a0 = units * unit
         // A cold cycle's calls carry their specialization: neither smoothed nor weighed.
         guard warm else { return nil }
-        smooth(records, at: a0)
+        smooth(records, at: a0, continues: continues)
         try await admit()
-        let kappa = alone ?? 1
-        func predicted(_ u: Int) -> Double { Self.predicted(smoothed, measured: a0, rows: u * unit, unit: unit, alone: kappa) }
-        let best = Self.bestShare(smoothed, measured: a0, unit: unit, shareable: shareable, admitted: admitted ?? [], alone: kappa).rows / unit
+        func predicted(_ u: Int) -> Double { Self.predicted(smoothed, measured: a0, rows: u * unit, unit: unit) }
+        let best = Self.bestShare(smoothed, measured: a0, unit: unit, shareable: shareable, admitted: admitted ?? []).rows / unit
+        if best != units && pays(predicted(units) - predicted(best)) { return try await move(units: best) }
         // The share of none, visited where the curve predicts it the fastest and the move pays — κ unknown, at its bound,
-        // the visit measuring it —, once a block: its own κ is the visit's from then on.
+        // the visit measuring it —, once a block: its own κ is the visit's from then on. Only from the share the curve
+        // predicts the best, so that none is weighed against a cycle measured there, not one predicted from afar: from a
+        // share where the ANE runs well past the GPU, the curve predicts a lower one slow where the GPU's seconds a row
+        // fall as its rows grow (a transformer of 13 billion weights in f16 on the M5 Pro, 25/11/2026: from 2048 rows,
+        // 1024 predicted 5.43 s a cycle, run in 4.82; none, 5.40, won against the prediction and was kept).
         if let last, shouldVisitZero(last: last) { return try await visitZero(last: last) }
-        return best != units && pays(predicted(units) - predicted(best)) ? try await move(units: best) : nil
+        return nil
     }
 
     /// **κ at most**, where this Mac's is not known yet for a block's arithmetic: the GPU at half its rate beside the
@@ -117,15 +125,14 @@ extension Block {
     /// two cycles of 16 s against 8.5 on the M1 Pro.
     static let aloneAtMost = 2.0
 
-    /// **The share of none's cycle and the best share's**, predicted from a cycle's calls at `a0` with κ (`alone`) — not
-    /// known yet, at its bound (`aloneAtMost`): the share of none at the fastest it could be, every share below the one
-    /// measured on the same line (`predicted`) —, the best share as a cycle takes it, the cycle at `a0` taking `seconds`
-    /// (`zeroTarget`): κ is read from a cycle at none, not from its calls.
+    /// **The share of none's cycle and the best share's**, predicted from a cycle's calls at `a0`: the share of none with
+    /// κ (`alone`) — not known yet, at its bound (`aloneAtMost`): the share of none at the fastest it could be —, the best
+    /// share as a cycle takes it, the cycle at `a0` taking `seconds` (`zeroTarget`): κ is read from a cycle at none, not
+    /// from its calls.
     static func zeroAgainstBest(_ records: [[Timed]], measured a0: Int, seconds: Double, unit: Int, shareable: Int, admitted: Set<Int> = [],
                                 alone: Double?) -> (zero: Double, best: Double) {
-        let kappa = alone ?? aloneAtMost
-        return (predicted(records, measured: a0, rows: 0, unit: unit, alone: kappa),
-                zeroTarget(records, measured: a0, seconds: seconds, unit: unit, shareable: shareable, admitted: admitted, alone: kappa).seconds)
+        (predicted(records, measured: a0, rows: 0, unit: unit, alone: alone ?? aloneAtMost),
+         zeroTarget(records, measured: a0, seconds: seconds, unit: unit, shareable: shareable, admitted: admitted).seconds)
     }
 
     /// **Whether the share of none is predicted the fastest** (`zeroAgainstBest`), once a block: faster than the best
@@ -149,22 +156,36 @@ extension Block {
         return beside / (zero - fixed)
     }
 
-    /// **The cycle before, observed** at the next one's start: the noise, the difference
-    /// between two warm cycles at one share, smoothed; the first cycle's own seconds, and the cold cost the second tells —
-    /// what a move costs before any was measured (the functions of a share met first are called first as the first
-    /// cycle's were) —, unless the stage's opening compiled: what a compilation costs is not what a move costs (decided
-    /// 24/11/2026, `prepare` specializes them before).
-    func observe(last: Double?, warm: Bool) {
-        guard let last else { return }
-        let rows = units * unit
-        if let p = previous, p.rows == rows, p.warm, warm { noise = Self.smoothing(noise, abs(last - p.seconds)) }
-        if firstCycle == nil { firstCycle = last } else if cost == nil, warm, previous?.rows == rows, !stage.compiled { cost = max((firstCycle ?? last) - last, 0) }
-        previous = (last, rows, warm)
+    /// **A cycle as the flight observes it** (`Observation`): its calls' seconds (`Begun.seconds`), whether warm — the
+    /// functions the cycle before it called, so the same share and height (`Begun.warm`) —, whether a load at its start
+    /// compiled (`Begun.compiled`).
+    struct Observed {
+        let seconds: Double
+        let warm, compiled: Bool
+    }
+
+    /// **The cycles observed in turn**, each at the next one's start, a warm cycle against the one before it — the same
+    /// functions: the noise, the difference between two warm cycles, smoothed; where no move measured what one costs
+    /// (`move`), a cold cycle less the warm one after it — the functions of a share met first are called first as the cold
+    /// cycle's were —, unless the cold one's loading compiled: what a compilation costs is not what a move costs (decided
+    /// 24/11/2026, `prepare` specializes them before). Never the block's first cycle against a later one: a climb between
+    /// them ran that one at another height (04/12/2026, the M1 Pro: 24.16 s at the opening's height, 22.47 past the climb,
+    /// 21.96 warm: 2.2 s counted for 0.51, which no gain paid; the share stayed a unit short).
+    struct Observation {
+        var noise: Double?, cost: Double?
+        var previous: Observed?
+
+        mutating func observe(_ c: Observed) {
+            defer { previous = c }
+            guard let p = previous, c.warm else { return }
+            if p.warm { noise = Block.smoothing(noise, abs(c.seconds - p.seconds)) }
+            else if cost == nil, !p.compiled { cost = max(p.seconds - c.seconds, 0) }
+        }
     }
 
     /// **Whether a move gaining `gain` seconds a cycle pays**: more than the noise, and over the cycles left (one where
     /// none was said) more than what it costs and the noise.
-    func pays(_ gain: Double) -> Bool { Self.pays(gain, noise: noise, cost: cost, left: left) }
+    func pays(_ gain: Double) -> Bool { Self.pays(gain, noise: observation.noise, cost: observation.cost, left: left) }
 
     static func pays(_ gain: Double, noise: Double?, cost: Double?, left: Int?) -> Bool {
         let n = noise ?? 0
@@ -194,14 +215,24 @@ extension Block {
     /// they held both units idle 0.27 to 0.36 s (30/11/2026, the M5 Pro: two transformers of 4096 rows, seven shares of 512 rows).
     func weighed(_ range: [Int]) async throws -> [(key: String, extent: Stage.Extent)] {
         defer { weighing = nil }
-        if let w = weighing, w.cut == cut, w.base == Set(base(1).keys), let forms = await w.forms.value { return forms }
+        if let w = weighing, Self.upToDate((w.cut, w.base), cut: cut, base: Set(base(1).keys)), let forms = await w.forms.value { return forms }
         return try range.map { try form(units: $0, cut: cut) }
     }
 
+    /// **Whether forms weighed beside the cycles are the block's still** (`weigh`, `weighed`): built at the calls' height
+    /// now (`cut`), with the edges' and the ANE's functions loaded now (`base`).
+    static func upToDate(_ weighed: (cut: Int?, base: Set<String>), cut: Int?, base: Set<String>) -> Bool {
+        weighed.cut == cut && weighed.base == base
+    }
+
     /// **The forms `admit` will weigh, begun beside the cycle** (`weighed`), once a block, from what they are a function
-    /// of, copied: nothing of the block is read while it runs.
+    /// of, copied: nothing of the block is read while it runs. Begun again past a climb, whose height makes those begun
+    /// before it another block's: `admit` built them again at the first warm cycle's start, both units idle 1.20 s on the
+    /// M1 Pro (04/12/2026, a transformer of 2 billion weights on its codes, seven shares, its calls climbed at the second
+    /// cycle).
     func weigh() {
-        guard admitted == nil, weighing == nil else { return }
+        guard admitted == nil else { return }
+        if let w = weighing, Self.upToDate((w.cut, w.base), cut: cut, base: Set(base(1).keys)) { return }
         let (d, fusions, base, unit, cut, range) = (declaration, fusions, base(1), unit, cut, admissible)
         let inFlight = stage.plan.declaration.inFlight
         let forms = Task.detached(priority: .userInitiated) {
@@ -217,11 +248,10 @@ extension Block {
         return old + 0.29 * (new - old)
     }
 
-    /// **A warm cycle's calls smoothed into the block's**, each step's seconds a row (the ANE's over its rows, the GPU's
-    /// beside over the rows past the ANE's, the GPU's alone as they are), at the share they ran at `a0`; the ANE's rate
+    /// **A warm cycle's calls smoothed into the block's** (`smoothed`), at the share they ran at `a0`; the ANE's rate
     /// against the GPU's beside, FLOP for FLOP. Each group's calls summed step by step first (`Timed.summed`: a share's
-    /// count of calls changes, its steps do not); another shape of steps starts the smoothing over.
-    func smooth(_ cycle: [[Timed]], at a0: Int) {
+    /// count of calls changes, its steps do not). `continues`: the cycle before ran the same functions.
+    func smooth(_ cycle: [[Timed]], at a0: Int, continues: Bool) {
         let records = cycle.map(Timed.summed)
         var ane = (flops: 0, seconds: 0.0), gpu = (flops: 0, seconds: 0.0)
         for t in records.joined() {
@@ -234,38 +264,31 @@ extension Block {
         if ane.seconds > 0, gpu.seconds > 0, gpu.flops > 0 {
             ratio = Self.smoothing(ratio, (Double(ane.flops) / ane.seconds) / (Double(gpu.flops) / gpu.seconds))
         }
+        (smoothed, smoothedAt) = (Self.smoothed(smoothed, records, continues: continues), a0)
+    }
+
+    /// **A cycle's calls, summed by step, smoothed into those before** where the cycle before ran the same functions
+    /// (`continues`) — the same share and height — and the same shape of steps; else taken as they are. A step's
+    /// seconds a row depend on the share: carried from one share to the next, those of the share left weighed on the
+    /// decisions at the new one (04/12/2026, the M1 Pro, a transformer on its codes at 2560 ANE rows: those of 1536 still
+    /// 71, 50, 36 % of the smoothed calls at its three decisions, a share of 3072 predicted 0.05 to 0.27 s faster a
+    /// cycle, 0.55 to 0.73 from one cycle's calls at 2560, measured ≈ 0.95; the share stayed at 2560).
+    static func smoothed(_ before: [[Timed]], _ records: [[Timed]], continues: Bool) -> [[Timed]] {
         func shape(_ r: [[Timed]]) -> [[String]] { r.map { $0.map { "\($0.kind) \($0.step) \($0.phase) \($0.first)" } } }
-        guard shape(smoothed) == shape(records), let before = smoothedAt else { (smoothed, smoothedAt) = (records, a0); return }
-        // Each call's seconds a row now, from the smoothed ones at the share they were taken at.
-        func perRow(_ t: Timed, _ a: Int) -> Double {
-            switch t.kind {
-            case .neural: t.seconds / Double(max(a, 1))
-            case .past: t.seconds / Double(max(t.rows, 1))
-            case .fixed: t.seconds
-            }
-        }
-        for i in records.indices {
-            for j in records[i].indices {
-                let new = records[i][j], old = smoothed[i][j]
-                let value = Self.smoothing(perRow(old, before), perRow(new, a0))
-                smoothed[i][j] = new
-                switch new.kind {
-                case .neural: smoothed[i][j].seconds = value * Double(max(a0, 1))
-                case .past: smoothed[i][j].seconds = value * Double(max(new.rows, 1))
-                case .fixed: smoothed[i][j].seconds = value
-                }
-            }
-        }
-        smoothedAt = a0
+        guard continues, shape(before) == shape(records) else { return records }
+        return zip(before, records).map { zip($0, $1).map { old, new in
+            var t = new
+            t.seconds = smoothing(old.seconds, new.seconds)
+            return t
+        } }
     }
 
     /// **The best share predicted** from a cycle's calls (`predicted`, over every share of whole units of `unit`, the
     /// first of the fastest): its seconds and its ANE rows. `admitted`: the counts of units that hold under B (`admit`);
     /// none known, every share.
-    static func bestShare(_ records: [[Timed]], measured a0: Int, unit: Int, shareable: Int, admitted: Set<Int> = [],
-                          alone: Double = 1) -> (seconds: Double, rows: Int) {
+    static func bestShare(_ records: [[Timed]], measured a0: Int, unit: Int, shareable: Int, admitted: Set<Int> = []) -> (seconds: Double, rows: Int) {
         let all = Array(1..<max(shareable / unit, 2)), within = all.filter(admitted.contains)
-        func t(_ k: Int) -> Double { predicted(records, measured: a0, rows: k * unit, unit: unit, alone: alone) }
+        func t(_ k: Int) -> Double { predicted(records, measured: a0, rows: k * unit, unit: unit) }
         let k = (within.isEmpty ? all : within).min { (t($0), $0) < (t($1), $1) }!
         return (t(k), k * unit)
     }
@@ -298,8 +321,8 @@ extension Block {
     /// **A warm cycle at 0 rows taken `zero` seconds**, against `seconds` at `share` rows: κ measured from it and the
     /// smoothed calls at the share (`aloneRate`), this block's from now on and its arithmetic's on this Mac, smoothed from block
     /// to block (`ThisMac.Capacity.alone`: the next openings predict their share of none with it, not its bound). The share
-    /// of none weighed against the best share the curve predicts with that κ (`bestShare`), the share left where it ran
-    /// faster than that prediction: not against the share left alone — a first opening starts at half, far from where
+    /// of none weighed against the best share the curve predicts (`bestShare`), the share left where it ran faster than
+    /// that prediction: not against the share left alone — a first opening starts at half, far from where
     /// the units finish together, and its share of none won there and stayed, its cycles no longer timed (a transformer of
     /// 13 billion weights in f16 on the M5 Pro, 25/11/2026: 5.40 s at 0 against 7.63 at 2048, kept, where 1024 rows took
     /// 4.82). Kept for the next openings where it is the fastest (`ThisMac.blocks`), written at once: a judgment waits for
@@ -309,7 +332,7 @@ extension Block {
         let measured = smoothedAt.flatMap { Self.aloneRate(smoothed, measured: $0, zero: zero) }
         if let measured { alone = measured }
         let target = smoothedAt.map { Self.zeroTarget(smoothed, measured: $0, seconds: seconds, unit: unit, shareable: shareable,
-                                                      admitted: admitted ?? [], alone: alone ?? 1) } ?? (seconds: seconds, rows: rows)
+                                                      admitted: admitted ?? []) } ?? (seconds: seconds, rows: rows)
         let (blockKey, arithmetic, wins) = (key, arithmetic, zero <= target.seconds)
         // Judged at this height, none or the share left: a move back from none keeps its own (`move`).
         let judged = ThisMac.Flight(rows: wins ? 0 : rows, cut: cut)
@@ -331,17 +354,17 @@ extension Block {
         return kept.cut != cut
     }
 
-    /// **What the share of none, measured, is weighed against** (`zeroMeasured`): the best share the curve predicts with κ
+    /// **What the share of none, measured, is weighed against** (`zeroMeasured`): the best share the curve predicts
     /// (`bestShare`) as a cycle takes it, where faster than the share measured at `a0` in `seconds`; else that share. The
     /// curve predicts the calls, a cycle takes more — the stream's conversions, each unit's waits for the other's rows —:
     /// so the best share's calls times the cycle's own seconds at `a0` over its calls predicted there, as the cycle at none
     /// it is weighed against is measured. Against the calls alone, a transformer of 2 billion weights on codes beside the GPU in the file's format on
     /// the M5 Pro (01/12/2026) ran 0.688 s a cycle at none, 0.705 at 512 rows, whose calls predicted 0.679: none lost, and
     /// every opening after ran at 512.
-    static func zeroTarget(_ records: [[Timed]], measured a0: Int, seconds: Double, unit: Int, shareable: Int, admitted: Set<Int> = [],
-                           alone: Double) -> (seconds: Double, rows: Int) {
-        let best = bestShare(records, measured: a0, unit: unit, shareable: shareable, admitted: admitted, alone: alone)
-        let calls = predicted(records, measured: a0, rows: a0, unit: unit, alone: alone)
+    static func zeroTarget(_ records: [[Timed]], measured a0: Int, seconds: Double, unit: Int, shareable: Int,
+                           admitted: Set<Int> = []) -> (seconds: Double, rows: Int) {
+        let best = bestShare(records, measured: a0, unit: unit, shareable: shareable, admitted: admitted)
+        let calls = predicted(records, measured: a0, rows: a0, unit: unit)
         let cycle = calls > 0 ? best.seconds * seconds / calls : best.seconds
         return cycle < seconds ? (cycle, best.rows) : (seconds, a0)
     }
@@ -362,7 +385,7 @@ extension Block {
         let compiled = try await stage.loading { try await load() }
         let loaded = Functions.seconds(since: t)
         // A load that compiled says what a compilation costs, not a move.
-        if !compiled { cost = Self.smoothing(cost, loaded) }
+        if !compiled { observation.cost = Self.smoothing(observation.cost, loaded) }
         told()
         if keep { kept = ThisMac.Flight(rows: rows, cut: cut) }
         return loaded
@@ -451,13 +474,13 @@ extension Block {
     /// beside the step's rest, a share of 3072 predicted the faster, run 11.39 s a cycle against 10.13 at 2560 — 26/11/2026
     /// on the M1 Pro.)
     static func predicted(_ records: [[Timed]], measured a0: Int, rows a: Int, unit: Int, neural: Double = 1, alone: Double = 1) -> Double {
-        // **The GPU's seconds a row past the ANE's, against those measured at `a0`**: at 0 rows it runs every row alone, at
-        // 1/κ of them (`ThisMac.Capacity.alone`); between none and the share measured, on the straight line between the two
-        // — the GPU slows as the ANE beside it takes more (a transformer of 13 billion weights in f16 on the M5 Pro,
-        // 25/11/2026: 1.07 ms a row alone, 1.20 beside 1024 ANE rows, 1.43 beside 2048; at 1024 the line predicts 4.85 s,
-        // measured 4.82, the constant 5.40); past the share measured, as measured. κ 1 (unknown, or the M1 Pro's 1.00): as
-        // measured everywhere.
-        let factor = a >= a0 || a0 <= 0 ? 1 : 1 / alone + (1 - 1 / alone) * Double(a) / Double(a0)
+        // **The GPU's seconds a row past the ANE's, against those measured at `a0`**: at 0 rows it runs every row alone,
+        // its steps grouped as at none (`Fusion.alone`), 1/κ of their seconds (`ThisMac.Capacity.alone`); at any other
+        // share, as measured: the GPU beside the ANE runs no slower as the ANE takes more rows (a transformer of 2 billion
+        // weights on codes on the M5 Pro, 01/12/2026: the same seconds a row at 512 ANE rows, the ANE done halfway through
+        // each phase, and at 1024, beside the ANE throughout; a line from none to the share measured put 512 6 to 10 %
+        // faster, and the share went there and back at every opening that compiled).
+        let factor = a > 0 || a0 <= 0 ? 1 : 1 / alone + (1 - 1 / alone) * Double(a) / Double(a0)
         return records.reduce(0) { sum, r in
             var steps: [String: (kind: Timed.Kind, step: String, phase: Int, seconds: Double, rows: Int, first: Bool)] = [:]
             for c in r {
@@ -568,6 +591,7 @@ extension Block {
             functions[name] = l.function
             compiled = compiled || l.compiled
         }
+        if compiled { compilations += 1 }
         let kept = base(units)
         let gone = functions.keys.filter { kept[$0] == nil && need[$0] == nil }
         guard !gone.isEmpty else { return compiled }
