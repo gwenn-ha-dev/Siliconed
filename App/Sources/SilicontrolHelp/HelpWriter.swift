@@ -38,7 +38,8 @@ extension RemoteControlHelp {
         With the window on another Mac (Render › Compute On), that Mac's writer writes, and its renders are the ones that
         have priority; the @names stay on this Mac, and so do the instructions.
         FAILURES: usage, model (--for names none of the models installed), busy (an image renders or waits), writer_absent
-        (no installed model carries a writer: install qwen-image-2.1), writer_busy (another Rewrite or Describe is under
+        (no installed model carries a writer: install writer), model_absent (the writer is installed alone, and no image
+        model to write for), writer_busy (another Rewrite or Describe is under
         way, from the terminal, the Text box or another Mac), remote (the link with the Mac the window follows was lost),
         stopped, prompt_too_long, writer_failed (it failed or wrote nothing; "message" says why), and the
         engine's codes (insufficient_memory: no plan fits this Mac's memory; render_already_running: another process
@@ -79,7 +80,8 @@ extension RemoteControlHelp {
         La fenêtre sur un autre Mac (Rendu › Calculer sur), c'est le rédacteur de ce Mac qui écrit, et ses rendus qui sont
         prioritaires ; les @noms restent sur ce Mac, les consignes aussi.
         ÉCHECS : usage, model (--for nomme aucun des modèles installés), busy (une image se rend ou attend), writer_absent
-        (aucun modèle installé n'a de rédacteur : install qwen-image-2.1), writer_busy (un autre Réécrire ou Décrire est en
+        (aucun modèle installé n'a de rédacteur : install writer), model_absent (le rédacteur est installé seul, sans modèle
+        d'image pour qui écrire), writer_busy (un autre Réécrire ou Décrire est en
         cours, du terminal, de la boîte Texte ou d'un autre Mac), remote (le lien avec le Mac que suit la fenêtre est perdu),
         stopped, prompt_too_long, writer_failed (il a échoué ou n'a rien écrit ; "message" dit pourquoi), et les
         codes du moteur (insufficient_memory : aucun plan ne tient dans la mémoire de ce Mac ; render_already_running : un
@@ -239,7 +241,7 @@ extension RemoteControlHelp {
           "unfolded": the column is shown (« rack unfold »).
         FAILURES: usage, image (no image N), role (a role the rack's model lacks), ref (image N cannot be read);
         lab generate: refused (the button is greyed; "message" is the reason said beside it);
-        lab rewrite and lab describe: those of « rewrite » (remote, busy, writer_absent, writer_busy), empty_text
+        lab rewrite and lab describe: those of « rewrite » (remote, busy, writer_absent, model_absent, writer_busy), empty_text
         (lab rewrite on an empty text); with --wait, stopped, writer_failed, prompt_too_long and the engine's codes
         (insufficient_memory, render_already_running).
         """, fr: """
@@ -301,7 +303,7 @@ extension RemoteControlHelp {
                         "used": true}], "unused": 0, "writing": null}}
           "unfolded" : la colonne est affichée (« rack unfold »).
         ÉCHECS : usage, image (pas d'image N), role (un rôle que le modèle du rack n'a pas), ref (l'image N ne se lit
-        pas) ; lab generate : refused (le bouton est grisé ; "message" est la raison dite à côté) ; lab rewrite et lab describe : ceux de « rewrite » (remote, busy, writer_absent, writer_busy), empty_text
+        pas) ; lab generate : refused (le bouton est grisé ; "message" est la raison dite à côté) ; lab rewrite et lab describe : ceux de « rewrite » (remote, busy, writer_absent, model_absent, writer_busy), empty_text
         (lab rewrite sur un texte vide) ; avec --wait, stopped, writer_failed, prompt_too_long et les codes du moteur
         (insufficient_memory, render_already_running).
         """),

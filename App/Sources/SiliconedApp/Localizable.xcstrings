@@ -31417,6 +31417,46 @@
         }
       }
     },
+    "Rewrite and Describe write for an image model: install one in the Models window." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umschreiben und Beschreiben schreiben für ein Bildmodell: Installiere eines im Fenster „Modelle“."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reescribir y Describir escriben para un modelo de imagen: instala uno en la ventana Modelos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réécrire et Décrire écrivent pour un modèle d’image : installez-en un dans la fenêtre Modèles."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riscrivi e Descrivi scrivono per un modello di immagini: installane uno nella finestra Modelli."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「書き直す」と「説明する」は画像モデルのために書きます。「モデル」ウインドウで画像モデルをインストールしてください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“改写”和“描述”是为图像模型而写：请在“模型”窗口中安装一个。"
+          }
+        }
+      }
+    },
     "Rewrite follows your instruction for %@, not Siliconed’s." : {
       "localizations" : {
         "de" : {

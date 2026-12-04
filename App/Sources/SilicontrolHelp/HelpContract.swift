@@ -676,7 +676,9 @@ extension RemoteControlHelp {
           library              (library) the library is already where you ask, or the engine refused the destination
                                                                            → "message"
           writer_absent        (rewrite, describe, lab rewrite|describe) no installed model carries a writer
-                                                                           → install qwen-image-2.1
+                                                                           → install writer
+          model_absent         (rewrite, describe, lab rewrite|describe) the writer is installed alone, and no image model
+                               to write for                                → models
           writer_busy          (rewrite, describe, lab rewrite|describe) another Rewrite or Describe is under way, from the terminal or
                                the Text box                                → wait, then retry
           writer_failed        (rewrite, describe, lab rewrite|describe) the writer failed or wrote nothing; the engine's own code
@@ -759,7 +761,9 @@ extension RemoteControlHelp {
           library              (library) la bibliothèque est déjà où on la demande, ou le moteur a refusé la destination
                                                                            → "message"
           writer_absent        (rewrite, describe, lab rewrite|describe) aucun modèle installé n'a de rédacteur
-                                                                           → install qwen-image-2.1
+                                                                           → install writer
+          model_absent         (rewrite, describe, lab rewrite|describe) le rédacteur est installé seul, sans modèle d'image
+                               pour qui écrire                             → models
           writer_busy          (rewrite, describe, lab rewrite|describe) un autre Réécrire ou Décrire est en cours, du terminal ou de
                                la boîte Texte                              → attendre, puis réessayer
           writer_failed        (rewrite, describe, lab rewrite|describe) le rédacteur a échoué ou n'a rien écrit ; le code du moteur

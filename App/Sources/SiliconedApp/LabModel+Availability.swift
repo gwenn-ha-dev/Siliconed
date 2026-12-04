@@ -72,6 +72,7 @@ extension LabModel {
         switch pause {
         case .rendering: ("pause.circle", String(localized: "Rewrite and Describe wait while an image renders."))
         case .notInstalled: ("shippingbox", String(localized: "No writer is installed yet: install it in the Models window."))
+        case .noModel: ("shippingbox", String(localized: "Rewrite and Describe write for an image model: install one in the Models window."))
         }
     }
 
