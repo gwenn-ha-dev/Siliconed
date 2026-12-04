@@ -106,7 +106,8 @@ extension Stage {
     /// until the share has grown by as much; never read, the reader keeps from the first signal two turns past the one
     /// the new functions are first called in (`signal`), not on the lower functions' numbers before the taller ones took
     /// their working memory. `extent`: what the new functions hold, kept beside their reading. `false`: nothing changed.
-    public func rekey(_ key: String, expects: Int, extent: Extent? = nil) -> Bool {
+    /// `what`: the client's move, said by the fuse should it stop the process under the new key.
+    public func rekey(_ key: String, expects: Int, extent: Extent? = nil, what: String = "") -> Bool {
         let (share, now, current) = read()
         let reserve = measured.reserve(key), extra = max(expects, 0)
         let old = lock.withLock { () -> (key: String, reading: Int, extent: Extent?)? in
@@ -125,7 +126,7 @@ extension Stage {
             let (budget, first) = (plan.budget, !trailing)
             ThisMac.later { Self.keep(&$0, reading: old.reading, under: old.key, extent: old.extent, budget: budget, first: first) }
         }
-        opened(key)
+        opened(key, how: "taken in flight\(what.isEmpty ? "" : " by " + what), expecting \(Memory.mib(extra)) over a share of \(Memory.mib(share)) at a footprint of \(Memory.mib(now))")
         return true
     }
 
@@ -155,14 +156,15 @@ extension Stage {
     }
 
     /// The open stages' reading keys and names, by stage: what the fuse marks and says (`fused`).
-    nonisolated(unsafe) private static var open: [ObjectIdentifier: (key: String, name: String, order: Int, budget: Int)] = [:]
+    nonisolated(unsafe) private static var open: [ObjectIdentifier: (key: String, name: String, order: Int, budget: Int, how: String)] = [:]
     nonisolated(unsafe) private static var openings = 0
     private static let openLock = NSLock()
-    func opened(_ key: String?) {
+    /// `how`: what the fuse says of the key — taken at the opening, or in flight (`rekey`) and what it expected.
+    func opened(_ key: String?, how: String = "opened") {
         let (name, budget) = (plan.declaration.name, plan.budget)
         Self.openLock.withLock {
             Self.openings += 1
-            Self.open[ObjectIdentifier(self)] = key.map { ($0, name, Self.openings, budget) }
+            Self.open[ObjectIdentifier(self)] = key.map { ($0, name, Self.openings, budget, how) }
         }
     }
 
@@ -176,7 +178,7 @@ extension Stage {
     static func fused() -> [String] {
         guard let last = openLock.withLock({ open.values.max { $0.order < $1.order } }) else { return [] }
         try? ThisMac.update { $0.fuse(last.key, budget: last.budget) }
-        return [last.name]
+        return ["\(last.name) (\(last.key), \(last.how))"]
     }
 
     /// **The open stages' streams, each with whether a call was put on it** since its stage opened or was rekeyed
