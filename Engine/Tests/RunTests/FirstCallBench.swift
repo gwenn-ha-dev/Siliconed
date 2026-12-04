@@ -92,8 +92,9 @@ extension Runs {
 
     /// **A function read from Core AI's disk cache by a new process: does its first call pay?** (`premier-appel-processus-neuf`)
     /// Two runs of this test, two processes of one binary: `SILICORE_FIRST_CALL=specialize` specializes the functions
-    /// of run `SILICORE_FIRST_CALL_RUN` (their constants drawn from it: the same bytes in both processes) and leaves;
-    /// `SILICORE_FIRST_CALL=call` reads each from the cache (none compiled here) and times its first and second calls.
+    /// of run `SILICORE_FIRST_CALL_RUN` (their constants drawn from it: the same bytes in both processes) and leaves,
+    /// `warm` specializes them and calls each once (`premier-appel-deja-appele`); `call` reads each from the cache
+    /// (none compiled here) and times its first and second calls.
     /// The two kinds of `benchAFirstCallByLoadingPath` on the GPU, the trivial one on the ANE; five functions each.
     @Test(.enabled(if: benchEnabled && ProcessInfo.processInfo.environment["SILICORE_FIRST_CALL"] != nil))
     func benchAFirstCallInANewProcess() async throws {
@@ -115,10 +116,8 @@ extension Runs {
                     m.outputs = [("y", b.binary(.add, p, b.scalar(c, .f16)))]
                 }
                 let url = try Functions.asset(m, try Functions.named(m, prefix: "run-first-process"))
-                if step == "specialize" {
-                    _ = try await AIModel.specialize(contentsOf: url, options: options)
-                    continue
-                }
+                if step != "call" { _ = try await AIModel.specialize(contentsOf: url, options: options) }
+                if step == "specialize" { continue }
                 let t = DispatchTime.now().uptimeNanoseconds
                 guard let model = try AIModelCache.default.model(for: url, options: options) else { throw Failure("run \(run): \(url.lastPathComponent) not in the cache") }
                 guard let f = try model.loadFunction(named: "main") else { throw Failure("no function main") }
@@ -138,7 +137,9 @@ extension Runs {
                     if ane { try await Run.neural(f, inputs: inputs, outputs: outputs) } else { try await Run.call(f, bench.stream, inputs: inputs, outputs: outputs) }
                     return Functions.seconds(since: t)
                 }
-                let first = try await call(), second = try await call()
+                let first = try await call()
+                if step == "warm" { withExtendedLifetime((f, arena)) {}; continue }
+                let second = try await call()
                 rows.append((load, first, second))
                 withExtendedLifetime((f, arena)) {}
             }
