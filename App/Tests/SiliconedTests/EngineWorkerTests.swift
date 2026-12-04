@@ -91,6 +91,90 @@ final class EngineWorkerTests: XCTestCase {
         XCTAssertEqual(again, request)
     }
 
+    /// **A render's key is what it compiles** (`RenderOrder.preparationKey`, `WorkerServer`'s prepared keys): the form's
+    /// preparation (no seed, no steps) and its render (cells, steps, a solver, previews, other blob numbers) share it;
+    /// another prompt, size, LoRA, image size, Neural Engine switch or version of the model does not.
+    func testAPreparationKeyIsWhatARenderCompiles() throws {
+        let library = Library(root: URL(fileURLWithPath: "/tmp/models"), local: URL(fileURLWithPath: "/tmp/mac"))
+        let compact = WeightFormats(dit: .int8, text: .int8, vae: .bf16), standard = WeightFormats(dit: .bf16, text: .bf16, vae: .bf16)
+        func key(_ request: Request, cells: [Request.Cell] = [], neuralEngine: Bool = true, formats: WeightFormats? = nil, firstBlob: UInt32 = 1) -> String {
+            RenderOrder.of(request, cells: cells, model: "some-model", library: library, neuralEngine: neuralEngine, firstBlob: firstBlob)
+                .order.preparationKey(formats ?? compact)
+        }
+        let loras = [LoRAEntry("/a/flat.safetensors", strength: 0.8)]
+        let form = Request("a lighthouse", width: 64, height: 48, loras: loras, image: image(64, 48, alpha: false, seed: 1), strength: 0.55)
+        var render = Request("a lighthouse", width: 64, height: 48, seed: 7, steps: 8, loras: loras, image: image(64, 48, alpha: false, seed: 1),
+                             strength: 0.4, previews: true)
+        render.solver = .dpmpp2m
+        let prepared = key(form)
+        XCTAssertEqual(key(render, cells: [Request.Cell(seed: 7), Request.Cell(seed: 8, solver: .unipc, strength: 0.3)], firstBlob: 40), prepared)
+        var other = form
+        other.prompt = "a lighthouse at dusk, rain on the glass"
+        XCTAssertNotEqual(key(other), prepared)
+        other = form
+        other.width = 128
+        XCTAssertNotEqual(key(other), prepared)
+        other = form
+        other.loras = []
+        XCTAssertNotEqual(key(other), prepared)
+        other = form
+        other.image = image(32, 48, alpha: false, seed: 1)
+        XCTAssertNotEqual(key(other), prepared)
+        XCTAssertNotEqual(key(form, neuralEngine: false), prepared)
+        XCTAssertNotEqual(key(form, formats: standard), prepared)
+    }
+
+    /// **A key is ready once its every piece ran** (`PreparationQueue`): its last piece ended, the pieces a format
+    /// measured gave counted among them; not when a piece failed, nor when the form's next preparation dropped the rest
+    /// of it (a render of the first prompt again would compile), nor when an erasure came while it ran.
+    func testAKeyIsReadyOnceItsEveryPieceRan() throws {
+        typealias Queue = PreparationQueue<String>
+        func queue() -> Queue { Queue(ordered: { $0 }) }
+        func run(_ q: inout Queue, gives: [String: [String]] = [:], failing: Set<String> = []) {
+            while let (next, _, form) = q.take() {
+                q.ended(next, form: form, more: gives[next.piece] ?? [], failed: failing.contains(next.piece))
+            }
+        }
+        var q = queue()
+        q.plan(["text", "dit"], key: "a", model: "m", width: 64, height: 64, background: false)
+        q.plan(["text", "dit", "decoder"], key: "b", model: "m", width: 128, height: 128, background: true)
+        run(&q, gives: ["dit": ["dit-int8", "dit-f16"]])
+        XCTAssertTrue(q.isReady("a"))
+        XCTAssertTrue(q.isReady("b"))
+
+        q = queue()
+        q.plan(["text", "dit"], key: "a", model: "m", width: 64, height: 64, background: false)
+        run(&q, failing: ["text"])
+        XCTAssertFalse(q.isReady("a"))
+        q.plan(["text", "dit"], key: "a", model: "m", width: 64, height: 64, background: false)
+        run(&q)
+        XCTAssertTrue(q.isReady("a"), "planned again, it runs whole")
+
+        // The prompt changed while the first piece of the first ran.
+        q = queue()
+        q.plan(["text", "dit", "decoder"], key: "a", model: "m", width: 64, height: 64, background: false)
+        var (first, _, form) = try XCTUnwrap(q.take())
+        q.plan(["text 2", "dit"], key: "c", model: "m", width: 64, height: 64, background: false)
+        q.ended(first, form: form, more: [], failed: false)
+        run(&q)
+        XCTAssertFalse(q.isReady("a"))
+        XCTAssertTrue(q.isReady("c"))
+
+        // An erasure while a key ran: its pieces before are gone.
+        q = queue()
+        q.plan(["text", "dit"], key: "a", model: "m", width: 64, height: 64, background: true)
+        (first, _, form) = try XCTUnwrap(q.take())
+        q.ended(first, form: form, more: [], failed: false)
+        q.erase()
+        run(&q)
+        XCTAssertFalse(q.isReady("a"))
+        q.plan(["text", "dit"], key: "a", model: "m", width: 64, height: 64, background: true)
+        run(&q)
+        XCTAssertTrue(q.isReady("a"))
+        q.erase()
+        XCTAssertFalse(q.isReady("a"))
+    }
+
     /// **A preparation's order** (`WorkerCall.prepare`): its request and its images as a render's, no seed, whether it
     /// goes after the form's; and the compilation it tells outside any call (`WorkerReply.preparing`).
     func testAPreparationComesBackAsItLeft() throws {
