@@ -320,6 +320,23 @@ import Testing
         #expect(ThisMac.current.reading(Stage.key(d)) == 10 << 20)
     }
 
+    /// **A block let go unclosed is closed before the next plan reads its floor** (`Stage.close(letGo:)`, `Block.deinit`):
+    /// the plan waits for the close under way, so the floor it reads holds nothing of the block let go.
+    @Test func aPlanWaitsForTheCloseOfABlockLetGo() async throws {
+        final class Flag: @unchecked Sendable { let lock = NSLock(); var on = false }
+        let closed = Flag()
+        Stage.close {
+            try? await Task.sleep(for: .milliseconds(200))
+            closed.lock.withLock { closed.on = true }
+        }
+        var d = StagePlans.declaration("let go")
+        d.functions = [:]
+        let plan = try Stage.plan(d, files: [StagePlans.file], budget: 1 << 40, floor: StagePlans.floor, depth: 2)
+        let planned = try await Stage.planned { _ in (closed.lock.withLock { closed.on }, plan) }
+        #expect(planned.value, "planned before the block let go was closed")
+        #expect(planned.opening.waited >= 0.15)
+    }
+
     /// **What a stage planned on what trails waits for** (`Stage.waits`): nothing where it takes the same functions as
     /// on the rest and these were read on this Mac; else the wait — another form on the rest, never read, fused.
     @Test func aStageOnWhatTrailsWaitsOnlyWhereItChangesSomething() throws {

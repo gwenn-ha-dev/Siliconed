@@ -17,6 +17,34 @@ extension Stage {
     nonisolated(unsafe) private static var resting: Int?
     private static let restLock = NSLock()
 
+    /// Under `restLock`: **the closes of blocks let go unclosed** (`Block.deinit`: a client's work cancelled or failed past
+    /// the block's opening, a client that drops a block behind its next stage), still running, by their number.
+    nonisolated(unsafe) private static var lettingGo: [Int: Task<Void, Never>] = [:]
+    nonisolated(unsafe) private static var letGo = 0
+
+    /// **A stage let go unclosed, closed by a task of its own that the next plan waits for** (`planned`): a `deinit`
+    /// cannot wait, and a stage planned while that close is under way would read the footprint with the whole of the
+    /// other's arena and ring in it — a refusal, or a sober height, under a small B (04/12/2026: a client's second block
+    /// opened on a floor of 13.8 GiB, the first one's, at the mini).
+    static func close(letGo close: @escaping @Sendable () async -> Void) {
+        restLock.withLock {
+            letGo += 1
+            let n = letGo
+            lettingGo[n] = Task {
+                await close()
+                _ = restLock.withLock { lettingGo.removeValue(forKey: n) }
+            }
+        }
+    }
+
+    /// **The wait for the closes of the stages let go unclosed** (`close(letGo:)`), those that began before it; its
+    /// seconds.
+    static func awaitLetGo() async -> Double {
+        let t = DispatchTime.now().uptimeNanoseconds
+        for task in restLock.withLock({ Array(lettingGo.values) }) { await task.value }
+        return Functions.seconds(since: t)
+    }
+
     /// A stage let go, opened over `before`: the process comes back there.
     static func rested(on before: Int) { restLock.withLock { resting = before } }
 
@@ -62,6 +90,8 @@ extension Stage {
     public static func planned<T>(measured: ThisMac = .current, _ plan: (_ floor: Int) throws -> (T, Plan)) async throws -> (value: T, plan: Plan, opening: Opening) {
         var opening = Opening()
         opening.start = DispatchTime.now().uptimeNanoseconds
+        // A block let go unclosed is closed first: its footprint is no floor of this stage.
+        opening.waited = await awaitLetGo()
         // Opened ahead (`Ahead`): beside the stage the client said, where B holds them both (`beside`); else after it.
         if let ahead = Self.ahead {
             let t = DispatchTime.now().uptimeNanoseconds
@@ -91,7 +121,7 @@ extension Stage {
             opening.trailing = true
             return (a.0, a.1, opening)
         }
-        opening.waited = await settle().seconds
+        opening.waited += await settle().seconds
         let (v, p) = try plan(Memory.floor())
         return (v, p, opening)
     }
