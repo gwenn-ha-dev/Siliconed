@@ -34,6 +34,8 @@ final class MirrorLink {
     var pending: [UInt32: RemoteEntry] = [:]
     /// Ends told before their images' PNGs came (messages never wait for blobs): held until they all have.
     var endings: [RemoteEnded] = []
+    /// The images the other Mac sent that could not be read here: their end is told without them.
+    var unreadable: Set<Int> = []
     var previewBlob: UInt32?
     private let blobSender: (Data, UInt32) -> Void
     private var nextBlob: UInt32 = 1

@@ -42,11 +42,12 @@ extension AppState {
         return library.variant(of: card.family)
     }
 
-    /// The click on the sheet, sent with the digest of the text it showed; the other Mac judges it.
-    func answerLicense(_ card: ModelCard, accepted: Bool, via link: MirrorLink) {
-        link.send(.answerLicense(RemoteLicenseAnswer(
+    /// The click on the sheet, sent with the digest of the text it showed; the other Mac judges it. Lost with the link, it is
+    /// said and the sheet stays.
+    func answerLicense(_ card: ModelCard, accepted: Bool) {
+        guard tell(.answerLicense(RemoteLicenseAnswer(
             model: card.id, accepted: accepted,
-            digest: accepted ? LicenseDigest.of(card, variant: licenseVariant(of: card)) : nil)))
+            digest: accepted ? LicenseDigest.of(card, variant: licenseVariant(of: card)) : nil))) else { return }
         licenseRequest = nil
     }
 }

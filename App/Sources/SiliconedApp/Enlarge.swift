@@ -179,7 +179,7 @@ extension AppState {
     func enlarge(_ entry: Entry) {
         guard enlargeRefusal(entry) == nil else { return }
         // In a mirror, the other Mac enlarges; if it needs Apple's model, it says so and the alert is here.
-        if let mirror { mirror.send(.enlarge(entry.ordinal, download: false)); return }
+        if mirror != nil { tell(.enlarge(entry.ordinal, download: false)); return }
         var download = false
         switch SuperResolution.state(width: entry.width, height: entry.height) {
         case .downloadRequired:

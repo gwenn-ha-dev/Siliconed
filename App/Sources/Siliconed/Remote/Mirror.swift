@@ -366,4 +366,11 @@ package struct RemoteEnded: Codable, Equatable, Sendable {
     package init(ordinal: Int, issue: RemoteIssue, images: [Int], warnings: [String]) {
         self.ordinal = ordinal; self.issue = issue; self.images = images; self.warnings = warnings
     }
+
+    /// **The images this end can be told with**, once each has come: read (`received`) or found unreadable, which does not
+    /// keep the end waiting for ever. `nil`: one has yet to come.
+    package func shown(received: (Int) -> Bool, unreadable: Set<Int>) -> [Int]? {
+        guard images.allSatisfy({ received($0) || unreadable.contains($0) }) else { return nil }
+        return images.filter { !unreadable.contains($0) }
+    }
 }

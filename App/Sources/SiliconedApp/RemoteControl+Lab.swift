@@ -117,20 +117,21 @@ extension RemoteControl {
         Task { @MainActor in
             var loading: Double?? = .none, text: String?
             // The bar's state, read as the window draws it: the stream is the gesture's, not the command's.
-            while lab.generation == mine, lab.running != nil {
+            // Read again at each change of the bar (`Observations`), not on a clock.
+            for await (live, phase, after) in Observations({ (lab.generation == mine && lab.running != nil, lab.phase, lab.changes?.after) }) {
                 if c.isGone { return }
-                switch lab.phase {
+                guard live else { break }
+                switch phase {
                 case .loading(let f) where loading != .some(f):
                     loading = .some(f)
                     emit(c, ["type": "loading", "fraction": f.map { Response.number($0, 3) } ?? NSNull()])
                 case .writing:
-                    if let now = lab.changes?.after, now != text {
+                    if let now = after, now != text {
                         text = now
                         emit(c, ["type": "text", "text": now])
                     }
                 default: break
                 }
-                try? await Task.sleep(for: .milliseconds(100))
             }
             if c.isGone { return }
             finish(c, writtenInText(head, mine))

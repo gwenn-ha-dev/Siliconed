@@ -260,4 +260,15 @@ final class RemoteSessionTests: XCTestCase {
         guard case .noSpace? = refusal else { return XCTFail("\(String(describing: refusal))") }
         XCTAssertTrue(inbox.isFree)
     }
+
+    // MARK: - An end waits for its images, not for an unreadable one
+
+    func testAnEndIsToldOnceEachImageCameReadOrNot() {
+        let end = RemoteEnded(ordinal: 3, issue: .finished, images: [7, 8], warnings: [])
+        let received: Set<Int> = [7]
+        XCTAssertNil(end.shown(received: received.contains, unreadable: []))
+        XCTAssertEqual(end.shown(received: received.contains, unreadable: [8]), [7])
+        XCTAssertEqual(end.shown(received: { _ in false }, unreadable: [7, 8]), [])
+        XCTAssertEqual(end.shown(received: { _ in true }, unreadable: []), [7, 8])
+    }
 }

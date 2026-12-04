@@ -24,6 +24,10 @@ final class RenderLoopTests: XCTestCase {
         /// The evaluations left the loop told the DiT, before each.
         var told: [Int] = []
         var decoderOpened = 0
+        /// How long the DiT takes to open.
+        var openingPause = RenderLoopTests.pause
+        /// The text's encoding raises the cancellation (the DiT opening beside it).
+        var cancelAtEncoding = false
         /// How long the decoder takes to open.
         var decoderPause = 0.0
         var decoded = 0
@@ -121,6 +125,32 @@ final class RenderLoopTests: XCTestCase {
         XCTAssertEqual(Self.script.evaluations, 2)
         XCTAssertEqual(Self.script.decoderOpened, 1, "opened beside the last evaluation, and waited for")
         XCTAssertEqual(Self.script.decoded, 0)
+    }
+
+    /// **A cancellation while the DiT opens beside the text** (a compilation of minutes): the render ends without waiting for
+    /// the opening, which is stopped and opens nothing.
+    func testACancellationDuringTheOpeningDoesNotWaitForIt() async throws {
+        Self.script.cancellation = Cancellation()
+        Self.script.cancelAtEncoding = true
+        Self.script.openingPause = 60
+        let start = Date()
+        await XCTAssertThrowsErrorAsync(try await run(seeds: [1])) { XCTAssertEqual($0 as? EngineError, .cancelled) }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 10, "the opening's minute not waited for")
+        XCTAssertEqual(Self.script.opened, [])
+        XCTAssertEqual(Self.script.evaluations, 0)
+    }
+
+    /// The same, the loop already waiting for the DiT once the text is done: woken by the cancellation, not by the opening.
+    func testACancellationWhileTheLoopWaitsForTheDiTEndsTheWait() async throws {
+        let cancellation = Cancellation()
+        Self.script.cancellation = cancellation
+        Self.script.openingPause = 60
+        let start = Date()
+        Task { try await Task.sleep(for: .seconds(0.3)); cancellation.cancel() }
+        await XCTAssertThrowsErrorAsync(try await run(seeds: [1])) { XCTAssertEqual($0 as? EngineError, .cancelled) }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 10, "the opening's minute not waited for")
+        XCTAssertEqual(Self.script.opened, [])
+        XCTAssertEqual(Self.script.evaluations, 0)
     }
 
     /// Every latent lost at the DiT: the batch fails there, no decoder opened.
@@ -241,6 +271,7 @@ private struct LoopParts: RenderParts {
     }
     mutating func encode(ahead: Stage.Ahead?) async throws -> Bool {
         RenderLoopTests.script.encoded += 1
+        if RenderLoopTests.script.cancelAtEncoding { RenderLoopTests.script.cancellation?.cancel() }
         return false
     }
     mutating func image(ahead: Stage.Ahead?) async throws -> Latent? { nil }
@@ -249,7 +280,7 @@ private struct LoopParts: RenderParts {
         return Self.judged
     }
     func denoiser(_ judged: Int, height: Int, width: Int, pending: Int) async throws -> any RenderDenoiser {
-        try await Task.sleep(for: .seconds(RenderLoopTests.pause))
+        try await Task.sleep(for: .seconds(RenderLoopTests.script.openingPause))
         RenderLoopTests.script.opened.append(judged)
         return LoopDiT()
     }
