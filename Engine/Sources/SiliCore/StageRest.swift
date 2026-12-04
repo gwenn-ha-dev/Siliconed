@@ -90,8 +90,6 @@ extension Stage {
     public static func planned<T>(measured: ThisMac = .current, _ plan: (_ floor: Int) throws -> (T, Plan)) async throws -> (value: T, plan: Plan, opening: Opening) {
         var opening = Opening()
         opening.start = DispatchTime.now().uptimeNanoseconds
-        // A block let go unclosed is closed first: its footprint is no floor of this stage.
-        opening.waited = await awaitLetGo()
         // Opened ahead (`Ahead`): beside the stage the client said, where B holds them both (`beside`); else after it.
         if let ahead = Self.ahead {
             let t = DispatchTime.now().uptimeNanoseconds
@@ -111,6 +109,8 @@ extension Stage {
                 break
             }
         }
+        // A block let go unclosed is closed first: its footprint is no floor of this stage.
+        opening.waited = await awaitLetGo()
         let now = Memory.floor()
         guard let rest = restLock.withLock({ resting }), now > rest + margin else {
             restLock.withLock { resting = nil }
