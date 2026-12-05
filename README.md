@@ -41,28 +41,28 @@ English · [Français](README.fr.md)
 Siliconed used to carry its own Metal kernels, tuned chip by chip. Since 0.30 it computes on **Core AI**, the runtime Apple ships with macOS 27: Apple writes and tunes the kernels for every chip, the GPU and the Neural Engine alike, and Siliconed keeps what is its own — the models, their memory, their proof.
 
 - **Apple writes the kernels; Siliconed writes the models.** Each model is a few Core AI functions written in Swift and the loop that calls them. No kernel of ours to maintain, no table of chips, nothing to measure before the first render: a new Mac or a new macOS, and Core AI brings what suits it. [The engine](docs/ENGINE.md#core-ai).
-- **The Neural Engine pitches in.** On every model, its share of each block is found while the image renders, step after step, and moves to whichever unit finishes first. The Standard uses it too, its bf16 weights rounded once to f16; with the Neural Engine off, it computes in bf16 on the GPU alone.
+- **The Neural Engine pitches in.** On every model, its share of each block is found while the image renders, step after step, and moves to whichever unit finishes first. The GPU keeps the format this Mac runs fastest, the file's or f16, and the Neural Engine computes its rows beside it in f16; with the Neural Engine off, the GPU alone.
 - **The publishers' files, read as they are.** The publisher's bf16 for the Standard, published int8 for the Compact, at half the disk. An installation is a download; there is nothing to convert, ever.
-- **Compiled ahead, then off it goes.** Core AI compiles a function for its shapes: Siliconed has it done in the background while you write the prompt, so that the first render no longer waits on it, and Core AI's light says when it compiles. Z-Image on a 16 GB M1 Pro: 83 s for the very first render on the Mac, 72 s after that.
+- **Compiled ahead, then off it goes.** Core AI compiles a function for its shapes: Siliconed has it done in the background while you write the prompt, so that the first render no longer waits on it, and Core AI's light says when it compiles. Z-Image on a 16 GB M1 Pro (0.33): 83 s for the very first render on the Mac, 72 s after that.
 - **LoRAs beside the weights, never melted into them**, so their small touches survive the int8 codes.
 
 ## Big models, small Mac
 
-A 12.8-billion-parameter model on a 16 GB Mac sounds like a bad idea. Siliconed never grants itself more than ¾ of the Mac's memory minus 2 GB (adjustable): every render is planned under that limit before a byte is allocated. A model too large for it keeps the weights that fit and reads the others from disk while it computes; what Core AI holds for its functions is read in flight, every millisecond; a large image is decoded in bands; and what truly does not fit is politely refused up front. Since 0.34, 33 billion parameters at 2048² hold under a 24 GB Mac's limit: MiniMax-H3-Image keeps 32 of its DiT's 50 groups and reads the 18 others at every step, never past the limit, nothing swapped (rendered on the Mac mini under a 16 GB limit; not yet timed on a real 24 GB Mac). [How](docs/ENGINE.md#memory-and-the-budget).
+A 12.8-billion-parameter model on a 16 GB Mac sounds like a bad idea. Siliconed never grants itself more than ¾ of the Mac's memory minus 2 GB (adjustable): every render is planned under that limit before a byte is allocated. A model too large for it keeps the weights that fit and reads the others from disk while it computes; what Core AI holds for its functions is read in flight, every millisecond; a large image is decoded in bands; and what truly does not fit is politely refused up front. Since 0.34, 33 billion parameters at 2048² hold under a 24 GB Mac's limit: MiniMax-H3-Image keeps the groups of its DiT the limit holds and reads the others at every step, never past the limit, nothing swapped (rendered on the Mac mini under a 16 GB limit; not yet timed on a real 24 GB Mac). [How](docs/ENGINE.md#memory-and-the-budget).
 
 <p align="center"><img src="docs/images/budget.svg" width="900" alt="A stage under the memory limit: the floor, the arena, the ring fed from the published files, the weights kept, Core AI's share read in flight; a block's rows shared between the Neural Engine and the GPU."></p>
 
-| 1024², 8 steps | Mac mini M5 Pro, 64 GB | M1 Pro, 16 GB · Compact |
+| 1024², 8 steps | Mac mini M5 Pro, 64 GB · 0.35 | M1 Pro, 16 GB · Compact · 0.33 |
 |---|---:|---:|
-| Z-Image Turbo | 23.8 s | 72.0 s |
-| Anima Turbo | 8.6 s | 35.0 s |
-| Krea 2 Turbo | 41.9 s | 118.1 s |
-| MOSS-Image | 22.1 s | 74.0 s |
-| Qwen-Image-2.1 Turbo | 31.2 s | 87.8 s |
+| Z-Image Turbo | 22.8 s | 72.0 s |
+| Anima Turbo | 7.9 s | 35.0 s |
+| Krea 2 Turbo | 46.5 s | 118.1 s |
+| MOSS-Image | 23.4 s | 74.0 s |
+| Qwen-Image-2.1 Turbo | 29.3 s | 87.8 s |
 
 *The Mac mini in Standard, the M1 Pro in Compact under its 10 GB limit; the model loaded, compilation done. Both versions, the first renders and how to take your own: [Numbers](docs/ENGINE.md#numbers).*
 
-The MiniMax pair (beta, Compact only), on the same Mac mini: MiniMax-H3-Image at 2048² in its 6 steps, 38.5 s with the model loaded, and 4096² in about 4 minutes; MiniMax H3, 5 seconds at 1024 × 512 with their sound in its 8 steps, 7 min 39 s.
+The MiniMax pair (beta, Compact only), on the same Mac mini: MiniMax-H3-Image at 2048² in its 6 steps, 35.8 s with the model loaded, and 4096² in about 4 minutes; MiniMax H3, 5 seconds at 1024 × 512 with their sound in its 8 steps, 7 min 39 s (0.34).
 
 ## What it does
 

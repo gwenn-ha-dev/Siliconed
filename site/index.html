@@ -24,7 +24,7 @@
  "operatingSystem":"macOS 27 or later (Apple silicon)","applicationCategory":"MultimediaApplication",
  "description":"Local text-to-image generation, image editing and video with sound on Apple silicon Macs: Krea 2 Turbo, Z-Image Turbo, Qwen-Image-2.1, Anima Turbo, MOSS-Image, MiniMax-H3-Image and MiniMax H3 in Swift on Core AI, read from their published files, each render planned under a fixed memory budget.",
  "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://www.apache.org/licenses/LICENSE-2.0",
- "downloadUrl":"https://github.com/gwenn-ha-dev/Siliconed/releases/download/v0.34/Siliconed-0.34.dmg",
+ "downloadUrl":"https://github.com/gwenn-ha-dev/Siliconed/releases/download/v0.35/Siliconed-0.35.dmg",
  "codeRepository":"https://github.com/gwenn-ha-dev/Siliconed","image":"https://gwenn-ha-dev.github.io/Siliconed/images/window.jpg"}
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -201,7 +201,7 @@
 <body>
 <div class="wrap bar">
   <a class="brand" href="#top"><img src="images/icon.svg" width="40" height="40" alt="">Siliconed</a>
-  <a class="pill" href="https://github.com/gwenn-ha-dev/Siliconed/releases/download/v0.34/Siliconed-0.34.dmg">Download</a>
+  <a class="pill" href="https://github.com/gwenn-ha-dev/Siliconed/releases/download/v0.35/Siliconed-0.35.dmg">Download</a>
 </div>
 
 <header class="wrap hero" id="top">
@@ -215,13 +215,13 @@
       <path d="M 40 830 L 560 830 A 310 310 0 0 0 560 210 A 310 310 0 0 0 250 520"/>
     </g>
   </svg>
-  <p class="eyebrow h-fade">v0.34 · the Rhossili edition · free · open source</p>
+  <p class="eyebrow h-fade">v0.35 · the Rhossili edition · free · open source</p>
     <h1 class="h-fade d1"><span class="grad">Apple wrote the kernels.<br>We brought the models.</span><span class="sub">And a plan that fits them in <em>your</em> Mac's memory.</span></h1>
     <p class="lead h-fade d2">Seven models written as Core AI functions, images and now films with their sound, on their published files, read as they are.
       Core AI computes them on your Mac's GPU and Neural Engine; Siliconed plans every byte under your Mac's memory
       limit and checks every stage against the original code. No Python. No server. No cloud. No excuses.</p>
   <div class="cta h-fade d3">
-    <a class="btn primary" href="https://github.com/gwenn-ha-dev/Siliconed/releases/download/v0.34/Siliconed-0.34.dmg">Download for macOS</a>
+    <a class="btn primary" href="https://github.com/gwenn-ha-dev/Siliconed/releases/download/v0.35/Siliconed-0.35.dmg">Download for macOS</a>
     <a class="btn" href="https://github.com/gwenn-ha-dev/Siliconed">Source on GitHub</a>
   </div>
   <p class="req">Apache 2.0 · macOS 27 or later · Apple silicon · signed and notarized · also <a href="https://huggingface.co/gwenn-ha-dev/Siliconed/resolve/main/Siliconed.dmg?download=true">from Hugging Face</a></p>
@@ -279,7 +279,7 @@
       <tr><td><a href="https://huggingface.co/MiniMaxAI/MiniMax-H3-Image">MiniMax-H3-Image</a></td><td>text-to-image from 2048² to 4K, editing with 1 to 3 images, LoRA; beta, Compact only</td><td>MiniMax-H3-Image Community (commercial under $1M, territorial exclusions)</td></tr>
       <tr><td><a href="https://huggingface.co/MiniMaxAI/MiniMax-H3">MiniMax H3</a></td><td>text-to-video with its sound, from a first or a last frame or both, LoRA; beta, under Wuli's 8-step distillation, Compact only</td><td>MiniMax H3 Community (commercial under $20M, territorial exclusions)</td></tr>
     </table></div>
-    <p class="times">At 1024², 8 steps, seed 42, the model loaded: on a Mac mini M5 Pro with 64 GB, Standard, Krea 2 Turbo 41.9 s, Z-Image Turbo 23.8 s, Qwen-Image-2.1 Turbo 31.2 s, Anima Turbo 8.6 s, MOSS-Image 22.1 s; on a 16 GB M1 Pro, Compact, 118.1 s, 72.0 s, 87.8 s, 35.0 s, 74.0 s. On the same Mac mini, Compact: MiniMax-H3-Image 38.5 s at 2048² in its 6 steps, the model loaded; MiniMax H3 7 min 39 s for 5 seconds at 1024 × 512 with their sound, in its 8. Core AI compiles ahead, in the background. <a href="https://github.com/gwenn-ha-dev/Siliconed/blob/main/docs/ENGINE.md#numbers">All the numbers</a>; yours are welcome, the 8 GB Macs first: <a href="https://github.com/gwenn-ha-dev/Siliconed/issues/new?template=times.yml">one command, one form</a>.</p>
+    <p class="times">At 1024², 8 steps, seed 42, the model loaded: on a Mac mini M5 Pro with 64 GB, Standard, in 0.35, Krea 2 Turbo 46.5 s, Z-Image Turbo 22.8 s, Qwen-Image-2.1 Turbo 29.3 s, Anima Turbo 7.9 s, MOSS-Image 23.4 s; on a 16 GB M1 Pro, Compact, in 0.33, 118.1 s, 72.0 s, 87.8 s, 35.0 s, 74.0 s. On the same Mac mini, Compact: MiniMax-H3-Image 35.8 s at 2048² in its 6 steps, the model loaded; MiniMax H3 7 min 39 s for 5 seconds at 1024 × 512 with their sound, in its 8 (0.34). Core AI compiles ahead, in the background. <a href="https://github.com/gwenn-ha-dev/Siliconed/blob/main/docs/ENGINE.md#numbers">All the numbers</a>; yours are welcome, the 8 GB Macs first: <a href="https://github.com/gwenn-ha-dev/Siliconed/issues/new?template=times.yml">one command, one form</a>.</p>
   </div>
   <div class="split rev" id="moss" style="margin-top:clamp(64px, 9vw, 112px)">
     <div class="text reveal">
@@ -303,26 +303,26 @@
     <div class="text reveal">
       <p class="kicker">Beta · since 0.34</p>
       <h2><span class="grad">MiniMax H3, both of them.</span><br>Big pictures. Then moving ones, with sound.</h2>
-      <p class="punch">33 billion parameters, read by a 32-billion-parameter text encoder: a 2048² image in 38.5 s on a Mac mini M5 Pro.</p>
+      <p class="punch">33 billion parameters, read by a 32-billion-parameter text encoder: a 2048² image in 35.8 s on a Mac mini M5 Pro.</p>
       <p>MiniMax-H3-Image draws nothing under 4 megapixels, by its publisher's design: here it starts at 2048² and goes
         up to 4K, 4096² in about four minutes. Give it one to three pictures and say what to change. It draws best from a
         long description, so a short prompt is written out first by the Prompt Lab, as MiniMax's own service does. The
         publisher's own 6 steps, on Comfy-Org's int8, each stage checked against diffusers.</p>
       <p>MiniMax H3 is the same trunk, turned to film: 5 seconds, 124 frames and their stereo soundtrack from one
-        description, or from a first frame, a last frame, or both. 7 min 39 s at 1024 × 512 on the same Mac mini, written
+        description, or from a first frame, a last frame, or both. 7 min 39 s at 1024 × 512 on the same Mac mini (0.34), written
         as MP4 or ProRes. Its 8 steps are Wuli's distillation, a community recipe: hence the beta.</p>
       <p>Both inside the memory limit, nothing sent anywhere. Compact only. MiniMax-H3-Image Community license
         (commercial under $1M, territorial exclusions) and MiniMax H3 Community (commercial under $20M, territorial
         exclusions), shown in full before installing: read them, they say where the models may be used. No picture of
         either here, on purpose.</p>
     </div>
-    <div class="map reveal" role="img" aria-label="MiniMax-H3-Image and MiniMax H3 on a Mac mini M5 Pro, Compact, in 0.34: a 2048² image in 38.5 s, 4096² in 228.6 s, an edit from one reference at 2048² in 75.7 s, 2048² under a 24 GB Mac's 16 GB limit in 37.7 s, a 5-second film with its sound at 1024 × 512 in 7 min 39 s.">
-      <p class="head">MiniMax · a Mac mini M5 Pro · Compact · 0.34</p>
-      <div class="row"><span>2048² image</span><span class="on">38.5 s</span><span class="gain">6 steps</span></div>
-      <div class="row"><span>4096², the 4K</span><span class="on">228.6 s</span><span class="gain">first</span></div>
-      <div class="row"><span>edit, one reference</span><span class="on">75.7 s</span><span class="gain">2048²</span></div>
-      <div class="row"><span>2048², a 24 GB Mac's limit</span><span class="on">37.7 s</span><span class="gain">16 GB</span></div>
-      <div class="row"><span>5 s film and its sound</span><span class="on">7 min 39 s</span><span class="gain">8 steps</span></div>
+    <div class="map reveal" role="img" aria-label="MiniMax-H3-Image and MiniMax H3 on a Mac mini M5 Pro, Compact, in 0.35: a 2048² image in 35.8 s, 4096² in 231.9 s, 2048² under a 24 GB Mac's 16 GB limit in 36.5 s; in 0.34, an edit from one reference at 2048² in 75.7 s and a 5-second film with its sound at 1024 × 512 in 7 min 39 s.">
+      <p class="head">MiniMax · a Mac mini M5 Pro · Compact · 0.35</p>
+      <div class="row"><span>2048² image</span><span class="on">35.8 s</span><span class="gain">6 steps</span></div>
+      <div class="row"><span>4096², the 4K</span><span class="on">231.9 s</span><span class="gain">first</span></div>
+      <div class="row"><span>edit, one reference · 0.34</span><span class="on">75.7 s</span><span class="gain">2048²</span></div>
+      <div class="row"><span>2048², a 24 GB Mac's limit</span><span class="on">36.5 s</span><span class="gain">16 GB</span></div>
+      <div class="row"><span>5 s film and its sound · 0.34</span><span class="on">7 min 39 s</span><span class="gain">8 steps</span></div>
       <p class="note">2048² with the model loaded, 42.8 s with the load. Under a 16 GB limit, the image model keeps 32 of its DiT's 50 groups and reads the 18 others in turn at every step; not yet timed on a real 24 GB Mac. Nothing swapped.</p>
     </div>
   </div>
@@ -527,7 +527,7 @@
   <div class="wrap">
     <h2 class="reveal"><span class="grad">Your Mac can take it.</span></h2>
     <div class="cta">
-      <a class="btn primary" href="https://github.com/gwenn-ha-dev/Siliconed/releases/download/v0.34/Siliconed-0.34.dmg">Download the .dmg</a>
+      <a class="btn primary" href="https://github.com/gwenn-ha-dev/Siliconed/releases/download/v0.35/Siliconed-0.35.dmg">Download the .dmg</a>
       <a class="btn" href="https://github.com/gwenn-ha-dev/Siliconed#readme">Read the README</a>
       <a class="btn" href="https://github.com/gwenn-ha-dev/Siliconed/blob/main/README.fr.md">En français</a>
     </div>
