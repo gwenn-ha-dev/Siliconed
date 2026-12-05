@@ -76,8 +76,11 @@ extension H3ImageVAEDecoder: LatentDecoder {
         let path: String, latentHeight: Int, latentWidth: Int, budget: Int
     }
 
+    /// The VAE's latent of the DiT's grid `height × width`: what admission, opening and preparation all decode.
+    static func latent(height: Int, width: Int) -> (height: Int, width: Int) { (2 * height, 2 * width) }
+
     package static func admit(path: String, latentHeight: Int, latentWidth: Int, budget: Int) throws -> Admitted {
-        let (h, w) = (2 * latentHeight, 2 * latentWidth)
+        let (h, w) = latent(height: latentHeight, width: latentWidth)
         // Over the floor the DiT gives back, plus what the CPU holds beside the stage: made before its plan.
         try MiniMaxH3ViT.h3Image.admit(path: path, latentHeight: h, latentWidth: w, budget: budget, floor: Stage.restingFloor())
         return Admitted(path: path, latentHeight: h, latentWidth: w, budget: budget)
@@ -87,8 +90,10 @@ extension H3ImageVAEDecoder: LatentDecoder {
         try await open(path: a.path, latentHeight: a.latentHeight, latentWidth: a.latentWidth, budget: a.budget)
     }
 
-    /// The same at every size whose tiles share alike (`MiniMaxH3ViT.prepare`): one batch of tiles.
+    /// The same at every size whose tiles share alike (`MiniMaxH3ViT.prepare`): one batch of tiles, of the latent `admit`
+    /// decodes — prepared on the DiT's grid, half as fine, the render compiled its batch (`h3-image prepared`, 05/12/2026).
     package static func prepare(path: String, latentHeight: Int, latentWidth: Int, budget: Int) throws -> [Preparation] {
-        try MiniMaxH3ViT.h3Image.prepare(path: path, latentHeight: latentHeight, latentWidth: latentWidth, budget: budget)
+        let (h, w) = latent(height: latentHeight, width: latentWidth)
+        return try MiniMaxH3ViT.h3Image.prepare(path: path, latentHeight: h, latentWidth: w, budget: budget)
     }
 }
