@@ -73,6 +73,12 @@ extension Stage {
         /// **What its functions are apart from their shapes, and what each call holds** (`Bands`): a reading of the same
         /// functions at other shapes bounds what these will hold (`estimates(extents:)`); kept beside its reading.
         public var extent: Extent? = nil
+        /// **What its client holds on the CPU while it runs, written from its calls** (the boundaries a stage of bands
+        /// reads back, `BandStage.run(keeping:)`): counted in P, never in Core AI's share — held as it is taken
+        /// (`Stage.hold`). Read as Core AI's, three boundaries a stage of bands read back (0.49 GiB) made its reading
+        /// 0.85 GiB where its calls held 0.35, and a later stage of the same functions planned on it (05/12/2026, the
+        /// M5 Pro).
+        public var host = 0
         public init(_ name: String) { self.name = name }
     }
 
@@ -97,8 +103,9 @@ extension Stage {
         /// (the groups that ride it pass through them) — in bytes, as read from the files' headers. A group kept in
         /// flight adds its own (`Stages.Event.kept`).
         public var weights: Int { sizes.residents + kept.reduce(0) { $0 + sizes.groups[$1]! } + depth * sizes.slot }
-        /// P = floor + arena: what the stage allocates; Core AI's share is read in flight (`signal`, `estimates`).
-        public var p: Int { floor + arena }
+        /// P = floor + arena + what its client holds beside (`Declaration.host`): what the stage allocates; Core AI's
+        /// share is read in flight (`signal`, `estimates`).
+        public var p: Int { floor + arena + declaration.host }
         /// **The same socle on `floor`**: refused (`OverBudget`, by how much it passes B) where P and the margin pass B.
         func on(floor: Int) throws -> Plan {
             let p = Plan(declaration: declaration, kept: kept, depth: depth, heap: heap, apart: apart, floor: floor, budget: budget, sizes: sizes)
@@ -110,7 +117,8 @@ extension Stage {
         }
         /// P's terms, as a sentence.
         public var line: String {
-            "\(declaration.name): P = floor \(Memory.mib(floor)) + arena \(Memory.mib(arena)) = \(Memory.mib(p)) under B = \(Memory.mib(budget))"
+            "\(declaration.name): P = floor \(Memory.mib(floor)) + arena \(Memory.mib(arena))"
+                + (declaration.host > 0 ? " + held by its client \(Memory.mib(declaration.host))" : "") + " = \(Memory.mib(p)) under B = \(Memory.mib(budget))"
                 + (depth == 0 ? ", every group kept" : ", a ring of \(depth)" + (kept.isEmpty ? "" : ", \(kept.count) groups kept from the start"))
         }
     }

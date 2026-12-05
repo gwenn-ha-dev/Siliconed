@@ -96,6 +96,14 @@ import Testing
         #expect(plan.p == finest)
     }
 
+    /// **What its client holds beside** (`Declaration.host`): in P, the arena unchanged.
+    @Test func whatItsClientHoldsIsInP() throws {
+        var d = Self.declaration()
+        d.host = 3 << 20
+        let held = try Self.plan(1 << 30, d), bare = try Self.plan(1 << 30)
+        #expect(held.p == bare.p + 3 << 20 && held.arena == bare.arena)
+    }
+
     /// The weights as surfaces: apart from the heap.
     @Test func weightsOnSurfacesLieApart() throws {
         var d = Self.declaration()
@@ -118,6 +126,50 @@ import Testing
         let lock = NSLock()
         var base = 0, arena: Arena?, start = 0
         var bytes: Int { lock.withLock { base + (arena.map { $0.allocated - start } ?? 0) } }
+    }
+
+    /// **What its client holds is no share of Core AI's** (`Stage.hold`): the footprint grown by what it holds, told
+    /// before, the share at its peak the same.
+    @Test func whatItsClientHoldsIsNoShare() async throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { return }
+        var d = StagePlans.declaration()
+        d.functions = [:]
+        d.host = 64 << 20
+        let plan = try Stage.plan(d, files: [StagePlans.file], budget: 1 << 40, floor: StagePlans.floor, depth: 2)
+        let footprint = Footprint()
+        let stage = try await Stage(device, plan: plan, files: [StagePlans.file], measured: ThisMac()) { footprint.bytes }
+        defer { await stage.close() }
+        let share = 10 << 20
+        footprint.lock.withLock { (footprint.arena, footprint.start, footprint.base) = (stage.arena, stage.arena.allocated, StagePlans.floor + stage.arena.allocated + share) }
+        #expect(stage.observe() == share)
+        stage.hold(64 << 20)
+        footprint.lock.withLock { footprint.base += 64 << 20 }
+        try await Task.sleep(for: .milliseconds(5))
+        #expect(stage.observe() == share)
+    }
+
+    /// **Between two passes the footprint is its client's** (`pause`, `resume`): what grows while paused is no reading;
+    /// a new pass reads again from its own start.
+    @Test func aPausedStageReadsNothingOfItsClient() async throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { return }
+        var d = StagePlans.declaration()
+        d.functions = [:]
+        let plan = try Stage.plan(d, files: [StagePlans.file], budget: 1 << 40, floor: StagePlans.floor, depth: 2)
+        let footprint = Footprint()
+        let stage = try await Stage(device, plan: plan, files: [StagePlans.file], measured: ThisMac()) { footprint.bytes }
+        defer { await stage.close() }
+        footprint.lock.withLock { (footprint.arena, footprint.start, footprint.base) = (stage.arena, stage.arena.allocated, StagePlans.floor + stage.arena.allocated) }
+        stage.resume()
+        footprint.lock.withLock { footprint.base += 10 << 20 }
+        #expect(stage.observe() == 10 << 20)
+        stage.pause()
+        footprint.lock.withLock { footprint.base += 500 << 20 }
+        try await Task.sleep(for: .milliseconds(5))
+        #expect(stage.observe() == 10 << 20, "paused: the client's")
+        footprint.lock.withLock { footprint.base -= 500 << 20 }
+        stage.resume()
+        footprint.lock.withLock { footprint.base += 20 << 20 }
+        #expect(stage.observe() == 30 << 20, "a new pass reads again")
     }
 
     /// Room for `room` groups beside what kept groups leave clear, the cycle run four turns, the signal after the uses in `signals`, a climb

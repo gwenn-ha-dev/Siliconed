@@ -1,5 +1,6 @@
 import CoreAI
 import Foundation
+import Synchronization
 import Metal
 
 /// **A stage: a loop of fixed functions over an arena, planned under B before anything is allocated.**
@@ -56,6 +57,12 @@ public final class Stage: @unchecked Sendable {
     private var keptInFlight = 0
     /// Under `lock`: the stage opened whole (its functions loaded); a stage whose opening threw keeps no reading.
     private var ready = false
+    /// What its client holds so far of what it declared it would (`Declaration.host`, `hold`). Not under `lock`: the
+    /// footprint's watch reads it, and the share reads the watch under `lock`.
+    let hosted = Atomic<Int>(0)
+    /// Under `lock`: **its client between two passes** (`pause`, `resume`): what the footprint holds meanwhile is the
+    /// client's, no reading of the stage's.
+    var paused = false
     /// **The share at its peak, read every millisecond**: a call's working memory is taken and given back within the
     /// call, between two of the stage's readings (20/11: the share read at the uses 1 826 MiB at most, the fuse's
     /// footprint 156 MiB above it under the same arena, at B = 4). Under `lock`, the loads under way (`loading`): what a
@@ -214,7 +221,7 @@ public final class Stage: @unchecked Sendable {
         }
         piece("ring")
         let floor = plan.floor
-        watch = FootprintWatch { [weak arena] in footprint() - floor - (arena?.allocated ?? 0) }
+        watch = FootprintWatch { [weak arena, weak self] in footprint() - floor - (arena?.allocated ?? 0) - (self?.held ?? 0) }
         // Its opener stopped (its client cancelled meanwhile): no function loaded after the one under way, which
         // may be a compilation of minutes the first time.
         let loaded = try await withTaskCancellationHandler { try await loading.value } onCancel: { loading.cancel() }

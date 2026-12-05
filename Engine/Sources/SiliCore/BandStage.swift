@@ -50,10 +50,11 @@ public final class BandStage: @unchecked Sendable {
     }
 
     /// **The candidates of a stage of bands** (`plan` writes the plan of a band's positions), under `budget`, their
-    /// residents read from `files`. A socle that cannot be planned for another reason than B (a tensor the file lacks)
+    /// residents read from `files`; `keeping`: the marks its run will read back (`run(keeping:)`), in P beside the
+    /// arena (`Declaration.host`). A socle that cannot be planned for another reason than B (a tensor the file lacks)
     /// goes up as it is.
     public static func candidates(_ name: String, prefix: String, candidates: [Int], files: [SafeTensors], residents: [Weights.Entry],
-                                  budget: Int, plan: (Int) -> Bands) throws -> Candidates {
+                                  budget: Int, keeping: Set<String> = [], plan: (Int) -> Bands) throws -> Candidates {
         let plans = candidates.map(plan)
         var modules: [String: Aicode.Module] = [:]
         var socles: [Stage.Plan] = [], named: [[Bands.Shaped: String]] = []
@@ -64,6 +65,7 @@ public final class BandStage: @unchecked Sendable {
             d.residents = residents
             d.inFlight = inFlight
             d.extent = try p.extent(prefix, inFlight: inFlight)
+            d.host = p.marks.filter { keeping.contains($0.name) }.reduce(0) { $0 + Self.bytes($1.plane) }
             var assets: [Bands.Shaped: String] = [:]
             for (key, module) in try p.modules() {
                 let asset = Functions.name(module, prefix: prefix)
@@ -183,13 +185,15 @@ public final class BandStage: @unchecked Sendable {
     static let inFlight = 2
 
     /// Every call, in order, `inFlight` on the stream; the marks `keeping` names read back as their calls are done,
-    /// `[C, rows, W]` f32. What the run executed told at its end (`Stages.Work`); under the trace (`Stage.traced`), each
+    /// `[C, rows, W]` f32, each held beside the share as it is taken (`Stage.hold`): those its candidates were planned
+    /// keeping (`candidates`). What the run executed told at its end (`Stages.Work`); under the trace (`Stage.traced`), each
     /// call's start and end, from the ends its waits give (`Stages.Trace.calls`).
     public func run(keeping: Set<String> = []) async throws -> [String: [Float]] { try await run(keeping: keeping, each: nil) }
 
     /// The run, each function called `each` times at most (all, nil): the calls of a reading (`read`).
     private func run(keeping: Set<String>, each: Int?) async throws -> [String: [Float]] {
         var kept: [String: [Float]] = [:], called: [Bands.Shaped: Int] = [:]
+        stage.resume()
         let marks = plan.marks.filter { keeping.contains($0.name) }
         let stream = stage.stream!
         var flight: [Task<UInt64, Never>] = []
@@ -231,7 +235,10 @@ public final class BandStage: @unchecked Sendable {
             }
             // A boundary read back: every call so far done.
             if marks.contains(where: { $0.call == i }) { await Run.finish(stream) }
-            for m in marks where m.call == i { kept[m.name] = values(m.plane) }
+            for m in marks where m.call == i {
+                stage.hold(Self.bytes(m.plane))
+                kept[m.name] = values(m.plane)
+            }
         }
         await Run.finish(stream)
         // The last calls in flight, done with the stream: their ends read, no wait.
@@ -246,13 +253,17 @@ public final class BandStage: @unchecked Sendable {
             for j in calls.indices { (calls[j].start, calls[j].end) = (max(encoded[j], j > 0 ? ends[j - 1] : 0), ends[j]) }
             Stages.tell(.traced(.calls(stage: stage.plan.declaration.name, cycle: nil, Stages.occupancy(calls, start: first, end: max(end, first)))))
         }
-        // Every function called: the reading kept now (a client may hold its stage until its process ends).
-        stage.keep()
+        // Every function called: the reading kept now, and none past it (a client may hold its stage until its process
+        // ends).
+        stage.pause()
         return kept
     }
 
     /// The bytes of the stage's tensor `name`.
     public func pointer(_ name: String) -> UnsafeMutableRawPointer { stage.pointer(name) }
+
+    /// What a plane's values take read back (`values`).
+    static func bytes(_ t: Bands.Plane) -> Int { t.channels * t.rows * t.width * MemoryLayout<Float>.size }
 
     /// **A plane's values**, `[C, rows, W]` f32, its rows' factors multiplied out under the guard.
     public func values(_ t: Bands.Plane) -> [Float] {

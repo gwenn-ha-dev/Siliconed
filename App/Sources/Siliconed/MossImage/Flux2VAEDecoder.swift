@@ -39,7 +39,12 @@ package final class Flux2VAEDecoder: LatentDecoder {
     }
 
     package static func admit(path: String, latentHeight: Int, latentWidth: Int, budget: Int) throws -> FluxVAE.Candidates {
-        let c = try vae.candidates(.decode, path: path, height: latentHeight, width: latentWidth, budget: budget)
+        try admit(path: path, latentHeight: latentHeight, latentWidth: latentWidth, budget: budget, taps: [])
+    }
+
+    /// The same, `taps` the boundaries `pixels(_:taps:)` will hand out (`tapNames`), counted in the stage's P.
+    package static func admit(path: String, latentHeight: Int, latentWidth: Int, budget: Int, taps: Set<String>) throws -> FluxVAE.Candidates {
+        let c = try vae.candidates(.decode, path: path, height: latentHeight, width: latentWidth, budget: budget, keeping: taps)
         try vae.admit(c)
         return c
     }
@@ -55,7 +60,7 @@ package final class Flux2VAEDecoder: LatentDecoder {
     /// first two ×2's outputs. The oracle's `post_quant_conv_out` and `decoder_conv_in` lie inside the trunk's function.
     package static let tapNames = ["decoder_mid", "decoder_up0", "decoder_up1"]
 
-    /// The same, with the boundaries `taps` names (`tapNames`), each `[C, H, W]` f32.
+    /// The same, with the boundaries `taps` names (`tapNames`), each `[C, H, W]` f32: those it was admitted with (`admit`).
     package func pixels(_ latent: [Float], taps: Set<String>) async throws -> (pixels: [Float], taps: [String: [Float]]) {
         let (pixels, kept) = try await pass.decode(latent, keeping: taps)
         return (pixels, kept)
