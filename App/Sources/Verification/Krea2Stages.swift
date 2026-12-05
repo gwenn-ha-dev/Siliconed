@@ -362,15 +362,18 @@ enum Krea2Stages {
         model: model, name: "render",
         proves: "the app's render (Engine.render: tokenizer, encoder, 8 Euler steps, decoder) from the reference prompt and seed: the reference's final picture",
         sizes: ["1024"], options: ["--variant", "--png"],
-        oracle: "tools/oracle/krea2.py trajectory --size {size}; vae --size {size}", weights: ["text encoder", "DiT", "VAE"],
-        rule: "the same picture: PSNR past 25 dB against diffusers in fp32 (a bound written before the run, Z-Image's); with --variant compact, a finite picture, its PSNR said and not judged: the Compact is judged at the DiT"
+        oracle: "tools/oracle/krea2.py trajectory --size {size}; vae --size {size}; render-bf16 --size {size}", weights: ["text encoder", "DiT", "VAE"],
+        rule: "the same picture: PSNR against diffusers in fp32 no more than 3 dB under diffusers' own bf16 render's (a free 8-step loop in bf16 is as far from the fp32 picture as it is); with --variant compact, a finite picture, its PSNR said and not judged: the Compact is judged at the DiT"
     ) { invocation in
         let compact = try invocation.compact()
         let report = Report(title: "\(model) render\(compact ? " compact" : "") \(invocation.size)")
         let image = try invocation.goldens.open("krea2/goldens-krea2-vae-\(invocation.size).safetensors")
+        // The bf16 render is the Standard's bar; a Compact's render has none.
+        let half = compact ? nil : try invocation.goldens.half("krea2/witness-bf16-krea2-render-\(invocation.size).safetensors",
+                                                               script: "tools/oracle/krea2.py render-bf16 --size \(invocation.size)")
         guard let prompt = try invocation.goldens.manifest("krea2/goldens-krea2-text")["prompt"] as? String,
               let seed = (try invocation.goldens.manifest("krea2/goldens-krea2-trajectory-\(invocation.size)"))["seed"] as? NSNumber,
-              let expected = image.float32("image") else {
+              let expected = image.float32("image"), compact || half?.float32("image") != nil else {
             throw Skip("\(image.path): the prompt, seed or image is missing")
         }
         let path = try invocation.ditMap(ditMap, compactMap, compact: compact)
@@ -381,7 +384,7 @@ enum Krea2Stages {
         let render = try await Engine().render(Request(prompt, width: invocation.width, height: invocation.height,
                                                  seed: seed.uint64Value, steps: 8), model: model)
         try report.rendered(render, since: started, invocation)
-        report.judgePicture(render.image.pixels, expected, compact: compact)
+        report.judgePicture(render.image.pixels, expected, compact: compact, half: half?.float32("image").map(Array.init))
         return report
     }
 }
