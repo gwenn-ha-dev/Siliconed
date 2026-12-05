@@ -1,5 +1,6 @@
 import CoreAI
 import Foundation
+import Synchronization
 
 /// **What a stage's functions hold, read in flight and kept on this Mac**: their key and extent, the share read, the
 /// climb (`rekey`), the reader's keeping and the loop's signal, the fuse's mark, the estimates and the form chosen.
@@ -63,19 +64,48 @@ extension Stage {
     /// arena).
     @discardableResult
     func read(allocated: Int? = nil) -> (largest: Int, footprint: Int, share: Int) {
-        let now = footprint(), held = allocated ?? arena?.allocated ?? 0, share = now - plan.floor - held
+        let now = footprint(), held = (allocated ?? arena?.allocated ?? 0) + self.held, share = now - plan.floor - held
         let largest = lock.withLock { () -> Int in
             // The watch's peak read under the lock: a `rekey` resets it there, and no peak of the functions before it
             // reaches the new key's reading.
             let peak = max(share, watch?.peak ?? share)
             // Frozen (`beside`): the footprint holds another stage's, nothing of it is this one's reading.
-            if loads == 0 && !frozen {
+            if loads == 0 && !frozen && !paused {
                 largest = max(largest, peak)
                 keyed = max(keyed, peak)
             }
             return max(largest, share)
         }
         return (largest, now, share)
+    }
+
+    /// **What its client holds beside, on the CPU, taken before it is written** (`Declaration.host`): out of the share
+    /// from then on — told before, the footprint's watch reads it short a moment rather than as Core AI's. Never more
+    /// than declared: P counted that much.
+    public func hold(_ bytes: Int) {
+        let now = hosted.add(bytes, ordering: .relaxed).newValue
+        precondition(now <= plan.declaration.host, "\(plan.declaration.name): \(now) bytes held beside, \(plan.declaration.host) declared")
+    }
+
+    /// What its client holds beside so far (`hold`).
+    var held: Int { hosted.load(ordering: .relaxed) }
+
+    /// **A pass done, every call of it done**: its reading kept (`keep`), and none taken until the next pass
+    /// (`resume`) — a stage of bands its client holds open past its pass, the footprint's peak meanwhile is the
+    /// client's. Read on until the stage was let go, a stage of bands' reading took the 0.49 GiB its client read in
+    /// after the pass: 0.95 GB kept where the pass held 0.45 (05/12/2026, the M5 Pro).
+    public func pause() {
+        keep()
+        lock.withLock { paused = true }
+    }
+
+    /// **A pass begins**: read again from now (the watch's peak reset), nothing held beside yet (`hold`).
+    public func resume() {
+        lock.withLock {
+            watch?.reset()
+            paused = false
+        }
+        hosted.store(0, ordering: .relaxed)
     }
 
     /// **Core AI's share at its peak under the functions loaded now** (since the last `rekey`): what a client scales

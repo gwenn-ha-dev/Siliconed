@@ -172,11 +172,12 @@ extension FluxVAE {
         let bands: BandStage.Candidates
     }
 
+    /// `keeping`: the boundaries the pass will hand out (`FluxVAEPass.decode(_:keeping:)`), counted in its P.
     package func candidates(_ direction: FluxVAEPlan.Direction, path: String, height: Int, width: Int, budget: Int,
-                            positions: Int? = nil) throws -> Candidates {
+                            positions: Int? = nil, keeping: Set<String> = []) throws -> Candidates {
         let s = try staged(direction, path: path, height: height, width: width, candidates: positions.map { [$0] } ?? Self.candidates)
         return Candidates(staged: s, bands: try BandStage.candidates(s.name, prefix: s.prefix, candidates: s.candidates, files: [s.file],
-                                                                     residents: s.residents, budget: budget, plan: s.bands))
+                                                                     residents: s.residents, budget: budget, keeping: keeping, plan: s.bands))
     }
 
     /// **What `open` opens and `admit` judges, written once**: the stage's name, its plans among `candidates`, its
