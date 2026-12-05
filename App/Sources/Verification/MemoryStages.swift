@@ -65,7 +65,9 @@ enum MemoryStages {
             }
             let watch = StageWatch()
             let ledger = lettingGo()
-            defer { ledger.cancel() }
+            // Each stage's opening said piece by piece: the stage it waited beside or for, the wait for the footprint.
+            Stages.tracing = true
+            defer { ledger.cancel(); Stages.tracing = false }
             let render: Engine.Render
             do { render = try await Engine().render(request, model: model) } catch { watch.stop(); throw error }
             watch.stop()
@@ -117,7 +119,8 @@ enum MemoryStages {
 
     /// **What the process holds as each stage opens and closes, and as a closed stage's memory leaves**: the footprint,
     /// the graphics ledger within it, the arenas alive, the heaps of arenas let go that something still holds — where a
-    /// stage's floor holds what the stages before it left (a reading short by what leaves while it runs).
+    /// stage's floor holds what the stages before it left (a reading short by what leaves while it runs); each opening's
+    /// pieces (`Stages.tracing`): the stage it went beside or waited for, its wait for the footprint.
     static func lettingGo() -> Stages.Observation {
         let start = DispatchTime.now().uptimeNanoseconds
         @Sendable func line(_ what: String) {
@@ -129,6 +132,8 @@ enum MemoryStages {
             switch event {
             case .opened(let plan):
                 line("opened \(plan.declaration.name)")
+            case .traced(.opening(let stage, _, let pieces)):
+                print("        \(stage) opened through " + pieces.map { String(format: "%@ %.3f s", $0.name, $0.seconds) }.joined(separator: ", "))
             case .closed(let plan, _, _):
                 line("closed \(plan.declaration.name)")
                 for wait in [0.5, 2.0, 5.0] {
