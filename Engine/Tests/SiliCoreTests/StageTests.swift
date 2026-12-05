@@ -394,6 +394,28 @@ import Testing
         #expect(ThisMac.current.reading(Stage.key(d)) == 10 << 20)
     }
 
+    /// **A stage planned on what trails hands on the rest it was planned against** (`Stage.Opening.rested`), not its
+    /// footprint at its opening, which holds what trails: the next stage, never read, would find the process back where
+    /// it is not, wait for nothing, and take its first reading on a floor that what trails leaves while it runs.
+    @Test func aStageOnWhatTrailsHandsOnTheRestItWasPlannedAgainst() async throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { return }
+        var d = StagePlans.declaration("rest handed on")
+        d.functions = [:]
+        let socle = try Stage.socle(d, files: [StagePlans.file], budget: 1 << 40)
+        let read = ThisMac.written([Stage.key(d): 10 << 20])
+        // What the stage before let go still trails: the rest it handed on lies well under the footprint now.
+        let inherited = Memory.footprint() - (512 << 20)
+        Stage.rested(on: inherited)
+        let p = try await Stage.planned(measured: read) { floor in ((), try socle.on(floor: floor)) }
+        #expect(p.opening.trailing)
+        #expect(p.opening.rested == inherited)
+        let stage = try await Stage(device, plan: p.plan, files: [StagePlans.file], measured: read, opening: p.opening)
+        #expect(stage.rest == inherited)
+        await stage.close()
+        // No rest left past the footprint now for the tests after this one.
+        Stage.rested(on: Memory.footprint())
+    }
+
     /// **A block let go unclosed is closed before the next plan reads its floor** (`Stage.close(letGo:)`, `Block.deinit`):
     /// the plan waits for the close under way, so the floor it reads holds nothing of the block let go.
     @Test func aPlanWaitsForTheCloseOfABlockLetGo() async throws {

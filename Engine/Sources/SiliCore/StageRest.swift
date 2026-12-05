@@ -83,6 +83,10 @@ extension Stage {
         /// **The path `planned` took to its plan, said by the trace**: no rest kept, the footprint back within the margin
         /// of the rest, planned on what trails, or the wait — with the footprint and the rest it judged.
         public var path: String?
+        /// **Planned on what trails, the rest it was judged against** (`planned`): where the process comes back to once
+        /// what trails has left, which the stage hands on at its close (`Stage.rest`) — not its footprint at its opening,
+        /// which holds what trails.
+        public var rested: Int?
         public init() {}
     }
 
@@ -128,6 +132,7 @@ extension Stage {
         }
         if let a = try? plan(now), let b = try? plan(rest), !waits(now: a.1, rested: b.1, measured: measured) {
             opening.trailing = true
+            opening.rested = rest
             opening.path = path("on what trails", rest: rest)
             return (a.0, a.1, opening)
         }

@@ -85,7 +85,11 @@ public final class Stage: @unchecked Sendable {
     /// The footprint before the stage allocated (as its `footprint` reads it: a test's own).
     public let before: Int
     /// The process's before the stage allocated: where it comes back to once the stage is let go (`rested`) — opened
-    /// beside another, where the process came back to before that one.
+    /// beside another, where the process came back to before that one; planned on what trails, the rest it was judged
+    /// against (`Opening.rested`). Its own footprint there, what trails in it, made the next stage find the process
+    /// back and wait for nothing: never read, it took its first reading on a floor what trailed left while it ran
+    /// (05/12/2026, the M5 Pro: a stage of bands opened on 1.34 GiB under a rest of 4.08 GiB the block before it handed
+    /// on, a reading of 0 kept).
     let rest: Int
     /// Under `lock`: **beside another stage** (`beside`): the stage that runs while another opens beside it, and the one
     /// opened beside it until the first is closed, read nothing and decide nothing in flight; `frozenShare`, the share
@@ -125,7 +129,7 @@ public final class Stage: @unchecked Sendable {
         readingExtent = plan.declaration.extent
         reserve = measured.reserve(key)
         before = footprint()
-        rest = min(Memory.footprint(), opening.beside?.running.stage?.rest ?? .max)
+        rest = min(Memory.footprint(), opening.beside?.running.stage?.rest ?? .max, opening.rested ?? .max)
         frozen = opening.beside != nil
         loads = 1
         defer { lock.withLock { loads -= 1 } }

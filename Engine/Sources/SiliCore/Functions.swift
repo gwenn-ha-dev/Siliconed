@@ -156,8 +156,8 @@ public enum Functions {
     /// A function Core AI's cache holds is not called: its first call was made when it was specialized. Metal's cache
     /// emptied under a full one of Core AI (the system's purge when the disk runs short, a cleaner) is then paid once,
     /// by the first run of the stages, which fills it again for every process after — 8.5 s on the mini (`firstCall`).
-    /// Calling on every hit would load and call each GPU function at the first render of each key in each process of the
-    /// engine, on every launch, for a case that costs one render (decided 05/12/2026).
+    /// Calling on every hit would load and call each GPU function at the first run of each key in each process of the
+    /// engine, on every launch, for a case that costs one run (decided 05/12/2026).
     public static func specialize(_ s: Specialization) async throws {
         let options = options(s.unit)
         if (try? AIModelCache.default.model(for: s.asset, options: options)) != nil { return }
