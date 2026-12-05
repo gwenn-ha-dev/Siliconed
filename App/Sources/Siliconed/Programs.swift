@@ -389,9 +389,12 @@ package enum CoreAI {
     /// **The compilations erased, in the engine's process, between two pieces of work** (`WorkerCall.erase`), nothing
     /// loaded: every asset (`Functions.erase`) and what Core AI specialized of them for each of the app's processes, by
     /// their folders — the app's alone, never another's. Every model's next render writes and specializes again what it
-    /// needs. What it freed, in bytes.
+    /// needs, and the preparations' mark goes with them (`markPrepared`): every model is prepared again in the background
+    /// from the next launch, the update's erasure and the user's alike. What it freed, in bytes.
     package static func erase(_ folder: URL = functions, under root: URL = Functions.caches) -> Int {
-        Functions.erase(folder) + Functions.eraseSpecializations(of: specializing, under: root)
+        let freed = Functions.erase(folder) + Functions.eraseSpecializations(of: specializing, under: root)
+        try? FileManager.default.removeItem(at: mark(folder, "prepared-for"))
+        return freed
     }
 
     /// **Whether the compilations are another installation's**: `installed` (the app's version and build) is not the one

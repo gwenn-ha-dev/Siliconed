@@ -162,6 +162,24 @@ final class CompilationsTests: XCTestCase {
         XCTAssertEqual(CoreAI.unprepared(models, folder: functions), ids, "another app or macOS")
     }
 
+    /// **An erasure takes the preparation's mark with the compilations**: every model is to be prepared again, the
+    /// compilations' own mark kept.
+    func testAnErasureLeavesEveryModelToPrepare() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("erased-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        let functions = root.appendingPathComponent("Siliconed/functions")
+        let ids = ["z-image", "anima"], models = ids.map { ($0, "bf16/bf16/bf16") }
+        CoreAI.markCompiled(for: "1.0 (1)", folder: functions)
+        for id in ids { CoreAI.markPrepared(id, version: "bf16/bf16/bf16", folder: functions) }
+        XCTAssertEqual(CoreAI.unprepared(models, folder: functions), [])
+        try fm.createDirectory(at: functions.appendingPathComponent("a-00.aimodel"), withIntermediateDirectories: true)
+        try Data(count: 5000).write(to: functions.appendingPathComponent("a-00.aimodel/main.hash"))
+        XCTAssertGreaterThanOrEqual(CoreAI.erase(functions, under: root), 5000)
+        XCTAssertEqual(CoreAI.unprepared(models, folder: functions), ids)
+        XCTAssertFalse(CoreAI.due(installed: "1.0 (1)", folder: functions), "the compilations' mark stays")
+    }
+
     /// The mark names the engine's binary too: its UUID read from the Mach-O, this test's own process standing for it
     /// (universal or not); a file that is no binary has none.
     func testTheMarkReadsABinarysUUID() throws {
