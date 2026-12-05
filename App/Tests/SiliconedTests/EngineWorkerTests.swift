@@ -136,25 +136,25 @@ final class EngineWorkerTests: XCTestCase {
             }
         }
         var q = queue()
-        q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", width: 64, height: 64)], background: false)
-        q.plan([.init(pieces: ["text", "dit", "decoder"], key: "b", model: "m", width: 128, height: 128)], background: true)
+        q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", version: "v", width: 64, height: 64)], background: false)
+        q.plan([.init(pieces: ["text", "dit", "decoder"], key: "b", model: "m", version: "v", width: 128, height: 128)], background: true)
         run(&q, gives: ["dit": ["dit-int8", "dit-f16"]])
         XCTAssertTrue(q.isReady("a"))
         XCTAssertTrue(q.isReady("b"))
 
         q = queue()
-        q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", width: 64, height: 64)], background: false)
+        q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", version: "v", width: 64, height: 64)], background: false)
         run(&q, failing: ["text"])
         XCTAssertFalse(q.isReady("a"))
-        q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", width: 64, height: 64)], background: false)
+        q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", version: "v", width: 64, height: 64)], background: false)
         run(&q)
         XCTAssertTrue(q.isReady("a"), "planned again, it runs whole")
 
         // The prompt changed while the first piece of the first ran.
         q = queue()
-        q.plan([.init(pieces: ["text", "dit", "decoder"], key: "a", model: "m", width: 64, height: 64)], background: false)
+        q.plan([.init(pieces: ["text", "dit", "decoder"], key: "a", model: "m", version: "v", width: 64, height: 64)], background: false)
         var (first, _, form) = try XCTUnwrap(q.take())
-        q.plan([.init(pieces: ["text 2", "dit"], key: "c", model: "m", width: 64, height: 64)], background: false)
+        q.plan([.init(pieces: ["text 2", "dit"], key: "c", model: "m", version: "v", width: 64, height: 64)], background: false)
         q.ended(first, form: form, more: [], failed: false)
         run(&q)
         XCTAssertFalse(q.isReady("a"))
@@ -162,13 +162,13 @@ final class EngineWorkerTests: XCTestCase {
 
         // An erasure while a key ran: its pieces before are gone.
         q = queue()
-        q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", width: 64, height: 64)], background: true)
+        q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", version: "v", width: 64, height: 64)], background: true)
         (first, _, form) = try XCTUnwrap(q.take())
         q.ended(first, form: form, more: [], failed: false)
         q.erase()
         run(&q)
         XCTAssertFalse(q.isReady("a"))
-        q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", width: 64, height: 64)], background: true)
+        q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", version: "v", width: 64, height: 64)], background: true)
         run(&q)
         XCTAssertTrue(q.isReady("a"))
         q.erase()
@@ -177,8 +177,8 @@ final class EngineWorkerTests: XCTestCase {
         // The form's renders, its own then its workaround's: queued in that order, each ready once its own pieces ran;
         // the form's next preparation drops both.
         q = queue()
-        q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", width: 64, height: 64),
-                .init(pieces: ["text w", "dit w"], key: "w", model: "m", width: 64, height: 64)], background: false)
+        q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", version: "v", width: 64, height: 64),
+                .init(pieces: ["text w", "dit w"], key: "w", model: "m", version: "v", width: 64, height: 64)], background: false)
         var order: [String] = []
         for _ in 0..<2 {
             let (next, _, form) = try XCTUnwrap(q.take())
@@ -188,7 +188,7 @@ final class EngineWorkerTests: XCTestCase {
         XCTAssertEqual(order, ["text", "dit"])
         XCTAssertTrue(q.isReady("a"))
         XCTAssertFalse(q.isReady("w"))
-        q.plan([.init(pieces: ["text 2"], key: "b", model: "m", width: 64, height: 64)], background: false)
+        q.plan([.init(pieces: ["text 2"], key: "b", model: "m", version: "v", width: 64, height: 64)], background: false)
         run(&q)
         XCTAssertFalse(q.isReady("w"), "dropped by the form's next preparation")
         XCTAssertTrue(q.isReady("b"))
@@ -207,8 +207,8 @@ final class EngineWorkerTests: XCTestCase {
             return said
         }
         func plan(_ q: inout Queue) {
-            q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", width: 64, height: 64),
-                    .init(pieces: ["text n", "dit n"], key: "b", model: "n", width: 64, height: 64)], background: true)
+            q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", version: "v", width: 64, height: 64),
+                    .init(pieces: ["text n", "dit n"], key: "b", model: "n", version: "v", width: 64, height: 64)], background: true)
         }
         var q = Queue(ordered: { $0 })
         plan(&q)
@@ -219,7 +219,7 @@ final class EngineWorkerTests: XCTestCase {
         XCTAssertEqual(run(&q, erase: "text"), [], "an erasure while m's first piece ran: every piece queued before it prepares nothing")
         plan(&q)
         XCTAssertEqual(run(&q), ["m", "n"], "planned again, both whole")
-        q.plan([.init(pieces: ["text"], key: "a", model: "m", width: 64, height: 64)], background: false)
+        q.plan([.init(pieces: ["text"], key: "a", model: "m", version: "v", width: 64, height: 64)], background: false)
         XCTAssertEqual(run(&q), [], "the form's preparation says no model")
     }
 
@@ -263,6 +263,8 @@ final class EngineWorkerTests: XCTestCase {
             guard case .preparing(let c) = back else { return XCTFail("\(back)") }
             XCTAssertEqual(c, told)
         }
+        let prepared = try WireJSON.decode(WorkerReply.self, from: WireJSON.encode(WorkerReply.prepared(model: "anima", version: "int8/bf16/bf16")))
+        guard case let .prepared(model, version) = prepared, model == "anima", version == "int8/bf16/bf16" else { return XCTFail("\(prepared)") }
     }
 
     func testEveryEventComesBackAsItLeft() throws {

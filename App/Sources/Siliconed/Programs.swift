@@ -411,24 +411,30 @@ package enum CoreAI {
     /// under macOS's build (`coreai-cache/<build>`), so an update of either compiles every function again.
     package static var preparedFor: String { "\(thisApp) · \(ProcessInfo.processInfo.operatingSystemVersionString)" }
 
-    /// **Which of `models` are to be prepared** (`AppState.prepareAtLaunch`): every one when this app or this macOS is
-    /// not the one the mark names, else those whose preparation in the background never ended under it (`markPrepared`):
-    /// an app quit during a preparation takes it up at its next launch, where it marked at the sending left the other
-    /// models to their renders until the next update (03/12/2026, the mini's full pass: three families' first renders
-    /// 7 to 30 % over their bar).
-    package static func unprepared(_ models: [String], folder: URL = functions) -> [String] {
-        let done = prepared(folder)
-        return models.filter { !done.contains($0) }
+    /// **Which of `models` are to be prepared** (`AppState.prepareAtLaunch`), each with the version installed
+    /// (`WeightFormats.version`): every one when this app or this macOS is not the one the mark names, else those whose
+    /// preparation in the background never ended under it in that version (`markPrepared`): an app quit during a
+    /// preparation takes it up at its next launch, where it marked at the sending left the other models to their renders
+    /// until the next update (03/12/2026, the mini's full pass: three families' first renders 7 to 30 % over their bar);
+    /// a model marked by its name alone was never prepared again in another version (04/12/2026, the same pass: one
+    /// family of six prepared in the version rendered).
+    package static func unprepared(_ models: [(id: String, version: String)], folder: URL = functions) -> [String] {
+        let done = Set(prepared(folder))
+        return models.filter { !done.contains(entry($0.id, $0.version)) }.map(\.id)
     }
 
-    /// **`model`'s preparation in the background ended for `preparedFor`** (`WorkerReply.prepared`): the mark names this
-    /// app on this macOS on its first line, then the models done, one a line.
-    package static func markPrepared(_ model: String, folder: URL = functions) {
-        let done = prepared(folder)
-        guard !done.contains(model) else { return }
+    /// **`model`'s preparation in the background ended for `preparedFor`** in `version` (`WorkerReply.prepared`): the
+    /// mark names this app on this macOS on its first line, then the models done, one a line with its version — a model
+    /// once, in the version it was last prepared in.
+    package static func markPrepared(_ model: String, version: String, folder: URL = functions) {
+        let done = prepared(folder), line = entry(model, version)
+        guard !done.contains(line) else { return }
         try? FileManager.default.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? ([preparedFor] + done + [model]).joined(separator: "\n").write(to: mark(folder, "prepared-for"), atomically: true, encoding: .utf8)
+        let kept = done.filter { !$0.hasPrefix(model + " ") }
+        try? ([preparedFor] + kept + [line]).joined(separator: "\n").write(to: mark(folder, "prepared-for"), atomically: true, encoding: .utf8)
     }
+
+    private static func entry(_ model: String, _ version: String) -> String { "\(model) \(version)" }
 
     /// The models the mark says done, none when it names another app or macOS.
     private static func prepared(_ folder: URL) -> [String] {

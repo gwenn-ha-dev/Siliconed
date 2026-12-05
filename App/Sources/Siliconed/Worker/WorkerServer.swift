@@ -140,7 +140,8 @@ private final class Server: @unchecked Sendable {
                 let request = try order.request(blobs)
                 let model = try Model.named(order.model, in: order.library.library)
                 let planned = try await Engine().prepare(request, model: model)
-                keys.append(.init(pieces: planned, key: order.preparationKey(model.formats), model: order.model, width: order.width, height: order.height))
+                keys.append(.init(pieces: planned, key: order.preparationKey(model.formats), model: order.model, version: model.formats.version,
+                                  width: order.width, height: order.height))
             } catch {
                 failure = failure ?? WorkerFailure(error)
             }
@@ -184,7 +185,7 @@ private final class Server: @unchecked Sendable {
         }
         observation.cancel()
         let whole = lock.withLock { preparations.ended(next, form: form, more: more, failed: failure) }
-        if whole { out.send(WorkerReply.prepared(model: next.model)) }
+        if whole { out.send(WorkerReply.prepared(model: next.model, version: next.version)) }
         specializeNext()
     }
 

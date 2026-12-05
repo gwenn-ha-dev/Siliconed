@@ -9,7 +9,7 @@ import Foundation
 //     app → worker   render(id, order) · write(id, order) · prepare(id, order, background) · erase(id) · cancel(id)
 //                    the images: blobs, before their call
 //     worker → app   event(id, …) · written(id, …) · erased(id, bytes) · finished(id) · failed(id, error)
-//                    preparing(what it compiles, or nil) · prepared(model), outside any call
+//                    preparing(what it compiles, or nil) · prepared(model, version), outside any call
 //                    an image or a preview: a blob, before its event (a video's movie in its image's blob, after it)
 //
 // **One piece of work at a time**: the worker runs its calls in their order, a call waiting for the one before it. A
@@ -61,8 +61,8 @@ package enum WorkerReply: Codable, Sendable {
     /// is told as a compilation.
     case preparing(WorkerPreparation?)
     /// **The last piece of a model's preparation in the background done**, outside any call: none of its pieces is left
-    /// to run, those that failed compiled by its render (`CoreAI.markPrepared`).
-    case prepared(model: String)
+    /// to run, those that failed compiled by its render (`CoreAI.markPrepared`); `version`, the one prepared.
+    case prepared(model: String, version: String)
 }
 
 /// **What a preparation compiles now** (`WorkerCall.prepare`): the model and the size its specializations are for, the

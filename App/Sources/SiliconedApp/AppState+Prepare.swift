@@ -52,8 +52,11 @@ extension AppState {
         EngineWorker.shared.preparing = { what in
             DispatchQueue.main.async { MainActor.assumeIsolated { MainWindow.shared.local.preparationTold(what) } }
         }
-        EngineWorker.shared.prepared = { model in DispatchQueue.main.async { CoreAI.markPrepared(model) } }
-        if libraryReachable { prepareInBackground(CoreAI.unprepared(cards.map(\.id).filter(readySet.contains))) }
+        EngineWorker.shared.prepared = { model, version in DispatchQueue.main.async { CoreAI.markPrepared(model, version: version) } }
+        if libraryReachable {
+            let installed = cards.filter { readySet.contains($0.id) }.map { ($0.id, WeightFormats.read(card: $0, in: library).version) }
+            prepareInBackground(CoreAI.unprepared(installed))
+        }
         watchPreparation()
         keyChanged()
     }

@@ -9,7 +9,7 @@ package struct PreparationQueue<Piece> {
     /// erasures before it was queued.
     package struct Queued {
         package let piece: Piece
-        package let model: String
+        package let model, version: String
         package let width, height, at, of: Int
         package let key: String
         let erasures: Int
@@ -29,10 +29,10 @@ package struct PreparationQueue<Piece> {
     package struct Planned {
         package let pieces: [Piece]
         package let key: String
-        package let model: String
+        package let model, version: String
         package let width, height: Int
-        package init(pieces: [Piece], key: String, model: String, width: Int, height: Int) {
-            (self.pieces, self.key, self.model, self.width, self.height) = (pieces, key, model, width, height)
+        package init(pieces: [Piece], key: String, model: String, version: String, width: Int, height: Int) {
+            (self.pieces, self.key, self.model, self.version, self.width, self.height) = (pieces, key, model, version, width, height)
         }
     }
 
@@ -40,7 +40,8 @@ package struct PreparationQueue<Piece> {
     package mutating func plan(_ keys: [Planned], background later: Bool) {
         let all = keys.flatMap { k in
             k.pieces.enumerated().map {
-                Queued(piece: $1, model: k.model, width: k.width, height: k.height, at: $0 + 1, of: k.pieces.count, key: k.key, erasures: erasures)
+                Queued(piece: $1, model: k.model, version: k.version, width: k.width, height: k.height, at: $0 + 1, of: k.pieces.count, key: k.key,
+                       erasures: erasures)
             }
         }
         for k in keys { failed.remove(k.key) }
@@ -72,7 +73,7 @@ package struct PreparationQueue<Piece> {
                 let same = queue.prefix { $0.key == done.key && $0.of == done.of }
                 let pieces = ordered(more + same.map(\.piece)), of = done.of + more.count
                 return pieces.enumerated().map {
-                    Queued(piece: $1, model: done.model, width: done.width, height: done.height, at: done.at + 1 + $0, of: of,
+                    Queued(piece: $1, model: done.model, version: done.version, width: done.width, height: done.height, at: done.at + 1 + $0, of: of,
                            key: done.key, erasures: done.erasures)
                 } + queue.dropFirst(same.count)
             }
