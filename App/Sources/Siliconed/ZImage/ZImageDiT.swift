@@ -143,6 +143,8 @@ package struct ZImageDiT {
 
     /// The product whose element says the Compact (`Arithmetic.codes`): I8 there, the map's products are int8 codes.
     static let codesMarker = "layers.0.attention.qkv.weight"
+    /// The DiT's main blocks, its file's (`MapWeights.depth`: 30 in the published model, more in a deeper fine-tune).
+    static func layers(_ file: SafeTensors) -> Int { MapWeights.depth(file, stack: "layers", tensor: "attention.qkv.weight") }
 
     // MARK: - The CPU's tables
 

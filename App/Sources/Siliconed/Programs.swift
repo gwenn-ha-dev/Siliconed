@@ -39,6 +39,15 @@ package final class MapWeights {
         guard let prefix = checkpointPrefix(of: try SafeTensors(path), marker: marker) else { throw EngineError.corruptMap(file: path) }
         return try SafeTensors(path, under: prefix)
     }
+
+    /// **A DiT's depth, its file's**: its numbered stack `stack.0`, `stack.1`… read up to the first
+    /// block without `tensor`. A fine-tune may be deeper than its family's published model — Fn-Moment Anima V5 has 40
+    /// blocks where Anima has 28 —: its blocks are the same functions at the same width, only their count is its own.
+    package static func depth(_ file: SafeTensors, stack: String, tensor: String) -> Int {
+        var n = 0
+        while file.tensors["\(stack).\(n).\(tensor)"] != nil { n += 1 }
+        return n
+    }
     /// The prefixes a key is also looked up under, or without (none: the file is read as it is).
     private let prefixes: [String]
 

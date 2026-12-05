@@ -7,7 +7,7 @@ import SiliCore
 /// block (`Block`: its stage under memmax, its calls bound and put ahead, the ANE's share), the loop in Swift.
 ///
 ///     once a prompt     the fused text's rows (`Krea2Fusion`), set aside in `saved`, the steps' values
-///     an evaluation     timestep · embed · the text put back · blocks ×28 on the sequence · final
+///     an evaluation     timestep · embed · the text put back · blocks ×28 (the file's depth) on the sequence · final
 ///
 /// **The rows**: `[image | text | the text's palier]`, every row a key at batch 1. The reference orders them text first;
 /// the attention reads its keys in any order and every other op is a row's, so only the RoPE tables (a row's position)
@@ -48,13 +48,17 @@ final class Krea2Session {
         static func palier(_ text: Int) -> Int { max(512, (text + 511) / 512 * 512) }
     }
 
-    static let d = Krea2Block.d, hd = Krea2Block.hd, kvd = Krea2Block.kvHeads * Krea2Block.hd, layers = 28
-    /// The blocks' groups; a block's weights are `<group>.attn.wq.weight`…
-    static let blocks = (0..<layers).map { "blocks.\($0)" }
+    static let d = Krea2Block.d, hd = Krea2Block.hd, kvd = Krea2Block.kvHeads * Krea2Block.hd
+    /// The blocks' groups, `layers` of them; a block's weights are `<group>.attn.wq.weight`…
+    static func blocks(_ layers: Int) -> [String] { (0..<layers).map { "blocks.\($0)" } }
+    /// The DiT's depth, its file's (`MapWeights.depth`: 28 in the published model, more in a deeper fine-tune).
+    static func layers(_ file: SafeTensors) -> Int { MapWeights.depth(file, stack: "blocks", tensor: "attn.wq.weight") }
 
     let g: Geometry
     let arithmetic: Arithmetic
     let block: Block
+    /// Its blocks, in order (`blocks(_:)`).
+    let blocks: [String]
     /// The LoRAs' ranks by product (`ranks(_:)`): none, the functions as they are.
     let ranks: [String: LowRank.Layout]
     var stage: SiliCore.Stage { block.stage }
@@ -62,17 +66,18 @@ final class Krea2Session {
     // MARK: - What the DiT needs
 
     /// **The LoRAs' ranks by product** (`LoRAStack.ranks`): a block's, the same in every block, and each edge's own (their
-    /// names apart from the blocks'), none where nothing lands.
-    static func ranks(_ loras: LoRAStack) -> [String: LowRank.Layout] {
-        loras.ranks(blocks.indices.flatMap(loraProducts) + Self.edgeProducts.flatMap(\.products), on: .krea2)
+    /// names apart from the blocks'), none where nothing lands; over the DiT's `layers` blocks.
+    static func ranks(_ loras: LoRAStack, layers: Int) -> [String: LowRank.Layout] {
+        loras.ranks((0..<layers).flatMap(loraProducts) + Self.edgeProducts.flatMap(\.products), on: .krea2)
     }
 
     /// **The DiT's declaration**: its per-row tensors (the steps' values, whose element and factors the engine tells from
     /// the steps, the text set aside among them; the RoPE tables), its tensors (the steps' values: the timestep's, the
     /// modulation's rows, the mask; the loop's in f32), the edges' weights resident, a group a block in the order the loop
     /// uses them, one form of Flow steps and the edges (`Krea2Block`) in the GPU's format the engine fixed
-    /// (`Arithmetic.format`), its pass. `taps`: block 0's attention and feed-forward values too (a check's).
-    static func declaration(_ g: Geometry, _ a: Arithmetic, ranks: [String: LowRank.Layout], taps: Bool) -> Block.Declaration {
+    /// (`Arithmetic.format`), its pass, its `layers` blocks. `taps`: block 0's attention and feed-forward values too (a check's).
+    static func declaration(_ g: Geometry, _ a: Arithmetic, layers: Int, ranks: [String: LowRank.Layout], taps: Bool) -> Block.Declaration {
+        let blocks = Self.blocks(layers)
         let (k, n, p, patch) = (g.keys, g.image, g.palier, Krea2Block.patch)
         var d = Block.Declaration("Krea 2's DiT (\(a), \(g.height)×\(g.width), \(g.keys) keys)", rows: k)
         d.emission = a.format.emission
@@ -108,7 +113,7 @@ final class Krea2Session {
             case "down": (Krea2Block.hidden, d)
             default: (d, d)
             }
-            return LoRAProduct(name: name, key: blocks[i] + "." + module, inn: inn, out: out)
+            return LoRAProduct(name: name, key: "blocks.\(i)." + module, inn: inn, out: out)
         }
     }
 
@@ -123,11 +128,11 @@ final class Krea2Session {
     /// the LoRAs' factors and the tables written.
     static func open(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false,
                      budget: Int, pending: Int = 0, admitted: Arithmetic.Admitted? = nil) async throws -> Krea2Session {
-        let ranks = Self.ranks(loras)
+        let layers = Self.layers(file), ranks = Self.ranks(loras, layers: layers)
         let judged: Arithmetic.Admitted
         if let admitted { judged = admitted } else { judged = try await admit(file: file, geometry: geometry, loras: loras, taps: taps, budget: budget, pending: pending) }
         let (block, arithmetic) = try await Arithmetic.block(judged, pending: pending)
-        let session = Krea2Session(block, geometry: geometry, arithmetic: arithmetic, ranks: ranks)
+        let session = Krea2Session(block, geometry: geometry, arithmetic: arithmetic, layers: layers, ranks: ranks)
         try session.writeLowRank(loras)
         await session.writeTables()
         return session
@@ -137,24 +142,25 @@ final class Krea2Session {
     /// floor the process comes back to, nothing allocated nor read; what `open` opens.
     static func admit(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, taps: Bool = false, budget: Int,
                       pending: Int = 0) async throws -> Arithmetic.Admitted {
-        let ranks = Self.ranks(loras)
-        return try await Arithmetic.admit(file: file, codes: marker, budget: budget, pending: pending) { declaration(geometry, $0, ranks: ranks, taps: taps) }
+        let layers = Self.layers(file), ranks = Self.ranks(loras, layers: layers)
+        return try await Arithmetic.admit(file: file, codes: marker, budget: budget, pending: pending) { declaration(geometry, $0, layers: layers, ranks: ranks, taps: taps) }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.
     static func prepare(file: SafeTensors, geometry: Geometry, loras: LoRAStack = .none, budget: Int) throws -> [Preparation] {
-        let ranks = Self.ranks(loras)
-        return try Arithmetic.prepare(file: file, codes: marker, budget: budget) { declaration(geometry, $0, ranks: ranks, taps: false) }
+        let layers = Self.layers(file), ranks = Self.ranks(loras, layers: layers)
+        return try Arithmetic.prepare(file: file, codes: marker, budget: budget) { declaration(geometry, $0, layers: layers, ranks: ranks, taps: false) }
     }
 
-    private init(_ block: Block, geometry: Geometry, arithmetic: Arithmetic, ranks: [String: LowRank.Layout]) {
+    private init(_ block: Block, geometry: Geometry, arithmetic: Arithmetic, layers: Int, ranks: [String: LowRank.Layout]) {
         (self.block, g, self.arithmetic, self.ranks) = (block, geometry, arithmetic, ranks)
+        blocks = Self.blocks(layers)
     }
 
     /// **The LoRAs' factors written** into every block's tensors and the edges' (`LoRAStack.write`), at the ranks the
     /// block was opened with.
     func writeLowRank(_ loras: LoRAStack) throws {
-        for (i, b) in Self.blocks.enumerated() {
+        for (i, b) in blocks.enumerated() {
             try loras.write(Self.loraProducts(i), on: .krea2, ranks: ranks, element: arithmetic.element, prefix: b + ".", into: stage.pointer)
         }
         try loras.write(Self.edgeProducts.flatMap(\.products), on: .krea2, ranks: ranks, element: arithmetic.element, into: stage.pointer)
@@ -226,7 +232,7 @@ final class Krea2Session {
             await block.values("x", rows: 0..<n, into: taps[.imgIn]!)
         }
         await block.copy("saved", rows: 0..<g.palier, to: "x", at: n)
-        for (i, b) in Self.blocks.enumerated() {
+        for (i, b) in blocks.enumerated() {
             let listening = taps != nil && i == 0
             try await block.run(b, "sequence", before: { try await self.block.call("modulation") }, tapped: listening)
             guard let taps else { continue }

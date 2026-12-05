@@ -47,8 +47,8 @@ extension AnimaEvaluation {
         }
     }
 
-    /// Each adapted product's rank: the same in every block (`LoRAStack.rank`), none where nothing lands.
-    static func ranks(_ loras: LoRAStack) -> [String: LowRank.Layout] { loras.ranks(blocks.indices.flatMap { loraProducts(block: $0) }, on: .anima) }
+    /// Each adapted product's rank over the DiT's `layers` blocks: the same in every block (`LoRAStack.rank`), none where nothing lands.
+    static func ranks(_ loras: LoRAStack, layers: Int) -> [String: LowRank.Layout] { loras.ranks((0..<layers).flatMap { loraProducts(block: $0) }, on: .anima) }
 
     // MARK: - The weights
 
@@ -86,9 +86,10 @@ extension AnimaEvaluation {
     /// modulation's rows, the masks, the context, each block's cross keys and values its own; the loop's in f32), the
     /// edges' weights resident, a group a block (its context's products held), a form of Flow steps (`AnimaBlock`) a set
     /// of products on codes, the image's pass, the edges (`AnimaBlock.edges`); its steps in the GPU's format the engine
-    /// fixed (`Arithmetic.format`).
+    /// fixed (`Arithmetic.format`). As many blocks as `quantized` says, the file's.
     static func declaration(_ g: Geometry, _ arithmetic: Arithmetic, quantized: [Set<String>], taps: Bool, ranks: [String: LowRank.Layout]) -> Block.Declaration {
         let (k, c) = (g.keys, g.context)
+        let blocks = quantized.indices.map(block)
         var n = Block.Declaration("Anima's DiT (\(arithmetic), \(g.height)×\(g.width), \(k) keys)", rows: k)
         n.emission = arithmetic.format.emission
         n.perRow = [.values("x", width: d, next: "y")] + ["q", "k", "qh", "kh", "vh", "attended", "mid", "mid2", "cqh"].map { .values($0, width: d) }

@@ -78,10 +78,10 @@ package enum ZImageLayerZero {
         let file = try ZImageDiT.file(path)
         let g = try ZImageTransformer.Geometry(latentHeight: h, latentWidth: w, capLength: capLength)
         // The GPU's format a render takes, on the GPU alone (a tapped run's).
-        let arithmetic = try await Arithmetic.taken(file: file, codes: ZImageDiT.codesMarker, budget: MemoryBudget.machineCeiling()) { ZImageTransformer.declaration(g, $0) }
+        let arithmetic = try await Arithmetic.taken(file: file, codes: ZImageDiT.codesMarker, budget: MemoryBudget.machineCeiling()) { ZImageTransformer.declaration(g, $0, layers: ZImageDiT.layers(file)) }
         let (rows, d, c) = (g.sequence, ZImageBlock.d, ZImageDiT.Config.published)
         precondition(x.count == rows * d && adaln.count == c.adalnDim, "x of \(x.count) values for \(rows) rows, adaln of \(adaln.count)")
-        let block = try await Block.open(device, ZImageTransformer.declaration(g, arithmetic, part: .tapped), files: [file],
+        let block = try await Block.open(device, ZImageTransformer.declaration(g, arithmetic, layers: ZImageDiT.layers(file), part: .tapped), files: [file],
                                          budget: MemoryBudget.machineCeiling(), share: .gpu)
         defer { await block.close() }
         await give(block, g, x: x, adaln: adaln)

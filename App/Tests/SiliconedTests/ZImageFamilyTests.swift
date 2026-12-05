@@ -13,7 +13,7 @@ final class ZImageFamilyTests: XCTestCase {
         XCTAssertEqual([g.tokens, g.image, g.caption, g.keys], [961, 992, 512, 992 + 512])
         for arithmetic in [Arithmetic.file(codes: false, .gpu), .file(codes: true, .inFlight), .shared(.codes, .gpu), .shared(.half, .told(512))] {
             let ranks = ["x_embedder": LowRank.Layout(rank: 16), "ada": LowRank.Layout(rank: 32), "w2": LowRank.Layout(rank: 32)]
-            let d = ZImageTransformer.declaration(g, arithmetic, ranks: ranks)
+            let d = ZImageTransformer.declaration(g, arithmetic, layers: 30, ranks: ranks)
             XCTAssertEqual(d.emission, arithmetic.format.emission)
             XCTAssertTrue(d.edges.isEmpty)
             XCTAssertEqual(d.flowEdges.map(\.name), ["timestep", "embed-image", "embed-caption", "modulation", "final"])
@@ -25,15 +25,19 @@ final class ZImageFamilyTests: XCTestCase {
             for (name, count) in [("x_embedder_down", 64 * 16), ("layers.29.ada_down", 256 * 32), ("noise_refiner.1.w2_down", 10_240 * 32)] {
                 XCTAssertEqual(d.tensors.first { $0.name == name }?.bytes, count * 2, name)
             }
-            XCTAssertEqual(ZImageTransformer.declaration(g, arithmetic, part: .layer).flowEdges.map(\.name), ["modulation"])
-            let tapped = ZImageTransformer.declaration(g, arithmetic, part: .tapped)
+            XCTAssertEqual(ZImageTransformer.declaration(g, arithmetic, layers: 30, part: .layer).flowEdges.map(\.name), ["modulation"])
+            let tapped = ZImageTransformer.declaration(g, arithmetic, layers: 30, part: .tapped)
             XCTAssertEqual(tapped.flowEdges.map(\.name), ["modulation", ZImageBlock.tappedModulation])
             XCTAssertTrue(tapped.residents.isEmpty && tapped.tapped)
+            // A fine-tune deeper than the published model: its main blocks after the noise refiner's, their factors.
+            let deeper = ZImageTransformer.declaration(g, arithmetic, layers: 40, ranks: ranks)
+            XCTAssertEqual(deeper.cycle, ["noise_refiner.0", "noise_refiner.1"] + (0..<40).map { "layers.\($0)" })
+            XCTAssertEqual(deeper.tensors.first { $0.name == "layers.39.ada_down" }?.bytes, 256 * 32 * 2)
         }
         // At 1024², 64 × 64 tokens: no padding row, the image's pad token unread, undeclared.
         let square = try ZImageTransformer.Geometry(latentHeight: 128, latentWidth: 128, capLength: 37)
         XCTAssertEqual(square.image, square.tokens)
-        XCTAssertNil(ZImageTransformer.declaration(square, .file(codes: false, .gpu)).residents.first { $0.name == "x_pad_token" })
-        XCTAssertNotNil(ZImageTransformer.declaration(g, .file(codes: false, .gpu)).residents.first { $0.name == "x_pad_token" })
+        XCTAssertNil(ZImageTransformer.declaration(square, .file(codes: false, .gpu), layers: 30).residents.first { $0.name == "x_pad_token" })
+        XCTAssertNotNil(ZImageTransformer.declaration(g, .file(codes: false, .gpu), layers: 30).residents.first { $0.name == "x_pad_token" })
     }
 }

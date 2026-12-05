@@ -71,12 +71,12 @@ package enum ZImageLowRankCheck {
         guard let device = MTLCreateSystemDefaultDevice() else { throw Failure("no Metal device") }
         let file = try ZImageDiT.file(path)
         let g = try ZImageTransformer.Geometry(latentHeight: h, latentWidth: w, capLength: capLength)
-        let arithmetic = try await Arithmetic.taken(file: file, codes: ZImageDiT.codesMarker, budget: MemoryBudget.machineCeiling()) { ZImageTransformer.declaration(g, $0) }
+        let arithmetic = try await Arithmetic.taken(file: file, codes: ZImageDiT.codesMarker, budget: MemoryBudget.machineCeiling()) { ZImageTransformer.declaration(g, $0, layers: ZImageDiT.layers(file)) }
         precondition(x.count == g.sequence * d && g.sequence >= rows && adaln.count == ZImageBlock.adalnDim,
                      "x of \(x.count) values for \(g.sequence) rows, adaln of \(adaln.count)")
         // Everything the check keeps, made before any stage: what the stages' floor counts.
         let kept = Kept()
-        let heights = Block.heights(ZImageTransformer.declaration(g, arithmetic, ranks: ranks, part: .tapped))
+        let heights = Block.heights(ZImageTransformer.declaration(g, arithmetic, layers: ZImageDiT.layers(file), ranks: ranks, part: .tapped))
         var described: [String] = [], results: [Result] = []
         for cut in heights.count > 1 ? [heights.first!, heights.last!] : heights {
             var session = Session(device, file, arithmetic, g, cut: cut, x: x, adaln: adaln, kept: kept)
@@ -249,7 +249,7 @@ package enum ZImageLowRankCheck {
         /// **The render's layer 0 at `ranks`** (`ZImageTransformer.declaration`, `part`) opened on `share` at the session's
         /// height alone, every factor zero, `body` run on it, then let go.
         func opened(ranks: [String: LowRank.Layout], part: ZImageTransformer.Part, share: Block.Share, _ body: (Block) async throws -> Void) async throws {
-            var d = ZImageTransformer.declaration(g, arithmetic, ranks: ranks, part: part)
+            var d = ZImageTransformer.declaration(g, arithmetic, layers: ZImageDiT.layers(file), ranks: ranks, part: part)
             d.calls = .fixed(cut)
             let block = try await Block.open(device, d, files: [file], budget: MemoryBudget.machineCeiling(), share: share)
             defer { await block.close() }

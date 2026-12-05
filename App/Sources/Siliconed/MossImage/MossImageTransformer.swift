@@ -51,13 +51,18 @@ final class MossDiT {
         }
     }
 
-    static let d = MossImageBlock.d, heads = MossImageBlock.heads, hd = MossImageBlock.hd, layers = 42
-    static let allBlocks = (0..<layers).map { "layers.\($0)" }
+    static let d = MossImageBlock.d, heads = MossImageBlock.heads, hd = MossImageBlock.hd
+    /// The DiT's blocks, `layers` of them.
+    static func blocks(_ layers: Int) -> [String] { (0..<layers).map { "layers.\($0)" } }
+    /// The DiT's depth, its file's (`MapWeights.depth`: 42 in the published model, more in a deeper fine-tune).
+    static func layers(_ file: SafeTensors) -> Int { MapWeights.depth(file, stack: "layers", tensor: "proj.qkv.weight") }
     static let textBlocks = ["text0", "text1"]
 
     let g: Geometry
     let arithmetic: Arithmetic
     let block: Block
+    /// Its blocks, in order (`blocks(_:)`).
+    let blocks: [String]
     /// Whether block 0's steps and the head write the check's boundaries, block 0 run on the GPU alone.
     let tapped: Bool
     var stage: SiliCore.Stage { block.stage }
@@ -65,8 +70,8 @@ final class MossDiT {
     private(set) var boundaries: [String: [Float]] = [:]
 
     /// **The ranks of a stack's low-rank paths**, by product (`loraProducts`): the largest any block's takes,
-    /// so that one function serves the 42 (`LoRAStack.rank`); none for an empty stack.
-    static func ranks(_ loras: LoRAStack) -> [String: LowRank.Layout] { loras.ranks((0..<layers).flatMap(Self.loraProducts), on: .mossImage) }
+    /// so that one function serves the `layers` (`LoRAStack.rank`); none for an empty stack.
+    static func ranks(_ loras: LoRAStack, layers: Int) -> [String: LowRank.Layout] { loras.ranks((0..<layers).flatMap(Self.loraProducts), on: .mossImage) }
 
     /// **The DiT's file**, read under the prefix it keeps the DiT's names under (a checkpoint saved whole keeps
     /// `model.diffusion_model.`), found where it puts `final_norm_video.weight`, a tensor of the DiT alone (`MapWeights.dit`).
@@ -77,10 +82,11 @@ final class MossDiT {
     /// **The DiT's declaration**: its per-row tensors (the steps' values, whose element and factors the engine tells from
     /// the steps; the RoPE tables, the text blocks' own; tapped, block 0's boundaries and the head's norm), its tensors (the
     /// steps' values: the time's, the modulation's rows, the masks; the loop's in f32), the edges' weights resident, a group
-    /// a block — the text blocks' used once a prompt, the 42 at every evaluation —, the text blocks' form and one form of
+    /// a block — the text blocks' used once a prompt, the file's (42 published) at every evaluation —, the text blocks' form and one form of
     /// Flow steps (`MossImageBlock`) in the GPU's format the engine fixed (`Arithmetic.format`), its two passes and its
-    /// edges.
-    static func declaration(_ g: Geometry, _ arithmetic: Arithmetic, tapped: Bool, ranks: [String: LowRank.Layout] = [:]) -> Block.Declaration {
+    /// edges; its `layers` blocks, the file's.
+    static func declaration(_ g: Geometry, _ arithmetic: Arithmetic, layers: Int, tapped: Bool, ranks: [String: LowRank.Layout] = [:]) -> Block.Declaration {
+        let blocks = Self.blocks(layers)
         let (d, hd, k, p, tp) = (Self.d, Self.hd, g.keys, g.palier, g.textRows)
         let latent = MossImageBlock.channels * g.image * 4
         var n = Block.Declaration("MOSS-Image's DiT (\(arithmetic), \(g.height)×\(g.width), \(k) keys)", rows: k)
@@ -98,8 +104,8 @@ final class MossDiT {
             + (0..<layers).flatMap { LoRAStack.tensors(Self.loraProducts($0), ranks: ranks, element: arithmetic.element, prefix: "layers.\($0).") }
         n.residents = Self.others
         n.groups = (0..<2).map { Block.Group(textBlocks[$0], form: "text", weights: Self.textBlock($0)) }
-            + allBlocks.enumerated().map { i, b in Block.Group(b, form: "block", weights: Self.layer(i)) }
-        (n.once, n.cycle) = (textBlocks, allBlocks)
+            + blocks.enumerated().map { i, b in Block.Group(b, form: "block", weights: Self.layer(i)) }
+        (n.once, n.cycle) = (textBlocks, blocks)
         n.tapped = tapped
 
         // The text blocks over their own rows; their keys and values read whole.
@@ -119,7 +125,7 @@ final class MossDiT {
     /// Engine switch (`Arithmetic.block`), opened from what `admit` judged (judged here where nothing was); the low-rank factors written.
     static func open(file: SafeTensors, geometry g: Geometry, budget: Int, pending: Int = 0, tapped: Bool = false, loras: LoRAStack = .none,
                      admitted: Arithmetic.Admitted? = nil) async throws -> MossDiT {
-        let ranks = Self.ranks(loras)
+        let layers = Self.layers(file), ranks = Self.ranks(loras, layers: layers)
         let judged: Arithmetic.Admitted
         if let admitted { judged = admitted } else { judged = try await admit(file: file, geometry: g, budget: budget, pending: pending, tapped: tapped, loras: loras) }
         let (block, arithmetic) = try await Arithmetic.block(judged, pending: pending)
@@ -128,28 +134,29 @@ final class MossDiT {
                 block.stage.pointer($0)
             }
         }
-        return MossDiT(block, g, arithmetic, tapped: tapped)
+        return MossDiT(block, g, arithmetic, layers: layers, tapped: tapped)
     }
 
     /// **Whether `open` would hold** (`Arithmetic.admit`): the same declaration judged under `budget`, `pending` on the
     /// floor the process comes back to, nothing allocated nor read; what `open` opens.
     static func admit(file: SafeTensors, geometry g: Geometry, budget: Int, pending: Int = 0, tapped: Bool = false,
                       loras: LoRAStack = .none) async throws -> Arithmetic.Admitted {
-        let ranks = Self.ranks(loras)
-        return try await Arithmetic.admit(file: file, codes: marker, budget: budget, pending: pending) { declaration(g, $0, tapped: tapped, ranks: ranks) }
+        let layers = Self.layers(file), ranks = Self.ranks(loras, layers: layers)
+        return try await Arithmetic.admit(file: file, codes: marker, budget: budget, pending: pending) { declaration(g, $0, layers: layers, tapped: tapped, ranks: ranks) }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.
     static func prepare(file: SafeTensors, geometry g: Geometry, budget: Int, loras: LoRAStack = .none) throws -> [Preparation] {
-        let ranks = Self.ranks(loras)
-        return try Arithmetic.prepare(file: file, codes: marker, budget: budget) { declaration(g, $0, tapped: false, ranks: ranks) }
+        let layers = Self.layers(file), ranks = Self.ranks(loras, layers: layers)
+        return try Arithmetic.prepare(file: file, codes: marker, budget: budget) { declaration(g, $0, layers: layers, tapped: false, ranks: ranks) }
     }
 
     /// The product whose element says the Compact (`Arithmetic.codes`).
     private static let marker = "layers.0.proj.qkv.weight"
 
-    private init(_ block: Block, _ g: Geometry, _ arithmetic: Arithmetic, tapped: Bool) {
+    private init(_ block: Block, _ g: Geometry, _ arithmetic: Arithmetic, layers: Int, tapped: Bool) {
         (self.block, self.g, self.arithmetic, self.tapped) = (block, g, arithmetic, tapped)
+        blocks = Self.blocks(layers)
     }
 
     /// What the DiT is: its arithmetic and its plan under B.
@@ -208,7 +215,7 @@ final class MossDiT {
             boundaries["head_modulation"] = await floats(MossImageBlock.head)
             boundaries["video_embed"] = await block.values("x", rows: 0..<image)
         }
-        for (i, b) in Self.allBlocks.enumerated() {
+        for (i, b) in blocks.enumerated() {
             try await block.run(b, "sequence", tapped: tapped && i == 0)
             if tapped {
                 if i == 0 { await tapBlock0() }

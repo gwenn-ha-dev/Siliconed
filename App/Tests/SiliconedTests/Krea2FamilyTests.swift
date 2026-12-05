@@ -47,7 +47,7 @@ final class Krea2FamilyTests: XCTestCase {
         }
         for ranks in [[:], ["wq": LowRank.Layout(rank: 32), "down": LowRank.Layout(rank: 32)]] as [[String: LowRank.Layout]] {
             for arithmetic in [Arithmetic.file(codes: false, .gpu), .file(codes: true, .inFlight), .shared(.codes, .gpu), .shared(.half, .told(512))] {
-                let d = Krea2Session.declaration(g, arithmetic, ranks: ranks, taps: false)
+                let d = Krea2Session.declaration(g, arithmetic, layers: 28, ranks: ranks, taps: false)
                 for e in d.residents + d.groups.flatMap(\.weights) { XCTAssertEqual(e.recipe, .used, "\(arithmetic): \(e.name): \(e.recipe)") }
             }
             let fusion = Krea2Fusion.declaration(palier: 512, ranks: ["layerwise": ranks, "refiner": ranks])
@@ -64,12 +64,12 @@ final class Krea2FamilyTests: XCTestCase {
         for arithmetic in [Arithmetic.file(codes: false, .gpu), .shared(.codes, .gpu), .shared(.half, .inFlight)] {
             for taps in [false, true] {
                 let ranks = ["wq": LowRank.Layout(rank: 32), "down": LowRank.Layout(rank: 32)]
-                let d = Krea2Session.declaration(g, arithmetic, ranks: ranks, taps: taps)
+                let d = Krea2Session.declaration(g, arithmetic, layers: 28, ranks: ranks, taps: taps)
                 XCTAssertEqual(d.tapped, taps)
                 XCTAssertEqual(d.emission, arithmetic.format.emission)
-                XCTAssertEqual(d.groups.map(\.name), Krea2Session.blocks)
+                XCTAssertEqual(d.groups.map(\.name), Krea2Session.blocks(28))
                 XCTAssertEqual(Set(d.groups.map(\.form)), ["block"])
-                XCTAssertEqual(d.cycle, Krea2Session.blocks)
+                XCTAssertEqual(d.cycle, Krea2Session.blocks(28))
                 XCTAssertEqual(d.passes.map(\.rows), [0..<(1024 + 37)])
                 XCTAssertTrue(d.edges.isEmpty)
                 XCTAssertEqual(d.flowEdges.map(\.name), ["timestep", "embed", "modulation", "final"])
@@ -82,9 +82,13 @@ final class Krea2FamilyTests: XCTestCase {
                 XCTAssertEqual(form.steps.filter(\.taps).map(\.name), taps ? ["out", "ffn"] : [])
                 let low = d.tensors.first { $0.name == "blocks.27.wq_down" }
                 XCTAssertEqual(low?.bytes, 6144 * 32 * 2)
-                let embedding = Krea2Session.declaration(g, arithmetic, ranks: ["first": LowRank.Layout(rank: 32)], taps: taps).tensors.first { $0.name == "first_down" }
+                let embedding = Krea2Session.declaration(g, arithmetic, layers: 28, ranks: ["first": LowRank.Layout(rank: 32)], taps: taps).tensors.first { $0.name == "first_down" }
                 XCTAssertEqual(embedding?.bytes, 64 * 32 * (arithmetic.element == .float32 ? 4 : 2))
                 XCTAssertNil(d.tensors.first { $0.name == "blocks.27.wk_down" })
+                // A fine-tune deeper than the published model: its blocks, their factors, the loop over them.
+                let deeper = Krea2Session.declaration(g, arithmetic, layers: 40, ranks: ranks, taps: taps)
+                XCTAssertEqual(deeper.cycle, Krea2Session.blocks(40))
+                XCTAssertEqual(deeper.tensors.first { $0.name == "blocks.39.wq_down" }?.bytes, low?.bytes)
             }
         }
     }

@@ -52,8 +52,12 @@ final class ZImageTransformer {
     static let captions = [512, 1088]
 
     static var d: Int { ZImageBlock.d }
+    /// The family's widths (the published model's); an instance's depth is its file's (`c`).
     static var c: ZImageDiT.Config { .published }
-    var c: ZImageDiT.Config { .published }
+    /// The published configuration at the file's depth (`ZImageDiT.layers`).
+    let c: ZImageDiT.Config
+    /// An evaluation's blocks in the order the loop runs them (`cycle(_:)`).
+    let cycle: [String]
 
     let g: Geometry
     let arithmetic: Arithmetic
@@ -63,9 +67,8 @@ final class ZImageTransformer {
     var stage: SiliCore.Stage { block.stage }
     private var prompted = false
 
-    static let allBlocks = ZImageDiT.blocks()
-    /// An evaluation's blocks in the order the loop runs them; the context refiner's run once a prompt, before.
-    static let cycle = (0..<c.refiners).map { "noise_refiner.\($0)" } + (0..<c.layers).map { "layers.\($0)" }
+    /// An evaluation's blocks in the order the loop runs them, `layers` main blocks; the context refiner's run once a prompt, before.
+    static func cycle(_ layers: Int) -> [String] { (0..<c.refiners).map { "noise_refiner.\($0)" } + (0..<layers).map { "layers.\($0)" } }
     static let captionBlocks = (0..<c.refiners).map { "context_refiner.\($0)" }
 
     // MARK: - The weights
@@ -90,7 +93,7 @@ final class ZImageTransformer {
 
     /// **The factors' tensors**, in the stream's element: the edges', each of `blocks`' under its prefix (`<block>.`, the
     /// block's own: `Block`).
-    static func lowRankTensors(_ ranks: [String: LowRank.Layout], _ a: Arithmetic, blocks: [String] = allBlocks) -> [SiliCore.Stage.Tensor] {
+    static func lowRankTensors(_ ranks: [String: LowRank.Layout], _ a: Arithmetic, blocks: [String]) -> [SiliCore.Stage.Tensor] {
         guard !ranks.isEmpty else { return [] }
         return LoRAStack.tensors(ZImageDiT.loraProducts(nil), ranks: ranks, element: a.element)
             + blocks.flatMap { LoRAStack.tensors(ZImageDiT.loraProducts($0), ranks: ranks, element: a.element, prefix: "\($0).") }
@@ -100,7 +103,7 @@ final class ZImageTransformer {
     func writeLowRank(_ loras: LoRAStack) throws {
         guard !ranks.isEmpty else { return }
         try loras.write(ZImageDiT.loraProducts(nil), on: .zImage, ranks: ranks, element: arithmetic.element) { stage.pointer($0) }
-        for block in Self.allBlocks {
+        for block in ZImageDiT.blocks(c) {
             try loras.write(ZImageDiT.loraProducts(block), on: .zImage, ranks: ranks, element: arithmetic.element, prefix: "\(block).") { stage.pointer($0) }
         }
     }
@@ -119,10 +122,10 @@ final class ZImageTransformer {
     /// group a block, the order the loop uses them in (the context refiner's once a prompt, then the cycle at every
     /// evaluation), one form of Flow steps and the edges (`ZImageBlock`), its passes; its steps in the GPU's format the
     /// engine fixed (`Arithmetic.format`). `part`: a check's layer 0 alone (`Part`), what the whole declares less what
-    /// layer 0's pass does not read.
-    static func declaration(_ g: Geometry, _ arithmetic: Arithmetic, ranks: [String: LowRank.Layout] = [:], part: Part = .whole) -> Block.Declaration {
+    /// layer 0's pass does not read. `layers`: the file's main blocks (`ZImageDiT.layers`).
+    static func declaration(_ g: Geometry, _ arithmetic: Arithmetic, layers: Int, ranks: [String: LowRank.Layout] = [:], part: Part = .whole) -> Block.Declaration {
         let (d, cap) = (Self.d, g.caption), latent = c.channels * g.height * g.width * 4
-        let whole = part == .whole, blocks = whole ? allBlocks : ["layers.0"]
+        let whole = part == .whole, blocks = whole ? ZImageDiT.blocks(c.layered(layers)) : ["layers.0"]
         var n = Block.Declaration("Z-Image's DiT (\(arithmetic), \(g.height)×\(g.width), \(g.keys) keys)" + (whole ? "" : ", layer 0 \(part)"), rows: g.keys)
         n.emission = arithmetic.format.emission
         n.perRow = [.values("x", width: d, next: "y"), .values("qkvh", width: 3 * d)] + ["q", "k", "v", "o", "mid"].map { .values($0, width: d) }
@@ -136,7 +139,7 @@ final class ZImageTransformer {
         // Layer 0's pass reads no edge's weights but its modulation's, which are its group's.
         n.residents = whole ? others(g) : []
         n.groups = blocks.map { Block.Group($0, form: "block", weights: weights($0)) }
-        (n.once, n.cycle) = whole ? (captionBlocks, cycle) : ([], blocks)
+        (n.once, n.cycle) = whole ? (captionBlocks, cycle(layers)) : ([], blocks)
         n.forms = [Block.Form("block", steps: ZImageBlock.steps(keys: g.keys, taps: part == .tapped))]
         let ones = Dictionary(uniqueKeysWithValues: ZImageBlock.gains.map { ($0, Block.Bind.tensor("one")) })
         n.passes = [Block.Pass("image", rows: 0..<g.image, shareable: 0..<g.image, bind: ["mask": .tensor("mask-image")]),
@@ -155,11 +158,11 @@ final class ZImageTransformer {
     /// into it.
     static func open(file: SafeTensors, geometry g: Geometry, loras: LoRAStack = .none,
                      budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0, admitted: Arithmetic.Admitted? = nil) async throws -> ZImageTransformer {
-        let ranks = ZImageDiT.loraRanks(loras)
+        let layers = ZImageDiT.layers(file), ranks = ZImageDiT.loraRanks(loras, c.layered(layers))
         let judged: Arithmetic.Admitted
         if let admitted { judged = admitted } else { judged = try await admit(file: file, geometry: g, loras: loras, budget: budget, pending: pending) }
         let (block, arithmetic) = try await Arithmetic.block(judged, pending: pending)
-        let dit = try await ZImageTransformer(block, g, arithmetic, ranks: ranks)
+        let dit = try await ZImageTransformer(block, g, arithmetic, layers: layers, ranks: ranks)
         try dit.writeLowRank(loras)
         return dit
     }
@@ -168,19 +171,20 @@ final class ZImageTransformer {
     /// floor the process comes back to, nothing allocated nor read; what `open` opens.
     static func admit(file: SafeTensors, geometry g: Geometry, loras: LoRAStack = .none,
                       budget: Int = MemoryBudget.machineCeiling(), pending: Int = 0) async throws -> Arithmetic.Admitted {
-        let ranks = ZImageDiT.loraRanks(loras)
-        return try await Arithmetic.admit(file: file, codes: ZImageDiT.codesMarker, budget: budget, pending: pending) { declaration(g, $0, ranks: ranks) }
+        let layers = ZImageDiT.layers(file), ranks = ZImageDiT.loraRanks(loras, c.layered(layers))
+        return try await Arithmetic.admit(file: file, codes: ZImageDiT.codesMarker, budget: budget, pending: pending) { declaration(g, $0, layers: layers, ranks: ranks) }
     }
 
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.
     static func prepare(file: SafeTensors, geometry g: Geometry, loras: LoRAStack = .none,
                         budget: Int = MemoryBudget.machineCeiling()) throws -> [Preparation] {
-        let ranks = ZImageDiT.loraRanks(loras)
-        return try Arithmetic.prepare(file: file, codes: ZImageDiT.codesMarker, budget: budget) { declaration(g, $0, ranks: ranks) }
+        let layers = ZImageDiT.layers(file), ranks = ZImageDiT.loraRanks(loras, c.layered(layers))
+        return try Arithmetic.prepare(file: file, codes: ZImageDiT.codesMarker, budget: budget) { declaration(g, $0, layers: layers, ranks: ranks) }
     }
 
-    private init(_ block: Block, _ g: Geometry, _ arithmetic: Arithmetic, ranks: [String: LowRank.Layout]) async throws {
+    private init(_ block: Block, _ g: Geometry, _ arithmetic: Arithmetic, layers: Int, ranks: [String: LowRank.Layout]) async throws {
         (self.block, self.g, self.arithmetic, self.ranks) = (block, g, arithmetic, ranks)
+        (c, cycle) = (Self.c.layered(layers), Self.cycle(layers))
         // The context refiner's scales and gates, 1 (its steps read the modulation's rows so).
         await block.write(tensor: "one", values: [Float](repeating: 1, count: Self.d))
     }
@@ -242,11 +246,11 @@ final class ZImageTransformer {
         try await block.call("embed-image")
         await stream(0..<g.tokens, into: taps?[.xEmbedder])
         let modulate: () async throws -> Void = { try await self.block.call("modulation") }
-        for b in Self.cycle.prefix(c.refiners) { try await block.run(b, "image", before: modulate) }
+        for b in cycle.prefix(c.refiners) { try await block.run(b, "image", before: modulate) }
         await stream(0..<g.image, into: taps?[.noiseRefiner])
         await block.copy("saved", rows: 0..<g.caption, to: "x", at: g.image)
         await stream(0..<g.sequence, into: taps?[.unified])
-        for (i, b) in Self.cycle.dropFirst(c.refiners).enumerated() {
+        for (i, b) in cycle.dropFirst(c.refiners).enumerated() {
             try await block.run(b, "sequence", before: modulate)
             if let tap = ZImageDiT.Tap.layers[i] { await stream(0..<g.sequence, into: taps?[tap]) }
         }

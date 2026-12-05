@@ -144,9 +144,9 @@ final class ModelImportTests: XCTestCase {
         }
     }
 
-    /// A model of a family's width but deeper (Fn-Moment Anima V5: 40 blocks where Anima reads 28) is refused, not rendered
-    /// on its first layers; a checkpoint's other tensors (its VAE beside the DiT) are not depth.
-    func testADeeperModelIsRefused() async throws {
+    /// A model of a family's width but deeper (Fn-Moment Anima V5: 40 blocks where Anima has 28) is its family's, and its
+    /// DiT reads its file's depth; a checkpoint's other tensors (its VAE beside the DiT) are not depth.
+    func testADeeperModelIsItsFamilysAtItsFilesDepth() async throws {
         let anima = ModelImport.tensors(of: .anima)
         // The blocks by their index, whatever prefix the family's names carry (`net.blocks.0.…`).
         func block(_ key: String) -> (head: String, n: Int, rest: String)? {
@@ -158,18 +158,17 @@ final class ModelImportTests: XCTestCase {
         let whole = try file("whole.safetensors", anima.merging(["vae.decoder.conv_in.weight": [4, 4]]) { a, _ in a })
         let recognized = try await ModelImport.recognize(whole)
         XCTAssertEqual(recognized.1, .anima)
+        XCTAssertEqual(AnimaEvaluation.blocks(try AnimaEvaluation.file(whole)).count, reads)
         var deeper = anima
         for (key, shape) in anima {
             guard let b = block(key), b.n == 0 else { continue }
             for n in reads..<(reads + 12) { deeper[b.head + "blocks.\(n)." + b.rest] = shape }
         }
         let path = try file("deeper.safetensors", deeper)
-        await XCTAssertThrowsErrorAsync(try await ModelImport.recognize(path)) { error in
-            XCTAssertEqual(error as? EngineError, .importDeeperModel(file: "deeper.safetensors", model: ModelCard.of(.anima).id,
-                                                                     holds: reads + 12, reads: reads))
-        }
-        XCTAssertEqual(ModelImport.deeper(["t.mlp.0.weight": [1], "t.mlp.2.weight": [1]], shape: { $0 == "t.mlp.3.weight" ? [1] : nil })?.holds, 4)
-        XCTAssertNil(ModelImport.deeper(["t.mlp.0.weight": [1], "t.mlp.2.weight": [1]], shape: { _ in nil }))
+        let deep = try await ModelImport.recognize(path)
+        XCTAssertEqual(deep.0, .model)
+        XCTAssertEqual(deep.1, .anima)
+        XCTAssertEqual(AnimaEvaluation.blocks(try AnimaEvaluation.file(path)), (0..<(reads + 12)).map { "blocks.\($0)" })
     }
 
     /// What is neither a model nor a LoRA is refused by name.

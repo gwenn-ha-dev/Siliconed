@@ -36,5 +36,12 @@ extension ZImageDiT {
         package static let published = Config(dim: 3840, heads: 30, hidden: 10240, layers: 30, refiners: 2, patch: 2, channels: 16,
                                               capDim: 2560, adalnDim: 256, eps: 1e-5, theta: 256, timeScale: 1000,
                                               axesDims: [32, 48, 48])
+
+        /// **This configuration at `layers` main blocks**: a fine-tune deeper than the published model (`MapWeights.depth`),
+        /// its blocks the family's.
+        package func layered(_ layers: Int) -> Config {
+            Config(dim: dim, heads: heads, hidden: hidden, layers: layers, refiners: refiners, patch: patch, channels: channels, capDim: capDim,
+                   adalnDim: adalnDim, eps: eps, theta: theta, timeScale: timeScale, axesDims: axesDims)
+        }
     }
 }

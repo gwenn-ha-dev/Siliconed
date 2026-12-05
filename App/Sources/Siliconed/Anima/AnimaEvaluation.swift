@@ -6,8 +6,8 @@ import SiliCore
 /// **Anima's DiT and its loop**: its block and its edges in Flow steps (`AnimaBlock`), declared to the engine as a block
 /// (`Block`: its stage under memmax, its calls bound and put ahead, the ANE's share), the loop in Swift.
 ///
-///     once a prompt      context ×28: each block's cross keys and values, on the products its group holds (`Block.Group.held`)
-///     an evaluation      time · embed · blocks ×28 (the modulation, then the block's form over the image's rows) · final
+///     once a prompt      context ×N (28 published, the file's depth): each block's cross keys and values, on the products its group holds (`Block.Group.held`)
+///     an evaluation      time · embed · blocks ×N (the modulation, then the block's form over the image's rows) · final
 ///
 /// **The rows**: the image's tokens, padded to the keys' palier (`Geometry.palier`), the padding zeros, computed and
 /// masked (−10⁴ on its keys), never read. The cross-attention's keys: the context's rows at a palier of 256, its padding
@@ -37,17 +37,20 @@ package final class AnimaEvaluation {
         }
     }
 
-    static let layers = 28, d = AnimaBlock.d, heads = AnimaBlock.heads, hd = AnimaBlock.hd
+    static let d = AnimaBlock.d, heads = AnimaBlock.heads, hd = AnimaBlock.hd
     /// **The DiT's file**, read under the prefix it keeps the DiT's names under (`model.diffusion_model.` in the published
     /// file, `net.` in Cosmos-Predict2's own, none in some fine-tunes), found where it puts `t_embedding_norm.weight`, a
     /// tensor of the DiT alone (`MapWeights.dit`). The conditioner, in the same file, is read under it too.
     package static func file(_ path: String) throws -> SafeTensors { try MapWeights.dit(path, marker: "t_embedding_norm.weight") }
     static func block(_ i: Int) -> String { "blocks.\(i)" }
-    static let blocks = (0..<layers).map(block)
+    /// The DiT's blocks, as many as its file holds (`MapWeights.depth`: 28 in the published model, more in a deeper fine-tune).
+    static func blocks(_ file: SafeTensors) -> [String] { (0..<MapWeights.depth(file, stack: "blocks", tensor: "self_attn.q_proj.weight")).map(block) }
 
     let g: Geometry
     let arithmetic: Arithmetic
     let block: Block
+    /// Its blocks, in order (`blocks(_:)`).
+    let blocks: [String]
     /// Each block's form (`form`: its products on codes).
     let forms: [String]
     /// Block 0's branches written by its steps out, crossout and ffn in a tapped run (the oracle's boundaries; a check's alone).
@@ -60,6 +63,7 @@ package final class AnimaEvaluation {
     private init(_ block: Block, _ g: Geometry, _ arithmetic: Arithmetic, quantized: [Set<String>], taps: Bool) {
         (self.block, self.g, self.arithmetic, self.taps) = (block, g, arithmetic, taps)
         forms = quantized.map(Self.form)
+        blocks = quantized.indices.map(Self.block)
     }
 
     /// **The DiT of the file at `path` under B** (`budget`), in the arithmetic the engine plans for it (`Arithmetic.planned`):
@@ -68,12 +72,12 @@ package final class AnimaEvaluation {
     package static func open(_ path: String, geometry: Geometry, taps: Bool = false, loras: LoRAStack = .none, budget: Int, pending: Int = 0,
                              admitted: Arithmetic.Admitted? = nil) async throws -> AnimaEvaluation {
         let file = try Self.file(path)
-        let quantized = blocks.indices.map { Self.quantized($0, in: file) }, ranks = ranks(loras)
+        let quantized = blocks(file).indices.map { Self.quantized($0, in: file) }, ranks = ranks(loras, layers: quantized.count)
         let judged: Arithmetic.Admitted
         if let admitted { judged = admitted } else { judged = try await admit(path, geometry: geometry, taps: taps, loras: loras, budget: budget, pending: pending) }
         let (block, arithmetic) = try await Arithmetic.block(judged, pending: pending)
         let dit = AnimaEvaluation(block, geometry, arithmetic, quantized: quantized, taps: taps)
-        for i in blocks.indices {
+        for i in dit.blocks.indices {
             try loras.write(loraProducts(block: i), on: .anima, ranks: ranks, element: arithmetic.element, prefix: "\(Self.block(i)).") {
                 block.stage.pointer($0)
             }
@@ -86,7 +90,7 @@ package final class AnimaEvaluation {
     package static func admit(_ path: String, geometry: Geometry, taps: Bool = false, loras: LoRAStack = .none, budget: Int,
                               pending: Int = 0) async throws -> Arithmetic.Admitted {
         let file = try Self.file(path)
-        let quantized = blocks.indices.map { Self.quantized($0, in: file) }, ranks = ranks(loras)
+        let quantized = blocks(file).indices.map { Self.quantized($0, in: file) }, ranks = ranks(loras, layers: quantized.count)
         return try await Arithmetic.admit(file: file, codes: codesMarker, budget: budget, pending: pending) {
             declaration(geometry, $0, quantized: quantized, taps: taps, ranks: ranks)
         }
@@ -95,7 +99,7 @@ package final class AnimaEvaluation {
     /// **What `open` would specialize** (`Arithmetic.prepare`): the same declaration, nothing allocated.
     package static func prepare(_ path: String, geometry: Geometry, loras: LoRAStack = .none, budget: Int) throws -> [Preparation] {
         let file = try Self.file(path)
-        let quantized = blocks.indices.map { Self.quantized($0, in: file) }, ranks = ranks(loras)
+        let quantized = blocks(file).indices.map { Self.quantized($0, in: file) }, ranks = ranks(loras, layers: quantized.count)
         return try Arithmetic.prepare(file: file, codes: codesMarker, budget: budget) {
             declaration(geometry, $0, quantized: quantized, taps: false, ranks: ranks)
         }
@@ -119,7 +123,7 @@ package final class AnimaEvaluation {
         let rope = AnimaCosmosDiT(config: .published, latentHeight: g.height, latentWidth: g.width).rope()
         await block.write("cos", values: rope.cos)
         await block.write("sin", values: rope.sin)
-        for (i, b) in Self.blocks.enumerated() { try await block.call(AnimaBlock.context(forms[i]), group: b) }
+        for (i, b) in blocks.enumerated() { try await block.call(AnimaBlock.context(forms[i]), group: b) }
     }
 
     /// **One evaluation**: the latent `[16, h, w]` at the model's time `t` (`AnimaRender.modelTime`) to the velocity,
@@ -132,7 +136,7 @@ package final class AnimaEvaluation {
         try await block.call("time")
         try await block.call("embed")
         if !taps.isEmpty { tapped["patch_embed_out"] = await stream() }
-        for i in Self.blocks.indices {
+        for i in blocks.indices {
             try await run(i)
             if taps.contains(i) { tapped["block\(i)_out"] = await stream() }
         }

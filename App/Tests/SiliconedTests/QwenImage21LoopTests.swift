@@ -47,7 +47,7 @@ final class QwenImage21LoopTests: XCTestCase {
     func testTheDeclarationOfEachArithmetic() {
         let g = Loop.Geometry(QwenImage21DiT.Sequence(text: 19, height: 32, width: 32))
         for arithmetic in [Arithmetic.file(codes: false, .gpu), .file(codes: true, .inFlight), .shared(.codes, .gpu), .shared(.half, .told(512))] {
-            let d = Loop.declaration(g, arithmetic, ranks: ["gate_up": LowRank.Layout(rank: 16)])
+            let d = Loop.declaration(g, arithmetic, layers: 32, ranks: ["gate_up": LowRank.Layout(rank: 16)])
             XCTAssertEqual(d.emission, arithmetic.format.emission)
             XCTAssertEqual(d.forms.map(\.name), ["layer"])
             XCTAssertEqual(d.forms[0].steps.map(\.name), ["pre", "heads", "attention", "out", "ffn"])
@@ -82,17 +82,18 @@ final class QwenImage21LoopTests: XCTestCase {
     }
 
     /// Under a LoRA adapting every product, each product's factors are a pair of tensors in the layers' element: outside
-    /// the layers by their names, a layer's under its group.
+    /// the layers by their names, a layer's under its group; a fine-tune deeper than the published model's every layer too.
     func testEveryProductHasItsFactors() {
         let g = Loop.Geometry(QwenImage21DiT.Sequence(text: 19, height: 32, width: 32))
         let every = Dictionary(uniqueKeysWithValues: (F.outerLoRA() + F.layerLoRA(0)).map { ($0.name, LowRank.Layout(rank: 32)) })
         for ranks in [F.Ranks(), every] {
-            for arithmetic in [Arithmetic.file(codes: false, .gpu), .shared(.codes, .gpu)] {
-                let d = Loop.declaration(g, arithmetic, ranks: ranks, tapped: true)
+            for arithmetic in [Arithmetic.file(codes: false, .gpu), .shared(.codes, .gpu)] { for layers in [32, 40] {
+                let d = Loop.declaration(g, arithmetic, layers: layers, ranks: ranks, tapped: true)
+                XCTAssertEqual(d.cycle, (0..<layers).map { "layer.\($0)" })
                 let factors = d.tensors.filter { $0.name.hasSuffix("_down") || $0.name.hasSuffix("_up") }
-                XCTAssertEqual(factors.count, ranks.isEmpty ? 0 : 2 * (F.outerLoRA().count + 32 * F.layerLoRA(0).count), "\(arithmetic)")
+                XCTAssertEqual(factors.count, ranks.isEmpty ? 0 : 2 * (F.outerLoRA().count + layers * F.layerLoRA(0).count), "\(arithmetic)")
                 if !ranks.isEmpty { XCTAssertEqual(d.tensors.first { $0.name == "img_in_down" }?.bytes, 64 * 32 * 2, "\(arithmetic)") }
-            }
+            } }
         }
     }
 }

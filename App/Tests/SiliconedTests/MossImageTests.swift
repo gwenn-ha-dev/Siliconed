@@ -95,7 +95,7 @@ final class MossImageTests: XCTestCase {
         let g = MossDiT.Geometry(height: 32, width: 32, text: 100)
         for arithmetic in [Arithmetic.file(codes: false, .gpu), .file(codes: true, .inFlight), .shared(.codes, .gpu), .shared(.half, .told(512))] {
             for tapped in [false, true] {
-                let d = MossDiT.declaration(g, arithmetic, tapped: tapped, ranks: ["qkv": LowRank.Layout(rank: 16)])
+                let d = MossDiT.declaration(g, arithmetic, layers: 42, tapped: tapped, ranks: ["qkv": LowRank.Layout(rank: 16)])
                 XCTAssertEqual(d.emission, arithmetic.format.emission)
                 XCTAssertEqual(d.tapped, tapped)
                 XCTAssertEqual(d.forms.map(\.name), ["text", "block"])
@@ -105,7 +105,7 @@ final class MossImageTests: XCTestCase {
                 XCTAssertEqual(d.forms[1].steps.map(\.name), ["pre", "heads", "attention", "out", "ffn"])
                 XCTAssertEqual(d.forms[1].steps.filter { $0.unit == .either }.map(\.name), ["pre", "out", "ffn"])
                 XCTAssertEqual(d.forms[1].steps.filter(\.taps).map(\.name), tapped ? ["pre", "heads", "out", "ffn"] : [])
-                XCTAssertEqual(d.groups.filter { $0.form == "block" }.map(\.name), MossDiT.allBlocks)
+                XCTAssertEqual(d.groups.filter { $0.form == "block" }.map(\.name), MossDiT.blocks(42))
                 for e in d.groups.flatMap(\.weights) { XCTAssertEqual(e.recipe, .used, "\(arithmetic): \(e.name)") }
                 XCTAssertEqual(d.passes.map(\.name), ["text", "sequence"])
                 XCTAssertEqual(d.passes[1].shareable, 0..<g.image)

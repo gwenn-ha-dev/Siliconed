@@ -30,8 +30,8 @@ extension QwenImage21Loop {
         return products.map { LoRAProduct(name: $0.0, key: "transformer_blocks.\(i).\($0.1)", inn: shapes[$0.0]!.0, out: shapes[$0.0]!.1) }
     }
 
-    /// **The ranks `stack` asks of the DiT**: each product's, the largest landing on it in any layer.
-    package static func ranks(_ stack: LoRAStack) -> Ranks { stack.ranks(outerLoRA() + (0..<c.layers).flatMap(layerLoRA), on: .qwenImage21) }
+    /// **The ranks `stack` asks of the DiT** of `layers` layers: each product's, the largest landing on it in any layer.
+    package static func ranks(_ stack: LoRAStack, layers: Int) -> Ranks { stack.ranks(outerLoRA() + (0..<layers).flatMap(layerLoRA), on: .qwenImage21) }
 
     // MARK: - The weights
 
