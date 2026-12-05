@@ -64,6 +64,8 @@ enum MemoryStages {
                 print("edit of \(reference.width)×\(reference.height) at \(w)×\(h)")
             }
             let watch = StageWatch()
+            let ledger = lettingGo()
+            defer { ledger.cancel() }
             let render: Engine.Render
             do { render = try await Engine().render(request, model: model) } catch { watch.stop(); throw error }
             watch.stop()
@@ -112,6 +114,34 @@ enum MemoryStages {
     }
 
     static func gib(_ bytes: Int) -> Double { Double(bytes) / Double(1 << 30) }
+
+    /// **What the process holds as each stage opens and closes, and as a closed stage's memory leaves**: the footprint,
+    /// the graphics ledger within it, the arenas alive, the heaps of arenas let go that something still holds — where a
+    /// stage's floor holds what the stages before it left (a reading short by what leaves while it runs).
+    static func lettingGo() -> Stages.Observation {
+        let start = DispatchTime.now().uptimeNanoseconds
+        @Sendable func line(_ what: String) {
+            print(String(format: "%6.2f s  %@: footprint %.2f GiB, graphics %.2f, arenas alive %.2f, heaps let go still held %.2f",
+                         Double(DispatchTime.now().uptimeNanoseconds - start) / 1e9, what, gib(SiliCore.Memory.footprint()),
+                         gib(SiliCore.Memory.graphics()), gib(SiliCore.Arena.alive), gib(SiliCore.Arena.lingering)))
+        }
+        return Stages.observe { event in
+            switch event {
+            case .opened(let plan):
+                line("opened \(plan.declaration.name)")
+            case .closed(let plan, _, _):
+                line("closed \(plan.declaration.name)")
+                for wait in [0.5, 2.0, 5.0] {
+                    Task.detached {
+                        try? await Task.sleep(for: .seconds(wait))
+                        line("  \(wait) s past the close of \(plan.declaration.name)")
+                    }
+                }
+            default:
+                break
+            }
+        }
+    }
 
     /// **The ANE in flight, cycle by cycle**, for each engine stage whose block could share its rows: the ANE's rows of
     /// each cycle and its seconds, what its start loaded (a share moved, taller calls).
