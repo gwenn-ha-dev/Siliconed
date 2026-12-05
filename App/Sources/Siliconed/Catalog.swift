@@ -69,6 +69,12 @@ package struct ModelCard: Sendable, Identifiable, Hashable {
         RecommendedFormat(512, 512),
     ]
 
+    /// **The size a model is rendered at when none is chosen**: its card's first (H3-Image's 2048², H3's video canvas),
+    /// the square of the table without a card. Never a size every model draws: a model's own may start above it.
+    package static func firstFormat(of card: ModelCard?) -> RecommendedFormat {
+        card?.formats.first ?? recommendedFormats[0]
+    }
+
     /// The repository's models, in the order of `Model.identifiers`. A family's card lives in its folder.
     package static let allCards: [ModelCard] = Family.allCases.map(\.traits.card)
 

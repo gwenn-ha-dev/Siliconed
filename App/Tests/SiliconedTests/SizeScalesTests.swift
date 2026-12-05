@@ -218,4 +218,20 @@ final class SizeScalesTests: XCTestCase {
         XCTAssertEqual(ModelCard.recommendedFormats.count, 10)
         XCTAssertEqual(ModelCard.recommendedFormats[3], RecommendedFormat(896, 1152))
     }
+
+    /// **The size a model is prepared and rendered at when none is chosen** (`ModelCard.firstFormat`, which the
+    /// background preparation, `add` and the kept settings take): one its family draws, for every model. The table's
+    /// square is not: H3-Image draws nothing under 2048², and its preparation at 1024² compiled nothing its render used
+    /// (05/12/2026, the mini's full pass).
+    func testTheBackgroundPreparationTakesTheModelsFirstSize() throws {
+        for card in ModelCard.allCards {
+            let f = ModelCard.firstFormat(of: card)
+            XCTAssertNoThrow(try Format.check(width: f.width, height: f.height, family: card.family), card.id)
+        }
+        let h3Image = try XCTUnwrap(ModelCard.allCards.first { $0.family == .h3Image })
+        let square = ModelCard.recommendedFormats[0]
+        XCTAssertThrowsError(try Format.check(width: square.width, height: square.height, family: .h3Image))
+        XCTAssertEqual(ModelCard.firstFormat(of: h3Image), RecommendedFormat(2048, 2048))
+        XCTAssertEqual(ModelCard.firstFormat(of: nil), square)
+    }
 }
