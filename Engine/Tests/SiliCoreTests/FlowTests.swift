@@ -104,6 +104,33 @@ import Testing
         }
     }
 
+    /// **A mixed value passed within a fused function** (`Flow.writeBeside`): two GPU steps beside the ANE, in the file's
+    /// format on codes; the first writes `h`, its first 32 rows the ANE's in f16 under their factor, the rest the GPU's;
+    /// the second reads `h` whole. It reads the value the first computed, all 64 rows — not the GPU's rows that `output`
+    /// writes out, nor the arena's —, and the function still writes out both parts for the functions outside.
+    @Test func aMixedValueWrittenBesideTheANEPassesWhole() throws {
+        let rows: Int = 64, w: Int = 256, ane = Aicode.Flow.Beside(rows: 32, whole: 64, factored: true)
+        let t: [String: Argument] = [
+            "x": .rows(width: w, element: .bf16, count: rows, whole: false, factor: nil),
+            "h": .rows(width: w, element: .bf16, count: rows, whole: false, factor: nil),
+            "y": .rows(width: w, element: .bf16, count: rows, whole: false, factor: nil),
+            "p": .weight(shape: [1, w, w], element: .si8, transposed: false),
+        ]
+        let context = Aicode.Flow.Context({ name, _ in t[name] }, beside: { $0 == "h" ? ane : nil })
+        typealias Name = Aicode.Flow.Name
+        let first = Aicode.Flow.Part(context: context, tapped: false,
+                                     names: ["x": Name(argument: "x"), "p": Name(argument: "p"), "p_scale": Name(argument: "p_scale"),
+                                             "h": Name(argument: "h", identity: "h")]) { f in f.write("h", f.product(f.rows("x"), "p")) }
+        let second = Aicode.Flow.Part(context: context, tapped: false,
+                                      names: ["h": Name(argument: nil, identity: "h"), "y": Name(argument: "y")]) { f in
+            f.write("y", f.gelu(f.rows("h")))
+        }
+        let m = try Aicode.Flow.fused(rows: rows, emission: .plain(.bf16), parts: [first, second])
+        #expect(Set(m.argumentNames) == ["x", "p", "p_scale"])
+        let out = Dictionary(uniqueKeysWithValues: m.outputs.map { ($0.name, Aicode.shape(m.body.types[$0.value]).shape) })
+        #expect(out == ["h@ane": [1, 32, w], "h@ane.factor": [1, 32, 1], "h": [1, 32, w], "y": [1, rows, w]])
+    }
+
     /// **The plain emission on codes is the Compact's form C**: activations in bf16, int8 × int8 (`w8a8`), no target, no
     /// factor, the result in bf16.
     @Test func thePlainEmissionOnCodesQuantizesBF16Rows() {
