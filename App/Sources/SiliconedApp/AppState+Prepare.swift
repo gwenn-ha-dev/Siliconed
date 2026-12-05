@@ -94,11 +94,13 @@ extension AppState {
         return min(1, (Double(aheadDone) + Double(p.at) / Double(max(p.of, 1))) / keys)
     }
 
-    /// **The default key of each of `models`, after the form's** (1024², no LoRA, the Neural Engine as chosen).
+    /// **The default key of each of `models`, after the form's** (its card's first size, no LoRA, the Neural Engine as
+    /// chosen): at 1024² for every model, H3-Image's preparation compiled nothing and its first render at 2048² compiled
+    /// its stages (05/12/2026, the mini's full pass: 439 specializations written during it).
     func prepareInBackground(_ models: [String]) {
         guard mirror == nil, libraryReachable else { return }
-        let format = ModelCard.recommendedFormats[0]
         for model in models {
+            let format = ModelCard.firstFormat(of: cards.first { $0.id == model })
             let request = Request(preparedPrompt, width: format.width, height: format.height)
             EngineWorker.shared.prepare([request], model: model, library: library, background: true)
         }

@@ -70,7 +70,7 @@ package struct KeptSettings: Codable, Equatable, Sendable {
             guard let lora = available.first(where: { ($0.path as NSString).lastPathComponent == kept.file }) else { return nil }
             return RackSettings.LoRA(path: lora.path, strength: negativeStrengths ? kept.strength : max(0, kept.strength), on: kept.on)
         }
-        let first = card.formats.first ?? ModelCard.recommendedFormats[0]
+        let first = ModelCard.firstFormat(of: card)
         var (w, h) = (width, height)
         let cell = SizeScales.cell(matching: RecommendedFormat(w, h))
         if (try? Format.check(width: w, height: h, family: card.family)) == nil

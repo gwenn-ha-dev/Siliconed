@@ -2,6 +2,59 @@
 
 # Siliconed — notes de version
 
+## 0.35 · Rhossili
+
+Presque rien de neuf à l'écran cette fois : la 0.35 se passe sous le capot. Le moteur est récrit sur des chemins plus simples : chaque modèle donne sa recette et rien d'autre, et le moteur choisit comment la calculer, étage par étage, sur votre Mac. Autour : le rédacteur du Mac que vous suivez, le calcul de la machine dessiné en direct, et la dette accumulée, payée.
+
+Toujours sur le sable de Rhossili, à marée basse, la plage nettoyée.
+
+### Le moteur, plus simple
+
+- **Un modèle donne sa recette, le moteur choisit l'arithmétique.** Chaque modèle est écrit une fois, ses étapes sans aucun format de nombre. Sur chaque Mac et pour chaque bloc, le moteur mesure si le GPU le calcule plus vite dans le format du fichier (bf16 pour la Standard, codes int8 pour la Compacte) ou en f16 sous sa garde, une fois, à la préparation, et s'y tient : un Mac mini M5 Pro et un M1 Pro de 16 Go ne calculent plus le même modèle de la même façon, chacun de celle qui va le plus vite chez lui, jamais sous la précision de la référence.
+- **La Standard à côté du Neural Engine.** La 0.34 l'avait laissée de côté ; la 0.35 l'y met. Le Neural Engine prend sa part des rangées d'un bloc en f16 pendant que le GPU garde son format, et la part se déplace pas à pas pendant le rendu, vers le partage qui doit finir le premier. Le GPU seul est une part comme les autres, gardée là où il gagne.
+- **Le moteur regroupe lui-même les étapes d'un modèle** en fonctions Core AI, et ne coupe que là où une étape lit en entier ce qui précède ou là où l'unité change : un modèle écrit ses étapes aussi fines que leur sens le veut, sans rien payer.
+- **Dans la limite de mémoire, même la plus petite.** Sous une limite de 4 Go, les rendus qui s'y arrêtaient vont maintenant au bout, dedans, au Mac mini comme au M1 Pro de 16 Go ; ceux qui ne peuvent pas y tenir (Krea 2 et MOSS-Image en Standard) sont refusés avant tout calcul, avec leur chiffre.
+- **Un fine-tune au DiT plus profond s'importe dans toutes les familles** : la profondeur se lit dans son fichier.
+- **Les LoRA de Krea 2 qui adaptent ses bords** (`img_in`, le projecteur de la fusion du texte, `txt_in`) se calculent à côté de leurs produits au lieu d'être refusées.
+
+### Le rédacteur, où qu'il soit
+
+- **Réécrire et Décrire sur le Mac que vous suivez** : en suivant un autre Mac, le prompt est écrit par le rédacteur de ce Mac, jeton par jeton dans le champ, et l'image y est décrite ; ils attendent pendant que ce Mac rend, et un rendu qui y démarre les arrête.
+- **Le rédacteur s'installe seul** : Qwen3-VL-8B, Standard ou Compacte, sa licence lue d'abord, sans Qwen-Image-2.1. Réécrire, Décrire et les prompts courts de MiniMax-H3-Image marchent avec lui seul ; Qwen-Image-2.1 installé ensuite ne le retélécharge pas.
+- **Un prompt sorti de Réécrire est rendu tel quel**, sans être récrit une seconde fois avant que MiniMax-H3-Image le lise.
+
+### MiniMax-H3-Image à 2048² (issue 20)
+
+- **À 2048², la peau et les tissus peuvent sortir croûteux**, à toutes les graines essayées. Le modèle est au mieux autour de 16 mégapixels, de l'aveu de son éditeur, et 2048² est le bas de sa plage : sa fiche conseille désormais la 4096². Générer propose aussi, dans une seconde zone, le contournement de la communauté, dit à l'écran comme tel : le même prompt rendu en édition d'une image noire, qui dessine à 2048² un visage nettement plus propre. Toujours en bêta.
+
+### La fenêtre Machine
+
+- **Le débit de calcul, en direct** : le moteur répartit le travail de chaque appel sur des tranches de 20 ms, et la fenêtre Machine dessine les TFLOP/s à côté de la mémoire pendant le rendu, chaque unité en une aire, à travers un autre Mac comme dans `silicontrol trace`. Le temps d'un rendu ne change pas, mesuré avant et après.
+- **Les copies des poids du Neural Engine** apparaissent dans la trace comme des étapes du CPU, avec ce que le Neural Engine les a attendues.
+
+### Séries, LoRA, sujets
+
+- **Une série qui fait varier le solveur ou la force de l'image de départ se rend d'une traite**, comme les graines : un DiT, un décodeur, chaque case menée par son propre solveur.
+- **Plus de limite au nombre de LoRA** : autant que la limite de mémoire en tient ; au-delà, le rendu est refusé avant de partir, en disant pourquoi.
+- **Une force de LoRA tapée dépasse la plage du curseur** (0 à 1,5, −1,5 à 1,5 avec l'option Bêta), comme `silicontrol add --lora nom:force` le permettait déjà : une seule règle pour les deux.
+- **Les sujets nommés se montrent sous tous les modèles**, en pointillés quand le modèle ne lit pas d'image, et chacun porte au survol la ✕ des autres images.
+
+### Retiré
+
+- **Le Détail** (Normal · Plus · Maximum). Rejugé aux tailles que rendent les modèles, 1024², il changeait certaines images plus qu'il ne les affinait : il quitte le rack, `silicontrol` (`--detail`), les grilles et les séries. Une image qui le porte se relit comme avant.
+
+### Corrigé
+
+- **Un modèle n'est dit préparé que quand toute sa préparation a tourné** : une pièce échouée ou effacée le laisse à préparer, une autre version installée se prépare à nouveau, et l'effacement des compilations retire la marque.
+- **Le décodeur de MiniMax-H3-Image se prépare sur le latent qu'il décode**, pas sur la grille du DiT, et la tour de vision de ses références se prépare aussi.
+- **Sur un lien coupé avec un autre Mac**, Arrêter, Retirer, une suppression et une réponse de licence perdus le disent, et ⌘Z ne les enregistre pas. Annuler arrête un DiT encore en train de s'ouvrir.
+- **Prompt du modèle** s'ouvre dans l'inspecteur au premier clic.
+- Les boucles qui interrogeaient toutes les 100 à 500 ms (le calcul, le déplacement de la bibliothèque, l'Atelier de prompts, le rédacteur) observent désormais.
+
+### Rendre sur un autre Mac
+
+- Les deux Mac en 0.35.
+
 ## 0.34 · Rhossili
 
 MiniMax H3 est sur votre Mac. Les deux : **MiniMax-H3-Image**, le modèle d'image de 33 milliards de paramètres qui veut 4 mégapixels et plus et lit une pleine page de description, et **MiniMax H3**, le modèle vidéo qui écrit sa propre bande-son. Le même tronc de DiT, le même encodeur de texte de 32 milliards de paramètres, écrits une fois dans le moteur pour les deux. Une image 2048² en moins de 40 secondes sur un Mac mini, un film de 5 secondes avec son son en moins de 8 minutes, les deux sous la limite de mémoire de Siliconed, rien envoyé nulle part. Les deux sont en bêta : ils sont neufs ici, et ils vont bouger.

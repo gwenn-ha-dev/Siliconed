@@ -2,6 +2,59 @@ English · [Français](RELEASE-NOTES.fr.md)
 
 # Siliconed — release notes
 
+## 0.35 · Rhossili
+
+Almost nothing new on screen this time: 0.35 happens under the hood. The engine is rewritten on simpler paths: each model gives its recipe and nothing else, and the engine chooses how to compute it, stage by stage, on your Mac. Around it: the writer on the Mac you follow, the machine's compute drawn live, and the debts that had piled up, paid.
+
+Still on Rhossili's sand, the tide out, the beach swept clean.
+
+### The engine, simpler
+
+- **A model gives its recipe, the engine chooses the arithmetic.** Each model is written once, its steps with no number format in them. On each Mac and for each block, the engine measures whether the GPU computes it faster in the file's own format (bf16 for the Standard, int8 codes for the Compact) or in f16 under its guard, once, at the preparation, and keeps to it: a Mac mini M5 Pro and a 16 GB M1 Pro no longer compute the same model the same way, each the way it runs fastest, never below the precision of the reference.
+- **The Standard beside the Neural Engine.** 0.34 left it out; 0.35 brings it in. The Neural Engine takes its share of a block's rows in f16 while the GPU keeps its own format, and the share moves step by step during the render, toward the split predicted to finish first. The GPU alone is one share among the others, kept where it wins.
+- **The engine groups a model's steps** into Core AI functions itself, cutting only where a step reads whole what came before or where the unit changes: a model writes its steps as fine as their meaning wants, at no cost.
+- **Inside the memory limit, at its smallest.** Under a 4 GB limit, the renders that stopped there now finish inside it, on the Mac mini and on the 16 GB M1 Pro; those that cannot fit (Krea 2 and MOSS-Image in Standard) are refused before anything runs, with the figure.
+- **A fine-tune with a deeper DiT imports in every family**: the depth is read from its file.
+- **Krea 2's LoRAs that adapt its edges** (`img_in`, the text fusion's projector, `txt_in`) are computed beside their products instead of refused.
+
+### The writer, wherever it is
+
+- **Rewrite and Describe on the Mac you follow**: while following another Mac, the prompt is written by that Mac's writer, token by token in the field, and the image is described there; they wait while that Mac renders, and a render that starts there stops them.
+- **The writer installs alone**: Qwen3-VL-8B, Standard or Compact, its license read first, without Qwen-Image-2.1. Rewrite, Describe and MiniMax-H3-Image's short prompts work with it alone; Qwen-Image-2.1 installed later does not download it again.
+- **A prompt that comes out of Rewrite is rendered as it is**, not written out a second time before MiniMax-H3-Image reads it.
+
+### MiniMax-H3-Image at 2048² (issue 20)
+
+- **At 2048², skin and fabric can come out crusty**, on every seed tried. The model is at its best around 16 megapixels, by its publisher's own word, and 2048² is the bottom of its range: its card now advises 4096². Generate also offers, as a second zone, the community's workaround, said on screen as one: the same prompt rendered as an edit of a black picture, which draws a visibly cleaner face at 2048². Still in beta.
+
+### The Machine window
+
+- **The compute rate, live**: the engine spreads each call's work over 20 ms buckets, and the Machine window draws TFLOP/s beside the memory as the render runs, each unit as its own area, through another Mac and in `silicontrol trace` alike. A render's time is unchanged, measured before and after.
+- **The Neural Engine's weight copies** appear in the trace as the CPU's steps, with what the Neural Engine waited for them.
+
+### Series, LoRAs, subjects
+
+- **A series that varies the solver or the starting image's strength renders in one pass**, as seeds did: one DiT, one decoder, each cell walked by its own solver.
+- **No more limit on LoRAs**: as many as the memory limit holds; past it, the render is refused before it starts, saying why.
+- **A typed LoRA strength goes past the slider's range** (0 to 1.5, −1.5 to 1.5 with the Beta option), as `silicontrol add --lora name:strength` always allowed: one rule for both.
+- **Named subjects show under every model**, dotted when the model reads no image, and each carries the ✕ of the other images on hover.
+
+### Removed
+
+- **Detail** (Normal · More · Most). Judged again at the sizes the models render, 1024², it changed some images more than it refined them: gone from the rack, from `silicontrol` (`--detail`), from grids and series. An image that carries it reads as before.
+
+### Fixed
+
+- **A model is said prepared only when its whole preparation ran**: a piece that failed or was erased leaves it to be prepared again, another version installed is prepared again, and erasing the compilations takes the mark away.
+- **MiniMax-H3-Image's decoder is prepared on the latent it decodes**, not on the DiT's grid, and its references' vision tower is prepared too.
+- **On a cut link to another Mac**, Stop, Remove, a deletion and a license answer that were lost say so, and ⌘Z does not record them. Cancelling stops a DiT that is still opening.
+- **Model Prompt** opens in the inspector at the first click.
+- The loops that checked every 100 to 500 ms (the compute, a library move, the Prompt Lab, the writer) now observe instead.
+
+### Render on another Mac
+
+- Both Macs on 0.35.
+
 ## 0.34 · Rhossili
 
 MiniMax H3 is on your Mac. Both of them: **MiniMax-H3-Image**, the 33-billion-parameter image model that wants 4 megapixels and up and reads a full page of description, and **MiniMax H3**, the video model that writes its own soundtrack. Same DiT trunk, same 32-billion-parameter text encoder, written once into the engine for the two. A 2048² image in under 40 seconds on a Mac mini, a 5-second clip with its sound in under 8 minutes, both inside Siliconed's memory limit, nothing sent anywhere. Both are in beta: they are new here, and they will move.

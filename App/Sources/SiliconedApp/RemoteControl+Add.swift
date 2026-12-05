@@ -74,7 +74,7 @@ extension RemoteControl {
     /// every model does not draw.
     func defaultFormat(_ model: String, card: ModelCard?) -> (Int, Int) {
         if model == app.identifier { return (app.format.width, app.format.height) }
-        let f = card?.formats.first ?? ModelCard.recommendedFormats[0]
+        let f = ModelCard.firstFormat(of: card)
         return (f.width, f.height)
     }
 
