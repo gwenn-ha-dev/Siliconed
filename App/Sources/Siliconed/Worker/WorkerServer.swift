@@ -140,7 +140,8 @@ private final class Server: @unchecked Sendable {
                 let request = try order.request(blobs)
                 let model = try Model.named(order.model, in: order.library.library)
                 let planned = try await Engine().prepare(request, model: model)
-                keys.append(.init(pieces: planned, key: order.preparationKey(model.formats), model: order.model, width: order.width, height: order.height))
+                keys.append(.init(pieces: planned, key: order.preparationKey(model.formats), model: order.model, version: model.formats.version,
+                                  width: order.width, height: order.height))
             } catch {
                 failure = failure ?? WorkerFailure(error)
             }
@@ -165,7 +166,7 @@ private final class Server: @unchecked Sendable {
     /// app's light went out and its count started again); a failure on the standard error: the render that needs it
     /// compiles it, or opens its stage of bands at its soberest, and says why. A function already in Core AI's cache
     /// compiles nothing, a stage read since it was queued reads nothing, and tells nothing. A model's last piece in the
-    /// background done, said (`WorkerReply.prepared`). Its key's last piece ended, every piece of it run, the key is
+    /// background done, every piece of it run, said (`WorkerReply.prepared`). Its key's last piece ended, every piece of it run, the key is
     /// ready (`PreparationQueue`).
     private func specialize() async {
         let taken = lock.withLock { () -> (next: PreparationQueue<Preparation>.Queued, after: [String], form: Bool)? in
@@ -183,8 +184,8 @@ private final class Server: @unchecked Sendable {
             failure = true
         }
         observation.cancel()
-        let last = lock.withLock { preparations.ended(next, form: form, more: more, failed: failure) }
-        if !form, last { out.send(WorkerReply.prepared(model: next.model)) }
+        let whole = lock.withLock { preparations.ended(next, form: form, more: more, failed: failure) }
+        if whole { out.send(WorkerReply.prepared(model: next.model, version: next.version)) }
         specializeNext()
     }
 

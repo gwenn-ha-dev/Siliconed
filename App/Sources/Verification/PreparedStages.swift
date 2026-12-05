@@ -27,7 +27,7 @@ enum PreparedStages {
         ) { invocation in
             let report = Report(title: "\(card.id) prepared \(invocation.size)")
             let model = try Model.named(card.id, in: Library.processWide)
-            let request = Request(MemoryStages.prompt, width: invocation.width, height: invocation.height)
+            let request = Request(MemoryStages.prompt(card), width: invocation.width, height: invocation.height)
             Functions.eraseSpecializations(of: [ProcessInfo.processInfo.processName])
             let began = Date()
             var queue = try await Engine().prepare(request, model: model), all: [Preparation] = []

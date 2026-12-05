@@ -422,15 +422,16 @@ public final class Block: @unchecked Sendable {
         for r in d.perRow where r.next != nil { current[r.name] = 0 }
     }
 
-    /// **A block its owner lets go unclosed** (one a client drops behind its next stage, an error past its opening) is
-    /// closed all the same, by a task of its own — a `deinit` does not wait: what it keeps and tells now, its stage
-    /// closed once the copies put on its copier are done. One closed already lets nothing go twice (`Stage.close` gives
-    /// what its first close left).
+    /// **A block its owner lets go unclosed** (one a client drops behind its next stage, an error or a cancellation past
+    /// its opening) is closed all the same, by a task of its own that the next stage's plan waits for
+    /// (`Stage.close(letGo:)`) — a `deinit` does not wait: what it keeps and tells now, its stage closed once the copies
+    /// put on its copier are done. One closed already lets nothing go twice (`Stage.close` gives what its first close
+    /// left).
     deinit {
         stage.stopPeeking()
         finish()
         let (stage, copied) = (stage, copier.marker())
-        Task {
+        Stage.close {
             await copied.value
             await stage.close()
         }

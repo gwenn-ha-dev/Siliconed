@@ -298,7 +298,9 @@ extension Block {
                     let timing = try await encode(f, io, flops: n)
                     if split && c == 0 { firstDone = timing.done }
                     if shared, case .inFlight = share {
-                        record.append(Timed(kind: alone ? .fixed : .past, step: label, phase: phase, rows: t.rows, timing: timing,
+                        // A `gpu` function leads into the phase of the step after it (`predicted`): past every `gpu` step it fuses.
+                        let leads = alone ? Self.phase(form, seg.upperBound) - 1 : phase
+                        record.append(Timed(kind: alone ? .fixed : .past, step: label, phase: leads, rows: t.rows, timing: timing,
                                             flops: n, first: split && c == 0))
                     }
                     if traced {

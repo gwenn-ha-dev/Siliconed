@@ -139,20 +139,27 @@ final class CompilationsTests: XCTestCase {
         let root = fm.temporaryDirectory.appendingPathComponent("prepared-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: root) }
         let functions = root.appendingPathComponent("Siliconed/functions")
-        let models = ["z-image", "anima", "krea2"]
-        XCTAssertEqual(CoreAI.unprepared(models, folder: functions), models, "no mark")
+        let ids = ["z-image", "anima", "krea2"], models = ids.map { ($0, "bf16/bf16/bf16") }
+        XCTAssertEqual(CoreAI.unprepared(models, folder: functions), ids, "no mark")
         CoreAI.markCompiled(for: CoreAI.preparedFor, folder: functions)
-        XCTAssertEqual(CoreAI.unprepared(models, folder: functions), models, "the compilations' mark is not the preparation's")
-        CoreAI.markPrepared("z-image", folder: functions)
+        XCTAssertEqual(CoreAI.unprepared(models, folder: functions), ids, "the compilations' mark is not the preparation's")
+        CoreAI.markPrepared("z-image", version: "bf16/bf16/bf16", folder: functions)
         XCTAssertEqual(CoreAI.unprepared(models, folder: functions), ["anima", "krea2"], "the others' preparation left undone")
-        CoreAI.markPrepared("krea2", folder: functions)
-        CoreAI.markPrepared("z-image", folder: functions)
+        CoreAI.markPrepared("krea2", version: "bf16/bf16/bf16", folder: functions)
+        CoreAI.markPrepared("z-image", version: "bf16/bf16/bf16", folder: functions)
         XCTAssertEqual(CoreAI.unprepared(models, folder: functions), ["anima"])
         let mark = root.appendingPathComponent("Siliconed/prepared-for")
-        XCTAssertEqual(try String(contentsOf: mark, encoding: .utf8), [CoreAI.preparedFor, "z-image", "krea2"].joined(separator: "\n"),
+        XCTAssertEqual(try String(contentsOf: mark, encoding: .utf8),
+                       [CoreAI.preparedFor, "z-image bf16/bf16/bf16", "krea2 bf16/bf16/bf16"].joined(separator: "\n"),
                        "beside the functions, not in them; a model once")
-        try "0.34 (1) · Version 27.1 (Build 27B5)\nz-image\nanima\nkrea2".write(to: mark, atomically: true, encoding: .utf8)
-        XCTAssertEqual(CoreAI.unprepared(models, folder: functions), models, "another app or macOS")
+        // Another version installed: to prepare again; prepared, the mark names it in place of the other.
+        let compact = [("z-image", "int8/bf16/bf16"), ("anima", "bf16/bf16/bf16"), ("krea2", "bf16/bf16/bf16")]
+        XCTAssertEqual(CoreAI.unprepared(compact, folder: functions), ["z-image", "anima"], "another version of z-image")
+        CoreAI.markPrepared("z-image", version: "int8/bf16/bf16", folder: functions)
+        XCTAssertEqual(CoreAI.unprepared(compact, folder: functions), ["anima"])
+        XCTAssertEqual(CoreAI.unprepared(models, folder: functions), ["z-image", "anima"], "the first version again")
+        try "0.34 (1) · Version 27.1 (Build 27B5)\nz-image bf16/bf16/bf16\nanima bf16/bf16/bf16\nkrea2 bf16/bf16/bf16".write(to: mark, atomically: true, encoding: .utf8)
+        XCTAssertEqual(CoreAI.unprepared(models, folder: functions), ids, "another app or macOS")
     }
 
     /// The mark names the engine's binary too: its UUID read from the Mach-O, this test's own process standing for it

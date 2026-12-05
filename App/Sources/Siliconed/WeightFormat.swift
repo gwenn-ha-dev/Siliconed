@@ -47,6 +47,10 @@ package struct WeightFormats: Codable, Sendable, Equatable {
         self.dit = dit; self.text = text; self.vae = vae
     }
 
+    /// **The version installed, as a preparation knows it** (`RenderOrder.preparationKey`, `CoreAI.markPrepared`): each
+    /// module's format.
+    package var version: String { [dit, text, vae].map { $0?.label ?? "none" }.joined(separator: "/") }
+
     /// Read from what `library` has installed for `card`: its DiT, its encoder, the family's VAE.
     package static func read(card: ModelCard, in library: Library) -> WeightFormats {
         func map(_ name: String) -> String { name.hasPrefix("/") ? name : library.map(name) }

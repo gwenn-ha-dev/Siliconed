@@ -315,7 +315,6 @@ extension Aicode {
         /// passes 65 504, the engine converts itself (`Block.convert`).
         private func writeBeside(_ name: String, _ u: Int, _ b: Beside, width: Int, element: Aicode.Element) {
             precondition(!emission.isGuarded, "\(name): the ANE's rows beside a GPU under the guard, its own format")
-            if let names, let id = names[name]?.identity { passed[id] = u }
             let all = Aicode.shape(block.types[u]).shape, n = all.reduce(1, *) / width
             let flat = all == [1, n, width] ? u : block.reshape(u, [1, n, width])
             let ane = block.slice(flat, axis: 1, start: 0, size: b.rows)
@@ -327,6 +326,8 @@ extension Aicode {
                 output(Beside.neural(name), castUnlessSame(ane, to: .f16))
             }
             if n > b.rows { output(name, castUnlessSame(block.slice(flat, axis: 1, start: b.rows, size: n - b.rows), to: element)) }
+            // Last: `output` passes what it writes, here the GPU's rows alone; a later step of the function reads the whole.
+            if let names, let id = names[name]?.identity { passed[id] = u }
         }
 
         /// **What a check listens to** (`Block.Step.taps`): `v`'s true value into per-row tensor `name`, in its element —

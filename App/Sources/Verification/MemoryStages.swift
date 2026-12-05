@@ -23,8 +23,22 @@ import Synchronization
 enum MemoryStages {
     static let all: [Stage] = ModelCard.allCards.map(stage) + Family.allCases.filter { $0.traits.writer != nil }.map(writer)
 
-    /// The prompt of every memory check.
-    static let prompt = "a lighthouse on a cliff at dusk, waves breaking on the rocks below, a warm light in its window"
+    /// **The prompt of the memory, preparation and import checks of `card`**: the short one, or for a model that
+    /// refuses a short prompt (`Family.Traits.shortPrompt`) the same scene written out, past its floor — the short one
+    /// made these checks fail on it before any computation.
+    static func prompt(_ card: ModelCard) -> String { card.family.traits.shortPrompt == nil ? short : detailed }
+    static let short = "a lighthouse on a cliff at dusk, waves breaking on the rocks below, a warm light in its window"
+    static let detailed = """
+        A tall white lighthouse stands on the edge of a steep granite cliff at dusk, its red lantern room catching the \
+        last orange light of the setting sun. Below the cliff, heavy dark-green waves break against jagged black rocks, \
+        throwing white spray and foam high into the cold air. A single small window halfway up the tower glows with a \
+        warm yellow light, as if a keeper were still at work inside. The sky fades from deep amber near the horizon to \
+        violet and then to a dark blue overhead, where the first faint stars appear between thin, wind-torn clouds. \
+        Tufts of pale grass and low heather cover the clifftop, bent by the wind, and a narrow gravel path winds from \
+        the lighthouse door toward the bottom left corner of the frame. A few seabirds glide along the cliff face. The \
+        scene is photographed with a wide-angle lens from slightly below, sharp from the rocks to the lantern, with \
+        natural contrast, fine detail in the stone and the water, and a quiet, solitary mood.
+        """
 
     /// **The size a render of `card` is checked at** (here and `prepared`): its first format, the size it renders.
     static func sizes(_ card: ModelCard) -> [String] { [Stage.rendered(card.id)] }
@@ -39,7 +53,7 @@ enum MemoryStages {
             let report = Report(title: "\(card.id) memory \(invocation.extras["--reference"] == nil ? invocation.size : "edit")")
             let model = try Model.named(card.id, in: Library.processWide)
             let asked = ProcessInfo.processInfo.environment["SILICONED_MEMORY_PROMPT"]
-            var request = Request(asked ?? prompt, width: invocation.width, height: invocation.height)
+            var request = Request(asked ?? prompt(card), width: invocation.width, height: invocation.height)
             if let path = invocation.extras["--reference"] {
                 let reference = try ImageRGB(contentsOf: URL(fileURLWithPath: path))
                 let d = model.chain.denoising
@@ -83,7 +97,7 @@ enum MemoryStages {
                 let image = try PromptWriterImage.rgb8(from: Data(contentsOf: URL(fileURLWithPath: path)))
                 request = .describe(image: image, instruction: PromptWriterInstructions.instruction(for: family, .describe), ask: "")
             } else {
-                request = .rewrite(text: prompt, instruction: PromptWriterInstructions.instruction(for: family, .rewrite))
+                request = .rewrite(text: short, instruction: PromptWriterInstructions.instruction(for: family, .rewrite))
             }
             let watch = StageWatch()
             var tokens = 0
