@@ -242,6 +242,7 @@ public final class Stage: @unchecked Sendable {
                 + (opening.ahead > 0 ? [Stages.Piece(name: "ahead", seconds: opening.ahead)] : [])
                 + (opening.after > 0 ? [Stages.Piece(name: "after", seconds: opening.after)] : [])
                 + (opening.beside != nil ? [Stages.Piece(name: "beside", seconds: 0)] : [])
+                + (opening.path.map { [Stages.Piece(name: $0, seconds: 0)] } ?? [])
                 + (opening.waited > 0 ? [Stages.Piece(name: "footprint back", seconds: opening.waited)] : []) } ?? []
             Stages.tell(.traced(.opening(stage: d.name, start: opening.start ?? began, pieces: planning + pieces.map { name, end in
                 defer { from = end }

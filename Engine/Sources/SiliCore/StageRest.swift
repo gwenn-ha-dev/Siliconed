@@ -80,6 +80,9 @@ extension Stage {
         /// close of the one it could not go beside.
         public var beside: Pairing?
         public var ahead = 0.0, after = 0.0
+        /// **The path `planned` took to its plan, said by the trace**: no rest kept, the footprint back within the margin
+        /// of the rest, planned on what trails, or the wait — with the footprint and the rest it judged.
+        public var path: String?
         public init() {}
     }
 
@@ -112,15 +115,23 @@ extension Stage {
         // A block let go unclosed is closed first: its footprint is no floor of this stage.
         opening.waited = await awaitLetGo()
         let now = Memory.floor()
-        guard let rest = restLock.withLock({ resting }), now > rest + margin else {
-            restLock.withLock { resting = nil }
+        func path(_ what: String, rest: Int?) -> String {
+            String(format: "%@ (footprint %.2f GiB, rest %@)", what, Double(now) / 1_073_741_824,
+                   rest.map { String(format: "%.2f GiB", Double($0) / 1_073_741_824) } ?? "none")
+        }
+        let resting = restLock.withLock { Self.resting }
+        guard let rest = resting, now > rest + margin else {
+            opening.path = path(resting == nil ? "no rest kept" : "back within the margin", rest: resting)
+            restLock.withLock { Self.resting = nil }
             let (v, p) = try plan(now)
             return (v, p, opening)
         }
         if let a = try? plan(now), let b = try? plan(rest), !waits(now: a.1, rested: b.1, measured: measured) {
             opening.trailing = true
+            opening.path = path("on what trails", rest: rest)
             return (a.0, a.1, opening)
         }
+        opening.path = path("waited", rest: rest)
         opening.waited += await settle().seconds
         let (v, p) = try plan(Memory.floor())
         return (v, p, opening)
