@@ -25,7 +25,7 @@ extension Block {
         let known = estimated(forms, share: share, now: forms[height])
         for i in 0..<height {
             guard let estimate = known[i].bytes,
-                  stage.rekey(forms[i].key, expects: estimate - share, extent: forms[i].extent,
+                  stage.rekey(forms[i].key, expects: estimate - share, beside: share, extent: forms[i].extent,
                               what: "a climb to \(heights[i].cut.map { "calls of \($0) rows" } ?? "a call a pass") (\(known[i]))") else { continue }
             (height, turns) = (i, 1)
             if zeroVisited, units > 0 { (rejudge, zeroVisited) = (true, false) }
@@ -204,7 +204,7 @@ extension Block {
         let range = admissible
         let forms = try await weighed(range)
         let known = shared(Array(zip(range, forms)), share: share)
-        admitted = Set(zip(range, known).compactMap { n, e in e.bytes.map { stage.holds(expects: $0 - share) } == true ? n : nil })
+        admitted = Set(zip(range, known).compactMap { n, e in e.bytes.map { stage.holds(expects: $0 - share, beside: share) } == true ? n : nil })
     }
 
     /// The counts of units `admit` weighs.
@@ -378,7 +378,7 @@ extension Block {
         let rows = n * unit, moving = try form(units: n, cut: cut), share = max(stage.observe(), 0)
         let judged = shared([(n, moving)], share: share)[0]
         guard let estimate = judged.bytes,
-              stage.rekey(moving.key, expects: estimate - share, extent: moving.extent, what: "a move to \(rows) rows of the ANE (\(judged))") else {
+              stage.rekey(moving.key, expects: estimate - share, beside: share, extent: moving.extent, what: "a move to \(rows) rows of the ANE (\(judged))") else {
             admitted?.remove(n)
             return nil
         }

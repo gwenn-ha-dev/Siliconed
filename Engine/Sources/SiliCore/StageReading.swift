@@ -106,12 +106,16 @@ extension Stage {
     /// until the share has grown by as much; never read, the reader keeps from the first signal two turns past the one
     /// the new functions are first called in (`signal`), not on the lower functions' numbers before the taller ones took
     /// their working memory. `extent`: what the new functions hold, kept beside their reading. `false`: nothing changed.
+    /// `held`: what the functions let go keep held while the new ones take their first calls — Core AI gives a function's
+    /// memory back 1 to 2 s past its release (`Stage.close(letGo:)`) —, counted beside the growth for the move, not past
+    /// it: the share of the functions it replaces. Uncounted, a move to a share of the ANE whose functions hold less
+    /// passed B by 570 MiB (05/12/2026, the M5 Pro, B = 4 GiB: 3 531 MiB, a reading of 979 MiB against 1 456 in place).
     /// `what`: the client's move, said by the fuse should it stop the process under the new key.
-    public func rekey(_ key: String, expects: Int, extent: Extent? = nil, what: String = "") -> Bool {
+    public func rekey(_ key: String, expects: Int, beside held: Int, extent: Extent? = nil, what: String = "") -> Bool {
         let (share, now, current) = read()
         let reserve = measured.reserve(key), extra = max(expects, 0)
         let old = lock.withLock { () -> (key: String, reading: Int, extent: Extent?)? in
-            guard fits(share: share, now: now, current: current, extra: extra) else { return nil }
+            guard fits(share: share, now: now, current: current, extra: max(expects + max(held, 0), 0)) else { return nil }
             let old = (readingKey, keyed, readingExtent)
             watch?.reset()
             (readingKey, readingExtent, keyed, self.reserve, first) = (key, extent, 0, reserve, nil)
@@ -130,11 +134,11 @@ extension Stage {
         return true
     }
 
-    /// **Whether functions whose share grows by `expects` would hold** under B beside what is kept now: `rekey`'s rule,
+    /// **Whether functions whose share grows by `expects` would hold** under B beside what is kept now, and beside `held`: `rekey`'s rule,
     /// nothing changed — what a block weighs its shares by before it moves (`Block.admit`).
-    public func holds(expects: Int) -> Bool {
+    public func holds(expects: Int, beside held: Int) -> Bool {
         let (share, now, current) = read()
-        return lock.withLock { fits(share: share, now: now, current: current, extra: max(expects, 0)) }
+        return lock.withLock { fits(share: share, now: now, current: current, extra: max(expects + max(held, 0), 0)) }
     }
 
     /// `rekey`'s inequality, under the lock. Frozen (`beside`): nothing more taken in flight — the stage beside was

@@ -142,7 +142,7 @@ import Testing
             let held = try await stage.acquire(g)
             if held.use == nil && firstKept == nil { firstKept = m }
             stage.release(held)
-            if let climb, climb.use == m { #expect(stage.rekey("stage climbed", expects: climb.expects)) }
+            if let climb, climb.use == m { #expect(stage.rekey("stage climbed", expects: climb.expects, beside: 0)) }
             if signals.contains(m) { stage.signal() }
         }
         return (stage.kept, firstKept)
@@ -267,10 +267,32 @@ import Testing
         // Core AI's share read 10 MiB: the footprint past the floor and the arena.
         let allocated = stage.arena.allocated
         footprint.lock.withLock { (footprint.arena, footprint.start, footprint.base) = (stage.arena, allocated, StagePlans.floor + allocated + (10 << 20)) }
-        #expect(stage.rekey("never called, climbed", expects: 0))
+        #expect(stage.rekey("never called, climbed", expects: 0, beside: 0))
         await stage.close()
         #expect(ThisMac.current.reading(Stage.key(d)) == nil && ThisMac.current.reading("never called, climbed") == nil)
         #expect(ThisMac.current.reserve(Stage.key(d)) == nil)
+    }
+
+    /// **A move counts the functions it lets go beside the ones it takes** (`rekey`'s `held`): Core AI keeps the old
+    /// share until past the new functions' first calls. A growth that holds under B alone is refused beside the share in
+    /// place; a share that shrinks, taken.
+    @Test func aMoveCountsTheShareItLetsGo() async throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { return }
+        var d = StagePlans.declaration("moving")
+        d.functions = [:]
+        d.inFlight = 3
+        let plan = try Stage.plan(d, files: [StagePlans.file], budget: StagePlans.floor + (4 << 30), floor: StagePlans.floor, depth: 2)
+        let footprint = StageSignals.Footprint()
+        let stage = try await Stage(device, plan: plan, files: [StagePlans.file], measured: ThisMac()) { footprint.bytes }
+        // 640 MiB under B, Core AI's share all the rest past the floor and the arena.
+        let allocated = stage.arena.allocated
+        footprint.lock.withLock { (footprint.arena, footprint.start, footprint.base) = (stage.arena, allocated, plan.budget - (640 << 20)) }
+        let share = plan.budget - (640 << 20) - StagePlans.floor - allocated
+        #expect(stage.holds(expects: 256 << 20, beside: 0))
+        #expect(!stage.holds(expects: 256 << 20, beside: share))
+        #expect(!stage.rekey("moving, taller", expects: 256 << 20, beside: share))
+        #expect(stage.rekey("moving, lower", expects: -share + (256 << 20), beside: share))
+        await stage.close()
     }
 
     /// **A stage called keeps its reading**, its key's from its opening to a climb; the climb's key, its functions never
@@ -287,7 +309,7 @@ import Testing
         let allocated = stage.arena.allocated
         footprint.lock.withLock { (footprint.arena, footprint.start, footprint.base) = (stage.arena, allocated, StagePlans.floor + allocated + (10 << 20)) }
         Stage.call(on: stage.stream)
-        #expect(stage.rekey("called, climbed", expects: 0))
+        #expect(stage.rekey("called, climbed", expects: 0, beside: 0))
         await stage.close()
         #expect(ThisMac.current.reading(Stage.key(d)) == 10 << 20)
         #expect(ThisMac.current.reading("called, climbed") == nil)
@@ -679,7 +701,7 @@ import Testing
         #expect(p.plan.floor == footprint.bytes + Self.reading - Self.share)
         #expect(running.lock.withLock { running.frozen && running.frozenShare == Self.share })
         // Frozen, it keeps nothing in flight, and reads nothing of what the other takes.
-        #expect(!running.holds(expects: 0))
+        #expect(!running.holds(expects: 0, beside: 0))
         footprint.lock.withLock { footprint.base += 500 << 20 }
         _ = running.observe()
         #expect(running.lock.withLock { running.largest } == Int.min)
