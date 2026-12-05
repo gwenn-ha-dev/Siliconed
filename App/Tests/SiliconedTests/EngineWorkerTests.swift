@@ -194,6 +194,35 @@ final class EngineWorkerTests: XCTestCase {
         XCTAssertTrue(q.isReady("b"))
     }
 
+    /// **A model is said prepared once its background preparation ran whole** (`PreparationQueue.ended`): not when a
+    /// piece failed, nor when an erasure came while it ran — marked, it was never prepared again; planned again, it is.
+    func testAModelIsPreparedOnceItsBackgroundRanWhole() {
+        typealias Queue = PreparationQueue<String>
+        func run(_ q: inout Queue, failing: Set<String> = [], erase: String? = nil) -> [String] {
+            var said: [String] = []
+            while let (next, _, form) = q.take() {
+                if next.piece == erase { q.erase() }
+                if q.ended(next, form: form, more: [], failed: failing.contains(next.piece)) { said.append(next.model) }
+            }
+            return said
+        }
+        func plan(_ q: inout Queue) {
+            q.plan([.init(pieces: ["text", "dit"], key: "a", model: "m", width: 64, height: 64),
+                    .init(pieces: ["text n", "dit n"], key: "b", model: "n", width: 64, height: 64)], background: true)
+        }
+        var q = Queue(ordered: { $0 })
+        plan(&q)
+        XCTAssertEqual(run(&q), ["m", "n"])
+        plan(&q)
+        XCTAssertEqual(run(&q, failing: ["text"]), ["n"])
+        plan(&q)
+        XCTAssertEqual(run(&q, erase: "text"), [], "an erasure while m's first piece ran: every piece queued before it prepares nothing")
+        plan(&q)
+        XCTAssertEqual(run(&q), ["m", "n"], "planned again, both whole")
+        q.plan([.init(pieces: ["text"], key: "a", model: "m", width: 64, height: 64)], background: false)
+        XCTAssertEqual(run(&q), [], "the form's preparation says no model")
+    }
+
     /// **The form's renders, to prepare** (`Request.formRenders`): its own alone, or its own then the same with the
     /// family's workaround, where the form offers it.
     func testTheFormPreparesItsWorkaroundAfterItsOwn() {

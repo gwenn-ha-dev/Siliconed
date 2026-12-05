@@ -17,6 +17,8 @@ package struct PreparationQueue<Piece> {
 
     private var pending: [Queued] = [], background: [Queued] = []
     private var ready: Set<String> = [], failed: Set<String> = [], erasures = 0
+    /// The models whose background preparation ran a piece that failed, or one queued before an erasure: not whole.
+    private var spoiled: Set<String> = []
     private let ordered: ([Piece]) -> [Piece]
 
     package init(ordered: @escaping ([Piece]) -> [Piece]) { self.ordered = ordered }
@@ -57,10 +59,14 @@ package struct PreparationQueue<Piece> {
 
     /// **A piece ended**: what it gave to run after it (a format measured: its block's preparation in that format) put
     /// among what is left of its key, in the order a preparation runs, the key's places counted again; its key ready if
-    /// it was the last of them all run. Whether the background holds no more of its model.
+    /// it was the last of them all run. **Whether the background's preparation of its model ended whole**: a piece of the
+    /// background, the last of its model, none of them failed nor queued before an erasure (`CoreAI.markPrepared` on
+    /// it): a model marked with a function missing never prepared again until the next update, its first render
+    /// compiling it (05/12/2026, an erasure during a preparation: `failedToSpecialize`, the model marked).
     @discardableResult
     package mutating func ended(_ done: Queued, form: Bool, more: [Piece], failed failure: Bool) -> Bool {
         if failure { failed.insert(done.key) }
+        if !form, failure || done.erasures != erasures { spoiled.insert(done.model) }
         if !more.isEmpty {
             func following(_ queue: [Queued]) -> [Queued] {
                 let same = queue.prefix { $0.key == done.key && $0.of == done.of }
@@ -74,7 +80,8 @@ package struct PreparationQueue<Piece> {
         } else if done.at == done.of, done.erasures == erasures, !failed.contains(done.key) {
             ready.insert(done.key)
         }
-        return !background.contains { $0.model == done.model }
+        guard !form, !background.contains(where: { $0.model == done.model }) else { return false }
+        return spoiled.remove(done.model) == nil
     }
 
     package func isReady(_ key: String) -> Bool { ready.contains(key) }
