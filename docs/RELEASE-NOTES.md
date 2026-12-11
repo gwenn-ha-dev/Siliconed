@@ -2,6 +2,13 @@ English · [Français](RELEASE-NOTES.fr.md)
 
 # Siliconed — release notes
 
+## 0.35.1 · Rhossili
+
+Two fixes.
+
+- **A long LoRA stack no longer keeps an image from being saved.** A file name now stays under 200 bytes: the LoRAs are written whole while they fit, the rest become `lora+N-<hash>`, so two different stacks still get two different names; the size, the seed and the variations stay at the end, and the PNG keeps the whole stack. Every save follows it: Save…, Export…, Save Every Image To…, `silicontrol save` and `add --out`. ([#27](https://github.com/gwenn-ha-dev/Siliconed/issues/27), thanks to caleb-reyes-op)
+- **A long prompt pasted no longer spills over the boxes below it**, nor freezes the window. The field measures its height on a copy of its text, never on the field shown: the column's scroller coming in no longer leaves it at its least height. ([#28](https://github.com/gwenn-ha-dev/Siliconed/issues/28), thanks to phrozen for the analysis)
+
 ## 0.35 · Rhossili
 
 Almost nothing new on screen this time: 0.35 happens under the hood. The engine is rewritten on simpler paths: each model gives its recipe and nothing else, and the engine chooses how to compute it, stage by stage, on your Mac. Around it: the writer on the Mac you follow, the machine's compute drawn live, and the debts that had piled up, paid.

@@ -2,6 +2,13 @@
 
 # Siliconed — notes de version
 
+## 0.35.1 · Rhossili
+
+Deux corrections.
+
+- **Une longue pile de LoRA n'empêche plus d'enregistrer une image.** Un nom de fichier reste désormais sous 200 octets : les LoRA y sont écrites entières tant qu'elles tiennent, les autres deviennent `lora+N-<empreinte>`, si bien que deux piles différentes ont toujours deux noms différents ; la taille, la graine et les variations restent à la fin, et le PNG garde toute la pile. Tous les enregistrements le suivent : Enregistrer…, Exporter…, Enregistrer chaque image dans…, `silicontrol save` et `add --out`. ([#27](https://github.com/gwenn-ha-dev/Siliconed/issues/27), merci à caleb-reyes-op)
+- **Un long prompt collé ne déborde plus sur les boîtes du dessous**, et ne fige plus la fenêtre. Le champ mesure sa hauteur sur une copie de son texte, jamais sur le champ affiché : la barre de défilement de la colonne qui apparaît ne le laisse plus à sa hauteur minimale. ([#28](https://github.com/gwenn-ha-dev/Siliconed/issues/28), merci à phrozen pour l'analyse)
+
 ## 0.35 · Rhossili
 
 Presque rien de neuf à l'écran cette fois : la 0.35 se passe sous le capot. Le moteur est récrit sur des chemins plus simples : chaque modèle donne sa recette et rien d'autre, et le moteur choisit comment la calculer, étage par étage, sur votre Mac. Autour : le rédacteur du Mac que vous suivez, le calcul de la machine dessiné en direct, et la dette accumulée, payée.
