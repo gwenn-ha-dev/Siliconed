@@ -321,18 +321,20 @@ extension AppState {
     }
 
     /// **An image's file name**: the model, its LoRAs, the steps if they are not the model's, the
-    /// format, the seed — two different settings never share a name (`silicontrol save` writes the same).
+    /// format, the seed — two different settings never share a name (`silicontrol save` writes the same). Bounded under
+    /// the file system's 255 bytes (`FileName`): the LoRAs that do not fit are summed up.
     func exportName(_ e: Entry) -> String {
         let r = e.settings
         let modelSteps = cards.first { $0.id == r.identifier }?.defaultSteps
-        return ([r.identifier.replacingOccurrences(of: "/", with: "-")]
-                + r.loras.map { "lora-" + RemoteControl.shortName($0.path) + ($0.strength == 1 ? "" : String(format: "@%.2f", $0.strength)) }
-                + (r.steps != modelSteps ? ["p\(r.steps)"] : [])
+        return FileName.stem(
+            model: r.identifier.replacingOccurrences(of: "/", with: "-"),
+            loras: r.loras.map { "lora-" + RemoteControl.shortName($0.path) + ($0.strength == 1 ? "" : String(format: "@%.2f", $0.strength)) },
+            tail: (r.steps != modelSteps ? ["p\(r.steps)"] : [])
                 + (r.editing ? ["edit"] : [])
                 + ["\(e.width)x\(e.height)", "\(e.seed)"]
                 // A variation is another image of the same seed: `v<seed>x<strength in hundredths>`, in
                 // order — the CLI's name for it.
-                + r.variations.map { "v\($0.seed)x\(Int(($0.strength * 100).rounded()))" }).joined(separator: "-")
+                + r.variations.map { "v\($0.seed)x\(Int(($0.strength * 100).rounded()))" })
     }
 
     /// `base.png` in the folder, or `base-2.png`, `base-3.png`… never over an existing file.

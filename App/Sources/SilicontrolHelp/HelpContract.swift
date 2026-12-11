@@ -290,6 +290,7 @@ extension RemoteControlHelp {
         FILE NAMES: <model>[-lora-<name>[@<strength>]…][-p<steps>][-edit]-<W>x<H>-<seed>[-v<seed>x<strength>…].png
           (the strength if it is not 1, the steps if they are not the model's; a variation, each
           variation seed and its strength in hundredths). An existing file is never overwritten: -2, -3… are appended.
+          A name stays under 200 bytes: the LoRAs that do not fit become lora+<count>-<hash>, the PNG keeps them all.
 
         VERDICT:
           {"ok": true, "jobs": [{"job": "t3", "outcome": "done", "images": ["i7"]}]}
@@ -334,7 +335,8 @@ extension RemoteControlHelp {
         NOMS DES FICHIERS : <model>[-lora-<nom>[@<force>]…][-p<pas>][-edit]-<W>x<H>-<seed>[-v<graine>x<force>…].png
           (la force si elle n'est pas 1, les pas s'ils ne sont pas ceux du modèle ; une variation,
           chaque graine de variation et sa force en centièmes). Un fichier présent n'est jamais écrasé : -2, -3…
-          sont ajoutés.
+          sont ajoutés. Un nom reste sous 200 octets : les LoRA qui n'y tiennent pas deviennent lora+<nombre>-<empreinte>,
+          le PNG les garde toutes.
 
         VERDICT :
           {"ok": true, "jobs": [{"job": "t3", "outcome": "done", "images": ["i7"]}]}

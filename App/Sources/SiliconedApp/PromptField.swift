@@ -153,12 +153,17 @@ struct PromptField: NSViewRepresentable {
 
     /// **As tall as its text**: the Text box gives it at least the height the hand left (`TextBox`), and the text grows it
     /// beyond — the column scrolls, the field does not hide its words.
+    ///
+    /// The height is measured on a copy of the text (`Coordinator.height`), never on the view shown: its container follows
+    /// its frame, not the proposal, and laying it out while the column's scroller came or went (a paste longer than the
+    /// column, legacy scrollers) re-entered its layout mid-pass and read an empty rect — the field said its least height,
+    /// the text spilled over the boxes below, and the two widths could relay each other out without end (issue 28).
     func sizeThatFits(_ proposal: ProposedViewSize, nsView scroll: NSScrollView, context: NSViewRepresentableContext<Self>) -> CGSize? {
-        guard let view = scroll.documentView as? NSTextView, let layout = view.layoutManager, let container = view.textContainer,
+        guard let view = scroll.documentView as? NSTextView, let storage = view.textStorage, let container = view.textContainer,
               let width = proposal.width, width.isFinite, width > 0 else { return nil }
-        if abs(container.size.width - width) > 0.5 { container.size = NSSize(width: width, height: .greatestFiniteMagnitude) }
-        layout.ensureLayout(for: container)
-        let height = layout.usedRect(for: container).height + 2 * view.textContainerInset.height
+        let text = width - 2 * view.textContainerInset.width
+        let height = context.coordinator.height(of: storage, width: text, padding: container.lineFragmentPadding)
+            + 2 * view.textContainerInset.height
         return CGSize(width: width, height: max(height.rounded(.up), minimumHeight))
     }
 
@@ -182,6 +187,27 @@ struct PromptField: NSViewRepresentable {
             self.text = text
             self.subjects = subjects
             self.focused = focused
+        }
+
+        /// The last height measured: SwiftUI asks again on each layout of the column, the text and width unchanged.
+        private var measured: (text: NSAttributedString, width: CGFloat, padding: CGFloat, height: CGFloat)?
+
+        /// **The text's height at a width, laid out apart**: its own storage, layout manager and container, so that
+        /// measuring never moves the view shown. The layout manager shown only draws (`SubjectLayoutManager`): a plain one
+        /// lays the same lines out.
+        func height(of text: NSAttributedString, width: CGFloat, padding: CGFloat) -> CGFloat {
+            if let m = measured, m.width == width, m.padding == padding, m.text.isEqual(to: text) { return m.height }
+            let copy = NSAttributedString(attributedString: text)
+            let storage = NSTextStorage(attributedString: copy)
+            let layout = NSLayoutManager()
+            storage.addLayoutManager(layout)
+            let container = NSTextContainer(size: NSSize(width: width, height: .greatestFiniteMagnitude))
+            container.lineFragmentPadding = padding
+            layout.addTextContainer(container)
+            layout.ensureLayout(for: container)
+            let height = layout.usedRect(for: container).height
+            measured = (copy, width, padding, height)
+            return height
         }
 
         func thumbnail(_ key: String) -> NSImage? {
