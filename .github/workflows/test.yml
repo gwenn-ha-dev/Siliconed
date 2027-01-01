@@ -18,7 +18,8 @@ jobs:
     # Xcode 27 GitHub names its macOS images after Xcode: `xcode-27` is macOS 27 on Apple silicon (`macos-27`
     # does not exist, and a job asking for it waits in the queue until it fails).
     runs-on: xcode-27
-    timeout-minutes: 30
+    # 28 minutes on 01/01/2027, three cores.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       # The runner is not the reference Mac: fewer cores, less memory. A test that depends on the machine

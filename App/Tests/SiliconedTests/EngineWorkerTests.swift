@@ -627,6 +627,8 @@ final class EngineWorkerTests: XCTestCase {
     /// **A call made after the user changed B waits for the worker's calls to end, then runs under the new B**: handed to
     /// the worker that runs, it computed under the old one, above the maximum just set. One given up while it waits never starts one.
     func testACallUnderAnotherBWaitsForTheOnesInHand() async throws {
+        // A Mac of 8 GB or less has one B (`MemoryBudget.range`): it is never changed there, and there is nothing to wait for.
+        try XCTSkipUnless(MemoryBudget.range.contains(5 << 30) && MemoryBudget.range.contains(6 << 30), "this Mac has no choice of B")
         let launches = try folder().appendingPathComponent("launches").path
         let worker = try standIn(hello: WorkerHello.version, #"echo "$SILICONED_MEMORY_BUDGET_GB" >> "\#(launches)"; cat "$0"; exec cat >/dev/null"#, silence: 1.5)
         let before = MemoryBudget.chosen
