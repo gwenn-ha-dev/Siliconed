@@ -73,7 +73,7 @@ import Testing
     /// **A piece that computes gives way to a call that comes meanwhile**, and is left to run again; one that ends, or fails with
     /// nothing asking for its place, says so.
     @Test func aPieceThatComputesGivesWay() async throws {
-        let going = Mutex(true), t = ContinuousClock.now
+        let going = Mutex(true)
         let stopped = try await Preparation.stoppable(while: { going.withLock { $0 } }) {
             going.withLock { $0 = false }
             for _ in 0..<1000 {
@@ -82,7 +82,8 @@ import Testing
             }
             return 1
         }
-        #expect(stopped == nil && ContinuousClock.now - t < .seconds(5))
+        // Nil only if it was cancelled before its thousand turns; no clock, which a loaded machine fails (the CI, 10 s).
+        #expect(stopped == nil)
         #expect(try await Preparation.stoppable(while: { true }) { 2 } == 2)
         await #expect(throws: Failure.self) { try await Preparation.stoppable(while: { true }) { throw Failure("no") } as Int? }
     }
