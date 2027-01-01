@@ -14,75 +14,6 @@ extension ThisMac {
     }
 }
 
-/// **The file within its bound** (`ThisMac.bounded`): what goes past it, in which order, and what never goes.
-@Suite struct ThisMacBound {
-    /// A stage read on `day` (nil: never since written), its extent of `values` elements.
-    static func stage(_ m: inout ThisMac, _ key: String, read day: Int?, values: Int = 8) {
-        m.keep(reading: 1 << 20, under: key, extent: Stage.Extent(lines: ["f"], elements: Dictionary(uniqueKeysWithValues: (0..<values).map { ("e\($0)", $0 + 1) })))
-        if let day { _ = m.date([ThisMac.Noted(kind: .stage, key: key): day]) }
-    }
-
-    /// **Past the bound, the records go in order**: another engine's mark first, then what was never read since it was
-    /// written, then the least recently read, a block's share and a form's ratio as a stage's; this engine's mark, and the
-    /// capacities, never.
-    @Test func theRecordsGoInOrder() throws {
-        var m = ThisMac()
-        Self.stage(&m, "stage read last", read: 20261203)
-        Self.stage(&m, "stage read first", read: 20261201)
-        Self.stage(&m, "stage never read", read: nil)
-        m.fuse("stage another's mark", engine: "another engine")
-        m.fuse("stage this mark")
-        m.keep(flight: ThisMac.Flight(rows: 1024, cut: nil), under: "block b")
-        _ = m.date([ThisMac.Noted(kind: .block, key: "block b"): 20261202])
-        m.capacities = ["codes": ThisMac.Capacity(ratio: 0.37)]
-        var gone: [String] = []
-        for _ in 0..<6 {
-            let before = Set(m.stages.keys).union(m.blocks.keys)
-            _ = try m.bounded(cap: try ThisMac.encoded(m).count - 1)
-            gone += before.subtracting(Set(m.stages.keys).union(m.blocks.keys)).sorted()
-        }
-        #expect(gone == ["stage another's mark", "stage never read", "stage read first", "block b", "stage read last"])
-        #expect(Array(m.stages.keys) == ["stage this mark"] && m.capacities["codes"]?.ratio == 0.37)
-    }
-
-    /// **The bound holds**: a file grown past it keeps the most recently read, encoded within it, and reads back the
-    /// same; within it, nothing goes.
-    @Test func theBoundHolds() throws {
-        var m = ThisMac()
-        for i in 0..<3000 { Self.stage(&m, "stage \(i)", read: 20260101 + i % 300, values: 40) }
-        let all = m
-        #expect(try ThisMac.encoded(m).count > ThisMac.cap)
-        let data = try m.bounded()
-        let encoded = try ThisMac.encoded(m)
-        #expect(data.count <= ThisMac.cap && data == encoded)
-        #expect(try ThisMac.from(data) == m)
-        let kept = m.stages.values.compactMap(\.read), gone = all.stages.filter { m.stages[$0.key] == nil }.values.compactMap(\.read)
-        #expect(!gone.isEmpty && kept.min()! >= gone.max()!)
-        var within = m
-        _ = try within.bounded()
-        #expect(within == m)
-    }
-
-    /// **A key read is dated by that day, never back**; a key never read stays undated; a key read before its record
-    /// exists is not dated, and waits for it.
-    @Test func aKeyReadIsDated() {
-        var m = ThisMac()
-        Self.stage(&m, "stage a", read: nil)
-        Self.stage(&m, "stage b", read: nil)
-        let read = [ThisMac.Noted(kind: .stage, key: "stage a"): 20261204, ThisMac.Noted(kind: .stage, key: "stage none"): 20261204]
-        #expect(m.date(read) == [ThisMac.Noted(kind: .stage, key: "stage a")])
-        #expect(m.stages["stage a"]?.read == 20261204 && m.stages["stage b"]?.read == nil)
-        _ = m.date([ThisMac.Noted(kind: .stage, key: "stage a"): 20261130])
-        #expect(m.stages["stage a"]?.read == 20261204)
-    }
-
-    /// **The day** as a record holds it: year, month, day as one number, in order.
-    @Test func theDayIsOneNumber() {
-        let c = DateComponents(calendar: Calendar(identifier: .gregorian), year: 2026, month: 12, day: 4, hour: 12)
-        #expect(ThisMac.day(c.date!) == 20261204)
-    }
-}
-
 /// **The estimates as they were before the extents lost their names** (`Stage.estimates`): every kept extent looked
 /// at, the names compared; on the same readings, the same estimates.
 @Suite struct ThisMacEstimates {
@@ -99,7 +30,7 @@ extension ThisMac {
         forms.map { f in
             if let r = readings[f.key] { return r == -1 ? .fused : .read(r) }
             let bounds = kept.compactMap { key, read -> (bytes: Int, capped: Int)? in
-                guard let r = readings[key], r >= 0, let ratio = ratio(f.form, over: read) else { return nil }
+                guard let r = readings[key], r >= 0, let ratio = ratio(f.form, over: read), ratio <= Stage.reach else { return nil }
                 return (Int((Double(r) * max(ratio, 1) * Stage.swing).rounded(.up)) + Stage.margin, ratio < 1 ? 1 : 0)
             }
             guard let least = bounds.min(by: { ($0.bytes, $0.capped) < ($1.bytes, $1.capped) }) else { return .unknown }

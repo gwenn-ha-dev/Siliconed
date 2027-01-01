@@ -6,8 +6,8 @@
 #   1. it compiles the app's files alone (3 s, against the already-built `Siliconed`
 #      module) asking the compiler for the phrases they display — the keys of `Text`,
 #      `Button`, `.help`, `String(localized:)`: exactly those the app will look up — and the
-#      library's the same way (5 s), for the sentences each family declares in its folder
-#      (`FamilyPresentation`, `Sources/Siliconed/<family>/…Presentation.swift`);
+#      library's the same way (5 s), and the sentences each model's manifest says of it
+#      (`blurb`, `presentation` and `workaround` in `Sources/SiliconedKit/Model/Manifests/*.json`, `FamilyPresentation`);
 #   2. it synchronizes them into the catalog (`xcstringstool sync`) and removes those the code
 #      no longer displays — only one version lives;
 #   3. it fails, listing, language by language, every phrase with no translation;
@@ -36,8 +36,8 @@ catalog=Sources/SiliconedApp/Localizable.xcstrings
 module=""
 # The freshest build that has both modules the app imports.
 for d in .build/out/Products/Release .build/out/Products/Debug .build/release/Modules .build/debug/Modules; do
-  [[ -e $d/Siliconed.swiftmodule && -e $d/SilicontrolHelp.swiftmodule ]] || continue
-  [[ -z $module || $d/Siliconed.swiftmodule -nt $module/Siliconed.swiftmodule ]] && module=$d
+  [[ -e $d/SiliconedKit.swiftmodule && -e $d/SilicontrolHelp.swiftmodule ]] || continue
+  [[ -z $module || $d/SiliconedKit.swiftmodule -nt $module/SiliconedKit.swiftmodule ]] && module=$d
 done
 [[ -n $module ]] || { echo "translations: build the module first (swift build --product SiliconedApp)" >&2; exit 1 }
 
@@ -53,15 +53,32 @@ folder=.build/translations
 rm -rf $folder && mkdir -p $folder
 xcrun swiftc -c -wmo -Onone -parse-as-library -swift-version 6 -target arm64-apple-macosx27.0 \
   -I $module -F $module -module-name SiliconedApp -package-name $package_name -o $folder/app.o \
-  -emit-localized-strings -emit-localized-strings-path $folder Sources/SiliconedApp/*.swift
+  -emit-localized-strings -emit-localized-strings-path $folder Sources/SiliconedApp/**/*.swift
 # The families' sentences (`LocalizedStringResource` literals in the library), under their own folder: a library file
 # and an app file may bear the same name.
 mkdir -p $folder/library
+# The library's `Bundle.module` is SwiftPM's, generated beside its build: this compile, for the phrases alone, gets a stand-in.
+print 'import Foundation\nextension Foundation.Bundle { static let module = Bundle.main }' > $folder/module-bundle.swift
 xcrun swiftc -c -wmo -Onone -parse-as-library -swift-version 6 -target arm64-apple-macosx27.0 -suppress-warnings \
-  -I $module -F $module -module-name Siliconed -package-name $package_name -o $folder/library.o \
-  -emit-localized-strings -emit-localized-strings-path $folder/library Sources/Siliconed/**/*.swift
+  -I $module -F $module -module-name SiliconedKit -package-name $package_name -o $folder/library.o \
+  -emit-localized-strings -emit-localized-strings-path $folder/library Sources/SiliconedKit/**/*.swift $folder/module-bundle.swift
+# The manifests' sentences, written as the compiler writes a file's phrases (`.stringsdata`, JSON): one per manifest.
+mkdir -p $folder/manifests
+python3 -I - $folder/manifests Sources/SiliconedKit/Model/Manifests/*.json <<'PY'
+import json, os, sys
+folder, paths = sys.argv[1], sys.argv[2:]
+for path in paths:
+    m = json.load(open(path))
+    p, w = m["presentation"], m.get("workaround") or {}
+    said = [*(x["blurb"] for x in m["models"]), *p.get("summaries", {}).values(), *p.get("details", {}).values(), *p.get("licenseNotes", []),
+            *p.get("sources", {}).values(), *([p["licenseName"]] if "licenseName" in p else []),
+            *[w[k] for k in ("label", "note", "help") if k in w]]
+    table = [{"comment": "", "key": s, "location": {"startingColumn": 1, "startingLine": 1}} for s in said]
+    name = os.path.basename(path).removesuffix(".json")
+    json.dump({"source": path, "tables": {"Localizable": table}, "version": 1}, open(f"{folder}/{name}.stringsdata", "w"), indent=2)
+PY
 data=()
-for f in $folder/*.stringsdata $folder/library/*.stringsdata; do data+=(--stringsdata $f); done
+for f in $folder/*.stringsdata $folder/library/*.stringsdata $folder/manifests/*.stringsdata; do data+=(--stringsdata $f); done
 xcrun xcstringstool sync $catalog $data
 
 python3 - "$catalog" $languages <<'PY'

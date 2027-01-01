@@ -61,10 +61,10 @@ final class RemoteControlHelpTests: XCTestCase {
             for topic in ["add", "grid", "vary"] {
                 XCTAssertTrue(pages.pages[topic]?.contains("busy") == true, topic)
             }
-            for flag in ["--standard", "--compact"] {
+            for flag in ["--float", "--int8"] {
                 XCTAssertTrue(pages.pages["install"]?.contains(flag) == true, flag)
             }
-            XCTAssertTrue(pages.overview.contains("install ID [--standard|--compact]"))
+            XCTAssertTrue(pages.overview.contains("install ID [--float|--int8]"))
         }
     }
 
@@ -85,16 +85,20 @@ final class RemoteControlSettingsHelpTests: XCTestCase {
             for line in ["set beta [OPTION on|off]", "set save-images [FOLDER|off]", "settings ["] {
                 XCTAssertTrue(pages.overview.contains(line), line)
             }
-            for option in ["more-solvers", "steps", "size-scales", "negative-lora"] {
+            for option in ["size-scales", "negative-lora"] {
                 XCTAssertTrue(pages.pages["set"]?.contains(option) == true, option)
             }
             XCTAssertTrue(pages.pages["errors"]?.contains("remote") == true)
             XCTAssertNotNil(RemoteControlHelp.answer(["settings", "--help"], pages)?["help"] as? String)
             // The window's gestures that came to the command line last: each in the overview and on its page.
             for (topic, page, overview) in [("set", "set preview [on|off]", "set preview [on|off]"),
-                                            ("rack", "rack top|dit|fold|unfold|detach|dock", "rack top|dit|fold|unfold|detach|dock"),
-                                            ("zoom", "zoom in|out|fit", "zoom in|out|fit"),
-                                            ("remove", "remove g2", "remove g2"), ("again", "reuse <i7|g2|", "reuse <i7|g2|"),
+                                            ("line", "line fold|unfold|write|new|resume|back|model|loras|steps|size|seed", "line fold|unfold|write|new|resume|back|model|loras|steps|size|seed"),
+                                            ("zoom", "zoom in|out|fit|gallery", "zoom in|out|fit|gallery"),
+                                            ("preset", "preset save|use|remove NAME", "preset save|use|remove NAME"),
+                                            ("information", "information on|off", "information on|off"),
+                                            ("compare", "compare off", "compare i7 i8 [i9 i10] | compare off"),
+                                            ("gesture", "gesture pinch X Y SCALE", "gesture click|move|drag|scroll|pinch|key|type|watch"),
+                                            ("remove", "remove g2", "remove g2"), ("star", "star only|all", "star only|all"), ("again", "reuse <i7|g2|", "reuse <i7|g2|"),
                                             ("uninstall", "uninstall downloads|legacy [--yes]", "|downloads|legacy [--yes]")] {
                 XCTAssertTrue(pages.pages[topic]?.contains(page) == true, "\(topic): \(page)")
                 XCTAssertTrue(pages.overview.contains(overview), overview)

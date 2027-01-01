@@ -1,102 +1,37 @@
 import SiliCore
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
-/// **Krea 2's functions, without a byte of weights**: every function its text fusion loads, with and without a LoRA's low
-/// rank, reads only arguments it declares and writes outputs of the shapes its callers' views take; the block and its
-/// edges declared in Flow steps; what a file is recognized against and what a LoRA adapts, from the config.
+/// **Krea 2 without a byte of weights**: its text fusion written from its graph, with and without a LoRA's low rank; what
+/// a file is recognized against and what a LoRA adapts, from the config.
 final class Krea2FamilyTests: XCTestCase {
-    let d = Krea2Functions.d
+    let d = 6144
 
-    func outputs(_ m: Aicode.Module) -> [String: [Int]] {
-        Dictionary(uniqueKeysWithValues: m.outputs.map { ($0.0, Aicode.shape(m.body.types[$0.1]).shape) })
-    }
-
-    /// The text fusion's, bf16 on both files: 32 tokens' twelve taps a tile, the palier for the refiners and `txtmlp`;
-    /// each with a LoRA's factors beside its products, the projector's folded into its twelve weights.
-    func testTheFusionsFunctionsAreWritten() {
-        let (w, t, p) = (Krea2Functions.textWidth, Krea2Functions.tokens, 512)
-        for ranks in [[:], ["wq": LowRank.Layout(rank: 32), "up": LowRank.Layout(rank: 64)]] as [[String: LowRank.Layout]] {
-            XCTAssertEqual(outputs(Krea2Functions.module("layerwise", rows: 12 * t, keys: 12 * t, ranks: ranks)), ["y": [12 * t, w]])
-            XCTAssertEqual(outputs(Krea2Functions.module("refiner", rows: p, keys: p, ranks: ranks)), ["y": [p, w]])
-        }
-        for ranks in [[:], ["projector": LowRank.Layout(rank: 32)]] as [[String: LowRank.Layout]] {
-            XCTAssertEqual(outputs(Krea2Functions.module("projector", rows: t, keys: t, ranks: ranks)), ["y": [t, w]])
-        }
-        for ranks in [[:], ["txt1": LowRank.Layout(rank: 32), "txt3": LowRank.Layout(rank: 64)]] as [[String: LowRank.Layout]] {
-            XCTAssertEqual(outputs(Krea2Functions.module("txtmlp", rows: p, keys: p, ranks: ranks)), ["y": [p, d]])
-        }
-        let fusion = Krea2Fusion.declaration(palier: p, ranks: ["projector": ["projector": LowRank.Layout(rank: 32)], "txtmlp": ["txt3": LowRank.Layout(rank: 32)]])
-        let bytes = Dictionary(uniqueKeysWithValues: fusion.tensors.map { ($0.name, $0.bytes) })
-        XCTAssertEqual(bytes["lora.projector_down"], 12 * 32 * 2)
-        XCTAssertEqual(bytes["lora.projector_up"], 32 * 2)
-        XCTAssertEqual(bytes["lora.txt3_up"], 32 * d * 2)
-        XCTAssertNil(bytes["lora.txt1_down"])
-    }
-
-    /// **Each weight read by the recipe its reader is written for**: the fusion's as the file lays them (`bfloat16`,
-    /// `float`: the functions transpose); the DiT's, its blocks' and its edges', by their use (`Recipe.used`), which its
-    /// Flow steps and edges tell the engine in the GPU's format.
-    func testEachWeightIsReadByItsRecipe() {
-        let g = Krea2Session.Geometry(latentHeight: 64, latentWidth: 64, text: 512)
-        func free(_ r: Recipe) -> Bool {
-            switch r {
-            case .bfloat16, .float, .half, .halfLast, .floatLast, .target: true
-            case .codes, .product, .halfTransposed, .floatTransposed, .bfloatTransposed, .bfloatBiased, .used: false
+    /// **The fusion written as its graph is traced** (`GraphTraced`), at a caption of 77 rows and of 1 (the graph's other
+    /// variant): every function written, with and without a LoRA on every product; its outputs `fused` `[1, T, 2560]` and
+    /// `y` `[1, T, 6144]`; every weight read in the graph's type, under the file's names, a call's its group in the calls' order.
+    func testTheFusionIsWrittenFromItsGraph() throws {
+        for t in [77, 1] {
+            let traced = try GraphTraced(try PublishedGraph.named("krea2.fusion"), sizes: ["caption": t])
+            XCTAssertEqual(traced.outputs.map(\.name).sorted(), ["fused", "y"])
+            let products = try traced.products()
+            XCTAssertEqual(Set(products.map(\.prefix)), ["text_fusion.layerwise_blocks.0.", "text_fusion.layerwise_blocks.1.", "",
+                                                         "text_fusion.refiner_blocks.0.", "text_fusion.refiner_blocks.1."])
+            let names = Set(products.flatMap { $0.products.map(\.name) })
+            XCTAssertTrue(names.isSuperset(of: ["attn.to_q.weight", "ff.down.weight", "text_fusion.projector.weight", "txt_in.linear_2.weight"]), "\(names.sorted())")
+            XCTAssertTrue(products.flatMap(\.products).contains { $0.key == "txtfusion.layerwise_blocks.1.attn.wq" && $0.inn == 2560 && $0.out == 2560 })
+            for ranks in [[:], Dictionary(uniqueKeysWithValues: names.map { ($0, LowRank.Layout(rank: 32)) })] as [[String: LowRank.Layout]] {
+                let d = try traced.declaration("fusion", ranks: ranks)
+                XCTAssertEqual(d.functions.count, 4)
+                for (_, f) in d.functions { XCTAssertFalse(try f.build().outputs.isEmpty) }
+                XCTAssertTrue(d.residents.contains { $0.key == "txtmlp.0.scale" && $0.recipe == .float })
+                XCTAssertTrue(d.groups["text_fusion.refiner_blocks.0"]!.contains { $0.key == "txtfusion.refiner_blocks.0.mlp.down.weight" && $0.recipe == .bfloat16 })
+                XCTAssertEqual(d.once, ["text_fusion.layerwise_blocks.0", "text_fusion.layerwise_blocks.1", "text_fusion.refiner_blocks.0", "text_fusion.refiner_blocks.1"])
+                let bytes = Dictionary(uniqueKeysWithValues: d.tensors.map { ($0.name, $0.bytes) })
+                XCTAssertEqual(bytes["text_fusion.layerwise_blocks.0.attn.to_q.weight_down"], ranks.isEmpty ? nil : 2560 * 32 * 2)
+                XCTAssertEqual(bytes["text_fusion.projector.weight_up"], ranks.isEmpty ? nil : 32 * 1 * 2)
             }
         }
-        for ranks in [[:], ["wq": LowRank.Layout(rank: 32), "down": LowRank.Layout(rank: 32)]] as [[String: LowRank.Layout]] {
-            for arithmetic in [Arithmetic.file(codes: false, .gpu), .file(codes: true, .inFlight), .shared(.codes, .gpu), .shared(.half, .told(512))] {
-                let d = Krea2Session.declaration(g, arithmetic, layers: 28, ranks: ranks, taps: false)
-                for e in d.residents + d.groups.flatMap(\.weights) { XCTAssertEqual(e.recipe, .used, "\(arithmetic): \(e.name): \(e.recipe)") }
-            }
-            let fusion = Krea2Fusion.declaration(palier: 512, ranks: ["layerwise": ranks, "refiner": ranks])
-            for e in fusion.residents + fusion.groups.values.flatMap({ $0 }) { XCTAssertTrue(free(e.recipe), "the fusion's \(e.name): \(e.recipe)") }
-        }
-    }
-
-    /// **The declaration is whole**: every group a block of its one form of Flow steps, its passes inside the keys, the
-    /// steps' values told by the engine (none declared with an element or a factor), the edges written in Flow, the GPU's
-    /// format the arithmetic's, the taps only where a check listens, the LoRA's factors in the stream's element.
-    func testTheDeclarationIsWritten() {
-        let g = Krea2Session.Geometry(latentHeight: 64, latentWidth: 64, text: 37)
-        XCTAssertEqual(g.keys, 1024 + 512)
-        for arithmetic in [Arithmetic.file(codes: false, .gpu), .shared(.codes, .gpu), .shared(.half, .inFlight)] {
-            for taps in [false, true] {
-                let ranks = ["wq": LowRank.Layout(rank: 32), "down": LowRank.Layout(rank: 32)]
-                let d = Krea2Session.declaration(g, arithmetic, layers: 28, ranks: ranks, taps: taps)
-                XCTAssertEqual(d.tapped, taps)
-                XCTAssertEqual(d.emission, arithmetic.format.emission)
-                XCTAssertEqual(d.groups.map(\.name), Krea2Session.blocks(28))
-                XCTAssertEqual(Set(d.groups.map(\.form)), ["block"])
-                XCTAssertEqual(d.cycle, Krea2Session.blocks(28))
-                XCTAssertEqual(d.passes.map(\.rows), [0..<(1024 + 37)])
-                XCTAssertTrue(d.edges.isEmpty)
-                XCTAssertEqual(d.flowEdges.map(\.name), ["timestep", "embed", "modulation", "final"])
-                XCTAssertEqual(d.flowEdges.map(\.rows), [1, 1024, 1, 1024])
-                XCTAssertTrue(d.perRow.allSatisfy { $0.factor == nil }, "\(arithmetic): a factor declared, not told")
-                XCTAssertEqual(Set(d.perRow.map(\.name)).isSuperset(of: Krea2Block.taps), taps)
-                let form = d.forms[0]
-                XCTAssertEqual(form.steps.map(\.name), ["pre", "heads", "attention", "out", "ffn"])
-                XCTAssertEqual(form.steps.filter { $0.unit == .either }.map(\.name), ["pre", "out", "ffn"])
-                XCTAssertEqual(form.steps.filter(\.taps).map(\.name), taps ? ["out", "ffn"] : [])
-                let low = d.tensors.first { $0.name == "blocks.27.wq_down" }
-                XCTAssertEqual(low?.bytes, 6144 * 32 * 2)
-                let embedding = Krea2Session.declaration(g, arithmetic, layers: 28, ranks: ["first": LowRank.Layout(rank: 32)], taps: taps).tensors.first { $0.name == "first_down" }
-                XCTAssertEqual(embedding?.bytes, 64 * 32 * (arithmetic.element == .float32 ? 4 : 2))
-                XCTAssertNil(d.tensors.first { $0.name == "blocks.27.wk_down" })
-                // A fine-tune deeper than the published model: its blocks, their factors, the loop over them.
-                let deeper = Krea2Session.declaration(g, arithmetic, layers: 40, ranks: ranks, taps: taps)
-                XCTAssertEqual(deeper.cycle, Krea2Session.blocks(40))
-                XCTAssertEqual(deeper.tensors.first { $0.name == "blocks.39.wq_down" }?.bytes, low?.bytes)
-            }
-        }
-    }
-
-    /// An asset's name says its LoRA's ranks, in one order.
-    func testAnAssetNamesItsRanks() {
-        XCTAssertEqual(Krea2Functions.named([:]), "")
-        XCTAssertEqual(Krea2Functions.named(["wq": LowRank.Layout(rank: 32), "down": LowRank.Layout(rank: 64)]), "-lora-down64-wq32")
     }
 
     /// The published names: every product is adapted — the blocks' and the fusion's blocks', the projector, `txtmlp`, the
@@ -104,7 +39,7 @@ final class Krea2FamilyTests: XCTestCase {
     /// a norm and a block past the 28th are not. **Under diffusers' names as well** (issue 17: lvladikov's 4-step LoRA,
     /// refused by 0.30), each landing on the published product, its shape the same.
     func testWhatALoRAAdapts() {
-        let modules = Krea2Transformer.loraModules()
+        let modules = LoRAStack.modules(of: .krea2)
         for name in ["blocks.0.attn.wq", "blocks.27.attn.gate", "blocks.0.mlp.up", "txtfusion.refiner_blocks.0.attn.wo", "txtfusion.layerwise_blocks.1.mlp.down",
                      "tmlp.0", "tmlp.2", "tproj.1", "last.linear", "first", "txtfusion.projector", "txtmlp.1", "txtmlp.3"] {
             XCTAssertNotNil(modules[name], name)
@@ -132,7 +67,7 @@ final class Krea2FamilyTests: XCTestCase {
         XCTAssertEqual(modules["last.linear"].map { [$0.out, $0.inn] }, [64, d])
         XCTAssertEqual(modules["blocks.0.attn.wk"].map { [$0.out, $0.inn] }, [1536, d])
         XCTAssertEqual(modules["blocks.0.mlp.down"].map { [$0.out, $0.inn] }, [d, 16384])
-        XCTAssertEqual(Krea2Transformer.tensors()["blocks.0.attn.wq.weight"], [d, d])
-        XCTAssertEqual(Krea2Transformer.tensors()["last.modulation.lin"], [2, d])
+        XCTAssertEqual(ModelImport.tensors(of: .krea2)["blocks.0.attn.wq.weight"], [d, d])
+        XCTAssertEqual(ModelImport.tensors(of: .krea2)["last.modulation.lin"], [2, d])
     }
 }

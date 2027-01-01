@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **What a lending Mac says of itself** (`Remote/Machine.swift`): the messages cross as JSON and come back equal.
 final class RemoteMachineTests: XCTestCase {

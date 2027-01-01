@@ -2,7 +2,7 @@ import ImageIO
 import UniformTypeIdentifiers
 import XCTest
 @testable import Measurement
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **`silicontrol add` and `grid` as the app reads them** (`AddOrder`), without an app: the prompt, the size and the seed in
 /// their places, the lone `--`, a flag it does not take; and `silicontrol measure`'s renders, which are `add` lines.
@@ -35,7 +35,7 @@ final class AddOrderTests: XCTestCase {
         XCTAssertEqual(try AddOrder.parse(["a cat", "--model", "anima"], model: "h3-image").get().model, "anima")
     }
 
-    /// **A bare number is a square before it is a seed** (28/11, the chaos monkey: `"a cat" 2048` queued seed 2048 at the
+    /// **A bare number is a square before it is a seed** (the chaos monkey: `"a cat" 2048` queued seed 2048 at the
     /// default size, `"…" 2048 11` was refused): the first number a side can be is the size, the next one the seed.
     func testABareSideIsASquareBeforeASeed() throws {
         var d = try order(["a cat", "2048"])
@@ -88,11 +88,20 @@ final class AddOrderTests: XCTestCase {
         XCTAssertEqual(AddOrder.parse(["a cat", "--steps"]).failure, .flagWithoutValue("--steps"))
         XCTAssertEqual(AddOrder.parse(["a cat", "--batch", "9"]).failure, .badValue(.batch, "9"))
         XCTAssertEqual(AddOrder.parse(["a cat", "--steps", "0"]).failure, .badValue(.steps, "0"))
+        // The guidance in the rack's range, a comma read as a point; none outside it, nor NaN.
+        XCTAssertEqual(AddOrder.parse(["a cat", "--guidance", "3,5"]).success?.guidance, 3.5)
+        XCTAssertEqual(AddOrder.parse(["a cat", "--guidance", "1"]).success?.guidance, 1)
+        XCTAssertNil(AddOrder.parse(["a cat"]).success?.guidance, "the model's own")
+        for v in ["0.5", "10.5", "nan", "three"] {
+            XCTAssertEqual(AddOrder.parse(["a cat", "--guidance", v]).failure, .badValue(.guidance, v))
+        }
         XCTAssertEqual(AddOrder.parse(["a cat", "--detail", "more"]).failure, .unknownFlag("--detail"), "Detail is retired")
         XCTAssertEqual(AddOrder.parse(["a cat", "--solver", "heun"]).failure, .badValue(.solver, "heun"))
         XCTAssertEqual(AddOrder.parse(["a cat", "--video-format", "av1"]).failure, .badValue(.videoFormat, "av1"))
         XCTAssertEqual(AddOrder.parse(["a wave", "--video-format", "ProRes"]).success?.videoFormat, .proRes)
         XCTAssertEqual(AddOrder.parse(["a wave"]).success?.videoFormat, .hevc)
+        XCTAssertEqual(AddOrder.parse(["a wave", "--seconds", "10"]).success?.seconds, 10)
+        for v in ["ten", "0", "10.1"] { XCTAssertEqual(AddOrder.parse(["a wave", "--seconds", v]).failure, .badValue(.seconds, v)) }
         XCTAssertEqual(AddOrder.parse(["a cat", "--lora", "flat:nan"]).failure, .badValue(.lora, "flat:nan"))
         XCTAssertEqual(AddOrder.parse(["a cat", "--strength", "2"]).failure, .badValue(.strength, "2"))
         XCTAssertEqual(AddOrder.parse(["a cat", "1:1@3K"]).failure, .unknownResolution("3K"))

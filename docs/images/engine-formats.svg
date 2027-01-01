@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 640" width="900" height="640" role="img" aria-labelledby="t d">
+<title id="t">Each file in its own format</title>
+<desc id="d">For a text encoder or a DiT: 16-bit and 32-bit floats are computed as floats; int8 codes, int4 and 3 to 6-bit ComfyUI codes are computed as int8; GGUF of 4 bits or less, NVFP4 and fp8 are quantized to int8 while read; larger GGUF is unfolded to bf16. A VAE is always computed in floats.</desc>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14183A"/><stop offset="1" stop-color="#2B1438"/></linearGradient>
+<linearGradient id="rule" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF5E7A"/><stop offset=".5" stop-color="#FFB38A"/><stop offset="1" stop-color="#6FF0E0"/></linearGradient>
+<marker id="a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1 9 5 0 9z" fill="#F3F1F8"/></marker>
+</defs>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;fill:#F3F1F8}
+.h{font-size:23px;font-weight:700} .b{font-weight:600} .m{fill:#BDB8D3} .k{fill:#14121F;font-weight:600}
+</style>
+<rect width="900" height="640" rx="18" fill="url(#bg)"/>
+<rect x=".5" y=".5" width="899" height="639" rx="17.5" fill="none" stroke="#fff" stroke-opacity=".14"/>
+<rect x="32" y="26" width="44" height="4" rx="2" fill="url(#rule)"/>
+<text x="32" y="58" class="h">Each file in its own format</text>
+<text x="32" y="83" class="m">Read in the file’s header, component by component. Any mix of the three renders.</text>
+<text x="32" y="126" class="b">In the file</text>
+<text x="350" y="126" class="b">As it is read</text>
+<text x="640" y="126" class="b">As it is computed</text>
+<text x="32" y="154" class="b" style="fill:#75C4FA;">Text encoder, DiT</text>
+<rect x="32" y="168" width="268" height="58" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#fff" stroke-opacity="0.16" stroke-width="1.5"/>
+<text x="48" y="202">bf16, fp16, fp32</text>
+<rect x="350" y="168" width="240" height="58" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#fff" stroke-opacity="0.16" stroke-width="1.5"/>
+<text x="366" y="202" class="m">the values it holds</text>
+<path d="M 304 197.0H344" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<rect x="32" y="236" width="268" height="58" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#fff" stroke-opacity="0.16" stroke-width="1.5"/>
+<text x="48" y="270">GGUF above 4 bits</text>
+<rect x="350" y="236" width="240" height="58" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#fff" stroke-opacity="0.16" stroke-width="1.5"/>
+<text x="366" y="270" class="m">unfolded to bf16</text>
+<path d="M 304 265.0H344" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<rect x="32" y="304" width="268" height="72" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#fff" stroke-opacity="0.16" stroke-width="1.5"/>
+<text x="48" y="334.5">int8, one scale a row</text>
+<text x="48" y="355.5">ComfyUI int4 and 3 to 6-bit codes</text>
+<rect x="350" y="304" width="240" height="72" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#fff" stroke-opacity="0.16" stroke-width="1.5"/>
+<text x="366" y="334.5" class="m">the same codes,</text>
+<text x="366" y="355.5" class="m">or rounded to int8 codes</text>
+<path d="M 304 340.0H344" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<rect x="32" y="386" width="268" height="72" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#fff" stroke-opacity="0.16" stroke-width="1.5"/>
+<text x="48" y="416.5">GGUF of 4 bits or less</text>
+<text x="48" y="437.5">NVFP4, fp8</text>
+<rect x="350" y="386" width="240" height="72" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#fff" stroke-opacity="0.16" stroke-width="1.5"/>
+<text x="366" y="416.5" class="m">quantized to int8, in memory:</text>
+<text x="366" y="437.5" class="m">nothing is written to the disk</text>
+<path d="M 304 422.0H344" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<rect x="640" y="168" width="228" height="126" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#A79CF9" stroke-opacity="0.8" stroke-width="1.5"/>
+<text x="656" y="194" class="b">Floats</text>
+<text x="656" y="218" class="m">GPU: the file’s format or</text>
+<text x="656" y="238" class="m">f16, the faster on this Mac</text>
+<text x="656" y="268" style="fill:#3BDCC7;">Neural Engine: f16</text>
+<rect x="640" y="304" width="228" height="154" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#A79CF9" stroke-opacity="0.8" stroke-width="1.5"/>
+<text x="656" y="332" class="b">int8 codes</text>
+<text x="656" y="354" class="m">GPU: int8 × int8 (in floats</text>
+<text x="656" y="373" class="m">without ConvRot), or f16</text>
+<text x="656" y="392" class="m">where this Mac is faster</text>
+<text x="656" y="418" style="fill:#3BDCC7;">Neural Engine: int8 weights,</text>
+<text x="656" y="438" style="fill:#3BDCC7;">f16 activations</text>
+<path d="M 594 197H634" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<path d="M 594 265H634" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<path d="M 594 340H634" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<path d="M 594 422H634" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<path d="M 32 482H868" fill="none" stroke="#fff" stroke-width="1" stroke-opacity="0.16"/>
+<text x="32" y="510" class="b" style="fill:#FBA451;">VAE</text>
+<rect x="32" y="522" width="268" height="44" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#fff" stroke-opacity="0.16" stroke-width="1.5"/>
+<text x="48" y="549">bf16, fp16, fp8, int8</text>
+<rect x="350" y="522" width="240" height="44" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#fff" stroke-opacity="0.16" stroke-width="1.5"/>
+<text x="366" y="549" class="m">unfolded where needed</text>
+<path d="M 304 544.0H344" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<rect x="32" y="576" width="268" height="44" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#fff" stroke-opacity="0.16" stroke-width="1.5"/>
+<text x="48" y="603">fp32</text>
+<rect x="350" y="576" width="240" height="44" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#fff" stroke-opacity="0.16" stroke-width="1.5"/>
+<text x="366" y="603" class="m">as it is</text>
+<path d="M 304 598.0H344" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<rect x="640" y="522" width="228" height="44" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#A79CF9" stroke-opacity="0.8" stroke-width="1.5"/>
+<text x="656" y="549" class="m">GPU: bf16 or f16 (fp16: f16)</text>
+<rect x="640" y="576" width="228" height="44" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#A79CF9" stroke-opacity="0.8" stroke-width="1.5"/>
+<text x="656" y="603" class="m">GPU: f32</text>
+<path d="M 594 544H634" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<path d="M 594 598H634" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+</svg>

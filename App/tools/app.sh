@@ -6,7 +6,6 @@
 #     Contents/Helpers/silicontrol      the remote control (target `Silicontrol`: Foundation, plus Measurement for IOKit and ImageIO);
 #                                       the app's menu links it into the PATH; `silicontrol help`
 #                                       is the complete reference
-#     Contents/Helpers/siliconed        `siliconed check`: the render checked against the references
 #     Contents/Helpers/silicore-worker  the app's engine, in a process of its own (`EngineWorker`): the app's renders
 #                                       and writer run there, under B, and the app kills it past B
 #     Contents/Resources/               the phrases (English and `translations.sh`'s languages) and the icon
@@ -51,7 +50,6 @@ fi
 
 swift build -c release --product SiliconedApp
 swift build -c release --product silicontrol
-swift build -c release --product siliconed
 swift build -c release --product silicore-worker
 tools/translations.sh
 
@@ -60,8 +58,10 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
 cp .build/release/SiliconedApp "$app/Contents/MacOS/Siliconed"
 cp .build/release/silicontrol "$app/Contents/Helpers/silicontrol"
-cp .build/release/siliconed "$app/Contents/Helpers/siliconed"
 cp .build/release/silicore-worker "$app/Contents/Helpers/silicore-worker"
+# The package's resources (the published pipelines' data): in `Resources`, where the app and its helpers both look
+# (`PublishedPipeline.resources`), not beside the helpers as `Bundle.module` would have it: `Helpers` holds code.
+cp -R .build/release/Siliconed_SiliconedKit.bundle "$app/Contents/Resources/"
 # A build folder's absolute path is a path of the machine that built the binary: it has no place in a published one.
 for binary in "$app/Contents/MacOS/Siliconed" "$app"/Contents/Helpers/*; do
   for rpath in $(otool -l "$binary" | awk '/LC_RPATH/ { getline; getline; print $2 }'); do
@@ -103,6 +103,7 @@ if [[ ! -e $icon || tools/icon.svg -nt $icon || tools/icon-small.svg -nt $icon |
   iconutil -c icns $iconset -o $icon
 fi
 cp $icon "$app/Contents/Resources/Siliconed.icns"
+cp ../LICENSE ../THIRD-PARTY-NOTICES.md "$app/Contents/Resources/"
 
 build=$(git rev-list --count HEAD 2>/dev/null || echo 1)
 cat > "$app/Contents/Info.plist" <<PLIST
@@ -115,7 +116,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>Siliconed</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>Siliconed</string>
-  <key>CFBundleShortVersionString</key><string>0.35.1</string>
+  <key>CFBundleShortVersionString</key><string>0.40</string>
   <key>CFBundleVersion</key><string>$build</string>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleLocalizations</key><array>$localizations</array>

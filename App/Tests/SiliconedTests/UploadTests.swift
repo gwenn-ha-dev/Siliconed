@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import Network
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **A file going up to the other Mac** (`Remote/Upload.swift`): the messages, the stream cut into pieces
 /// and put back in a file with its digest, what is refused before the first byte, what a failure leaves
@@ -169,6 +169,23 @@ final class UploadTests: XCTestCase {
         XCTAssertEqual(steps.last, .failed(.size))
     }
 
+    /// **A disk that does not say what macOS would purge for it** (ExFAT answers 0) has its plain free space.
+    func testTheRoomOfAnExFATDiskIsItsFreeSpace() throws {
+        let dir = try folder(), image = dir.appendingPathComponent("disk.dmg").path, disk = dir.appendingPathComponent("disk", isDirectory: true)
+        func hdiutil(_ words: [String]) throws -> Bool {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil"); p.arguments = words + ["-quiet"]
+            try p.run(); p.waitUntilExit()
+            return p.terminationStatus == 0
+        }
+        guard try hdiutil(["create", "-size", "8m", "-fs", "ExFAT", "-volname", "SILITEST", image]),
+              try hdiutil(["attach", image, "-nobrowse", "-mountpoint", disk.path]) else { throw XCTSkip("no disk image here") }
+        defer { _ = try? hdiutil(["detach", disk.path, "-force"]) }
+        let room = try XCTUnwrap(UploadStore.available(disk))
+        XCTAssertGreaterThan(room, 1 << 20)
+        XCTAssertLessThan(room, 8 << 20)
+    }
+
     func testAnOfferIsJudgedBeforeTheFirstByte() throws {
         let dir = try folder()
         let mac = Data([1])
@@ -236,7 +253,7 @@ final class UploadTests: XCTestCase {
     func testAFileGoesUpOverTheNetworkAndIsVerified() throws {
         let hello = Hello(name: "x", machine: Mac(chip: "Apple M4", hardwareModel: "Mac16,10", memoryBytes: 16 << 30,
                                                   macOS: "27.1", version: "0.17 (170)"))
-        let host = RemoteHost(hello: hello, service: nil, loopbackOnly: true)
+        let host = RemoteHost(hello: hello, service: nil, loopback: LoopbackPorts.next)
         let hostEvents = RemoteNetworkTests.Events<RemoteHost.Event>()
         host.start { hostEvents.add($0) }
         addTeardownBlock { host.stop() }

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 640" width="900" height="640" role="img" aria-labelledby="t d">
+<title id="t">Who does what</title>
+<desc id="d">Three layers. Siliconed: the models as data, the functions it writes, the memory it counts, the work it shares, the result it checks. Core AI: compiles for this Mac, picks the kernels, fuses the operations, runs the call. The Mac: the GPU and the Neural Engine on one memory. Beside them, the weights go from the published file to the memory without entering a function.</desc>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14183A"/><stop offset="1" stop-color="#2B1438"/></linearGradient>
+<linearGradient id="rule" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF5E7A"/><stop offset=".5" stop-color="#FFB38A"/><stop offset="1" stop-color="#6FF0E0"/></linearGradient>
+<marker id="a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1 9 5 0 9z" fill="#F3F1F8"/></marker>
+</defs>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;fill:#F3F1F8}
+.h{font-size:23px;font-weight:700} .b{font-weight:600} .m{fill:#BDB8D3} .k{fill:#14121F;font-weight:600}
+</style>
+<rect width="900" height="640" rx="18" fill="url(#bg)"/>
+<rect x=".5" y=".5" width="899" height="639" rx="17.5" fill="none" stroke="#fff" stroke-opacity=".14"/>
+<rect x="32" y="26" width="44" height="4" rx="2" fill="url(#rule)"/>
+<text x="32" y="58" class="h">Who does what</text>
+<text x="32" y="83" class="m">Siliconed says what to compute, and when. Core AI finds how, on this Mac.</text>
+<rect x="32" y="108" width="616" height="120" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#FFB38A" stroke-opacity=".7" stroke-width="1.5"/>
+<text x="50" y="138" class="b" style="fill:#FFB38A">Siliconed</text><text x="630" y="138" class="m" text-anchor="end">what, when, and is it right?</text>
+<rect x="50.0" y="154" width="109" height="56" rx="6" fill="#FFB38A"/>
+<text x="104.5" y="178" class="k" text-anchor="middle" style="font-size:14px">Models</text><text x="104.5" y="196" class="k" text-anchor="middle" style="font-size:14px;font-weight:400">as data</text>
+<rect x="167.75" y="154" width="109" height="56" rx="6" fill="#FFB38A"/>
+<text x="222.25" y="178" class="k" text-anchor="middle" style="font-size:14px">Functions</text><text x="222.25" y="196" class="k" text-anchor="middle" style="font-size:14px;font-weight:400">written in Swift</text>
+<rect x="285.5" y="154" width="109" height="56" rx="6" fill="#FFB38A"/>
+<text x="340.0" y="178" class="k" text-anchor="middle" style="font-size:14px">Memory</text><text x="340.0" y="196" class="k" text-anchor="middle" style="font-size:14px;font-weight:400">counted ahead</text>
+<rect x="403.25" y="154" width="109" height="56" rx="6" fill="#FFB38A"/>
+<text x="457.75" y="178" class="k" text-anchor="middle" style="font-size:14px">Share</text><text x="457.75" y="196" class="k" text-anchor="middle" style="font-size:14px;font-weight:400">step by step</text>
+<rect x="521.0" y="154" width="109" height="56" rx="6" fill="#FFB38A"/>
+<text x="575.5" y="178" class="k" text-anchor="middle" style="font-size:14px">Checks</text><text x="575.5" y="196" class="k" text-anchor="middle" style="font-size:14px;font-weight:400">to the source</text>
+<rect x="32" y="282" width="616" height="120" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#A79CF9" stroke-opacity=".7" stroke-width="1.5"/>
+<text x="50" y="312" class="b" style="fill:#A79CF9">Core AI</text><text x="630" y="312" class="m" text-anchor="end">how?</text>
+<rect x="50" y="328" width="139" height="56" rx="6" fill="#A79CF9"/>
+<text x="119.5" y="352" class="k" text-anchor="middle" style="font-size:14px">Compiles</text><text x="119.5" y="370" class="k" text-anchor="middle" style="font-size:14px;font-weight:400">for this Mac</text>
+<rect x="197" y="328" width="139" height="56" rx="6" fill="#A79CF9"/>
+<text x="266.5" y="352" class="k" text-anchor="middle" style="font-size:14px">Kernels</text><text x="266.5" y="370" class="k" text-anchor="middle" style="font-size:14px;font-weight:400">chosen</text>
+<rect x="344" y="328" width="139" height="56" rx="6" fill="#A79CF9"/>
+<text x="413.5" y="352" class="k" text-anchor="middle" style="font-size:14px">Operations</text><text x="413.5" y="370" class="k" text-anchor="middle" style="font-size:14px;font-weight:400">fused</text>
+<rect x="491" y="328" width="139" height="56" rx="6" fill="#A79CF9"/>
+<text x="560.5" y="352" class="k" text-anchor="middle" style="font-size:14px">Calls</text><text x="560.5" y="370" class="k" text-anchor="middle" style="font-size:14px;font-weight:400">run</text>
+<rect x="32" y="456" width="616" height="120" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#3BDCC7" stroke-opacity=".7" stroke-width="1.5"/>
+<text x="50" y="486" class="b" style="fill:#3BDCC7">Your Mac</text><text x="630" y="486" class="m" text-anchor="end">one memory for all</text>
+<rect x="50" y="502" width="286" height="56" rx="6" fill="#3BDCC7"/>
+<text x="193.0" y="526" class="k" text-anchor="middle" style="font-size:14px">GPU</text><text x="193.0" y="544" class="k" text-anchor="middle" style="font-size:14px;font-weight:400">most of the work</text>
+<rect x="344" y="502" width="286" height="56" rx="6" fill="#3BDCC7"/>
+<text x="487.0" y="526" class="k" text-anchor="middle" style="font-size:14px">Neural Engine</text><text x="487.0" y="544" class="k" text-anchor="middle" style="font-size:14px;font-weight:400">its share of the rows</text>
+<path d="M 340 230V278" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/><text x="356" y="260" class="m">functions, with no weights in them</text>
+<path d="M 340 404V452" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/><text x="356" y="434" class="m">what suits this chip and this macOS</text>
+<rect x="692" y="108" width="176" height="120" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#FB92D5" stroke-opacity=".7" stroke-width="1.5"/><text x="780" y="152" class="b" text-anchor="middle" style="fill:#FB92D5">Published files</text><text x="780" y="176" class="m" text-anchor="middle">the weights,</text><text x="780" y="196" class="m" text-anchor="middle">as they come</text>
+<path d="M 780 230V516H654" fill="none" stroke="#FB92D5" stroke-width="2" stroke-dasharray="5 5"/><path d="M 664 516H654" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<text x="792" y="326" class="m" style="font-size:14px">straight</text>
+<text x="792" y="346" class="m" style="font-size:14px">to the memory,</text>
+<text x="792" y="366" class="m" style="font-size:14px">around the</text>
+<text x="792" y="386" class="m" style="font-size:14px">functions</text>
+<text x="32" y="612" class="m">Change the picture’s size: new functions. Change the weights: the same functions.</text>
+</svg>

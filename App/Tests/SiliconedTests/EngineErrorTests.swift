@@ -2,7 +2,7 @@ import Foundation
 import os
 import XCTest
 @testable import SiliCore
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **The closed enumeration and the preflights** — without a byte of weights: the catalog's verdict and
 /// the license registry are injected, the registry and the lock live in a temporary folder.
@@ -14,7 +14,7 @@ final class EngineErrorTests: XCTestCase {
     func testEveryCaseHasAUniqueCodeAndASentence() {
         let codes = EngineError.samples.map(\.code)
         XCTAssertEqual(Set(codes).count, codes.count, "two cases share a code: \(codes)")
-        XCTAssertEqual(codes.count, 52, "a case was added: give it a sample, a code, a sentence")
+        XCTAssertEqual(codes.count, 59, "a case was added: give it a sample, a code, a sentence")
         for e in EngineError.samples {
             XCTAssertTrue(e.code.allSatisfy { $0.isLowercase || $0 == "_" }, e.code)
             let sentence = e.errorDescription ?? ""
@@ -56,12 +56,12 @@ final class EngineErrorTests: XCTestCase {
         XCTAssertThrowsError(try Model.named("sd15", in: empty)) {
             XCTAssertEqual($0 as? EngineError, .unknownModel(model: "sd15"))
         }
-        XCTAssertNotNil(ModelCard.zImage.missing(in: empty), "the catalog still says which file")
+        XCTAssertNotNil(ModelCard.of(.zImage).missing(in: empty), "the catalog still says which file")
     }
 
     // ── the preflights ──────────────────────────────────────────────────────────────────────
 
-    private func preflight(_ card: ModelCard = .zImage, _ w: Int = 1024, _ h: Int = 1024, license: Bool = true) throws {
+    private func preflight(_ card: ModelCard = .of(.zImage), _ w: Int = 1024, _ h: Int = 1024, license: Bool = true) throws {
         try Preflight.check(card: card, width: w, height: h, licenseAccepted: license)
     }
 
@@ -69,26 +69,26 @@ final class EngineErrorTests: XCTestCase {
     /// that fails throws. Memory is the engine's: it plans the render under B or refuses.
     func testThePreflightsAreCheckedInOrder() {
         XCTAssertNoThrow(try preflight())
-        XCTAssertThrowsError(try preflight(.krea2, 256, 256, license: false)) {
+        XCTAssertThrowsError(try preflight(.of(.krea2), 256, 256, license: false)) {
             XCTAssertEqual($0 as? EngineError, .licenseNotAccepted(model: "krea2"))
         }
-        XCTAssertThrowsError(try preflight(.zImage, 256, 512)) {
+        XCTAssertThrowsError(try preflight(.of(.zImage), 256, 512)) {
             XCTAssertEqual($0 as? EngineError, .formatRefused(width: 256, height: 512, reason: .sideTooShort, bound: Format.minimumSide))
         }
-        XCTAssertThrowsError(try preflight(.zImage, 1000, 1000)) {
+        XCTAssertThrowsError(try preflight(.of(.zImage), 1000, 1000)) {
             XCTAssertEqual($0 as? EngineError, .formatRefused(width: 1000, height: 1000, reason: .notMultiple, bound: 16))
         }
         // No area ceiling: 2048² passes the format rules (B is the engine's); a side past the table does not.
-        XCTAssertThrowsError(try preflight(.zImage, 8224, 512)) {
+        XCTAssertThrowsError(try preflight(.of(.zImage), 8224, 512)) {
             XCTAssertEqual($0 as? EngineError, .formatRefused(width: 8224, height: 512, reason: .sideTooLong, bound: Format.maximumSide))
         }
         // The family's own rules, at the preflight: Anima's 2048 px a side (its reference's RoPE table) — whatever B.
-        XCTAssertNoThrow(try preflight(.zImage, 848, 1216))
-        XCTAssertThrowsError(try preflight(.anima, 2560, 512)) {
+        XCTAssertNoThrow(try preflight(.of(.zImage), 848, 1216))
+        XCTAssertThrowsError(try preflight(.of(.anima), 2560, 512)) {
             XCTAssertEqual($0 as? EngineError, .formatRefused(width: 2560, height: 512, reason: .sideTooLong, bound: 2048))
         }
-        XCTAssertNoThrow(try preflight(.anima, 2048, 768))
-        XCTAssertNoThrow(try preflight(.krea2, 2560, 512))
+        XCTAssertNoThrow(try preflight(.of(.anima), 2048, 768))
+        XCTAssertNoThrow(try preflight(.of(.krea2), 2560, 512))
     }
 
     // ── the license registry ────────────────────────────────────────────────────────────────
@@ -96,18 +96,35 @@ final class EngineErrorTests: XCTestCase {
     func testTheLicenseRegistryIsReadAndWritten() throws {
         let library = Library(root: temporary())
         XCTAssertTrue(library.acceptedLicenses().isEmpty, "nothing is accepted by default")
-        XCTAssertFalse(library.isLicenseAccepted(.krea2))
-        try library.acceptLicense(.krea2)
-        try library.acceptLicense(.zImage)
-        XCTAssertTrue(library.isLicenseAccepted(.krea2))
+        XCTAssertFalse(library.isLicenseAccepted(.of(.krea2)))
+        try library.acceptLicense(.of(.krea2))
+        try library.acceptLicense(.of(.zImage))
+        XCTAssertTrue(library.isLicenseAccepted(.of(.krea2)))
         XCTAssertEqual(Library(root: library.root).acceptedLicenses(),
-                       ["krea2": ModelCard.krea2.license.text, "z-image": "Apache 2.0"])
+                       ["krea2": ModelCard.of(.krea2).license.text, "z-image": "Apache 2.0"])
         // A license whose text changed asks again.
         let file = URL(fileURLWithPath: library.acceptedLicensesFile)
         try Data(#"{"z-image": "MIT"}"#.utf8).write(to: file)
-        XCTAssertFalse(library.isLicenseAccepted(.zImage))
+        XCTAssertFalse(library.isLicenseAccepted(.of(.zImage)))
         try Data("not json".utf8).write(to: file)
         XCTAssertTrue(library.acceptedLicenses().isEmpty, "an unreadable registry accepts nothing")
+    }
+
+    /// A model whose license is not accepted compiles nothing: its preparation is refused as its render would be
+    /// (the app asked for the license after the whole compilation), and goes past the license once it is accepted.
+    func testAnUnacceptedLicenseIsRefusedBeforeAnyPreparation() async throws {
+        let library = Library(root: temporary()), card = ModelCard.of(.zImage)
+        let model = Model(card: card, library: library, chain: try Chain(
+            text: Family.zImage.drawnText, denoising: Family.zImage.drawnDenoiser,
+            decoding: GraphDecodingModule(Family.zImage.traits.manifest, path: "")))
+        func refusal() async -> EngineError? {
+            do throws(EngineError) { _ = try await Engine().prepare(Request("a lighthouse", resolution: 1024), model: model); return nil } catch { return error }
+        }
+        let before = await refusal()
+        XCTAssertEqual(before, .licenseNotAccepted(model: card.id))
+        try library.acceptLicense(card)
+        let after = await refusal()
+        XCTAssertNotEqual(after, .licenseNotAccepted(model: card.id))
     }
 
     // ── one render on the machine ───────────────────────────────────────────────────────────
@@ -142,23 +159,26 @@ extension EngineError {
     static let samples: [EngineError] = [
         .modelNotInstalled(model: "z-image"), .unknownModel(model: "sd15"), .licenseNotAccepted(model: "qwen-image-2.1"),
         .fileMissing(path: "/a.safetensors"), .fileUnreadable(path: "/a.safetensors"), .corruptMap(file: "/a.safetensors"),
+        .linkedFileCorrupt(file: "vae.safetensors", folder: "~/Models/z-image"),
         .diskFull(needed: 30_000_000_000, available: 1_000_000_000), .downloadInterrupted(file: "vae.safetensors"),
         .downloadRefused(file: "vae.safetensors", status: 403), .downloadCorrupt(file: "vae.safetensors"),
         .downloadInProgress(file: "vae.safetensors"),
         .importRefused(file: "x.safetensors", detail: "not recognized"), .notAnImportedModel(model: "Z-Image Turbo"),
-        .importNeedsFamily(file: "x.safetensors", model: "anima"),
+        .importNeedsFamily(file: "x.safetensors", model: "anima"), .importNeedsTower(file: "x.gguf", model: "qwen-image-2.1"),
+        .formatNotComputed(file: "/store/qwen3vl_4b_int4.safetensors", format: "int4"),
         .importBaseModel(file: "qwen_image_2.1_bf16.safetensors", model: "qwen-image-2.1"),
+        .importUnreadNames(file: "ae.safetensors", model: "z-image"),
         .libraryAbsent(path: "/Volumes/Models/Siliconed", volume: "Models"),
         .libraryRefused(path: "/Volumes/KEY/Siliconed", reason: .fileSizeLimit),
-        .emptyPrompt, .invalidSteps(steps: 8, allowed: [5, 6, 7, 9]), .tooManyReferences(count: 4, max: 3),
-        .imageTooSmall(side: 256, minimum: 512), .formatRefused(width: 1000, height: 1000, reason: .notMultiple, bound: 16),
+        .emptyPrompt, .invalidSteps(steps: 8, allowed: [5, 6, 7, 9]), .referencesUnsupported(model: "z-image"),
+        .imageTooSmall(side: 256, minimum: 512), .imageTooElongated(ratio: 8), .formatRefused(width: 1000, height: 1000, reason: .notMultiple, bound: 16),
         .formatUnreadable(text: "big"), .promptSyntax(position: 12, reason: .unclosedGroup),
         .tooManyPromptVariants(count: 128, max: 64), .promptReservedText(text: "<|image_pad|>"),
         .promptTooLong(tokens: 600, max: 512), .promptTooShort(tokens: 11, min: 150), .textTooLong(rows: 4394, max: 4096), .gridRefused(reason: .groupNotOnAxis),
         .tooManyGridCells(count: 81, max: 64), .strengthOutOfRange(strength: 1.5),
         .strengthTooLow(strength: 0.1, steps: 8, floor: 0.125), .imageToImageUnsupported(model: "qwen-image-2.1"),
-        .lastImageUnsupported(model: "z-image"),
-        .solverUnsupported(solver: "unipc", model: "qwen-image-2.1"),
+        .lastImageUnsupported(model: "z-image"), .videoLengthUnsupported(frames: 243, model: "z-image"),
+        .solverUnsupported(solver: "unipc", model: "qwen-image-2.1"), .guidanceUnsupported(guidance: 4, model: "z-image"),
         .imageUnreadable(file: "/a.png"), .imageEncodingFailed, .imageWriteFailed(file: "/a.png"), .videoWriteFailed(file: "/a.mp4"),
         .unsupportedLoRA(file: "x.safetensors", reason: .noTarget),
         .loraForOtherModel(lora: "PopArt", target: "z-image", model: "krea2"),
@@ -169,4 +189,16 @@ extension EngineError {
         .cancelled, .nonFiniteImage(stage: .decoding),
         .internalFailure(component: "engine", detail: "plan refused"),
     ]
+
+    /// A missing file's advice is the one that brings it back: an installation a model's file, an import a LoRA's.
+    func testAMissingFilesAdviceBringsItBack() {
+        func advice(_ path: String) -> String? { EngineError.fileMissing(path: path).recoverySuggestion }
+        XCTAssertEqual(Library.place(of: "/L/store/z.safetensors"), .installed)
+        XCTAssertEqual(Library.place(of: "/L/store/composants/krea2/vae.safetensors"), .installed)
+        XCTAssertEqual(Library.place(of: "/L/store/importes/krea2/x.safetensors"), .imported)
+        XCTAssertEqual(Library.place(of: "/L/store/loras/z-image/x.safetensors"), .lora)
+        XCTAssertEqual(Library.place(of: "/Volumes/D/loras/x.safetensors"), .elsewhere)
+        XCTAssertEqual(advice("/L/store/loras/z-image/x.safetensors"), "Import the LoRA again from its .safetensors.")
+        XCTAssertEqual(advice("/L/store/z.safetensors"), "Install the model again: its missing file is downloaded alone.")
+    }
 }

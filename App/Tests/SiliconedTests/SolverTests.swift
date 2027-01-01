@@ -1,5 +1,5 @@
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **The solvers against diffusers' schedulers**, on Z-Image's, Qwen-Image-2.1's, Anima's and Krea 2's schedules and a synthetic model
 /// `m = −0.75·x + b_k`. The final samples below were printed by diffusers 0.41.0 (`oracle_solvers.py`)
@@ -41,7 +41,7 @@ final class SolverTests: XCTestCase {
 
     /// The walk as the sampler drives it: the model sees the sample, then the solver steps.
     private func walk(_ solver: Solver, steps: Int, start: Int, schedule: [Float]? = nil) -> [Float] {
-        let walk = SolverWalk(solver: solver, schedule: schedule ?? (steps == 0 ? qwen : FlowMatchSchedule(steps: steps).sigmas), start: start,
+        let walk = SolverWalk(solver: solver, schedule: schedule ?? (steps == 0 ? qwen : Family.zImage.drawnDenoiser.sigmas(steps: steps)), start: start,
                               count: n, noise: { k, e in for (i, v) in self.eps(k).enumerated() { e[i] = v } })
         var x = xInit()
         for k in 0..<(walk.sigmas.count - 1) {
@@ -65,13 +65,13 @@ final class SolverTests: XCTestCase {
     }
 
     /// **Anima Turbo's schedule**: its pipeline hands `np.linspace(1, 1/N, N)` (float64) to the
-    /// published scheduler, where Z-Image's hands a torch float32 ramp — and the engine computes Anima's
-    /// in double (`AnimaDiT.sigmas`). At 8 steps diffusers' four schedulers land on the same samples as
+    /// published scheduler, where Z-Image's hands a torch float32 ramp — and the app reads Anima's
+    /// from its traced pipeline. At 8 steps diffusers' four schedulers land on the same samples as
     /// on Z-Image's σ (`oracle_solvers.py --anima` prints the rows above for 8 steps from 0 and from 3,
     /// to the last digit): the walk on Anima's own σ must too.
     func testTheSolversAreDiffusersOnAnimasSchedule() {
         for (name, steps, start, want) in oracle where steps == 8 {
-            let got = walk(Solver(rawValue: name)!, steps: steps, start: start, schedule: AnimaDiT.sigmas(steps: steps))
+            let got = walk(Solver(rawValue: name)!, steps: steps, start: start, schedule: Family.anima.drawnDenoiser.sigmas(steps: steps))
             for (i, (g, w)) in zip(got, want).enumerated() {
                 XCTAssertEqual(g, w, accuracy: 2e-6 * max(1, abs(w)), "Anima, \(name), from \(start), value \(i)")
             }
@@ -80,8 +80,8 @@ final class SolverTests: XCTestCase {
 
     /// **Krea 2 Turbo's schedule**: `linspace(1, 1/N, N)` through Krea's published scheduler, the
     /// exponential shift at the distilled `mu = 1.15` — another curve than the static shift 3, so other
-    /// samples (`oracle_solvers.py --krea2`, diffusers 0.41.0). The engine's σ are computed in double
-    /// (`Krea2DiT.sigmas`); the walk on them must land where diffusers' schedulers do.
+    /// samples (`oracle_solvers.py --krea2`, diffusers 0.41.0). The app reads its σ from the traced pipeline;
+    /// the walk on them must land where diffusers' schedulers do.
     private let krea2Oracle: [(String, Int, Int, [Float])] = [
         ("euler", 8, 0, [-1.111696720123291, 1.6342649459838867, -1.6367683410644531, 0.8652126789093018, -1.6315077543258667, 0.23391211032867432, -2.5779964923858643, 0.0591563954949379]),
         ("euler", 8, 3, [-0.6572859883308411, 1.4371005296707153, -1.6597223281860352, 0.9587817192077637, -1.710408329963684, 0.5577795505523682, -2.290286064147949, 0.21600812673568726]),
@@ -95,7 +95,7 @@ final class SolverTests: XCTestCase {
 
     func testTheSolversAreDiffusersOnKrea2sSchedule() {
         for (name, steps, start, want) in krea2Oracle {
-            let got = walk(Solver(rawValue: name)!, steps: steps, start: start, schedule: Krea2DiT.sigmas(steps: steps))
+            let got = walk(Solver(rawValue: name)!, steps: steps, start: start, schedule: Family.krea2.drawnDenoiser.sigmas(steps: steps))
             for (i, (g, w)) in zip(got, want).enumerated() {
                 XCTAssertEqual(g, w, accuracy: 2e-6 * max(1, abs(w)), "Krea 2, \(name), from \(start), value \(i)")
             }
@@ -105,7 +105,7 @@ final class SolverTests: XCTestCase {
     /// The walk is the schedule's tail: every Z-Image step moves (no final `0 → 0` since 0.8.2), and
     /// img2img starts inside the schedule.
     func testTheWalkIsTheScheduleTail() {
-        let σ = FlowMatchSchedule(steps: 8).sigmas
+        let σ = Family.zImage.drawnDenoiser.sigmas(steps: 8)
         XCTAssertEqual(σ.count, 9)
         XCTAssertEqual(σ.last, 0)
         XCTAssertNotEqual(σ[7], 0)
@@ -115,7 +115,7 @@ final class SolverTests: XCTestCase {
 
     /// Euler's walk is the sampler's own update, `x + Δσ·m`, to the bit.
     func testEulerIsTheSampler() {
-        let σ = FlowMatchSchedule(steps: 8).sigmas
+        let σ = Family.zImage.drawnDenoiser.sigmas(steps: 8)
         var x = xInit(), y = xInit()
         let walk = SolverWalk(solver: .euler, schedule: σ, start: 0, count: n)
         for k in 0..<8 {
@@ -132,7 +132,7 @@ final class SolverTests: XCTestCase {
     /// The estimate a preview shows: `x − σ·m` on the sample the DiT saw, for every rule
     /// but Euler (whose `x' − σ'·m` is it already).
     func testTheEstimateIsTheLastLanding() {
-        let σ = FlowMatchSchedule(steps: 8).sigmas
+        let σ = Family.zImage.drawnDenoiser.sigmas(steps: 8)
         for solver in Solver.allCases {
             let walk = SolverWalk(solver: solver, schedule: σ, start: 0, count: n, noise: { k, e in
                 for (i, v) in self.eps(k).enumerated() { e[i] = v } })
@@ -153,8 +153,8 @@ final class SolverTests: XCTestCase {
     /// **Every rule computes what torch computes, rounding for rounding**: `x + Δσ·m` is two roundings
     /// on the CPU (torch never fuses), so the walk must not fuse either — `vDSP_vsma` does.
     func testTheSolversAreDiffusersToTheBit() {
-        let schedules: [String: [Float]] = ["z-image": FlowMatchSchedule(steps: 8).sigmas, "qwen": qwen,
-                                            "anima": AnimaDiT.sigmas(steps: 8), "krea2": Krea2DiT.sigmas(steps: 8)]
+        let schedules: [String: [Float]] = ["z-image": Family.zImage.drawnDenoiser.sigmas(steps: 8), "qwen": qwen,
+                                            "anima": Family.anima.drawnDenoiser.sigmas(steps: 8), "krea2": Family.krea2.drawnDenoiser.sigmas(steps: 8)]
         for (family, name, start, want) in bitsOracle {
             let walk = SolverWalk(solver: Solver(rawValue: name)!, schedule: schedules[family]!, start: start,
                                   count: roughCount, noise: { k, e in for (i, v) in self.roughEps(k).enumerated() { e[i] = v } })
@@ -249,7 +249,7 @@ final class SolverTests: XCTestCase {
 
     func testAnimaAndKrea2SchedulesAreDiffusersToTheBit() {
         for (family, steps, want) in scheduleOracle {
-            let got = family == "anima" ? AnimaDiT.sigmas(steps: steps) : Krea2DiT.sigmas(steps: steps)
+            let got = family == "anima" ? Family.anima.drawnDenoiser.sigmas(steps: steps) : Family.krea2.drawnDenoiser.sigmas(steps: steps)
             XCTAssertEqual(got.map(\.bitPattern), want, "\(family), \(steps) steps")
         }
     }
@@ -258,9 +258,9 @@ final class SolverTests: XCTestCase {
     /// (diffusers 0.41.0, printed from its `scheduler.timesteps`) — `1 − σ` was 8 ulps off at step 1.
     func testZImageModelTimeIsThePipelines() {
         let want: [UInt32] = [0x0, 0x3d3a2e98, 0x3dcccccd, 0x3e2aaaac, 0x3e800000, 0x3eb6db6f, 0x3f000000, 0x3f333333]
-        let s = FlowMatchSchedule(steps: 8)
-        XCTAssertEqual((0..<8).map { FlowMatchSchedule.modelTime(sigma: s.sigmas[$0]).bitPattern }, want)
-        XCTAssertNotEqual(1 - s.sigmas[1], FlowMatchSchedule.modelTime(sigma: s.sigmas[1]))
+        let s = Family.zImage.drawnDenoiser.sigmas(steps: 8), told: (Float) -> Float = Family.zImage.drawnPipeline.schedule.told
+        XCTAssertEqual((0..<8).map { told(s[$0]).bitPattern }, want)
+        XCTAssertNotEqual(1 - s[1], told(s[1]))
     }
 
     /// **What the DiT is told under DPM++ and UniPC**: diffusers' int64 `timesteps`, printed by the
@@ -383,8 +383,8 @@ final class SolverTests: XCTestCase {
         ("qwen", 0, 3, "unipc", [926, 895, 845, 704, 414]),
         ]
         for (family, steps, start, name, want) in rows {
-            let full: [Float] = family == "qwen" ? qwen : family == "anima" ? AnimaDiT.sigmas(steps: steps)
-                : family == "krea2" ? Krea2DiT.sigmas(steps: steps) : FlowMatchSchedule(steps: steps).sigmas
+            let full: [Float] = family == "qwen" ? qwen : family == "anima" ? Family.anima.drawnDenoiser.sigmas(steps: steps)
+                : family == "krea2" ? Family.krea2.drawnDenoiser.sigmas(steps: steps) : Family.zImage.drawnDenoiser.sigmas(steps: steps)
             let solver = Solver(rawValue: name)!
             let got = (start..<(full.count - 1)).map { solver.integerTimestep(full[$0], first: $0 == start)! }
             XCTAssertEqual(got, want, "\(family) \(steps) steps from \(start), \(name)")

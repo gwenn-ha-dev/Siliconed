@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" width="900" height="600" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif">
+  <title id="t">Le trajet d’une édition avec un sujet nommé</title>
+  <desc id="d">L’image à éditer est l’image 1 ; le texte cite @cire ; à la mise en file le nom devient « the garment in &lt;image2&gt; », avec une phrase sur ce qu’il faut en prendre ; l’encodeur lit les images et le texte ; une nouvelle image sort, l’originale reste.</desc>
+  <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A2A6B"/><stop offset="0.55" stop-color="#C0588F"/><stop offset="1" stop-color="#FBA451"/></linearGradient><marker id="a-C3C1D6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0,0L10,5L0,10z" fill="#C3C1D6"/></marker><marker id="a-3BDCC7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0,0L10,5L0,10z" fill="#3BDCC7"/></marker><marker id="a-FBA451" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0,0L10,5L0,10z" fill="#FBA451"/></marker><marker id="a-FB92D5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0,0L10,5L0,10z" fill="#FB92D5"/></marker><marker id="a-C6A9FA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0,0L10,5L0,10z" fill="#C6A9FA"/></marker></defs>
+  <rect width="900" height="600" rx="18" fill="#131424"/>
+  <text x="40" y="42" font-size="21" fill="#F4F2FA" font-weight="700">De « elle porte @cire » à une nouvelle image</text>
+  <circle cx="53" cy="80" r="13" fill="#FB92D5"/>
+  <text x="53" y="85.5" font-size="15" fill="#0F1021" font-weight="700" text-anchor="middle">1</text>
+  <text x="76" y="85.5" font-size="16" fill="#F4F2FA" font-weight="700">Vos images</text>
+  <clipPath id="e1"><rect x="40" y="104" width="250" height="140" rx="8"/></clipPath><g clip-path="url(#e1)">
+  <rect x="40" y="104" width="250" height="140" fill="url(#sky)"/>
+  <circle cx="250.0" cy="174.0" r="23.8" fill="#FFE3A8"/>
+  <rect x="40" y="181.0" width="250" height="140" fill="#1E5E7E"/>
+  <path d="M 40,196.4Q102.5,188.0 165.0,196.4T290,193.6V202.0Q227.5,199.2 165.0,204.8T40,203.4Z" fill="#3BDCC7" opacity="0.55"/>
+  <path d="M 40,218.8Q140.0,204.8 290,221.6V244H40Z" fill="#E8B98A"/>
+  <g transform="translate(180.0 174.0) scale(1.4)"><ellipse cx="13" cy="12" rx="5" ry="27" fill="#FBA451" transform="rotate(10 13 12)"/><path d="M-5,18L-6,40M 4,18L6,40" stroke="#1B1C2F" stroke-width="5" stroke-linecap="round"/><path d="M-8,-8Q0,-14 8,-8L7,20L-7,20Z" fill="#1B1C2F"/><path d="M-7.5,-18Q-9,-4 -6,-1L-1,-9L7,-9Q8.5,-14 7.5,-19Z" fill="#4A2A2A"/><circle cx="0" cy="-17" r="7" fill="#F2C9A8"/><path d="M-7,-17A7,7 0 0 1 7,-18Q2,-22 -4,-20Z" fill="#4A2A2A"/></g>
+  </g>
+  <rect x="50" y="114" width="104" height="28" rx="14" fill="#FB92D5" stroke="none" stroke-width="1"/>
+  <text x="102" y="133" font-size="15" fill="#0F1021" font-weight="700" text-anchor="middle">1 · à éditer</text>
+  <rect x="40" y="262" width="250" height="140" rx="10" fill="#1B1C2F" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+  <g transform="translate(222 336) scale(1.5)"><path d="M-12,-26Q0,-34 12,-26L26,-6L17,2L14,-4L18,34H-18L-14,-4L-17,2L-26,-6Z" fill="#FFD60A"/><path d="M 0,-24V34" stroke="#B89400" stroke-width="2"/></g>
+  <rect x="172" y="276" width="100" height="116" rx="6" fill="none" stroke="#C6A9FA" stroke-width="2" stroke-dasharray="6 5"/>
+  <rect x="50" y="276" width="110" height="28" rx="14" fill="#C6A9FA" stroke="none" stroke-width="1"/>
+  <text x="105" y="295" font-size="15" fill="#0F1021" font-weight="700" text-anchor="middle">@cire</text>
+  <text x="54" y="330" font-size="15" fill="#C3C1D6">un vêtement,</text>
+  <text x="54" y="350" font-size="15" fill="#C3C1D6">et son cadre</text>
+  <circle cx="343" cy="80" r="13" fill="#FBA451"/>
+  <text x="343" y="85.5" font-size="15" fill="#0F1021" font-weight="700" text-anchor="middle">2</text>
+  <text x="366" y="85.5" font-size="16" fill="#F4F2FA" font-weight="700">Ce que vous écrivez</text>
+  <rect x="330" y="104" width="240" height="76" rx="10" fill="#2A283D" stroke="#FBA451" stroke-width="1.5"/>
+  <text x="346" y="134" font-size="16" fill="#F4F2FA">elle porte</text>
+  <rect x="424" y="116" width="64" height="26" rx="13" fill="#C6A9FA" stroke="none" stroke-width="1"/>
+  <text x="456" y="134.5" font-size="15" fill="#0F1021" font-weight="700" text-anchor="middle">@cire</text>
+  <text x="346" y="163" font-size="16" fill="#F4F2FA">sur sa combinaison</text>
+  <circle cx="343" cy="226" r="13" fill="#3BDCC7"/>
+  <text x="343" y="231.5" font-size="15" fill="#0F1021" font-weight="700" text-anchor="middle">3</text>
+  <text x="366" y="231.5" font-size="16" fill="#F4F2FA" font-weight="700">Ce que lit le modèle</text>
+  <rect x="330" y="250" width="240" height="152" rx="10" fill="#2A283D" stroke="#3BDCC7" stroke-width="1.5"/>
+  <text x="346" y="278" font-size="15.5" fill="#F4F2FA">elle porte the garment</text>
+  <text x="346" y="299" font-size="15.5" fill="#F4F2FA">in &lt;image2&gt; sur sa</text>
+  <text x="346" y="320" font-size="15.5" fill="#F4F2FA">combinaison</text>
+  <path d="M 346,334H554" stroke="rgba(255,255,255,0.16)"/>
+  <text x="346" y="357" font-size="15" fill="#C3C1D6">+ ce qu’il faut en prendre :</text>
+  <text x="346" y="377" font-size="15" fill="#C3C1D6">le vêtement, pas qui le porte</text>
+  <path d="M 450,180V214" fill="none" stroke="#FBA451" stroke-width="2" marker-end="url(#a-FBA451)"/>
+  <path d="M 290,174C312,174 308,290 326,290" fill="none" stroke="#FB92D5" stroke-width="2" marker-end="url(#a-FB92D5)"/>
+  <path d="M 290,340H326" fill="none" stroke="#C6A9FA" stroke-width="2" marker-end="url(#a-C6A9FA)"/>
+  <path d="M 570,326C594,326 590,174 610,174" fill="none" stroke="#3BDCC7" stroke-width="2" marker-end="url(#a-3BDCC7)"/>
+  <circle cx="627" cy="80" r="13" fill="#3BDCC7"/>
+  <text x="627" y="85.5" font-size="15" fill="#0F1021" font-weight="700" text-anchor="middle">4</text>
+  <text x="650" y="85.5" font-size="16" fill="#F4F2FA" font-weight="700">Une nouvelle image</text>
+  <clipPath id="e2"><rect x="614" y="104" width="246" height="140" rx="8"/></clipPath><g clip-path="url(#e2)">
+  <rect x="614" y="104" width="246" height="140" fill="url(#sky)"/>
+  <circle cx="820.6" cy="174.0" r="23.8" fill="#FFE3A8"/>
+  <rect x="614" y="181.0" width="246" height="140" fill="#1E5E7E"/>
+  <path d="M 614,196.4Q675.5,188.0 737.0,196.4T860,193.6V202.0Q798.5,199.2 737.0,204.8T614,203.4Z" fill="#3BDCC7" opacity="0.55"/>
+  <path d="M 614,218.8Q712.4,204.8 860,221.6V244H614Z" fill="#E8B98A"/>
+  <g transform="translate(751.8 174.0) scale(1.4)"><ellipse cx="13" cy="12" rx="5" ry="27" fill="#FBA451" transform="rotate(10 13 12)"/><path d="M-5,18L-6,40M 4,18L6,40" stroke="#1B1C2F" stroke-width="5" stroke-linecap="round"/><path d="M-8,-8Q0,-14 8,-8L12,24L-12,24Z" fill="#FFD60A"/><path d="M-7.5,-18Q-9,-4 -6,-1L-1,-9L7,-9Q8.5,-14 7.5,-19Z" fill="#4A2A2A"/><circle cx="0" cy="-17" r="7" fill="#F2C9A8"/><path d="M-7,-17A7,7 0 0 1 7,-18Q2,-22 -4,-20Z" fill="#4A2A2A"/></g>
+  </g>
+  <text x="614" y="272" font-size="15" fill="#C3C1D6">Les proportions de l’image 1.</text>
+  <text x="614" y="293" font-size="15" fill="#C3C1D6">L’originale reste dans la</text>
+  <text x="614" y="314" font-size="15" fill="#C3C1D6">pellicule : comparez-les côte</text>
+  <text x="614" y="335" font-size="15" fill="#C3C1D6">à côte, sous le rideau ou en</text>
+  <text x="614" y="356" font-size="15" fill="#C3C1D6">alternant.</text>
+  <rect x="40" y="430" width="820" height="140" rx="12" fill="#1B1C2F" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+  <text x="60" y="460" font-size="16" fill="#F4F2FA" font-weight="700">L’ordre des images</text>
+  <rect x="60" y="476" width="54" height="30" rx="15" fill="#FB92D5" stroke="none" stroke-width="1"/>
+  <text x="87" y="496" font-size="15" fill="#0F1021" font-weight="700" text-anchor="middle">1</text>
+  <text x="126" y="496.5" font-size="15.5" fill="#F4F2FA">l’image à éditer</text>
+  <path d="M 274,491H310" fill="none" stroke="#C3C1D6" stroke-width="2" marker-end="url(#a-C3C1D6)"/>
+  <rect x="322" y="476" width="54" height="30" rx="15" fill="#FB92D5" stroke="none" stroke-width="1"/>
+  <text x="349" y="496" font-size="15" fill="#0F1021" font-weight="700" text-anchor="middle">2, 3…</text>
+  <text x="388" y="496.5" font-size="15.5" fill="#F4F2FA">les références</text>
+  <path d="M 536,491H572" fill="none" stroke="#C3C1D6" stroke-width="2" marker-end="url(#a-C3C1D6)"/>
+  <rect x="584" y="476" width="54" height="30" rx="15" fill="#C6A9FA" stroke="none" stroke-width="1"/>
+  <text x="611" y="496" font-size="15" fill="#0F1021" font-weight="700" text-anchor="middle">…</text>
+  <text x="650" y="496.5" font-size="15.5" fill="#F4F2FA">les sujets cités</text>
+  <text x="60" y="534" font-size="15" fill="#C3C1D6">Un sujet que le texte ne cite pas ne part pas. Son nom, jamais : c’est un mot que le modèle dessinerait.</text>
+  <text x="60" y="556" font-size="15" fill="#C3C1D6">Sans image à éditer, références et sujets font une image neuve, à la taille choisie.</text>
+</svg>

@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500" role="img" aria-labelledby="t d">
+<title id="t">One block, two units, over time</title>
+<desc id="d">Timeline of a block: the GPU computes the attention for the Neural Engine’s first rows, then for the others; the Neural Engine starts its products after the first of these calls while the GPU finishes the attention, then the GPU computes the products of the remaining rows; both finish together. The CPU copies the Neural Engine’s weights while the Neural Engine rests.</desc>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14183A"/><stop offset="1" stop-color="#2B1438"/></linearGradient>
+<linearGradient id="rule" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF5E7A"/><stop offset=".5" stop-color="#FFB38A"/><stop offset="1" stop-color="#6FF0E0"/></linearGradient>
+<marker id="a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1 9 5 0 9z" fill="#F3F1F8"/></marker>
+</defs>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;fill:#F3F1F8}
+.h{font-size:23px;font-weight:700} .b{font-weight:600} .m{fill:#BDB8D3} .k{fill:#14121F;font-weight:600}
+</style>
+<rect width="900" height="500" rx="18" fill="url(#bg)"/>
+<rect x=".5" y=".5" width="899" height="499" rx="17.5" fill="none" stroke="#fff" stroke-opacity=".14"/>
+<rect x="32" y="26" width="44" height="4" rx="2" fill="url(#rule)"/>
+<text x="32" y="58" class="h">One block, two units, over time</text>
+<text x="32" y="83" class="m">The Neural Engine starts as soon as its first rows are ready, not when every row is.</text>
+<text x="32" y="154" class="b">CPU</text>
+<text x="32" y="174" class="m" style="font-size:14px">copies weights</text>
+<rect x="150" y="130" width="718" height="54" rx="6" fill="#fff" fill-opacity="0.04"/>
+<text x="32" y="230" class="b">GPU</text>
+<text x="32" y="250" class="m" style="font-size:14px">the other rows</text>
+<rect x="150" y="206" width="718" height="54" rx="6" fill="#fff" fill-opacity="0.04"/>
+<text x="32" y="306" class="b">Neural Engine</text>
+<text x="32" y="326" class="m" style="font-size:14px">the first rows</text>
+<rect x="150" y="282" width="718" height="54" rx="6" fill="#fff" fill-opacity="0.04"/>
+<rect x="151.5" y="134" width="81" height="46" rx="6" fill="#FB92D5"/>
+<text x="192" y="162" class="k" text-anchor="middle" style="font-size:14px">copy</text>
+<rect x="151.5" y="210" width="93" height="46" rx="6" fill="#A79CF9"/>
+<text x="198" y="230" class="k" text-anchor="middle" style="font-size:14px">attention,</text>
+<text x="198" y="248" class="k" text-anchor="middle" style="font-size:14px">first rows</text>
+<rect x="247.5" y="210" width="101" height="46" rx="6" fill="#A79CF9"/>
+<text x="298" y="230" class="k" text-anchor="middle" style="font-size:14px">attention,</text>
+<text x="298" y="248" class="k" text-anchor="middle" style="font-size:14px">other rows</text>
+<rect x="351.5" y="210" width="152" height="46" rx="6" fill="#A79CF9"/>
+<text x="427.5" y="230" class="k" text-anchor="middle" style="font-size:14px">products,</text>
+<text x="427.5" y="248" class="k" text-anchor="middle" style="font-size:14px">other rows</text>
+<rect x="247.5" y="286" width="83.3" height="46" rx="6" fill="#3BDCC7"/>
+<text x="289.15" y="306" class="k" text-anchor="middle" style="font-size:14px">products,</text>
+<text x="289.15" y="324" class="k" text-anchor="middle" style="font-size:14px">unit 1</text>
+<rect x="333.8" y="286" width="83.3" height="46" rx="6" fill="#3BDCC7"/>
+<text x="375.45" y="306" class="k" text-anchor="middle" style="font-size:14px">products,</text>
+<text x="375.45" y="324" class="k" text-anchor="middle" style="font-size:14px">unit 2</text>
+<rect x="420.1" y="286" width="83.3" height="46" rx="6" fill="#3BDCC7"/>
+<text x="461.75" y="306" class="k" text-anchor="middle" style="font-size:14px">products,</text>
+<text x="461.75" y="324" class="k" text-anchor="middle" style="font-size:14px">unit 3</text>
+<path d="M 246 262V280" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<text x="328" y="366" class="b" text-anchor="middle">block 1</text>
+<path d="M 154 344V350H501V344" fill="none" stroke="#BDB8D3" stroke-width="1.5"/>
+<rect x="510.5" y="134" width="81" height="46" rx="6" fill="#FB92D5"/>
+<text x="551" y="162" class="k" text-anchor="middle" style="font-size:14px">copy</text>
+<rect x="510.5" y="210" width="93" height="46" rx="6" fill="#A79CF9"/>
+<text x="557" y="230" class="k" text-anchor="middle" style="font-size:14px">attention,</text>
+<text x="557" y="248" class="k" text-anchor="middle" style="font-size:14px">first rows</text>
+<rect x="606.5" y="210" width="101" height="46" rx="6" fill="#A79CF9"/>
+<text x="657" y="230" class="k" text-anchor="middle" style="font-size:14px">attention,</text>
+<text x="657" y="248" class="k" text-anchor="middle" style="font-size:14px">other rows</text>
+<rect x="710.5" y="210" width="152" height="46" rx="6" fill="#A79CF9"/>
+<text x="786.5" y="230" class="k" text-anchor="middle" style="font-size:14px">products,</text>
+<text x="786.5" y="248" class="k" text-anchor="middle" style="font-size:14px">other rows</text>
+<rect x="606.5" y="286" width="83.3" height="46" rx="6" fill="#3BDCC7"/>
+<text x="648.15" y="306" class="k" text-anchor="middle" style="font-size:14px">products,</text>
+<text x="648.15" y="324" class="k" text-anchor="middle" style="font-size:14px">unit 1</text>
+<rect x="692.8" y="286" width="83.3" height="46" rx="6" fill="#3BDCC7"/>
+<text x="734.45" y="306" class="k" text-anchor="middle" style="font-size:14px">products,</text>
+<text x="734.45" y="324" class="k" text-anchor="middle" style="font-size:14px">unit 2</text>
+<rect x="779.1" y="286" width="83.3" height="46" rx="6" fill="#3BDCC7"/>
+<text x="820.75" y="306" class="k" text-anchor="middle" style="font-size:14px">products,</text>
+<text x="820.75" y="324" class="k" text-anchor="middle" style="font-size:14px">unit 3</text>
+<path d="M 605 262V280" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<text x="687" y="366" class="b" text-anchor="middle">block 2</text>
+<path d="M 513 344V350H860V344" fill="none" stroke="#BDB8D3" stroke-width="1.5"/>
+<path d="M 507 118V350" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 5" stroke-opacity="0.5"/>
+<text x="507" y="112" class="m" text-anchor="middle">both are done: the next block starts</text>
+<text x="32" y="410" class="b">A unit</text>
+<text x="150" y="410" class="m">the rows of one Neural Engine call: 512 on int8 codes or on a short block, 1024 in f16</text>
+<text x="32" y="438" class="b">The copy</text>
+<text x="150" y="438" class="m">the Neural Engine reads its own copy, one block’s worth, rewritten only while it rests</text>
+<text x="32" y="466" class="b">The split</text>
+<text x="150" y="466" class="m">chosen so that both finish together; it moves between two steps, never inside one</text>
+</svg>

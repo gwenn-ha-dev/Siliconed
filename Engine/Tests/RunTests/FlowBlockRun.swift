@@ -1,7 +1,7 @@
 import CoreAI
 import Foundation
 import Metal
-import SiliCore
+@testable import SiliCore
 import Testing
 
 /// **A block whose form is written in Flow steps** (`Block.Form(_:steps:bind:)`): its steps' modules the engine's, their
@@ -17,10 +17,10 @@ extension Runs {
     @Test(.enabled(if: metalEnabled))
     func aFlowFormIsWhatItsBodySays() async throws {
         let bench = try await Bench()
-        let measured = FileManager.default.temporaryDirectory.appendingPathComponent("this-mac-flow-\(UUID().uuidString).json")
+        let measured = FileManager.default.temporaryDirectory.appendingPathComponent("this-mac-flow-\(UUID().uuidString).sqlite")
         let before = ThisMac.file
         ThisMac.file = measured
-        defer { ThisMac.file = before; try? FileManager.default.removeItem(at: measured) }
+        defer { ThisMac.file = before; removeDatabase(at: measured) }
 
         let (rows, d) = (256, 256)
         var rng = Seeded(state: 47)
@@ -46,7 +46,7 @@ extension Runs {
                 for r in 0..<rows {
                     let (unit, factor) = RowExponent.split(x[(r * d)..<((r + 1) * d)], .ranged16)
                     for c in 0..<d { p.assumingMemoryBound(to: Float16.self)[r * d + c] = Float16(unit[c]) }
-                    f.assumingMemoryBound(to: Float16.self)[r] = Float16(factor)
+                    for c in 0..<32 { f.assumingMemoryBound(to: Float16.self)[r * 32 + c] = Float16(factor) }
                 }
             } else {
                 for i in 0..<rows * d { p.assumingMemoryBound(to: UInt16.self)[i] = BFloat16Bits.rounded(x[i]) }
@@ -79,6 +79,50 @@ extension Runs {
         #expect(e0 < 2e-2 && e1 < 4e-3 && e2 < 4e-3, "plain \(e0), alone \(e1), beside \(e2)")
     }
 
+    /// **A factor holds its rows under a moving share**: the block above under the guard, 1024 rows of nine magnitudes so that a
+    /// row read under another's factor shows, the share moved between its turns (one unit of 128, two, none, four), its
+    /// rows written before the moves and read after. Against the GPU alone, row by row; the bar, set before it ran, the
+    /// guard's, 4 · 10⁻³ a turn over five turns.
+    @Test(.enabled(if: metalEnabled))
+    func aFactorHoldsUnderAMovingShare() async throws {
+        let bench = try await Bench()
+        let measured = FileManager.default.temporaryDirectory.appendingPathComponent("this-mac-led-\(UUID().uuidString).sqlite")
+        let before = ThisMac.file
+        ThisMac.file = measured
+        defer { ThisMac.file = before; removeDatabase(at: measured) }
+
+        let (rows, d) = (1024, 256)
+        var rng = Seeded(state: 53)
+        var x = rng.uniform(rows * d, -2...2)
+        for i in x.indices { x[i] *= Float(1 << (i / d % 9)) }
+        let bytes = rng.uniform(d * d, -0.1...0.1).flatMap { v -> [UInt8] in let b = BFloat16Bits.rounded(v); return [UInt8(b & 0xFF), UInt8(b >> 8)] }
+        let file = try SafeTensors(try weightsFile("led-block.safetensors", [("L.w", "BF16", [d, d], bytes)]))
+        let gate = rng.uniform(d, -3...3), scale = rng.uniform(d, 0.5...1.5), input = x
+        func run(_ share: Block.Share, moves: [Int]) async throws -> [Float] {
+            let block = try await Block.open(bench.device, Self.flowDeclaration(rows: rows, d: d, guarded: true), files: [file], budget: 1 << 40, share: share)
+            defer { await block.close() }
+            for (name, values) in [("gate", gate), ("scale", scale)] {
+                let t = await block.pointer(name)
+                for c in 0..<d { t.assumingMemoryBound(to: Float16.self)[c] = Float16(values[c]) }
+            }
+            await block.write("x", values: input)
+            try await block.run("L", "p")
+            for units in moves {
+                if units >= 0 {
+                    try await block.admit()
+                    #expect(try await block.move(units: units) != nil, "\(units) units refused")
+                }
+                try await block.run("L", "p")
+            }
+            return await block.values("x", rows: 0..<rows)
+        }
+        let alone = try await run(.gpu, moves: [-1, -1, -1, -1]), moved = try await run(.told(128), moves: [2, 0, 4, 1])
+        var worst = 0.0
+        for r in 0..<rows { worst = max(worst, relative(Array(moved[r * d..<(r + 1) * d]), Array(alone[r * d..<(r + 1) * d]))) }
+        print("a factor under a moving share: worst row \(worst) against the GPU alone")
+        #expect(worst < 2e-2, "worst row \(worst)")
+    }
+
     /// Two steps of either unit, `norm` and `mix`, the stream x (two buffers; under the guard with its factor's), n, the
     /// tensors g and s, W `[in, out]` as the group's recipe lays it (bf16 plain, f16 under the guard: its target the
     /// engine's, told by the step that reads it).
@@ -88,7 +132,7 @@ extension Runs {
         b.emission = guarded ? .guarded(neural: false) : .plain(.bf16)
         b.perRow = [.init("x", width: d, e, next: "y", factor: guarded ? "x_factor" : nil)]
         b.perRow.append(.init("n", width: d, e))
-        if guarded { b.perRow.append(.init("x_factor", width: 1, .float16, next: "y_factor")) }
+        if guarded { b.perRow.append(.init("x_factor", width: 32, .float16, next: "y_factor")) }
         b.tensors = [Stage.Tensor("gate", bytes: d * Layout.element(e)), Stage.Tensor("scale", bytes: d * Layout.element(e))]
         b.groups = [Block.Group("L", form: "mix", weights: [("w", "L.w", guarded ? .halfTransposed : .bfloatTransposed)])]
         b.cycle = ["L"]

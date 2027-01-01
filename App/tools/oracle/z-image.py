@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Z-Image Turbo's goldens: what `siliconed check z-image <stage>` judges the engine against.
+"""Z-Image Turbo's goldens: what `silicheck z-image <stage>` judges the engine against.
 
     z-image.py text [--long]              the Qwen3-4B encoder             -> goldens-text[-long]
     z-image.py dit --size 512 [...]       one DiT evaluation, 41 boundaries -> goldens-dit-<size>
@@ -7,7 +7,7 @@
     z-image.py bf16 --size 1024           the same evaluation in bfloat16   -> witness-bf16-dit-<size>
     z-image.py trajectory --size 512      the 8-step sampler and its image  -> goldens-trajectory-<size>
     z-image.py text-bf16                  the encoder in bfloat16           -> witness-bf16-text
-    z-image.py text|text-bf16 --variant compact   the same on the Compact's published encoder (SDNQ int8), dequantized,
+    z-image.py text|text-bf16 --stack int8   the same on the int8 stack's published encoder (SDNQ int8), dequantized,
                                           on goldens-text's identifiers   -> goldens-text-compact, witness-bf16-text-compact
     z-image.py block-bf16 --size 512      layer 0 in bfloat16, on the dit golden's inputs -> witness-bf16-block-<size>
     z-image.py trajectory-bf16 --size 512 each step's velocity in bfloat16  -> witness-bf16-trajectory-<size>
@@ -19,9 +19,9 @@
                                           sampler (steps 3-7)              -> goldens-img2img-<size>
     z-image.py img2img-bf16 --size 512    that picture encoded in bfloat16 -> witness-bf16-img2img-<size>
     z-image.py all                        every stage at every size the check reads (not `bf16`)
-    z-image.py dit|bf16|witness --variant compact   the same, for the Compact's published DiT, dequantized by its
+    z-image.py dit|bf16|witness --stack int8   the same, for the int8 stack's published DiT, dequantized by its
                                           publisher's code
-    z-image.py w8a8 --size 512 --variant compact   the Compact's evaluation as ComfyUI computes it by default: bf16,
+    z-image.py w8a8 --size 512 --stack int8   the int8 stack's evaluation as ComfyUI computes it by default: bf16,
                                           every int8 layer an int8 activation times the int8 weight
                                                                            -> witness-w8a8-dit-compact-<size>
 
@@ -29,16 +29,16 @@
 because it is costly and only that path reads it. `vae-bf16` is the decoder's bar in bf16, read by `check z-image vae`
 when the decoder computes in bf16; `all` writes it after the decoder's witness.
 
-With `--variant`, `dit` reads the inputs of the Standard's `goldens-dit-<size>` (same latent, same conditioning, same
-sigma) and runs the same reference DiT with the variant's published weights, dequantized to float32; it writes
-`goldens-dit-<variant>-<size>`. `bf16` and `witness` take the variant the same way. `siliconed check z-image dit
---variant X` judges the engine on the variant's map against them.
+With `--stack`, `dit` reads the inputs of the float stack's `goldens-dit-<size>` (same latent, same conditioning, same
+sigma) and runs the same reference DiT with the stack's published weights, dequantized to float32; it writes
+`goldens-dit-compact-<size>`. `bf16` and `witness` take the stack the same way. `silicheck z-image dit
+--stack int8` judges the engine on the stack's weights against them.
 
-`w8a8` is the bar of the Compact's DiT (`check z-image dit --variant compact`): the bf16 bar's diffusers in
-bf16 on the Standard's inputs, each of the 270 linears the Compact publishes in int8 (202 published tensors, `qkv` split
+`w8a8` is the bar of the int8 stack's DiT (`check z-image dit --stack int8`): the bf16 bar's diffusers in
+bf16 on the float stack's inputs, each of the 270 linears the int8 stack publishes in int8 (202 published tensors, `qkv` split
 in three) computed by comfy_kitchen's own `int8_linear` on the published integers — the activation rotated by the
 Hadamard blocks of 256 in bf16, quantized to int8 per row, the integer product exact (`quantized.Int8Products`, where
-the recipe is cited line by line). The Compact's DiT is judged against it at the fp64 witness, + 25 %.
+the recipe is cited line by line). The int8 stack's DiT is judged against it at the fp64 witness, + 25 %.
 
 `text --long` reads `common.LONG_PROMPT` (past 512 tokens) with the sequence length raised to match; no
 other stage reads it.
@@ -161,7 +161,7 @@ def text(goldens: Path, prompt: str, length: int = MAX_SEQUENCE_LENGTH, stem: st
 
 def text_bf16(goldens: Path) -> None:
     """The same trunk in bfloat16, as `from_pretrained(torch_dtype=torch.bfloat16)` runs it, on `goldens-text`'s own
-    identifiers and mask: the bar of a bf16 encoder (`siliconed check z-image text`), which is judged no further from the
+    identifiers and mask: the bar of a bf16 encoder (`silicheck z-image text`), which is judged no further from the
     float32 golden than this, + 25 %. Writes `witness-bf16-text`: layer 33's output and hidden_states[-2] (`cap_feats`) on
     the real rows, widened to float32 (exact), under the golden's keys."""
     from transformers import AutoConfig
@@ -207,11 +207,11 @@ def text_bf16(goldens: Path) -> None:
         "inputs": ["goldens-text"], "dtype": "bfloat16", "device": "cpu", "rows": int(real.sum())})
 
 
-COMPACT_TEXT = "Disty0/Z-Image-Turbo-SDNQ-int8"
+INT8_TEXT = "Disty0/Z-Image-Turbo-SDNQ-int8"
 
 
 class SDNQCheckpoint(Checkpoint):
-    """The Compact's text encoder as its publisher stores it (`text_encoder/quantization_config.json`: SDNQ, int8,
+    """The int8 stack's text encoder as its publisher stores it (`text_encoder/quantization_config.json`: SDNQ, int8,
     symmetric, one scale an output row, no group, no SVD): each product's `weight` I8 `[out, in]` and its `scale` BF16
     `[out, 1]`, read as one weight, the codes times their scale (sdnq's `dequantize_symmetric`), the rest (embeddings,
     norms) as published.
@@ -239,9 +239,9 @@ class SDNQCheckpoint(Checkpoint):
         return (codes.to(torch.float32) * scale.to(torch.float32)).to(dtype)
 
 
-def text_compact(goldens: Path, half: bool) -> None:
-    """`text` (float32) or `text-bf16` on the Compact's published encoder (`SDNQCheckpoint`), on `goldens-text`'s own
-    identifiers and mask: the oracle of a Compact's encoder, judged by `check z-image text`'s rule against the float32
+def text_int8(goldens: Path, half: bool) -> None:
+    """`text` (float32) or `text-bf16` on the int8 stack's published encoder (`SDNQCheckpoint`), on `goldens-text`'s own
+    identifiers and mask: the oracle of an int8 stack's encoder, judged by `check z-image text`'s rule against the float32
     run with this bf16 run beside it, both on the same dequantized weights. Writes `goldens-text-compact` (float32:
     layer 33's output and hidden_states[-2] on the real rows, `cap_feats`) or `witness-bf16-text-compact` (the same keys,
     widened to float32, exact)."""
@@ -251,8 +251,8 @@ def text_compact(goldens: Path, half: bool) -> None:
 
     golden = common.read_golden(goldens, "goldens-text", "z-image.py text")
     ids, mask = golden["input_ids"].long(), golden["attention_mask"].bool()
-    # The three files read, by name: what the app installs of the repository (`ZImageModules`) holds no more.
-    root = common.snapshot(COMPACT_TEXT, [], files=[f"text_encoder/{f}" for f in ("config.json", "quantization_config.json", "model.safetensors")])
+    # The three files read, by name: what the app installs of the repository (its manifest, `Manifests/z-image.json`) holds no more.
+    root = common.snapshot(INT8_TEXT, [], files=[f"text_encoder/{f}" for f in ("config.json", "quantization_config.json", "model.safetensors")])
     config = AutoConfig.from_pretrained(str(root / "text_encoder"))
     dtype = torch.bfloat16 if half else torch.float32
     with torch.device("meta"):
@@ -281,17 +281,17 @@ def text_compact(goldens: Path, half: bool) -> None:
     assert torch.equal(out.hidden_states[-2], probes["layer34_out"]), "hidden_states[-2] is not layer 34's output"
     real = mask[0]
     payload = {"layer33_out": probes["layer33_out"][0][real].float().contiguous(), "cap_feats": out.hidden_states[-2][0][real].float().contiguous()}
-    manifest = {"inputs": ["goldens-text"], "weights": f"{COMPACT_TEXT}@{common.REVISIONS[COMPACT_TEXT]} text_encoder (SDNQ int8, dequantized)",
+    manifest = {"inputs": ["goldens-text"], "weights": f"{INT8_TEXT}@{common.REVISIONS[INT8_TEXT]} text_encoder (SDNQ int8, dequantized)",
                 "dtype": "bfloat16" if half else "float32", "device": "cpu", "rows": int(real.sum())}
     if half:
-        exact = common.read_golden(goldens, "goldens-text-compact", "z-image.py text --variant compact")
+        exact = common.read_golden(goldens, "goldens-text-compact", "z-image.py text --stack int8")
         for name, t in payload.items():
             worst, median = channel_error(t.T, exact[name].float().T)
             print(f"  {name}: bf16 vs float32 - worst channel {worst:.3e}, median {median:.3e}")
     else:
-        standard = golden["cap_feats"].float()
-        worst, median = channel_error(payload["cap_feats"].T, standard.T)
-        print(f"  cap_feats: the Compact's against the Standard's float32 - worst channel {worst:.3e}, median {median:.3e} (said)")
+        float_golden = golden["cap_feats"].float()
+        worst, median = channel_error(payload["cap_feats"].T, float_golden.T)
+        print(f"  cap_feats: the int8 stack's against the float stack's float32 - worst channel {worst:.3e}, median {median:.3e} (said)")
     common.write_golden(goldens, "witness-bf16-text-compact" if half else "goldens-text-compact", payload, manifest)
 
 
@@ -301,12 +301,12 @@ def conditioning(goldens: Path) -> torch.Tensor:
 
 # ======================================================================================== dit
 
-def build_dit(root: Path, dtype: torch.dtype = torch.float32, variant: str | None = None):
+def build_dit(root: Path, dtype: torch.dtype = torch.float32, stack: str | None = None):
     """The reference `ZImageTransformer2DModel`, on `meta`, with the blocks streamed.
 
-    The 11.6 M parameters outside the blocks (embedders, final layer) stay resident. With a `variant`, the
-    weights are the Compact's published file, dequantized by its publisher's code
-    (`quantized.Variant`); only `transformer/config.json` is read from `root`."""
+    The 11.6 M parameters outside the blocks (embedders, final layer) stay resident. With a `stack`, the
+    weights are the int8 stack's published file, dequantized by its publisher's code
+    (`quantized.Int8File`); only `transformer/config.json` is read from `root`."""
     from diffusers import ZImageTransformer2DModel
     directory = root / "transformer"
     config = {k: v for k, v in json.loads((directory / "config.json").read_text()).items()
@@ -314,7 +314,7 @@ def build_dit(root: Path, dtype: torch.dtype = torch.float32, variant: str | Non
     with torch.device("meta"):
         model = ZImageTransformer2DModel.from_config(config)
     model.eval()
-    checkpoint = (quantized.Variant("z-image", variant) if variant
+    checkpoint = (quantized.Int8File("z-image", stack) if stack
                   else Checkpoint(directory, "diffusion_pytorch_model.safetensors.index.json"))
     resident = {k: checkpoint.tensor(k, dtype) for k in checkpoint.keys if not k.startswith(ROUTED_PREFIXES)}
     model.load_state_dict(resident, strict=False, assign=True)
@@ -326,7 +326,7 @@ def build_dit(root: Path, dtype: torch.dtype = torch.float32, variant: str | Non
 
 
 def configuration() -> Path:
-    """The published `transformer/config.json` alone: a variant's weights come from another repository."""
+    """The published `transformer/config.json` alone: a stack's weights come from another repository."""
     return common.snapshot(REPOSITORY, [], files=["transformer/config.json"])
 
 
@@ -376,17 +376,17 @@ def probe_dit(model, rec: Recorder) -> None:
     rec.output(model.all_final_layer[PATCH_KEY], "final_layer_out")
 
 
-def dit(goldens: Path, size: str, variant: str | None = None) -> None:
+def dit(goldens: Path, size: str, stack: str | None = None) -> None:
     height, width, name = common.parse_size(size)
-    root = configuration() if variant else common.snapshot(REPOSITORY, ["transformer"])
-    model, config = build_dit(root, variant=variant)
+    root = configuration() if stack else common.snapshot(REPOSITORY, ["transformer"])
+    model, config = build_dit(root, stack=stack)
     rec = Recorder()
     probe_dit(model, rec)
 
-    if variant:
-        # The Standard's inputs, bit for bit: the variant differs by its weights alone.
-        standard = common.read_golden(goldens, f"goldens-dit-{name}", f"z-image.py dit --size {name}")
-        latent, caps, sigma = (standard[k] for k in ("in_latent", "in_caps", "in_sigma"))
+    if stack:
+        # The float stack's inputs, bit for bit: the stack differs by its weights alone.
+        float_golden = common.read_golden(goldens, f"goldens-dit-{name}", f"z-image.py dit --size {name}")
+        latent, caps, sigma = (float_golden[k] for k in ("in_latent", "in_caps", "in_sigma"))
     else:
         torch.manual_seed(DIT_SEED)
         latent = torch.randn(16, 1, height // 8, width // 8, dtype=torch.float32)
@@ -398,25 +398,25 @@ def dit(goldens: Path, size: str, variant: str | None = None) -> None:
     out = model(x=[latent], t=sigma, cap_feats=[caps], return_dict=False)
     rec.keep("model_out", out[0] if isinstance(out, (tuple, list)) else out)
 
-    common.write_golden(goldens, quantized.stem(f"goldens-dit-{name}", variant), rec.tensors, {
+    common.write_golden(goldens, quantized.stem(f"goldens-dit-{name}", stack), rec.tensors, {
         "resolution": name, "height": height, "width": width, "seed": DIT_SEED, "sigma": float(sigma),
         "cap_len": int(caps.shape[0]), "dtype": "float32", "device": "cpu", "config": config,
-        **({"weights": model.published.describe(), "inputs": f"goldens-dit-{name}"} if variant else {})},
+        **({"weights": model.published.describe(), "inputs": f"goldens-dit-{name}"} if stack else {})},
         summary_extra=True)
 
 
-def bf16(goldens: Path, size: str, variant: str | None = None) -> None:
+def bf16(goldens: Path, size: str, stack: str | None = None) -> None:
     """The same evaluation as `dit` with diffusers in bfloat16, as `from_pretrained(torch_dtype=torch.bfloat16)`
     runs it: weights, latent, text and timestep all bf16. The inputs are the dit golden's own, so the
     only difference with it is the arithmetic; its boundaries are widened to float32 (exact) and keep
     the dit golden's keys. A half-precision engine path is judged against this, not against the float32
-    golden. Writes `witness-bf16-dit-<size>`; with a `variant`, the variant's weights rounded to bf16 once
-    (`quantized.py`) and `witness-bf16-dit-<variant>-<size>`."""
+    golden. Writes `witness-bf16-dit-<size>`; with a `stack`, the stack's weights rounded to bf16 once
+    (`quantized.py`) and `witness-bf16-dit-compact-<size>`."""
     _, _, name = common.parse_size(size)
     golden = common.read_golden(goldens, f"goldens-dit-{name}", f"z-image.py dit --size {name}")
     half = torch.bfloat16
-    model, config = build_dit(configuration() if variant else common.snapshot(REPOSITORY, ["transformer"]), half,
-                              variant)
+    model, config = build_dit(configuration() if stack else common.snapshot(REPOSITORY, ["transformer"]), half,
+                              stack)
     rec = Recorder()
     probe_dit(model, rec)
     latent, caps, sigma = (golden[k].to(half) for k in ("in_latent", "in_caps", "in_sigma"))
@@ -424,14 +424,14 @@ def bf16(goldens: Path, size: str, variant: str | None = None) -> None:
         t.to(torch.float32) for t in (latent, caps, sigma))
     out = model(x=[latent], t=sigma, cap_feats=[caps], return_dict=False)
     rec.keep("model_out", out[0] if isinstance(out, (tuple, list)) else out)
-    common.write_golden(goldens, quantized.stem(f"witness-bf16-dit-{name}", variant), rec.tensors, {
+    common.write_golden(goldens, quantized.stem(f"witness-bf16-dit-{name}", stack), rec.tensors, {
         "resolution": name, "dtype": "bfloat16", "device": "cpu", "inputs": f"goldens-dit-{name}",
-        "config": config, **({"weights": model.published.describe()} if variant else {})}, summary_extra=True)
+        "config": config, **({"weights": model.published.describe()} if stack else {})}, summary_extra=True)
 
 
 def block_bf16(goldens: Path, size: str) -> None:
     """Layer 0 alone in bfloat16, on `goldens-dit-<size>`'s own block inputs (`unified_in`, `block_freqs_cis`,
-    `block_adaln_input`): the bar of a bf16 block (`siliconed check z-image block`). The whole evaluation's bf16 run
+    `block_adaln_input`): the bar of a bf16 block (`silicheck z-image block`). The whole evaluation's bf16 run
     (`bf16`) cannot be it: its layer 0 reads its own input, already drifted through the refiners. Writes
     `witness-bf16-block-<size>`, layer 0's boundaries under the golden's keys, widened to float32 (exact)."""
     _, _, name = common.parse_size(size)
@@ -453,7 +453,7 @@ def trajectory_bf16(goldens: Path, size: str) -> None:
     """**Each step's velocity in bfloat16, from the trajectory's own latent at that step** (guided): the DiT as
     `from_pretrained(torch_dtype=torch.bfloat16)` runs it, told the pipeline's float32 timestep, the latent and the caption
     brought to bf16 (`latents.to(transformer.dtype)`), the output widened and negated (`-model_out.float()`). The bar of each
-    guided step of `siliconed check z-image trajectory`. Writes `witness-bf16-trajectory-<size>`: `v_0` … `v_{N-1}`."""
+    guided step of `silicheck z-image trajectory`. Writes `witness-bf16-trajectory-<size>`: `v_0` … `v_{N-1}`."""
     from diffusers import FlowMatchEulerDiscreteScheduler
     from diffusers.pipelines.z_image.pipeline_z_image import get_default_z_image_sigmas, retrieve_timesteps
 
@@ -513,16 +513,16 @@ def trajectory_witness(goldens: Path, size: str, step: int) -> None:
         "inputs": f"goldens-trajectory-{resolution}", "dtype": "float64", "device": "cpu", "step": step})
 
 
-def w8a8(goldens: Path, size: str, variant: str) -> None:
-    """The `bf16` evaluation of the Compact with ComfyUI's default int8 products in place of its int8 layers
-    (`quantized.Int8Products`): the bar of the Compact's DiT. Inputs: the Standard's dit golden, as `bf16` reads
+def w8a8(goldens: Path, size: str, stack: str) -> None:
+    """The `bf16` evaluation of the int8 stack with ComfyUI's default int8 products in place of its int8 layers
+    (`quantized.Int8Products`): the bar of the int8 stack's DiT. Inputs: the float stack's dit golden, as `bf16` reads
     them. Writes `witness-w8a8-dit-compact-<size>`, the bf16 bar's keys, widened to float32 (exact)."""
-    if variant != "compact":
-        raise SystemExit("w8a8: the Compact only (--variant compact): its int8 convrot is what ComfyUI computes in W8A8")
+    if stack != "int8":
+        raise SystemExit("w8a8: the int8 stack only (--stack int8): its convrot is what ComfyUI computes in W8A8")
     _, _, name = common.parse_size(size)
     golden = common.read_golden(goldens, f"goldens-dit-{name}", f"z-image.py dit --size {name}")
     half = torch.bfloat16
-    model, config = build_dit(configuration(), half, variant)
+    model, config = build_dit(configuration(), half, stack)
     products = quantized.Int8Products(model, model.published)
     rec = Recorder()
     probe_dit(model, rec)
@@ -532,7 +532,7 @@ def w8a8(goldens: Path, size: str, variant: str) -> None:
     out = model(x=[latent], t=sigma, cap_feats=[caps], return_dict=False)
     rec.keep("model_out", out[0] if isinstance(out, (tuple, list)) else out)
     assert products.calls == len(products.layers), (products.calls, len(products.layers))
-    common.write_golden(goldens, quantized.stem(f"witness-w8a8-dit-{name}", variant), rec.tensors, {
+    common.write_golden(goldens, quantized.stem(f"witness-w8a8-dit-{name}", stack), rec.tensors, {
         "resolution": name, "dtype": "bfloat16", "device": "cpu", "inputs": f"goldens-dit-{name}",
         "int8": products.describe(), "config": config, "weights": model.published.describe()}, summary_extra=True)
 
@@ -550,20 +550,20 @@ def channel_error(got: torch.Tensor, exact: torch.Tensor) -> tuple[float, float]
     return float(ratio[-1]), float(ratio[len(ratio) // 2])
 
 
-def witness(goldens: Path, size: str, variant: str | None = None) -> None:
+def witness(goldens: Path, size: str, stack: str | None = None) -> None:
     """The same evaluation in float64: the exact value against which the float32 oracle and the
     engine are both judged. Where a result sits at the threshold, the engine passes if it is no
     further from this witness than the oracle is, plus 25 %.
 
     The inputs are the dit golden's own, read as they are; only the weights are widened (bf16 to
-    float64 is exact). Writes `witness-dit-f64-<size>`; with a `variant`, the dequantized weights (float32 to
-    float64 is exact too), judged against the variant's own float32 golden, `witness-dit-f64-<variant>-<size>`."""
+    float64 is exact). Writes `witness-dit-f64-<size>`; with a `stack`, the dequantized weights (float32 to
+    float64 is exact too), judged against the stack's own float32 golden, `witness-dit-f64-compact-<size>`."""
     _, _, name = common.parse_size(size)
-    golden = common.read_golden(goldens, quantized.stem(f"goldens-dit-{name}", variant),
-                                f"z-image.py dit --size {name}" + (f" --variant {variant}" if variant else ""))
+    golden = common.read_golden(goldens, quantized.stem(f"goldens-dit-{name}", stack),
+                                f"z-image.py dit --size {name}" + (f" --stack {stack}" if stack else ""))
     latent, caps, sigma = golden["in_latent"], golden["in_caps"], golden["in_sigma"]
     f64 = torch.float64
-    model, _ = build_dit(configuration() if variant else common.snapshot(REPOSITORY, ["transformer"]), f64, variant)
+    model, _ = build_dit(configuration() if stack else common.snapshot(REPOSITORY, ["transformer"]), f64, stack)
     # Tables built at construction (RoPE...) follow the model's dtype where they are floating point.
     for buffer_name, buffer in list(model.named_buffers()):
         if buffer.is_floating_point() and buffer.device.type != "meta":
@@ -574,7 +574,7 @@ def witness(goldens: Path, size: str, variant: str | None = None) -> None:
     worst, median = channel_error(oracle.squeeze(1), exact.squeeze(1))
     print(f"fp32 oracle against the fp64 witness: worst {worst:.3e}  median {median:.3e}")
     print(f"the engine passes if it is within {1.25 * worst:.3e} of the witness (oracle + 25 %)")
-    path = goldens / f"{quantized.stem(f'witness-dit-f64-{name}', variant)}.safetensors"
+    path = goldens / f"{quantized.stem(f'witness-dit-f64-{name}', stack)}.safetensors"
     from safetensors.torch import save_file
     save_file({"in_latent": latent.contiguous(), "in_caps": caps.contiguous(), "in_sigma": sigma.contiguous(),
                "model_out": exact.to(torch.float32).contiguous(), "oracle_model_out": oracle.contiguous()},
@@ -762,7 +762,7 @@ def vae(goldens: Path, size: str) -> None:
 def vae_witness(goldens: Path, size: str) -> None:
     """**The float64 witness of Flux's decoder** on `goldens-vae-<size>`'s latent: the same diffusers module,
     its weights widened to double (float32 to float64 is exact), its convolutions and its bottleneck attention
-    cut into bands (`common.decoder_in_double`, which leaves each output's sum untouched). `siliconed check
+    cut into bands (`common.decoder_in_double`, which leaves each output's sum untouched). `silicheck
     z-image vae` judges the engine per plane at it: no further from it than the fp32 oracle, plus 25 %.
     Stored in fp32, far below anything judged. Process-wide patches: call it in a process that does nothing else."""
     from diffusers import AutoencoderKL
@@ -816,14 +816,14 @@ def everything(goldens: Path, prompt: str, sizes: list[str]) -> None:
     for size in sizes:
         dit(goldens, size)
     for size in sizes:
-        witness(goldens, size)          # the float64 evaluation `siliconed check z-image dit` judges at, when it exists
+        witness(goldens, size)          # the float64 evaluation `silicheck z-image dit` judges at, when it exists
     rectangles = [s for s in sizes if common.parse_size(s)[0] != common.parse_size(s)[1]]
     for size in sizes:
         trajectory(goldens, size)       # a rectangle's, the latent its decoder reads
     for size in rectangles:
         vae(goldens, size)
     if "1024" in sizes:
-        img2img(goldens, "1024")        # `siliconed check z-image img2img`
+        img2img(goldens, "1024")        # `silicheck z-image img2img`
     # A stage regenerated without its successors leaves the goldens straddling two prompts, and the
     # deviation then measured has nothing to do with the engine.
     caps = conditioning(goldens)
@@ -845,23 +845,23 @@ def main() -> None:
                    help="512, 1024 or WIDTHxHEIGHT (default: 1024; vae: 832x1216; all: 1024 832x1216)")
     p.add_argument("--goldens", help="output folder (default: $SILICONED_GOLDENS, else ./goldens)")
     p.add_argument("--prompt", default=PROMPT, help="text and all only; the checks read the prompt from the golden")
-    p.add_argument("--variant", choices=quantized.VARIANTS,
-                   help="dit, bf16 and witness: the Compact's published DiT instead of the Standard's;"
-                        " text and text-bf16: the Compact's published encoder;"
-                        " w8a8: compact, required")
+    p.add_argument("--stack", choices=quantized.STACKS,
+                   help="dit, bf16 and witness: the int8 stack's published DiT instead of the float stack's;"
+                        " text and text-bf16: the int8 stack's published encoder;"
+                        " w8a8: int8, required")
     p.add_argument("--step", type=int, default=None, help="trajectory-witness only: the step to widen to float64 (required)")
     p.add_argument("--long", action="store_true", help="text only: the long prompt, past 512 tokens -> goldens-text-long")
     args = p.parse_args()
     goldens = common.goldens_directory(args.goldens)
-    if args.variant and args.stage not in ("dit", "bf16", "witness", "w8a8", "text", "text-bf16"):
-        p.error("--variant goes with dit, bf16, witness, w8a8, text or text-bf16")
-    if args.stage in ("text", "text-bf16") and args.variant not in (None, "compact"):
-        p.error("text --variant: compact only (the Compact's published encoder)")
-    if args.stage == "w8a8" and args.variant != "compact":
-        p.error("w8a8 takes --variant compact: the Compact's int8 convrot is what ComfyUI computes in W8A8")
+    if args.stack and args.stage not in ("dit", "bf16", "witness", "w8a8", "text", "text-bf16"):
+        p.error("--stack goes with dit, bf16, witness, w8a8, text or text-bf16")
+    if args.stage in ("text", "text-bf16") and args.stack not in (None, "int8"):
+        p.error("text --stack: int8 only (the int8 stack's published encoder)")
+    if args.stage == "w8a8" and args.stack != "int8":
+        p.error("w8a8 takes --stack int8: the int8 stack's convrot is what ComfyUI computes in W8A8")
     sizes = args.size or {"vae": ["832x1216"], "vae-witness": ["832x1216"], "vae-bf16": ["832x1216"], "all": ["1024", "832x1216"]}.get(args.stage, ["1024"])
-    if args.stage in ("text", "text-bf16") and args.variant:
-        text_compact(goldens, half=args.stage == "text-bf16")
+    if args.stage in ("text", "text-bf16") and args.stack:
+        text_int8(goldens, half=args.stage == "text-bf16")
     elif args.stage == "text" and args.long:
         text(goldens, common.LONG_PROMPT, common.LONG_SEQUENCE_LENGTH, "goldens-text-long")
     elif args.stage == "text":
@@ -877,8 +877,8 @@ def main() -> None:
         everything(goldens, args.prompt, sizes)
     else:
         for size in sizes:
-            if args.variant:
-                {"dit": dit, "witness": witness, "bf16": bf16, "w8a8": w8a8}[args.stage](goldens, size, args.variant)
+            if args.stack:
+                {"dit": dit, "witness": witness, "bf16": bf16, "w8a8": w8a8}[args.stage](goldens, size, args.stack)
             else:
                 {"dit": dit, "witness": witness, "bf16": bf16, "trajectory": trajectory, "vae": vae,
                  "block-bf16": block_bf16, "trajectory-bf16": trajectory_bf16,

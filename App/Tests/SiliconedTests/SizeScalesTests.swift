@@ -1,5 +1,5 @@
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **The two-scale Size table** (`SizeScales`): every cell computed, not trusted — the proportion (exact, or how far), the
 /// area, the multiple of 32, each family's limits — and the notation `silicontrol` reads. Pure: no weights, no machine.
@@ -23,7 +23,6 @@ final class SizeScalesTests: XCTestCase {
                 case .twoK: XCTAssertTrue((3.6...4.2).contains(mpx), "\(ratio) 2K \(mpx)")
                 case .fourK: XCTAssertTrue((16.0...17.0).contains(mpx), "\(ratio) 4K \(mpx)")
                 }
-                XCTAssertEqual(c.ratio.orientation, c.format.orientation, "\(ratio)")
             }
         }
     }
@@ -203,11 +202,6 @@ final class SizeScalesTests: XCTestCase {
         XCTAssertThrowsError(try Format.check(width: w, height: h, family: .krea2)) {
             guard case .formatRefused(_, _, .sideTooShort, _)? = $0 as? EngineError else { return XCTFail("\($0)") }
         }
-        // Past the family's farthest proportion (MiniMax H3's 4:1), with both sides at least 512: refused for the proportion.
-        let (fw, fh) = try sides("5:1@1.5", .h3)
-        XCTAssertThrowsError(try Format.check(width: fw, height: fh, family: .h3)) {
-            guard case .formatRefused(_, _, .ratioTooFar, 4)? = $0 as? EngineError else { return XCTFail("\($0)") }
-        }
         // An absurd area stays an integer, and the check refuses its side.
         let (bw, _) = try sides("1:1@99999999999999999999", .zImage)
         XCTAssertThrowsError(try Format.check(width: bw, height: bw, family: .zImage))
@@ -222,7 +216,7 @@ final class SizeScalesTests: XCTestCase {
     /// **The size a model is prepared and rendered at when none is chosen** (`ModelCard.firstFormat`, which the
     /// background preparation, `add` and the kept settings take): one its family draws, for every model. The table's
     /// square is not: H3-Image draws nothing under 2048², and its preparation at 1024² compiled nothing its render used
-    /// (05/12/2026, the mini's full pass).
+    /// (the mini's full pass).
     func testTheBackgroundPreparationTakesTheModelsFirstSize() throws {
         for card in ModelCard.allCards {
             let f = ModelCard.firstFormat(of: card)

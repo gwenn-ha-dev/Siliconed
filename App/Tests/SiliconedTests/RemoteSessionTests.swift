@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import Network
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **The remote Mac's sessions when they are not clean**: the same Mac joining twice, a lender that closes
 /// its own sessions, a listener that dies, a join that says what the borrower already holds — on the
@@ -16,7 +16,7 @@ final class RemoteSessionTests: XCTestCase {
     }
 
     private func host(launch: UInt64? = nil) -> (RemoteHost, Events<RemoteHost.Event>) {
-        let h = RemoteHost(hello: hello("Mac mini", launch: launch), service: nil, loopbackOnly: true)
+        let h = RemoteHost(hello: hello("Mac mini", launch: launch), service: nil, loopback: LoopbackPorts.next)
         let events = Events<RemoteHost.Event>()
         h.start { events.add($0) }
         addTeardownBlock { h.stop() }
@@ -95,6 +95,12 @@ final class RemoteSessionTests: XCTestCase {
         let identity = try XCTUnwrap(events.next { if case .connected(let i, _) = $0 { i } else { nil } })
         h.stop()
         XCTAssertEqual(events.next { if case .disconnected(let i) = $0 { i } else { nil } }, identity)
+    }
+
+    /// A movie's counts come from another Mac: a sum past every integer is a blob they do not fit, not a trap.
+    func testAMoviesCountsPastEveryIntegerDoNotFit() {
+        let movie = RemoteEntry.Movie(bytes: .max, frames: 1, framesPerSecond: 24, format: .hevc, sound: 1)
+        XCTAssertNil(movie.file(in: Data(count: 8)))
     }
 
     // MARK: - A listener that dies

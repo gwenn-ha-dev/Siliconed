@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 742" width="900" height="742" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif">
+  <title id="t">Which model for which need</title>
+  <desc id="d">A picture, quickly: Z-Image Turbo, FLUX.2 klein 4B, FLUX.2 klein 9B; A beautiful picture: Krea 2 Turbo; Illustration, anime: Anima Turbo; Letters, a poster: Ideogram 4.6; A long description: MOSS-Image, Kromoss; Change a picture: Qwen-Image-2.1 Turbo; A very large picture: MiniMax-H3-Image; A film with its sound: MiniMax H3</desc>
+  <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A2A6B"/><stop offset="0.55" stop-color="#C0588F"/><stop offset="1" stop-color="#FBA451"/></linearGradient><marker id="a-FBA451" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0,0L10,5L0,10z" fill="#FBA451"/></marker><marker id="a-FB92D5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0,0L10,5L0,10z" fill="#FB92D5"/></marker><marker id="a-75C4FA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0,0L10,5L0,10z" fill="#75C4FA"/></marker></defs>
+  <rect width="900" height="742" rx="18" fill="#131424"/>
+  <text x="40" y="42" font-size="21" fill="#F4F2FA" font-weight="700">What do you want to make?</text>
+  <text x="352" y="80" font-size="14.5" fill="#8D90A6">model</text>
+  <text x="580" y="80" font-size="14.5" fill="#8D90A6" text-anchor="middle">steps</text>
+  <text x="660" y="80" font-size="14.5" fill="#8D90A6" text-anchor="middle">int8, on disk</text>
+  <text x="724" y="80" font-size="14.5" fill="#8D90A6">license</text>
+  <rect x="40" y="146.0" width="230" height="40" rx="20" fill="#1B1C2F" stroke="#FBA451" stroke-width="1.5"/>
+  <text x="155" y="171.5" font-size="16" fill="#F4F2FA" font-weight="600" text-anchor="middle">A picture, quickly</text>
+  <rect x="336" y="94" width="524" height="44" rx="10" fill="#2A283D" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+  <path d="M 270,166.0C300,166.0 304,116 332,116" fill="none" stroke="#FBA451" stroke-width="2" marker-end="url(#a-FBA451)"/>
+  <text x="352" y="121.5" font-size="16" fill="#F4F2FA" font-weight="700">Z-Image Turbo</text>
+  <text x="580" y="121" font-size="15" fill="#C3C1D6" text-anchor="middle">8</text>
+  <text x="660" y="121" font-size="15" fill="#C3C1D6" text-anchor="middle">10.79 GB</text>
+  <text x="724" y="121" font-size="14.5" fill="#C3C1D6">Apache 2.0</text>
+  <rect x="336" y="144" width="524" height="44" rx="10" fill="#2A283D" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+  <path d="M 270,166.0C300,166.0 304,166 332,166" fill="none" stroke="#FBA451" stroke-width="2" marker-end="url(#a-FBA451)"/>
+  <text x="352" y="171.5" font-size="16" fill="#F4F2FA" font-weight="700">FLUX.2 klein 4B</text>
+  <text x="580" y="171" font-size="15" fill="#C3C1D6" text-anchor="middle">4</text>
+  <text x="660" y="171" font-size="15" fill="#C3C1D6" text-anchor="middle">8.67 GB</text>
+  <text x="724" y="171" font-size="14.5" fill="#C3C1D6">Apache 2.0</text>
+  <rect x="336" y="194" width="524" height="44" rx="10" fill="#2A283D" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+  <path d="M 270,166.0C300,166.0 304,216 332,216" fill="none" stroke="#FBA451" stroke-width="2" marker-end="url(#a-FBA451)"/>
+  <text x="352" y="221.5" font-size="16" fill="#F4F2FA" font-weight="700">FLUX.2 klein 9B</text>
+  <text x="580" y="221" font-size="15" fill="#C3C1D6" text-anchor="middle">4</text>
+  <text x="660" y="221" font-size="15" fill="#C3C1D6" text-anchor="middle">19.06 GB</text>
+  <text x="724" y="213" font-size="14.5" fill="#C3C1D6">non-commercial,</text>
+  <text x="724" y="230" font-size="14.5" fill="#C3C1D6">save for its images</text>
+  <rect x="40" y="258.0" width="230" height="40" rx="20" fill="#1B1C2F" stroke="#FBA451" stroke-width="1.5"/>
+  <text x="155" y="283.5" font-size="16" fill="#F4F2FA" font-weight="600" text-anchor="middle">A beautiful picture</text>
+  <rect x="336" y="256" width="524" height="44" rx="10" fill="#2A283D" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+  <path d="M 270,278.0C300,278.0 304,278 332,278" fill="none" stroke="#FBA451" stroke-width="2" marker-end="url(#a-FBA451)"/>
+  <text x="352" y="283.5" font-size="16" fill="#F4F2FA" font-weight="700">Krea 2 Turbo</text>
+  <text x="580" y="283" font-size="15" fill="#C3C1D6" text-anchor="middle">8</text>
+  <text x="660" y="283" font-size="15" fill="#C3C1D6" text-anchor="middle">18.62 GB</text>
+  <text x="724" y="275" font-size="14.5" fill="#C3C1D6">commercial</text>
+  <text x="724" y="292" font-size="14.5" fill="#C3C1D6">under $1M</text>
+  <rect x="40" y="320.0" width="230" height="40" rx="20" fill="#1B1C2F" stroke="#FBA451" stroke-width="1.5"/>
+  <text x="155" y="345.5" font-size="16" fill="#F4F2FA" font-weight="600" text-anchor="middle">Illustration, anime</text>
+  <rect x="336" y="318" width="524" height="44" rx="10" fill="#2A283D" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+  <path d="M 270,340.0C300,340.0 304,340 332,340" fill="none" stroke="#FBA451" stroke-width="2" marker-end="url(#a-FBA451)"/>
+  <text x="352" y="345.5" font-size="16" fill="#F4F2FA" font-weight="700">Anima Turbo</text>
+  <text x="580" y="345" font-size="15" fill="#C3C1D6" text-anchor="middle">8</text>
+  <text x="660" y="345" font-size="15" fill="#C3C1D6" text-anchor="middle">4.11 GB</text>
+  <text x="724" y="337" font-size="14.5" fill="#C3C1D6">non-commercial,</text>
+  <text x="724" y="354" font-size="14.5" fill="#C3C1D6">save for its images</text>
+  <rect x="40" y="382.0" width="230" height="40" rx="20" fill="#1B1C2F" stroke="#FBA451" stroke-width="1.5"/>
+  <text x="155" y="407.5" font-size="16" fill="#F4F2FA" font-weight="600" text-anchor="middle">Letters, a poster</text>
+  <rect x="336" y="380" width="524" height="44" rx="10" fill="#2A283D" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+  <path d="M 270,402.0C300,402.0 304,402 332,402" fill="none" stroke="#FBA451" stroke-width="2" marker-end="url(#a-FBA451)"/>
+  <text x="352" y="407.5" font-size="16" fill="#F4F2FA" font-weight="700">Ideogram 4.6</text>
+  <text x="580" y="407" font-size="15" fill="#C3C1D6" text-anchor="middle">12</text>
+  <text x="660" y="407" font-size="15" fill="#C3C1D6" text-anchor="middle">19.12 GB</text>
+  <text x="724" y="399" font-size="14.5" fill="#C3C1D6">commercial</text>
+  <text x="724" y="416" font-size="14.5" fill="#C3C1D6">under $1M</text>
+  <rect x="40" y="444.0" width="230" height="40" rx="20" fill="#1B1C2F" stroke="#FBA451" stroke-width="1.5"/>
+  <text x="155" y="469.5" font-size="16" fill="#F4F2FA" font-weight="600" text-anchor="middle">A long description</text>
+  <rect x="336" y="442" width="524" height="44" rx="10" fill="#2A283D" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+  <path d="M 270,464.0C300,464.0 304,464 332,464" fill="none" stroke="#FBA451" stroke-width="2" marker-end="url(#a-FBA451)"/>
+  <text x="352" y="469.5" font-size="16" fill="#F4F2FA" font-weight="700">MOSS-Image, Kromoss</text>
+  <text x="580" y="469" font-size="15" fill="#C3C1D6" text-anchor="middle">50, or 8</text>
+  <text x="660" y="469" font-size="15" fill="#C3C1D6" text-anchor="middle">15.43 GB</text>
+  <text x="724" y="469" font-size="14.5" fill="#C3C1D6">Apache 2.0</text>
+  <rect x="40" y="506.0" width="230" height="40" rx="20" fill="#1B1C2F" stroke="#FB92D5" stroke-width="1.5"/>
+  <text x="155" y="531.5" font-size="16" fill="#F4F2FA" font-weight="600" text-anchor="middle">Change a picture</text>
+  <rect x="336" y="504" width="524" height="44" rx="10" fill="#2A283D" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+  <path d="M 270,526.0C300,526.0 304,526 332,526" fill="none" stroke="#FB92D5" stroke-width="2" marker-end="url(#a-FB92D5)"/>
+  <text x="352" y="531.5" font-size="16" fill="#F4F2FA" font-weight="700">Qwen-Image-2.1 Turbo</text>
+  <text x="580" y="531" font-size="15" fill="#C3C1D6" text-anchor="middle">8</text>
+  <text x="660" y="531" font-size="15" fill="#C3C1D6" text-anchor="middle">17.29 GB</text>
+  <text x="724" y="531" font-size="14.5" fill="#C3C1D6">non-commercial</text>
+  <rect x="40" y="568.0" width="230" height="40" rx="20" fill="#1B1C2F" stroke="#FB92D5" stroke-width="1.5"/>
+  <text x="155" y="593.5" font-size="16" fill="#F4F2FA" font-weight="600" text-anchor="middle">A very large picture</text>
+  <rect x="336" y="566" width="524" height="44" rx="10" fill="#2A283D" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+  <path d="M 270,588.0C300,588.0 304,588 332,588" fill="none" stroke="#FB92D5" stroke-width="2" marker-end="url(#a-FB92D5)"/>
+  <text x="352" y="593.5" font-size="16" fill="#F4F2FA" font-weight="700">MiniMax-H3-Image</text>
+  <text x="580" y="593" font-size="15" fill="#C3C1D6" text-anchor="middle">6</text>
+  <text x="660" y="593" font-size="15" fill="#C3C1D6" text-anchor="middle">50.46 GB</text>
+  <text x="724" y="585" font-size="14.5" fill="#C3C1D6">not in the EU,</text>
+  <text x="724" y="602" font-size="14.5" fill="#C3C1D6">UK, US or Korea</text>
+  <rect x="40" y="630.0" width="230" height="40" rx="20" fill="#1B1C2F" stroke="#75C4FA" stroke-width="1.5"/>
+  <text x="155" y="655.5" font-size="16" fill="#F4F2FA" font-weight="600" text-anchor="middle">A film with its sound</text>
+  <rect x="336" y="628" width="524" height="44" rx="10" fill="#2A283D" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+  <path d="M 270,650.0C300,650.0 304,650 332,650" fill="none" stroke="#75C4FA" stroke-width="2" marker-end="url(#a-75C4FA)"/>
+  <text x="352" y="655.5" font-size="16" fill="#F4F2FA" font-weight="700">MiniMax H3</text>
+  <text x="580" y="655" font-size="15" fill="#C3C1D6" text-anchor="middle">49, or 4</text>
+  <text x="660" y="655" font-size="15" fill="#C3C1D6" text-anchor="middle">53.93 GB</text>
+  <text x="724" y="647" font-size="14.5" fill="#C3C1D6">not in the EU,</text>
+  <text x="724" y="664" font-size="14.5" fill="#C3C1D6">UK, US or Korea</text>
+  <text x="40" y="710" font-size="15" fill="#C3C1D6">The smaller of two step counts is with the turbo LoRA the app offers. Several models share files.</text>
+</svg>

@@ -1,5 +1,5 @@
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **`{a|b}` in a prompt** — the parser and its expansion, pure: what the app and `silicontrol add`
 /// queue, one render per prompt.
@@ -66,13 +66,13 @@ final class PromptAlternativesTests: XCTestCase {
         XCTAssertEqual(refusal("a b|c}"), .promptSyntax(position: 6, reason: .unmatchedClose))
         XCTAssertEqual(refusal("{a|b}}"), .promptSyntax(position: 6, reason: .unmatchedClose))
         XCTAssertEqual(refusal("{a|{b|c}}"), .promptSyntax(position: 4, reason: .nestedGroup))
-        // The same alternative twice is the same render twice (28/11, the chaos monkey: `{|}` queued two identical jobs).
+        // The same alternative twice is the same render twice (the chaos monkey: `{|}` queued two identical jobs).
         XCTAssertEqual(refusal("a cat {|}"), .promptSyntax(position: 7, reason: .repeatedAlternative))
         XCTAssertEqual(refusal("{red|blue|red} dress"), .promptSyntax(position: 1, reason: .repeatedAlternative))
         // Positions count characters as a person sees them, an escape being two.
         XCTAssertEqual(refusal("📚 \\{ {"), .promptSyntax(position: 6, reason: .unclosedGroup))
         XCTAssertEqual(EngineError.promptSyntax(position: 1, reason: .nestedGroup).code, "prompt_syntax")
-        XCTAssertEqual(EngineError.PromptRefusal.allCases.map(\.rawValue), ["unclosed_group", "unmatched_close", "nested_group", "repeated_alternative"])
+        XCTAssertEqual(EngineError.PromptRefusal.allCases.map(\.rawValue), ["unclosed_group", "unmatched_close", "nested_group", "repeated_alternative", "unreadable_json"])
     }
 
     /// 64 prompts pass, 65 or more are refused with their count — before any is built.
@@ -89,6 +89,30 @@ final class PromptAlternativesTests: XCTestCase {
         // A caller (a grid) may ask for another ceiling.
         XCTAssertThrowsError(try PromptAlternatives("{a|b|c}", limit: 2))
         XCTAssertEqual(try PromptAlternatives("{a|b|c}", limit: 3).count, 3)
+    }
+
+    /// **A structured caption is one prompt, character for character**: nested braces, a `|` in a value, spaces around it; what is
+    /// not one JSON object, whole, keeps the groups' syntax.
+    func testAJSONCaptionIsItself() throws {
+        for p in [#"{"high_level_description": "a {red|blue} cat", "elements": [{"type": "text", "text": "A|B"}]}"#, " {\"a\": \"b\"}\n"] {
+            let read = try PromptAlternatives(p)
+            XCTAssertEqual(read.prompts, [p])
+            XCTAssertFalse(read.hasAlternatives)
+            XCTAssertEqual(PromptAlternatives.spans(p), [])
+            XCTAssertEqual(PromptAlternatives.escaping(p), p)
+        }
+        XCTAssertEqual(try PromptAlternatives(#"{"a": 1|"b": 2}"#).count, 2, "no JSON: a group")
+        XCTAssertThrowsError(try PromptAlternatives(#"{"a": {"b": 1}} and more"#))
+    }
+
+    /// **A caption whose JSON is broken is refused as JSON**, never as a group, nor rendered without its braces.
+    func testABrokenJSONCaptionIsRefusedAsJSON() {
+        for p in [#"{"a": {"b": 1}"#, #"{"a": {"b" 1}}"#, #"{"a": b}"#, #"{"a": "b"} and more"#, #"{"a": {"b": 1}} and more"#, "\n{ \"a\" : [1, 2}"] {
+            guard case .promptSyntax(let position, .unreadableJSON)? = refusal(p) else { XCTFail(p); continue }
+            XCTAssertTrue((1...p.count).contains(position), "\(p): \(position)")
+        }
+        XCTAssertEqual(refusal(#"{"é": "b" "c": 1}"#), .promptSyntax(position: 11, reason: .unreadableJSON), "counted in characters")
+        XCTAssertEqual(refusal(#"{"red" dress"#), .promptSyntax(position: 1, reason: .unclosedGroup), "a quoted word opens no object")
     }
 
     /// An expanded prompt reopened in the form parses back to itself, braces included.

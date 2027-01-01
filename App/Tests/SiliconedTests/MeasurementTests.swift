@@ -17,6 +17,12 @@ final class MeasurementTests: XCTestCase {
         XCTAssertEqual(o.size, "512x512")
         XCTAssertEqual([o.prompt(forRender: 1), o.prompt(forRender: 2), o.prompt(forRender: 3)], ["a", "b", "a"])
         XCTAssertEqual(o.extra, ["--steps", "6", "--lora", "flat"])
+        XCTAssertTrue(o.references.isEmpty)
+        // An edit measured: its pictures go to every `add` of the series, in order.
+        let edit = try MeasureOptions.parse(["--ref", "a.png", "--ref", "b.png"])
+        XCTAssertEqual(edit.references, ["a.png", "b.png"])
+        XCTAssertEqual(Runner.addLine(prompt: "p", size: "512x512", seed: 1, model: "m", references: edit.references, extra: ["--steps", "6"], out: "o"),
+                       ["add", "--wait", "--out", "o", "--model", "m", "--ref", "a.png", "--ref", "b.png", "--steps", "6", "--", "p", "512x512", "1"])
     }
 
     /// The series writes the header, then one line per render as it ends: the rows measured before a failure stay.
@@ -27,7 +33,7 @@ final class MeasurementTests: XCTestCase {
                 switch argv[0] {
                 case "status": return (["ok": true, "running": NSNull(), "queue": []], getpid())
                 case "models": return (["ok": true, "models": [["id": "other", "ready": true],
-                                                               ["id": "fake", "ready": true, "variant": "standard"]]], getpid())
+                                                               ["id": "fake", "ready": true, "stack": "float"]]], getpid())
                 default:
                     added += 1
                     if failing, added == 3 { return (["ok": false, "error": "render", "message": "boom"], getpid()) }
@@ -104,7 +110,7 @@ final class MeasurementTests: XCTestCase {
     }
 
     private func row(_ n: Int, _ role: Role, wall: Double, md5: String = "aa", prompt: String = "p", swaps: UInt64 = 0, peak: UInt64 = 1 << 30) -> Row {
-        Row(n: n, role: role, model: "m", variant: "standard", size: "512x512", steps: 8, seed: 42, prompt: prompt,
+        Row(n: n, role: role, model: "m", stack: "float", size: "512x512", steps: 8, seed: 42, prompt: prompt,
             wallSeconds: wall, engineSeconds: wall - 0.1, startFootprint: 1 << 29,
             peakSampled: peak, swapouts: swaps, diskRead: 2_000_000_000, md5: md5)
     }
@@ -179,7 +185,7 @@ final class MeasurementTests: XCTestCase {
                 return (["ok": true, "running": busy ? ["job": "t1"] : NSNull(), "queue": [], "neural_engine": true,
                          "memory": ["budget_bytes": 10 << 30]], getpid())
             case "models":
-                return (["ok": true, "models": [["id": "fake", "ready": true, "variant": "standard"]]], getpid())
+                return (["ok": true, "models": [["id": "fake", "ready": true, "stack": "float"]]], getpid())
             default:
                 added += 1
                 let dir = URL(fileURLWithPath: argv[argv.firstIndex(of: "--out")! + 1], isDirectory: true)

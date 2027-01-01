@@ -1,6 +1,6 @@
 import CoreGraphics
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **The Prompt Lab's image box, by whole rows** (`TileRows`): the heights its grip stops at, from the tiles' frames; the
 /// box's height for the rows kept; the rows a drag asks for. Pure: what `LabImages` lays out.

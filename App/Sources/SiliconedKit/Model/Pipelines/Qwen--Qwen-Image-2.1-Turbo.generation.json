@@ -1,0 +1,44 @@
+{
+ "repo": "Qwen/Qwen-Image-2.1-Turbo",
+ "revision": "d65dbc9a7e8f6b5479e33dee6030eaab2a906509",
+ "conversation": {
+  "system": [
+   "<|im_start|>system\n",
+   "<|im_end|>\n"
+  ],
+  "user": [
+   "<|im_start|>user\n",
+   "<|im_end|>\n"
+  ],
+  "assistant": "<|im_start|>assistant\n",
+  "pictures": {
+   "each": "<|vision_start|><|image_pad|><|vision_end|>",
+   "repeated": "<|image_pad|>"
+  }
+ },
+ "prefill": {
+  "logits": "last"
+ },
+ "scores": "float32",
+ "processors": [
+  {
+   "kind": "temperature",
+   "temperature": 0.7
+  },
+  {
+   "kind": "top_k",
+   "top_k": 20,
+   "min_tokens_to_keep": 1
+  },
+  {
+   "kind": "top_p",
+   "top_p": 0.8,
+   "min_tokens_to_keep": 1
+  }
+ ],
+ "pick": "multinomial",
+ "stops": [
+  151643,
+  151645
+ ]
+}

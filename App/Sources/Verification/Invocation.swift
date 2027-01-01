@@ -1,11 +1,11 @@
 import Foundation
 import Measurement
 import SiliCore
-import Siliconed
+import SiliconedKit
 
 // **One check's arguments, the same grammar for every stage**:
 //
-//     siliconed check <model> <stage> [--size 512|1024|WxH] [--edit N] [--goldens DIR] [--map PATH] [--long]
+//     silicheck <model> <stage> [--size 512|1024|WxH] [--edit N] [--goldens DIR] [--map PATH]
 //                                     [--neural-engine off|on|ROWS] [--format file|f16]
 //
 // `--neural-engine` is the user's switch (`CoreAI.neuralEngine`), and it gives the ANE's share alone: a control is
@@ -28,13 +28,13 @@ package struct Invocation: Sendable {
     package let height: Int
     /// `--edit N`: the number of reference images (Qwen-Image-2.1's editing).
     package let edit: Int?
-    /// `--map PATH`: another DiT file than the installed Standard (a Compact).
+    /// `--map PATH`: another DiT file than the stack's installed one.
     package let map: String?
-    /// `--long`: the text stages on the oracle's long prompt (past 512 tokens), golden `…-text-long`.
-    package let long: Bool
     package let goldens: Goldens
     /// A stage's own options (`--sequence 256`), by name, the last value given.
     package let extras: [String: String]
+    /// The same, every value given, in order: a repeated option (`--reference a --reference b`).
+    package let repeated: [String: [String]]
 
     /// The options every stage accepts.
     package static let common: Set<String> = ["--size", "--goldens", "--neural-engine", "--format"]
@@ -44,14 +44,14 @@ package struct Invocation: Sendable {
     package init(_ arguments: [String], accepted: Set<String>, defaultSize: String) throws {
         let all = accepted.union(Self.common)
         let scanned: Flags
-        switch Flags.scan(arguments, valued: all.subtracting(Self.flags), switches: all.intersection(Self.flags)) {
+        switch Flags.scan(arguments, valued: all, switches: []) {
         case .success(let f): scanned = f
         case .failure(.unknownFlag(let option)):
             throw UsageError("this stage does not take \(option) (it takes: \(all.sorted().joined(separator: " ")))")
         case .failure(.flagWithoutValue(let option)): throw UsageError("\(option) expects a value")
         }
         if let word = scanned.allWords.first { throw UsageError("unexpected argument '\(word)': options are named (--size 1024)") }
-        let values = scanned.values, flags = Set(scanned.switches)
+        let values = scanned.values
         let size = values["--size"]?.last ?? defaultSize
         guard let (w, h) = Format.parse(size), w >= Format.minimumSide, h >= Format.minimumSide else {
             throw UsageError("--size \(size): 512, 1024 or WxH (768x512)")
@@ -77,37 +77,31 @@ package struct Invocation: Sendable {
             guard let format = Block.Format(rawValue: word) else { throw UsageError("--format \(word): file or f16") }
             CoreAI.format = format
         }
-        long = flags.contains("--long")
         goldens = Goldens(directory: values["--goldens"]?.last)
         extras = values.compactMapValues(\.last).filter { !Self.known.contains($0.key) }
+        repeated = values.filter { !Self.known.contains($0.key) }
     }
-
-    /// The options that take no value.
-    private static let flags: Set<String> = ["--long"]
 
     /// The options parsed above; any other accepted option lands in `extras`.
     private static let known: Set<String> = ["--size", "--goldens", "--edit", "--map", "--neural-engine", "--format"]
 
-    /// The DiT map: `--map`, else the installed one named `standard`; missing or of another variant than the golden's, the stage is skipped.
-    /// `golden`: the variant the stage's golden was made for; another one is skipped (`MapCheck`).
-    package func ditMap(_ standard: String, golden: MapVariant = .standard) throws -> String {
-        let path = map ?? Library.processWide.map(standard)
-        guard FileManager.default.fileExists(atPath: path) else { throw Skip("map missing: \(path) — siliconed install") }
-        return try MapCheck.use(path, golden: golden)
+    /// **The DiT of `family` judged**: `--map`, else the stack's installed one; missing, or of other weights than the
+    /// stack's goldens were made for (`MapCheck`), the stage is skipped. A file of neither stack is judged where `--map` and
+    /// `--goldens` both name it and its own references, `--stack` saying whose rule applies.
+    package func ditMap(of family: Family, int8: Bool) throws -> String {
+        let path = try map ?? Library.processWide.map(family.judged(.dit, in: int8 ? .int8 : .float))
+        guard FileManager.default.fileExists(atPath: path) else { throw Skip("map missing: \(path) — installed by the app") }
+        return try MapCheck.use(path, golden: int8 ? .int8 : .float, own: map != nil && goldens.named)
     }
 
-    /// `ditMap` of the version judged (`compact()`): the Compact's map against the goldens of its int8 codes, else the
-    /// Standard's.
-    package func ditMap(_ standard: String, _ compactMap: String, compact: Bool) throws -> String {
-        try ditMap(compact ? compactMap : standard, golden: compact ? .eightBit : .standard)
-    }
-
-    /// `--variant compact`: the Compact's map and goldens; absent, the Standard's. Any other variant is a usage error.
-    package func compact() throws -> Bool {
-        switch extras["--variant"] {
-        case nil, "standard": return false
-        case "compact": return true
-        case let other?: throw UsageError("--variant \(other): compact (or standard, the default)")
+    /// **The int8 stack is judged**, on its goldens: `--stack int8`; without `--stack`, the format read in the file given
+    /// (`--map`) says it, and with neither the float stack is. Any other stack is a usage error.
+    package func int8() throws -> Bool {
+        switch extras["--stack"] {
+        case nil: return map.flatMap { WeightFormat.read(at: $0) }?.stack == .int8
+        case "float": return false
+        case "int8": return true
+        case let other?: throw UsageError("--stack \(other): int8 (or float, the default)")
         }
     }
 
@@ -121,20 +115,30 @@ package struct Invocation: Sendable {
 
 /// **Where the golden tensors are.** `--goldens DIR`, else `SILICONED_GOLDENS`, else `goldens/` in the
 /// current directory. They are not shipped: the reference's licenses do not allow it, and they weigh
-/// gigabytes. The oracle scripts write them (`siliconed check list` names the script of each stage).
+/// gigabytes. The oracle scripts write them (`silicheck list` names the script of each stage).
 package struct Goldens: Sendable {
     package let directory: String
+    /// The directory was named by `--goldens`, not taken by default.
+    package let named: Bool
     /// Every golden opened, kept mapped as long as the invocation lives: a stage reads them through
     /// pointers (`float32`), and a release build may free a file right after its last named use.
     private let opened = Opened()
 
     private final class Opened: @unchecked Sendable {
         private let lock = NSLock()
-        private var files: [Safetensors] = []
-        func keep(_ file: Safetensors) -> Safetensors { lock.withLock { files.append(file) }; return file }
+        private var files: [SafeTensors] = []
+        func keep(_ file: SafeTensors) -> SafeTensors { lock.withLock { files.append(file) }; return file }
+    }
+
+    /// The file opened and mapped at once: a mapping the system refuses is an error of the file, not a tensor missing.
+    private func kept(_ path: String) throws -> SafeTensors {
+        let file = try SafeTensors(path)
+        if let any = file.tensors.first(where: { $0.value.stored == .asListed })?.key { _ = try file.mapped(any) }
+        return opened.keep(file)
     }
 
     package init(directory: String?) {
+        named = directory != nil
         self.directory = directory ?? ProcessInfo.processInfo.environment["SILICONED_GOLDENS"] ?? "goldens"
     }
 
@@ -143,12 +147,12 @@ package struct Goldens: Sendable {
     package func exists(_ file: String) -> Bool { FileManager.default.fileExists(atPath: path(file)) }
 
     /// A golden the stage cannot run without: missing, the check is skipped and says which.
-    package func open(_ file: String) throws -> Safetensors {
+    package func open(_ file: String) throws -> SafeTensors {
         let p = path(file)
         guard FileManager.default.fileExists(atPath: p) else {
-            throw Skip("golden missing: \(p) — written by the stage's oracle script (`siliconed check list`)")
+            throw Skip("golden missing: \(p) — written by the stage's oracle script (`silicheck list`)")
         }
-        return opened.keep(try Safetensors(path: p))
+        return try kept(p)
     }
 
     /// An input file of the reference's (a test image), in `inputs/` beside the goldens.
@@ -167,22 +171,56 @@ package struct Goldens: Sendable {
 
     /// **The reference run in bf16**, which a bf16 path is judged beside (`Judge`'s `half`): missing, the stage is
     /// skipped with the script that writes it — never judged against an f32 floor the path does not claim.
-    package func half(_ file: String, script: String) throws -> Safetensors {
+    package func half(_ file: String, script: String) throws -> SafeTensors {
         guard exists(file) else { throw Skip("bf16 reference missing: \(path(file)) — \(script)") }
-        return opened.keep(try Safetensors(path: path(file)))
+        return try kept(path(file))
     }
 
     /// **The reference run with the publisher's int8 products** (ComfyUI's `int8_linear`: the activation rotated,
-    /// cast into int8 with a scale a row, int8 × int8 exact, the rest in bf16), which a Compact's DiT is judged beside
+    /// cast into int8 with a scale a row, int8 × int8 exact, the rest in bf16), which an int8 stack's DiT is judged beside
     /// in place of the bf16 one: its publisher's own arithmetic on the same codes, which the engine's W8A8 is held to.
     /// Missing, the stage is skipped.
-    package func int8(_ file: String, script: String) throws -> Safetensors {
+    package func int8(_ file: String, script: String) throws -> SafeTensors {
         guard exists(file) else { throw Skip("W8A8 reference missing: \(path(file)) — \(script)") }
-        return opened.keep(try Safetensors(path: path(file)))
+        return try kept(path(file))
     }
 
     /// A golden the stage reads when present (a witness, a bf16 reference).
-    package func optional(_ file: String) -> Safetensors? {
-        exists(file) ? (try? Safetensors(path: path(file))).map(opened.keep) : nil
+    package func optional(_ file: String) -> SafeTensors? {
+        exists(file) ? try? kept(path(file)) : nil
+    }
+}
+
+extension SafeTensors {
+    /// The integers of a golden, without conversion. `input_ids` and `attention_mask` are published as `I32`:
+    /// materializing them as fp32 would work — 151,643 fits exactly in a `Float` — but comparing tokens through floats is
+    /// an invitation not to see a one-bit error on a vocabulary identifier.
+    func int32(_ name: String) -> UnsafeBufferPointer<Int32>? {
+        guard let t = tensors[name], t.dtype == "I32" || t.dtype == "U32" else { return nil }
+        return (try? mapped(name))?.bindMemory(to: Int32.self)
+    }
+
+    /// An fp32 view, without a copy. Nil if the file does not store F32: nothing is converted silently — an oracle that
+    /// changes type along the way is no longer an oracle.
+    func float32(_ name: String) -> UnsafeBufferPointer<Float>? {
+        guard let t = tensors[name], t.dtype == "F32" else { return nil }
+        return (try? mapped(name))?.bindMemory(to: Float.self)
+    }
+}
+
+/// **What a family's checks judge is its first model**, whose DiT the references were written for.
+extension Family {
+    /// The stacks of the model judged.
+    var stacks: [Stack] { ModelCard.of(self).stacks }
+
+    /// The place of `component` in the stack a check judges; skipped where the family publishes none.
+    func judged(_ component: Component, in stack: Stack) throws -> String {
+        guard let place = ModelCard.of(self).places(stack)[component] else { throw Skip("\(rawValue): no \(component.rawValue) in a \(stack.rawValue) stack") }
+        return place
+    }
+
+    /// The model a check judges: the stack's files, its DiT at `dit` (`Invocation.ditMap`).
+    func judged(_ stack: Stack, dit: String) throws -> Model {
+        try traits.model(Library.processWide, traits.card, ModelCard.of(self).places(stack).merging([.dit: dit]) { _, given in given })
     }
 }

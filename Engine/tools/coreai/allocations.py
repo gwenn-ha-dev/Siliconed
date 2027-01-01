@@ -3,7 +3,7 @@ Core AI template and Metal Resource Events — every Metal resource with its siz
 device's allocated size over time. No Xcode project, no attach:
 
     xcrun xctrace record --template 'Core AI' --instrument 'Metal Resource Events' --output run.trace \\
-        --launch -- App/.build/release/siliconed check qwen-image-2.1 memory
+        --launch -- App/.build/release/silicheck qwen-image-2.1 memory
     python3 Engine/tools/coreai/allocations.py run.trace [MIN_MIB]
 
 It prints the device's peak, then each allocator (the first frame that names one) with the sizes it asked for, then

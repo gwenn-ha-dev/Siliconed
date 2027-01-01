@@ -1,23 +1,23 @@
 import CoreGraphics
 import Foundation
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **What a request refuses, and what it does not read** — the bugs from the API review.
 /// The chains have empty paths: if the engine touched a file before refusing,
 /// the error would be `fileMissing`, not the one we expect.
 final class RequestTests: XCTestCase {
 
-    private let zImage = Model(card: .zImage, chain: try! Chain(
-        text: ZImageTextModule(map: "", tokenizer: ""), denoising: ZImageDenoisingModule(map: ""),
-        decoding: FluxDecodingModule(path: ""), encoding: FluxEncodingModule(path: "")))
-    private let anima = Model(card: .anima, chain: try! Chain(
-        text: AnimaTextModule(map: "", tokenizerQwen: "", tokenizerT5: "", adapter: ""),
-        denoising: AnimaDenoisingModule(map: ""), decoding: QwenImageDecodingModule(path: ""),
-        encoding: QwenImageEncodingModule(path: "")))
-    private let krea2 = Model(card: .krea2, chain: try! Chain(
-        text: Krea2TextModule(map: "", tokenizer: "", sockets: []), denoising: Krea2DenoisingModule(map: ""),
-        decoding: QwenImageDecodingModule(path: ""), encoding: QwenImageEncodingModule(path: "")))
+    private let zImage = Model(card: .of(.zImage), chain: try! Chain(
+        text: Family.zImage.drawnText, denoising: Family.zImage.drawnDenoiser,
+        decoding: GraphDecodingModule(Family.zImage.traits.manifest, path: ""), encoding: GraphEncodingModule(Family.zImage.traits.manifest, path: "")))
+    private let anima = Model(card: .of(.anima), chain: try! Chain(
+        text: Family.anima.drawnText,
+        denoising: Family.anima.drawnDenoiser, decoding: GraphDecodingModule(Family.anima.traits.manifest, path: ""),
+        encoding: GraphEncodingModule(Family.anima.traits.manifest, path: "")))
+    private let krea2 = Model(card: .of(.krea2), chain: try! Chain(
+        text: Family.krea2.drawnText, denoising: Family.krea2.drawnDenoiser,
+        decoding: GraphDecodingModule(Family.krea2.traits.manifest, path: ""), encoding: GraphEncodingModule(Family.krea2.traits.manifest, path: "")))
 
     /// B1: with a single step, the schedule of the three models is finite (Anima rendered σ₀ = NaN).
     /// **A request is comparable**: a SwiftUI app relaunches a preview on `onChange(of: request)`.
@@ -57,11 +57,11 @@ final class RequestTests: XCTestCase {
     /// A reference (editing) is refused before any computation by a model that does not read any.
     func testReferencesAreRefusedBeforeAnyComputation() async {
         let image = ImageRGB(pixels: [Float](repeating: 0, count: 3 * 64 * 64), height: 64, width: 64)
-        for (m, n, max) in [(zImage, 1, 0), (krea2, 1, 0)] {
+        for m in [zImage, krea2] {
             var r = Request("une bibliothèque", resolution: 512)
-            r.references = Array(repeating: image, count: n)
+            r.references = [image]
             await XCTAssertThrowsErrorAsync(try await Engine().render(r, model: m)) {
-                XCTAssertEqual($0 as? EngineError, .tooManyReferences(count: n, max: max), "\(m.identifier) : \($0)")
+                XCTAssertEqual($0 as? EngineError, .referencesUnsupported(model: m.identifier), "\(m.identifier) : \($0)")
             }
         }
         XCTAssertTrue(zImage.chain.acceptsStartImage)

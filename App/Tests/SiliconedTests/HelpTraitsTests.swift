@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 @testable import SilicontrolHelp
 
 /// **What `silicontrol`'s help says of a family is what the family declares.** The help is Foundation only and names the
@@ -11,9 +11,9 @@ import XCTest
 final class HelpTraitsTests: XCTestCase {
     /// Each family's denoiser, for what its chain reads (a starting image, references).
     private let denoisers: [Family: any DenoisingModule] = [
-        .zImage: ZImageDenoisingModule(map: ""), .anima: AnimaDenoisingModule(map: ""), .krea2: Krea2DenoisingModule(map: ""),
-        .mossImage: MossImageDenoisingModule(map: "", turbo: ""), .qwenImage21: QwenImage21DenoisingModule(map: ""),
-        .h3Image: H3ImageDenoisingModule(map: ""), .h3: H3DenoisingModule(map: ""),
+        .zImage: Family.zImage.drawnDenoiser, .anima: Family.anima.drawnDenoiser, .krea2: Family.krea2.drawnDenoiser,
+        .mossImage: Family.mossImage.drawnDenoiser, .qwenImage21: Family.qwenImage21.drawnDenoiser, .ideogram46: Family.ideogram46.drawnDenoiser, .flux2Klein4B: Family.flux2Klein4B.drawnDenoiser, .flux2Klein9B: Family.flux2Klein9B.drawnDenoiser,
+        .h3Image: Family.h3Image.drawnDenoiser, .h3: Family.h3.drawnDenoiser,
     ]
 
     /// The families the help's pages are about: those that make pictures (a video's render is no picture,
@@ -58,7 +58,7 @@ final class HelpTraitsTests: XCTestCase {
         XCTAssertEqual(Set(denoisers.keys), Set(Family.allCases), "a family's denoiser is missing here")
         // img2img's: a first frame held (MiniMax H3's) has no strength, and its own sentence.
         let starting = Set(Family.allCases.filter { denoisers[$0]!.acceptsStartImage && !denoisers[$0]!.holdsStartImage })
-        let editing = Set(Family.allCases.filter { denoisers[$0]!.maxReferences > 0 })
+        let editing = Set(Family.allCases.filter { denoisers[$0]!.readsReferences })
         for pages in [RemoteControlHelp.english, RemoteControlHelp.french] {
             var text = text(pages)
             let language = pages.overview.contains("THE COMMANDS") ? "en" : "fr"
@@ -96,13 +96,7 @@ final class HelpTraitsTests: XCTestCase {
             }
             XCTAssertGreaterThanOrEqual(startLists, 4, language)
 
-            // Editing: the references a model reads, the examples of --ref, the lab's reference role.
-            let maxima = try matches(#""max_references" \((\#(oneName)) ?: (\d+)\)"#, in: text)
-            XCTAssertFalse(maxima.isEmpty, language)
-            for m in maxima {
-                let f = try XCTUnwrap(family(named: m[1]))
-                XCTAssertEqual(denoisers[f]!.maxReferences, Int(m[2]), "\(language): \(m[0])")
-            }
+            // Editing: the examples of --ref, the lab's reference role.
             let edits = try matches(#"--model (\#(oneName))(?: [^ ]+){0,6}? --ref "#, in: text) + (try matches(#"reference \((\#(oneName))\)"#, in: text))
             XCTAssertFalse(edits.isEmpty, language)
             for m in edits { XCTAssertTrue(editing.contains(try XCTUnwrap(family(named: m[1]))), "\(language): \(m[0])") }
@@ -112,7 +106,7 @@ final class HelpTraitsTests: XCTestCase {
             for m in installs { XCTAssertEqual(m[1], "writer", "\(language): \(m[0])") }
             let encoders = try matches(#"(?:That writer is |Ce rédacteur est l'encodeur de texte de )(\#(oneName))"#, in: text)
             XCTAssertGreaterThanOrEqual(installs.count + encoders.count, 3, language)
-            for m in encoders { XCTAssertNotNil(try XCTUnwrap(family(named: m[1])).traits.writer, "\(language): \(m[0])") }
+            for m in encoders { XCTAssertNotNil(try XCTUnwrap(family(named: m[1])).traits.manifest.writer.language, "\(language): \(m[0])") }
 
             for m in try matches(#"(?:on|sur) (\#(oneName))\W.{0,40}?\((\d+) px"#, in: text) {
                 XCTAssertEqual(try XCTUnwrap(family(named: m[1])).traits.maximumSide, Int(m[2]), "\(language): \(m[0])")

@@ -9,6 +9,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   swift-test:
     # Xcode 27 or later: macOS 27 is the deployment target (Core AI), which an older SDK does not know. From

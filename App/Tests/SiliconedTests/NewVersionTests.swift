@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **The check for a new version**: GitHub's answer read as it is written, nothing of it trusted, and the numbers
 /// compared as versions. No network.

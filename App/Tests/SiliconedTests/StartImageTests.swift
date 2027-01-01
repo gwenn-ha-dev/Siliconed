@@ -1,5 +1,5 @@
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 @testable import SilicontrolHelp
 
 /// **The starting image of an img2img, as the app holds it** (`StartImage`, `LabInputs` with `startsFromImage`, `start-image`): the
@@ -27,16 +27,16 @@ final class StartImageTests: XCTestCase {
     }
 
     func testAnImg2ImgModelOffersTheStartAndNoReference() {
-        XCTAssertEqual(L.roles(capacity: 0, startsFromImage: true), [.start, .neutral])
-        XCTAssertEqual(L.roles(capacity: 0, startsFromImage: false), [.neutral])
+        XCTAssertEqual(L.roles(reads: false, startsFromImage: true), [.start, .neutral])
+        XCTAssertEqual(L.roles(reads: false, startsFromImage: false), [.neutral])
         // Qwen-Image-2.1 reads its images: the edited image and the references, never a start.
-        XCTAssertEqual(L.roles(capacity: 3, startsFromImage: false), [.edited, .reference, .neutral])
+        XCTAssertEqual(L.roles(reads: true, startsFromImage: false), [.edited, .reference, .neutral])
     }
 
     /// A picture dropped to be described never makes the next render an img2img: its start is a gesture.
     func testANewcomerIsNeverAnImg2ImgStart() {
-        XCTAssertEqual(L.defaultRole(adding: [] as [L.Slot<Int>], capacity: 0), .neutral)
-        XCTAssertEqual(L.defaultRole(adding: slots(.neutral, .neutral), capacity: 0), .neutral)
+        XCTAssertEqual(L.defaultRole(adding: [] as [L.Slot<Int>], reads: false), .neutral)
+        XCTAssertEqual(L.defaultRole(adding: slots(.neutral, .neutral), reads: false), .neutral)
     }
 
     /// One start: choosing another sends the previous one back to neutral — never to a reference.
@@ -46,42 +46,42 @@ final class StartImageTests: XCTestCase {
 
     func testChangingTheModelKeepsTheStartWhereItIsOffered() {
         // Z-Image → Anima: the start stays.
-        XCTAssertEqual(L.conforming(slots(.start, .neutral), capacity: 0, startsFromImage: true).map(\.role), [.start, .neutral])
+        XCTAssertEqual(L.conforming(slots(.start, .neutral)).map(\.role), [.start, .neutral])
         // A second start (never made by the window) has nowhere else to go.
-        XCTAssertEqual(L.conforming(slots(.start, .start), capacity: 0, startsFromImage: true).map(\.role), [.start, .neutral])
+        XCTAssertEqual(L.conforming(slots(.start, .start)).map(\.role), [.start, .neutral])
         // A model that neither reads nor starts from an image: the start keeps its role, without effect.
-        XCTAssertEqual(L.conforming(slots(.start, .neutral), capacity: 0, startsFromImage: false).map(\.role), [.start, .neutral])
-        XCTAssertFalse(L.isEffective(.start, capacity: 0, startsFromImage: false))
+        XCTAssertEqual(L.conforming(slots(.start, .neutral)).map(\.role), [.start, .neutral])
+        XCTAssertFalse(L.isEffective(.start, reads: false, startsFromImage: false))
     }
 
     /// The start alone goes, the text as typed — `@` is the model's own there (Anima's artists).
     func testAnImg2ImgCarriesItsStartAndTheTextAsTyped() throws {
         let text = "@greg_rutkowski, a lighthouse at dusk"
-        let c = try L.carry(text: text, slots: slots(.neutral, .start), subjects: [], capacity: 0, startsFromImage: true).get()
+        let c = try L.carry(text: text, slots: slots(.neutral, .start), subjects: [], reads: false, startsFromImage: true).get()
         XCTAssertEqual(c.prompt, text)
         XCTAssertEqual(c.images, [.plain(1, .start)])
         XCTAssertTrue(c.cited.isEmpty)
         // Without a start, the text alone; without img2img, no image at all.
-        XCTAssertEqual(try L.carry(text: text, slots: slots(.neutral), subjects: [], capacity: 0, startsFromImage: true).get().images, [])
-        XCTAssertEqual(try L.carry(text: text, slots: slots(.start), subjects: [], capacity: 0).get().images, [])
+        XCTAssertEqual(try L.carry(text: text, slots: slots(.neutral), subjects: [], reads: false, startsFromImage: true).get().images, [])
+        XCTAssertEqual(try L.carry(text: text, slots: slots(.start), subjects: [], reads: false).get().images, [])
     }
 
     /// **A video's last frame** (`endsOnImage`): offered beside the start by a model that holds its frames alone, one only,
     /// carried after the start — `<Picture 1>` then `<Picture 2>`, or `<Picture 1>` alone.
     func testAModelThatHoldsItsFramesEndsOnAnImageToo() throws {
-        XCTAssertEqual(L.roles(capacity: 0, startsFromImage: true, endsOnImage: true), [.start, .end, .neutral])
-        XCTAssertFalse(L.isEffective(.end, capacity: 0, startsFromImage: true))
+        XCTAssertEqual(L.roles(reads: false, startsFromImage: true, endsOnImage: true), [.start, .end, .neutral])
+        XCTAssertFalse(L.isEffective(.end, reads: false, startsFromImage: true))
         XCTAssertEqual(L.assigning(.end, to: 1, in: slots(.end, .neutral, .start)).map(\.role), [.neutral, .end, .start])
-        XCTAssertEqual(L.conforming(slots(.end, .end, .start), capacity: 0, startsFromImage: true, endsOnImage: true).map(\.role),
+        XCTAssertEqual(L.conforming(slots(.end, .end, .start)).map(\.role),
                        [.end, .neutral, .start])
         // An img2img model keeps the end's role, without effect: the start alone goes.
-        XCTAssertEqual(L.conforming(slots(.end, .start), capacity: 0, startsFromImage: true).map(\.role), [.end, .start])
-        let both = try L.carry(text: "a wave", slots: slots(.end, .neutral, .start), subjects: [], capacity: 0, startsFromImage: true,
+        XCTAssertEqual(L.conforming(slots(.end, .start)).map(\.role), [.end, .start])
+        let both = try L.carry(text: "a wave", slots: slots(.end, .neutral, .start), subjects: [], reads: false, startsFromImage: true,
                                endsOnImage: true).get()
         XCTAssertEqual(both.images, [.plain(2, .start), .plain(0, .end)])
-        let alone = try L.carry(text: "a wave", slots: slots(.end), subjects: [], capacity: 0, startsFromImage: true, endsOnImage: true).get()
+        let alone = try L.carry(text: "a wave", slots: slots(.end), subjects: [], reads: false, startsFromImage: true, endsOnImage: true).get()
         XCTAssertEqual(alone.images, [.plain(0, .end)])
-        XCTAssertEqual(try L.carry(text: "a wave", slots: slots(.end), subjects: [], capacity: 0, startsFromImage: true).get().images, [])
+        XCTAssertEqual(try L.carry(text: "a wave", slots: slots(.end), subjects: [], reads: false, startsFromImage: true).get().images, [])
     }
 
     // ── the strength ──

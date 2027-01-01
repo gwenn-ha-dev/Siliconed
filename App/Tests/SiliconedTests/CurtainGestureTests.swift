@@ -1,6 +1,6 @@
 import CoreGraphics
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **What a press on the curtain or the switch does** (issue #10), without a window: zoomed in, a drag moves the images,
 /// the curtain's line moves only by its handle, the switch's click still switches; fitted, nothing changes.

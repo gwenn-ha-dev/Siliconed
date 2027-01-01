@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""MiniMax-H3's goldens (the video): what `siliconed check h3 <stage>` judges the engine against.
+"""MiniMax-H3's goldens (the video): what `silicheck h3 <stage>` judges the engine against.
 
-The recipe is the publisher's text-to-video-and-audio with a community turbo of the same form (Wuli's 8 steps): no
-guidance, 24 frames a second, 17n + 5 frames (5n + 2 latent frames).
+The recipe is the publisher's fl2va (text and keyframes to video and audio) on the official weights in Comfy-Org's
+pruned int8 file: CFG-distilled, one evaluation a step and no guidance, 24 frames a second, 17n + 5 frames (5n + 2
+latent frames). The speed comes from a turbo LoRA (`TURBO`, LightX2V's 4-step v1.2 768p in drbaph's rank-64 resize),
+judged on its own goldens. The DiT's goldens say `official` in their names: the 8-step turbo of Wuli the app rendered
+before had its own, kept in the cold stock.
 
     h3-video.py vae [--size 768x512] [--frames 39] [--device mps]   the video VAE's decoder (diffusers 0.43
                                                `AutoencoderKLMiniMaxH3`, Comfy-Org's fp16 file as the app installs it,
@@ -38,37 +41,39 @@ guidance, 24 frames a second, 17n + 5 frames (5n + 2 latent frames).
                                                its own encoder gives a synthetic stereo clip: the two channels'
                                                waveforms in [-1, 1]          -> goldens-h3-audio-<frames>
     h3-video.py audio-witness [--frames …]    the same in float64        -> witness-h3-audio-f64-<frames>
-    h3-video.py dit [--size 768x512] [--frames 22]   one evaluation of the Compact's DiT (Wuli's 8-step turbo in sandpies'
-                                               int8 file), diffusers 0.43 `MiniMaxH3Transformer3DModel` in float32 on its
-                                               int8 weights dequantized by comfy_kitchen, the curve form's recipe by
-                                               ComfyUI's own code (rank 25), at step `DIT_STEP`: the seed's video and
-                                               audio noise, `[text | audio | video]` packed by the pipeline's own layout
-                                               step, each stream at its own t; the boundaries and both velocities
-                                                                         -> goldens-h3-dit-compact-<size>-<frames>
+    h3-video.py dit [--size 768x512] [--frames 22]   one evaluation of the official DiT (Comfy-Org's pruned int8 file),
+                                               diffusers 0.43 `MiniMaxH3Transformer3DModel` in float32 on its int8 weights
+                                               dequantized by comfy_kitchen, the curve form's recipe by ComfyUI's own code
+                                               (rank 8), at step `DIT_STEP` of the published schedule (`PUBLISHED_POINTS`
+                                               σ): the seed's video and audio noise, `[text | audio | video]` packed by the
+                                               pipeline's own layout step, each stream at its own t; the boundaries and
+                                               both velocities              -> goldens-h3-dit-official-<size>-<frames>
     h3-video.py dit-w8a8 [--size …] [--frames …]   the same in bfloat16, every int8 layer by ComfyUI's default int8
-                                               product (`quantized.Int8Products`)   -> witness-w8a8-h3-dit-compact-…
-    h3-video.py dit-lora --lora FILE [--size …] [--frames …]   `dit` with a user's LoRA merged into the float32 weights
-                                               (`h3-image.py dit-lora`'s conversion)  -> goldens-h3-dit-lora-user-<size>-<frames>
-    h3-video.py dit-lora-w8a8 --lora FILE …    its bar: `dit-w8a8`, the LoRA beside each product in bfloat16
-                                                                    -> witness-w8a8-h3-dit-lora-user-<size>-<frames>
+                                               product (`quantized.Int8Products`)   -> witness-w8a8-h3-dit-official-…
+    h3-video.py dit-lora [--size …] [--frames …]   `dit` with the turbo LoRA (`TURBO`) merged into the float32 weights
+                                               (`h3-image.py dit-lora`'s conversion)  -> goldens-h3-dit-lora-turbo-official-…
+    h3-video.py dit-lora-w8a8 [--size …] [--frames …]   its bar: `dit-w8a8`, the LoRA beside each product in bfloat16
+                                                                    -> witness-w8a8-h3-dit-lora-turbo-official-…
     h3-video.py dit-keyframe [--size 768x512] [--frames 22] [--anchors first]   the same evaluation with keyframes
                                                (fl2va), `--anchors` `first`, `last` or `first,last` (`keyframe_images`): their
                                                presentation to hidden_states[50] in float32 (each vision block tagged
                                                video), each keyframe's latent noised to t = 0.999 (their noises drawn
                                                first, in packed order), their rows first among the video's at their
                                                anchors, held at 0.999
-                                                       -> goldens-h3-dit-keyframe[-<anchors>]-compact-<size>-<frames>
+                                                       -> goldens-h3-dit-keyframe[-<anchors>]-official-<size>-<frames>
     h3-video.py dit-keyframe-w8a8 [--size …] [--frames …] [--anchors …]   the same in W8A8 on that golden's text
                                                                          -> witness-w8a8-h3-dit-keyframe[-<anchors>]-…
-    h3-video.py trajectory [--size 768x512] [--frames 22]   the eight steps in float32 on the same weights, the two
-                                               published schedulers' Euler update (the `x_t` / `x0` blend) on each stream
-                                                                  -> goldens-h3-trajectory-compact-<size>-<frames>
+    h3-video.py trajectory [--size 768x512] [--frames 22]   the first `TRAJECTORY_STEPS` steps of the published
+                                               schedule of `PUBLISHED_POINTS` σ in float32 on the same weights (its σ all
+                                               written), the two published schedulers' update (the `x_t` / `x0` blend) on
+                                               each stream    -> goldens-h3-trajectory-official-<size>-<frames>
     h3-video.py trajectory-w8a8 [--size …] [--frames …]   each step in W8A8 from the reference's latents at that step
-                                                                  -> witness-w8a8-h3-trajectory-compact-…
-    h3-video.py render [--size 896x512] [--frames 124]   the render end to end in float32 on the dequantized int8
-                                               weights: `RENDER_PROMPT` through the pipeline's tokenizer step,
-                                               Qwen3-VL-32B to hidden_states[50], the eight steps, both decoders
-                                                                  -> goldens-h3-render-<size>-<frames>
+                                                                  -> witness-w8a8-h3-trajectory-official-…
+    h3-video.py render [--size 896x512] [--frames 124]   the render with the turbo LoRA, end to end in float32 on the
+                                               dequantized int8 weights, the LoRA merged: `RENDER_PROMPT` through the
+                                               pipeline's tokenizer step, Qwen3-VL-32B to hidden_states[50], the LoRA's
+                                               `TURBO_STEPS` steps on the published schedulers, both decoders
+                                                                  -> goldens-h3-render-turbo-official-<size>-<frames>
 
 The audio case is the render's own length, 124 frames (5 s): 207 latents a channel, 165 600 samples. No bf16 witness:
 diffusers keeps the whole audio VAE in float32 under a bfloat16 pipeline (`_keep_in_fp32_modules`, "roughly 20 dB
@@ -356,12 +361,12 @@ def stage_keyframe_text(size: str, dtype: torch.dtype):
     widened, the int8 layers dequantized -> goldens-h3-keyframe-text-<size> (`ids`, `tags`, `pixel_values`,
     `image_grid_thw`, the outputs); bfloat16 with ComfyUI's int8 products -> witness-w8a8-…"""
     p = keyframe_presentation(size)
-    model, variant = h3_image.vision_encoder(dtype)
-    products = quantized.Int8Products(model, variant) if dtype == torch.bfloat16 else None
+    model, published = h3_image.vision_encoder(dtype)
+    products = quantized.Int8Products(model, published) if dtype == torch.bfloat16 else None
     payload = h3_image.vision_encode(model, p, dtype, tuple(range(KEYFRAME_TEXT_LAYERS)))
     for k, v in payload.items():
         print(f"  {k}: {list(v.shape)} rms {float(v.double().pow(2).mean().sqrt()):.4f}", flush=True)
-    manifest = {"size": size, "prompt": KEYFRAME_PROMPT, "layers": KEYFRAME_TEXT_LAYERS, "weights": variant.describe(),
+    manifest = {"size": size, "prompt": KEYFRAME_PROMPT, "layers": KEYFRAME_TEXT_LAYERS, "weights": published.describe(),
                 "vision": "the file's `visual.` tensors, bfloat16 as published"}
     if dtype == torch.float32:
         payload = {"ids": torch.tensor(p.ids, dtype=torch.int32), "tags": torch.tensor(p.tags, dtype=torch.int32),
@@ -460,9 +465,22 @@ def stage_audio(frames: int, dtype: torch.dtype):
 
 SEED = 42
 BLOCKS = (0, 1, 25, 49)          # the blocks whose output is recorded
-#: The step `dit` evaluates: past step 0 (where both streams sit at t = 0, one point of the curve), the video at
-#: t = 0.0476 and the audio at 0.1667, two points apart — each stream's own time is judged.
+#: The published schedule's σ (`num_inference_steps` = 50 by default in the modular pipeline: 50 σ, the terminal 0
+#: included, 49 evaluations).
+PUBLISHED_POINTS = 50
+#: The step `dit` evaluates on it: past step 0 (where both streams sit at t = 0, one point of the curve), the video at
+#: t = 0.0054 and the audio at 0.0213, two points apart — each stream's own time is judged.
 DIT_STEP = 3
+#: The steps `trajectory` runs of the published schedule: users render H3 by a turbo LoRA, never the 49 steps.
+TRAJECTORY_STEPS = 8
+#: The turbo LoRA judged (LightX2V's `minimax_h3_fl2v_turbo_4step_v1.2_768p` in drbaph's rank-64 resize, the source's
+#: alpha / rank baked into `lora_B`: strength 1 is the source's scale), and its steps: four evaluations, the published
+#: schedulers' grid of `TURBO_STEPS + 1` σ (shifts 12 and 3) — the grid the publisher of the LoRA writes for NFE = 4
+#: (github.com/ModelTC/Minimax-H3-Turbo, « Note on shift », at 02e26d59).
+TURBO = dict(repo="drbaph/MiniMax-H3-Turbo-Lora-ComfyUI", revision="bb2bc497cbaca89dadd0bcf1856eed4f8275be20",
+             file="minimax_h3_fl2v_turbo_4step_v1.2_768p_comfyui_resized_avg_rank_64_bf16.safetensors",
+             sha256="cb56009d143305987c3db6cc089b468efa84382fd68e9d4d0ba2d3b193a8889e")
+TURBO_STEPS = 4
 #: `keyframe_noise_aug`: the t a keyframe is noised to and held at.
 KEYFRAME_NOISE_AUG = 0.999
 MODALITIES = ("visual", "text", "audio")
@@ -470,15 +488,15 @@ GAINS = [f"{g}_{m}" for g in ("s1", "t1", "g1", "s2", "t2", "g2") for m in MODAL
 
 
 def dit_file():
-    """The Compact's DiT as the app installs it (`quantized.SOURCES`), its sha256 checked, opened lazily."""
+    """The official DiT as the app installs it (`quantized.SOURCES`), its sha256 checked, opened lazily."""
     from safetensors import safe_open
-    source = quantized.SOURCES["h3"]["compact"]
+    source = quantized.SOURCES["h3"]["int8"]
     return safe_open(str(quantized.pinned(source)), framework="pt"), source
 
 
 def load_dit(dtype: torch.dtype, lora: dict | None = None):
     """`MiniMaxH3Transformer3DModel` on `meta`, configured by the publisher's `transformer/config.json`, from the
-    Compact's file (`quantized.Variant`: the int8 codes dequantized by comfy_kitchen in float32, rounded once to `dtype`;
+    int8 stack's file (`quantized.Int8File`: the int8 codes dequantized by comfy_kitchen in float32, rounded once to `dtype`;
     the blocks streamed), the curve form's recipe set in by ComfyUI's code as for H3-Image (`h3-image.py`'s `CurveTime`,
     `CurveModulation`, `curve_norm_out`): the time as `_time_embedding`, each `adaln_proj` and the final layer's as
     `AdalnProj` in float32. The patch projections and the two heads stay float32 (`_keep_in_fp32_modules`)."""
@@ -492,17 +510,17 @@ def load_dit(dtype: torch.dtype, lora: dict | None = None):
     # `inv_freq` is no tensor of the file (diffusers recomputes it from the config): made here, off `meta`.
     model.rope = MiniMaxH3RotaryPosEmbed(model.config.rope_freq_dim, model.config.rope_theta)
     f, source = dit_file()
-    variant = quantized.Variant("h3", "compact")
+    published = quantized.Int8File("h3", "int8")
     if lora:
-        variant = h3_image.LoraMerged(variant, lora)
+        published = h3_image.LoraMerged(published, lora)
     curve_keys = ("time_proj.", "time_embedder.", "norm_out.linear.")
     wanted = {k for k in model.state_dict() if not k.startswith(curve_keys) and ".adaln_proj." not in k}
-    if set(variant.keys) != wanted:
-        missing, extra = sorted(wanted - set(variant.keys)), sorted(set(variant.keys) - wanted)
+    if set(published.keys) != wanted:
+        missing, extra = sorted(wanted - set(published.keys)), sorted(set(published.keys) - wanted)
         raise SystemExit(f"keys: {len(missing)} missing {missing[:4]}, {len(extra)} extra {extra[:4]}")
     f32 = ("proj_in.", "audio_proj_in.", "proj_out.", "audio_proj_out.")
-    model.load_state_dict({k: variant.tensor(k, torch.float32 if k.startswith(f32) else dtype)
-                           for k in variant.keys if not k.startswith("transformer_blocks.")}, strict=False, assign=True)
+    model.load_state_dict({k: published.tensor(k, torch.float32 if k.startswith(f32) else dtype)
+                           for k in published.keys if not k.startswith("transformer_blocks.")}, strict=False, assign=True)
     table = f.get_tensor("adaln_t_table")
     rank, width = table.shape[1], model.config.hidden_size
 
@@ -513,27 +531,39 @@ def load_dit(dtype: torch.dtype, lora: dict | None = None):
     model.time_proj, model.time_embedder = h3_image.CurveTime(time_embedding, table), h3_image.CurveIdentity()
     for i, block in enumerate(model.transformer_blocks):
         block.adaln_proj = h3_image.CurveModulation(projection(f"blocks.{i}.adaln_proj.linear.", 6, 3), dtype)
-        h3_image.StreamedBlock(block, f"transformer_blocks.{i}.", variant, dtype)
+        h3_image.StreamedBlock(block, f"transformer_blocks.{i}.", published, dtype)
     final = projection("final_layer.adaln_proj.linear.", 2, 1)
     model.norm_out.forward = types.MethodType(h3_image.curve_norm_out(final), model.norm_out)
-    model.variant = variant
+    model.published = published
     model.recipe = {"comfyui": {**h3_image.COMFY_H3, "sha256": digest}, "rank": rank,
                     "weights": {k: source[k] for k in ("repo", "revision", "file", "sha256")},
                     "config": {"repo": PUBLISHER, "revision": common.REVISIONS[PUBLISHER], "file": "transformer/config.json"}}
     return model
 
 
-def schedules():
-    """The two published schedulers as Wuli's `run_fl2va.py` drives them: `MiniMaxH3Scheduler` of shift 12 (the video's)
-    and 3 (the audio's), `set_timesteps(steps + 1)` = 9 for the eight steps."""
+def schedules(points: int = PUBLISHED_POINTS):
+    """The two published schedulers as `MiniMaxH3SetTimestepsStep` drives them: `MiniMaxH3Scheduler` of shift 12 (the
+    video's) and 3 (the audio's), `set_timesteps(points)`: `points` σ, the terminal 0 included, `points − 1`
+    evaluations."""
     from diffusers import MiniMaxH3Scheduler
     out = []
     for folder in ("scheduler", "audio_scheduler"):
         root = common.snapshot(PUBLISHER, [], files=[f"{folder}/scheduler_config.json"])
         s = MiniMaxH3Scheduler.from_config(json.loads((root / folder / "scheduler_config.json").read_text()))
-        s.set_timesteps(9)
+        s.set_timesteps(points)
         out.append(s)
     return out
+
+
+def turbo_lora() -> tuple[dict, dict]:
+    """The turbo LoRA (`TURBO`, pinned, its sha256 checked) as diffusers loads it (`h3-image.py`'s `read_lora`) and its
+    manifest."""
+    path = quantized.pinned(TURBO)
+    pairs = h3_image.read_lora(path)
+    print(f"  {path.name}: {len(pairs)} map modules, ranks {min(a.shape[0] for a, _ in pairs.values())}"
+          f"–{max(a.shape[0] for a, _ in pairs.values())}", flush=True)
+    return pairs, {"lora": dict(TURBO), "lora_modules": len(pairs), "lora_weight": 1.0,
+                   "lora_converter": "diffusers 0.43 _convert_non_diffusers_minimax_h3_lora_to_diffusers"}
 
 
 def dit_inputs(size: str, frames: int, text: torch.Tensor | None = None, tags: torch.Tensor | None = None,
@@ -554,7 +584,7 @@ def dit_inputs(size: str, frames: int, text: torch.Tensor | None = None, tags: t
     height, width, name = common.parse_size(size)
     lt, lh, lw, audio = latent_frames(frames), height // 16, width // 16, audio_latent_num_frames(frames)
     if text is None:
-        text = common.read_golden(OUT.parent / "h3-image", "goldens-h3-image-text-compact", "h3-image.py text --variant compact")["hidden"]
+        text = common.read_golden(OUT.parent / "h3-image", "goldens-h3-image-text-compact", "h3-image.py text --stack int8")["hidden"]
     generator = torch.Generator("cpu").manual_seed(SEED)
     assert len(conditions) == len(anchors), (len(conditions), anchors)
     noised, packed = [], [torch.zeros(0, 96)]
@@ -587,6 +617,7 @@ def evaluate_dit(model, i: types.SimpleNamespace, dtype: torch.dtype) -> tuple[d
     from diffusers.modular_pipelines.minimax_h3.before_denoise import MiniMaxH3PrepareLayoutStep  # noqa: F401
     video, audio_s = schedules()
     t_v, t_a = float(video.timesteps[DIT_STEP]), float(audio_s.timesteps[DIT_STEP])
+    assert t_v != t_a, (t_v, t_a)
     unique, indices = MiniMaxH3SetTimestepsStep.build_row_timesteps(
         i.video_indices, i.audio_indices, i.held, 0, i.text.shape[0], t_v, t_a, max(t_v, KEYFRAME_NOISE_AUG), 1.0)
     assert len(unique) == 2 + (i.held > 0), unique
@@ -626,65 +657,55 @@ def evaluate_dit(model, i: types.SimpleNamespace, dtype: torch.dtype) -> tuple[d
         print(f"  {k}: {list(x.shape)} rms {float(x.double().pow(2).mean().sqrt()):.4f}")
     modalities = MODALITIES + (("condition",) if i.held else ())
     gains = [f"{g}_{m}" for g in ("s1", "t1", "g1", "s2", "t2", "g2") for m in modalities]
-    return payload, {"step": DIT_STEP, "t_video": t_v, "t_audio": t_a, "seed": SEED, "condition_rows": i.held, "anchors": list(i.anchors),
+    return payload, {"step": DIT_STEP, "points": PUBLISHED_POINTS, "t_video": t_v, "t_audio": t_a, "seed": SEED, "condition_rows": i.held, "anchors": list(i.anchors),
                      "text_rows": int(i.text.shape[0]), "audio_latents": i.audio_latents, "gains": gains,
-                     "input": "h3-image/goldens-h3-image-text-compact hidden", **model.recipe, "dequantized": model.variant.describe()}
+                     "input": "h3-image/goldens-h3-image-text-compact hidden", **model.recipe, "dequantized": model.published.describe()}
 
 
 def stage_dit(size: str, frames: int):
-    """The Compact's reference: diffusers in float32 on the dequantized int8 weights -> goldens-h3-dit-compact-<case>."""
+    """The official DiT's reference: diffusers in float32 on the dequantized int8 weights -> goldens-h3-dit-official-<case>."""
     model = load_dit(torch.float32)
     payload, manifest = evaluate_dit(model, dit_inputs(size, frames), torch.float32)
-    write(f"goldens-h3-dit-compact-{common.parse_size(size)[2]}-{frames}", payload, {**manifest, "size": size, "frames": frames, "dtype": "float32"})
+    write(f"goldens-h3-dit-official-{common.parse_size(size)[2]}-{frames}", payload, {**manifest, "size": size, "frames": frames, "dtype": "float32"})
 
 
 def stage_dit_w8a8(size: str, frames: int):
-    """The Compact's bar: the same in bfloat16, every int8 layer computed by ComfyUI's default int8 product
+    """The official DiT's bar: the same in bfloat16, every int8 layer computed by ComfyUI's default int8 product
     (`quantized.Int8Products`), the curve form's rows rounded to bf16 as ComfyUI rounds them -> witness-w8a8-…"""
     model = load_dit(torch.bfloat16)
-    products = quantized.Int8Products(model, model.variant)
+    products = quantized.Int8Products(model, model.published)
     payload, manifest = evaluate_dit(model, dit_inputs(size, frames), torch.bfloat16)
     assert products.calls == len(products.layers), (products.calls, len(products.layers))
-    write(f"witness-w8a8-h3-dit-compact-{common.parse_size(size)[2]}-{frames}",
+    write(f"witness-w8a8-h3-dit-official-{common.parse_size(size)[2]}-{frames}",
           {k: v for k, v in payload.items() if k not in ("latent_in", "audio_in")},
           {**manifest, "size": size, "frames": frames, "dtype": "bfloat16", "products": "ComfyUI int8_linear (W8A8)"})
 
 
-def stage_dit_lora(size: str, frames: int, lora: Path):
-    """`dit` with a user's LoRA merged into the float32 dequantized weights, strength 1 (`h3-image.py`'s `read_lora` and
-    `LoraMerged`), on the `dit` golden's own inputs; what the LoRA moves against the DiT alone said -> goldens-h3-dit-lora-user-<case>."""
-    import hashlib
-    if not lora.is_file():
-        raise SystemExit(f"{lora}: no such file")
-    pairs = h3_image.read_lora(lora)
-    print(f"  {lora.name}: {len(pairs)} map modules, ranks {sorted({a.shape[0] for a, _ in pairs.values()})}")
+def stage_dit_lora(size: str, frames: int):
+    """`dit` with the turbo LoRA (`TURBO`) merged into the float32 dequantized weights, strength 1 (`h3-image.py`'s
+    `read_lora` and `LoraMerged`), on the `dit` golden's own inputs; what the LoRA moves against the DiT alone said ->
+    goldens-h3-dit-lora-turbo-official-<case>."""
+    pairs, lora = turbo_lora()
     model = load_dit(torch.float32, lora=pairs)
     payload, manifest = evaluate_dit(model, dit_inputs(size, frames), torch.float32)
-    assert model.variant.merged == set(model.variant.factors), "LoRA modules never read"
+    assert model.published.merged == set(model.published.factors), "LoRA modules never read"
     case = f"{common.parse_size(size)[2]}-{frames}"
+    base = common.read_golden(OUT, f"goldens-h3-dit-official-{case}", f"h3-video.py dit --size {size} --frames {frames}")
     moved = {}
-    if (OUT / f"goldens-h3-dit-compact-{case}.safetensors").is_file():
-        base = common.read_golden(OUT, f"goldens-h3-dit-compact-{case}", f"h3-video.py dit --size {size} --frames {frames}")
-        for key in ("text_in", "block0_out", "block49_out", "model_out", "audio_out"):
-            x, y = payload[key].double(), base[key].double()
-            moved[key] = float((x - y).norm() / y.norm())
-            print(f"  the LoRA moves {key}: |d|/|alone| = {moved[key]:.3e}")
-    write(f"goldens-h3-dit-lora-user-{case}", payload,
-          {**manifest, "size": size, "frames": frames, "dtype": "float32", "user_lora": lora.name,
-           "user_lora_sha256": hashlib.sha256(lora.read_bytes()).hexdigest(), "user_lora_modules": len(pairs),
-           "user_lora_weight": 1.0, "user_vs_alone": moved,
-           "lora_converter": "diffusers 0.43 _convert_non_diffusers_minimax_h3_lora_to_diffusers"})
+    for key in ("text_in", "block0_out", "block49_out", "model_out", "audio_out"):
+        x, y = payload[key].double(), base[key].double()
+        moved[key] = float((x - y).norm() / y.norm())
+        print(f"  the LoRA moves {key}: |d|/|alone| = {moved[key]:.3e}")
+    write(f"goldens-h3-dit-lora-turbo-official-{case}", payload,
+          {**manifest, "size": size, "frames": frames, "dtype": "float32", **lora, "lora_vs_alone": moved})
 
 
-def stage_dit_lora_w8a8(size: str, frames: int, lora: Path):
-    """The bar of `dit-lora`: `dit-w8a8` with the user's LoRA beside each product it adapts, in bfloat16 as PEFT adds
-    it, the int8 codes untouched (`h3-image.py`'s `LoraBeside`) -> witness-w8a8-h3-dit-lora-user-<case>."""
-    import hashlib
-    if not lora.is_file():
-        raise SystemExit(f"{lora}: no such file")
-    pairs = h3_image.read_lora(lora)
+def stage_dit_lora_w8a8(size: str, frames: int):
+    """The bar of `dit-lora`: `dit-w8a8` with the turbo LoRA beside each product it adapts, in bfloat16 as PEFT adds it,
+    the int8 codes untouched (`h3-image.py`'s `LoraBeside`) -> witness-w8a8-h3-dit-lora-turbo-official-<case>."""
+    pairs, lora = turbo_lora()
     model = load_dit(torch.bfloat16)
-    products = quantized.Int8Products(model, model.variant)
+    products = quantized.Int8Products(model, model.published)
     adapted = 0
     for name, m in model.named_modules():
         if name in pairs:
@@ -694,11 +715,10 @@ def stage_dit_lora_w8a8(size: str, frames: int, lora: Path):
     assert adapted == len(pairs), f"{len(pairs) - adapted} LoRA modules without a linear"
     payload, manifest = evaluate_dit(model, dit_inputs(size, frames), torch.bfloat16)
     assert products.calls == len(products.layers), (products.calls, len(products.layers))
-    write(f"witness-w8a8-h3-dit-lora-user-{common.parse_size(size)[2]}-{frames}",
+    write(f"witness-w8a8-h3-dit-lora-turbo-official-{common.parse_size(size)[2]}-{frames}",
           {k: v for k, v in payload.items() if k not in ("latent_in", "audio_in")},
-          {**manifest, "size": size, "frames": frames, "dtype": "bfloat16", "products": "ComfyUI int8_linear (W8A8)",
-           "user_lora": lora.name, "user_lora_sha256": hashlib.sha256(lora.read_bytes()).hexdigest(), "user_lora_modules": adapted,
-           "lora": "beside each product in bfloat16 (PEFT's), the codes untouched"})
+          {**manifest, "size": size, "frames": frames, "dtype": "bfloat16", "products": "ComfyUI int8_linear (W8A8)", **lora,
+           "lora_beside": "each product in bfloat16 (PEFT's), the codes untouched"})
 
 
 def keyframe_kind(anchors: tuple[str, ...]) -> str:
@@ -721,7 +741,7 @@ def stage_dit_keyframe(size: str, frames: int, anchors: tuple[str, ...]):
     """**The same evaluation with keyframes** (fl2va): their presentation (`keyframe_presentation`) to hidden_states[50]
     in float32 on the dequantized layers, each vision block's rows tagged video; each keyframe's latent as its condition
     (`dit_inputs`: the first case's the keyframe golden's, the others' `keyframe_latents`), then diffusers in float32 ->
-    goldens-h3-<kind>-compact-<case>: the evaluation's (`condition_in` the noised conditions `[K, 24, 1, h, w]`,
+    goldens-h3-<kind>-official-<case>: the evaluation's (`condition_in` the noised conditions `[K, 24, 1, h, w]`,
     `model_out` the generated frames'), `hidden` and `tags`; `condition_clean` `[K, 24, h, w]` but in the first case."""
     import gc
     name = common.parse_size(size)[2]
@@ -739,7 +759,7 @@ def stage_dit_keyframe(size: str, frames: int, anchors: tuple[str, ...]):
     model = load_dit(torch.float32)
     payload, manifest = evaluate_dit(model, dit_inputs(size, frames, text=text, tags=tags, conditions=list(clean), anchors=anchors), torch.float32)
     extra = {} if anchors == ("first",) else {"condition_clean": clean}
-    write(f"goldens-h3-{keyframe_kind(anchors)}-compact-{name}-{frames}",
+    write(f"goldens-h3-{keyframe_kind(anchors)}-official-{name}-{frames}",
           {**payload, "hidden": text, "tags": tags.to(torch.int32), **extra},
           {**manifest, "size": size, "frames": frames, "dtype": "float32", "prompt": p.prompt,
            "keyframes": "goldens-h3-image-render-2048 image in 8 bits; a last frame's mirrored left to right",
@@ -748,37 +768,38 @@ def stage_dit_keyframe(size: str, frames: int, anchors: tuple[str, ...]):
 
 
 def stage_dit_keyframe_w8a8(size: str, frames: int, anchors: tuple[str, ...]):
-    """The Compact's bar for `dit-keyframe`: the f32 golden's text, tags and conditions, the same evaluation in bfloat16
-    with ComfyUI's int8 products -> witness-w8a8-h3-<kind>-compact-<case>."""
+    """The official DiT's bar for `dit-keyframe`: the f32 golden's text, tags and conditions, the same evaluation in
+    bfloat16 with ComfyUI's int8 products -> witness-w8a8-h3-<kind>-official-<case>."""
     name, kind = f"{common.parse_size(size)[2]}-{frames}", keyframe_kind(anchors)
     flag = "" if anchors == ("first",) else " --anchors " + ",".join(anchors)
-    reference = common.read_golden(OUT, f"goldens-h3-{kind}-compact-{name}", f"h3-video.py dit-keyframe --size {size} --frames {frames}{flag}")
+    reference = common.read_golden(OUT, f"goldens-h3-{kind}-official-{name}", f"h3-video.py dit-keyframe --size {size} --frames {frames}{flag}")
     if anchors == ("first",):
         clean = common.read_golden(OUT, f"goldens-h3-keyframe-{common.parse_size(size)[2]}", f"h3-video.py keyframe --size {size}")["latent"][None]
     else:
         clean = reference["condition_clean"]
     model = load_dit(torch.bfloat16)
-    products = quantized.Int8Products(model, model.variant)
+    products = quantized.Int8Products(model, model.published)
     i = dit_inputs(size, frames, text=reference["hidden"], tags=reference["tags"], conditions=list(clean), anchors=anchors)
     payload, manifest = evaluate_dit(model, i, torch.bfloat16)
     assert products.calls == len(products.layers), (products.calls, len(products.layers))
-    write(f"witness-w8a8-h3-{kind}-compact-{name}",
+    write(f"witness-w8a8-h3-{kind}-official-{name}",
           {k: v for k, v in payload.items() if k not in ("latent_in", "audio_in", "condition_in")},
           {**manifest, "size": size, "frames": frames, "dtype": "bfloat16", "products": "ComfyUI int8_linear (W8A8)"})
 
 
-# ------------------------------------------------------------------ the eight steps
+# ------------------------------------------------------------------ the steps
 
-def velocities(model, i: types.SimpleNamespace, video: torch.Tensor, audio: torch.Tensor, step: int, dtype: torch.dtype):
-    """**Step `step`'s two velocities** as the denoise loop asks them (`MiniMaxH3LoopDenoiser`): the video latent
-    `[24, F, h, w]` patched into rows, the audio's rows `[2A, 32]`, the row timestep plan of `build_row_timesteps` (the
-    video's and the text's rows at the video scheduler's t, the audio's at the audio scheduler's). Returns the video's
-    velocity planar `[24, F, h, w]` and the audio's rows, float32."""
+def velocities(model, i: types.SimpleNamespace, video: torch.Tensor, audio: torch.Tensor, step: int, dtype: torch.dtype,
+               points: int = PUBLISHED_POINTS):
+    """**Step `step`'s two velocities** as the denoise loop asks them (`MiniMaxH3LoopDenoiser`) on the schedule of
+    `points` σ: the video latent `[24, F, h, w]` patched into rows, the audio's rows `[2A, 32]`, the row timestep plan
+    of `build_row_timesteps` (the video's and the text's rows at the video scheduler's t, the audio's at the audio
+    scheduler's). Returns the video's velocity planar `[24, F, h, w]` and the audio's rows, float32."""
     from diffusers.modular_pipelines.minimax_h3.before_denoise import MiniMaxH3SetTimestepsStep, patchify_video_latents
-    video_s, audio_s = schedules()
+    video_s, audio_s = schedules(points)
     t_v, t_a = float(video_s.timesteps[step]), float(audio_s.timesteps[step])
     unique, indices = MiniMaxH3SetTimestepsStep.build_row_timesteps(
-        i.video_indices, i.audio_indices, 0, 0, i.text.shape[0], t_v, t_a, max(t_v, 0.999), 1.0)
+        i.video_indices, i.audio_indices, 0, 0, i.text.shape[0], t_v, t_a, max(t_v, KEYFRAME_NOISE_AUG), 1.0)
     rows = patchify_video_latents(video[None], (1, 2, 2))
     v, a = model(hidden_states=rows[None].to(dtype), audio_hidden_states=audio[None].to(dtype),
                  encoder_hidden_states=i.text[None].to(dtype), timestep=unique, timestep_indices=indices, token_tags=i.tags,
@@ -788,16 +809,19 @@ def velocities(model, i: types.SimpleNamespace, video: torch.Tensor, audio: torc
     return planar, a[0].float()
 
 
-def eight_steps(model, i: types.SimpleNamespace) -> dict:
-    """**The seed's noise through the eight steps**, each stream by its own scheduler's `step` (`MiniMaxH3LoopSchedulerStep`:
-    `x0 = x_t + (1 − t) · v` with the t the DiT read, then `x' = r · x_t + (1 − r) · x0`, r = σ next / σ, in float32).
-    The update is element by element: on the planar latent it is the pipeline's on its rows."""
-    video_s, audio_s = schedules()
+def run_steps(model, i: types.SimpleNamespace, points: int, count: int) -> dict:
+    """**The seed's noise through the first `count` steps of the schedule of `points` σ**, each stream by its own
+    scheduler's `step` (`MiniMaxH3LoopSchedulerStep`: `x0 = x_t + (1 − t) · v` with the t the DiT read, then
+    `x' = r · x_t + (1 − r) · x0`, r = σ next / σ, in float32). The update is element by element: on the planar latent
+    it is the pipeline's on its rows. `sigmas` and `audio_sigmas` are the whole schedule's."""
+    video_s, audio_s = schedules(points)
+    assert count <= len(video_s.timesteps), (count, len(video_s.timesteps))
     video, audio = i.noise[0].clone(), i.audio.clone()
     payload = {"latent_init": video.clone(), "audio_init": audio.clone(),
                "sigmas": video_s.sigmas.float().clone(), "audio_sigmas": audio_s.sigmas.float().clone()}
-    for step, (t_v, t_a) in enumerate(zip(video_s.timesteps, audio_s.timesteps)):
-        v, a = velocities(model, i, video, audio, step, torch.float32)
+    for step in range(count):
+        t_v, t_a = video_s.timesteps[step], audio_s.timesteps[step]
+        v, a = velocities(model, i, video, audio, step, torch.float32, points)
         video = video_s.step(v, t_v, video, return_dict=False)[0]
         audio = audio_s.step(a, t_a, audio, return_dict=False)[0]
         payload.update({f"velocity_{step}": v.clone(), f"audio_velocity_{step}": a.clone(),
@@ -809,27 +833,30 @@ def eight_steps(model, i: types.SimpleNamespace) -> dict:
 
 
 def stage_trajectory(size: str, frames: int):
-    """**The eight steps in float32** on the dequantized int8 weights, as the modular pipeline runs them -> 
-    `goldens-h3-trajectory-compact-<case>`: `latent_init` and `audio_init`, both `sigmas`, `velocity_<i>` and
-    `audio_velocity_<i>`, `latent_<i+1>` and `audio_<i+1>`, `latent_final` and `audio_final`: the video planar
+    """**The first `TRAJECTORY_STEPS` steps of the published schedule in float32** on the dequantized int8 weights, as
+    the modular pipeline runs them -> `goldens-h3-trajectory-official-<case>`: `latent_init` and `audio_init`, the
+    schedule's `PUBLISHED_POINTS` σ of each stream (`sigmas`, `audio_sigmas`), `velocity_<i>` and `audio_velocity_<i>`,
+    `latent_<i+1>` and `audio_<i+1>`, `latent_final` and `audio_final` (after the last step run): the video planar
     `[24, F, h, w]`, the audio in rows `[2A, 32]`."""
     model = load_dit(torch.float32)
     i = dit_inputs(size, frames)
-    payload = eight_steps(model, i)
-    write(f"goldens-h3-trajectory-compact-{i.name}", payload,
-          {"size": size, "frames": frames, "seed": SEED, "steps": len(payload["sigmas"]) - 1, "dtype": "float32", **model.recipe,
-           "dequantized": model.variant.describe(), "input": "h3-image/goldens-h3-image-text-compact hidden"})
+    payload = run_steps(model, i, PUBLISHED_POINTS, TRAJECTORY_STEPS)
+    assert payload["sigmas"].numel() == PUBLISHED_POINTS == payload["audio_sigmas"].numel()
+    write(f"goldens-h3-trajectory-official-{i.name}", payload,
+          {"size": size, "frames": frames, "seed": SEED, "points": PUBLISHED_POINTS, "steps": TRAJECTORY_STEPS,
+           "dtype": "float32", **model.recipe, "dequantized": model.published.describe(),
+           "input": "h3-image/goldens-h3-image-text-compact hidden"})
 
 
 def stage_trajectory_w8a8(size: str, frames: int):
-    """**Each step in W8A8 from the reference's own latents at that step** (the Compact's bar, as `dit-w8a8`) ->
-    `witness-w8a8-h3-trajectory-compact-<case>`: `velocity_<i>`, `audio_velocity_<i>`."""
+    """**Each step in W8A8 from the reference's own latents at that step** (the official DiT's bar, as `dit-w8a8`) ->
+    `witness-w8a8-h3-trajectory-official-<case>`: `velocity_<i>`, `audio_velocity_<i>`."""
     i = dit_inputs(size, frames)
-    reference = common.read_golden(OUT, f"goldens-h3-trajectory-compact-{i.name}", f"h3-video.py trajectory --size {size} --frames {frames}")
+    reference = common.read_golden(OUT, f"goldens-h3-trajectory-official-{i.name}", f"h3-video.py trajectory --size {size} --frames {frames}")
     model = load_dit(torch.bfloat16)
-    products = quantized.Int8Products(model, model.variant)
+    products = quantized.Int8Products(model, model.published)
     out = {}
-    for step in range(len(reference["sigmas"]) - 1):
+    for step in range(TRAJECTORY_STEPS):
         video = reference["latent_init" if step == 0 else f"latent_{step}"]
         audio = reference["audio_init" if step == 0 else f"audio_{step}"]
         out[f"velocity_{step}"], out[f"audio_velocity_{step}"] = velocities(model, i, video, audio, step, torch.bfloat16)
@@ -837,9 +864,9 @@ def stage_trajectory_w8a8(size: str, frames: int):
             got, exact = out[name].reshape(planes, -1).double(), reference[name].reshape(planes, -1).double()
             errors = (got - exact).norm(dim=1) / exact.norm(dim=1)
             print(f"  {name}: W8A8 vs float32 - worst plane {float(errors.max()):.3e}, median {float(errors.median()):.3e}", flush=True)
-    write(f"witness-w8a8-h3-trajectory-compact-{i.name}", out,
-          {"size": size, "frames": frames, "dtype": "bfloat16", "int8": products.describe(),
-           "inputs": f"goldens-h3-trajectory-compact-{i.name}"})
+    write(f"witness-w8a8-h3-trajectory-official-{i.name}", out,
+          {"size": size, "frames": frames, "dtype": "bfloat16", "points": PUBLISHED_POINTS, "steps": TRAJECTORY_STEPS,
+           "int8": products.describe(), "inputs": f"goldens-h3-trajectory-official-{i.name}"})
 
 
 # ------------------------------------------------------------------ the render
@@ -859,11 +886,13 @@ RENDER_PROMPT = (
 
 
 def stage_render(size: str, frames: int):
-    """**The render, end to end in float32 on the dequantized int8 weights**: `RENDER_PROMPT` through the t2va
-    tokenizer step (`MiniMaxH3TextEncoderStep`: the prompt verbatim, no special token, no cut), Qwen3-VL-32B to
-    hidden_states[50] (H3-Image's encoder: the same file), the eight steps at that size and length, the video decoder
-    tiled and cut in clips as published, the audio decoder -> goldens-h3-render-<case>: `ids`, `latent_final` and
-    `audio_final`, `video` `[3, F, H, W]` in [0, 1] before the 8-bit rounding, `audio` `[2, samples]`."""
+    """**The render with the turbo LoRA, end to end in float32 on the dequantized int8 weights**, the LoRA merged
+    (`TURBO`, strength 1): `RENDER_PROMPT` through the t2va tokenizer step (`MiniMaxH3TextEncoderStep`: the prompt
+    verbatim, no special token, no cut), Qwen3-VL-32B to hidden_states[50] (H3-Image's encoder: the same file), the
+    LoRA's `TURBO_STEPS` steps on the published schedulers (`TURBO_STEPS + 1` σ) at that size and length, the video
+    decoder tiled and cut in clips as published, the audio decoder -> goldens-h3-render-turbo-official-<case>: `ids`,
+    both `sigmas`, `latent_final` and `audio_final`, `video` `[3, F, H, W]` in [0, 1] before the 8-bit rounding, `audio`
+    `[2, samples]`."""
     import gc
     from transformers import Qwen2TokenizerFast
     root = common.snapshot(PUBLISHER, ["tokenizer"], files=["text_encoder/config.json"])
@@ -871,15 +900,18 @@ def stage_render(size: str, frames: int):
     h3_image._SNAP = root
     ids = Qwen2TokenizerFast.from_pretrained(root / "tokenizer")(RENDER_PROMPT, add_special_tokens=False)["input_ids"]
     print(f"  prompt: {len(ids)} tokens", flush=True)
-    encoder, text_variant = h3_image.load_text_encoder(torch.float32)
+    encoder, text_published = h3_image.load_text_encoder(torch.float32)
     text = h3_image.encode(encoder, ids)["hidden"]
     del encoder
     gc.collect()
-    model = load_dit(torch.float32)
+    pairs, lora = turbo_lora()
+    model = load_dit(torch.float32, lora=pairs)
     i = dit_inputs(size, frames, text)
-    steps = eight_steps(model, i)
+    steps = run_steps(model, i, TURBO_STEPS + 1, TURBO_STEPS)
+    assert model.published.merged == set(model.published.factors), "LoRA modules never read"
     latent, audio_rows = steps["latent_final"], steps["audio_final"]
-    recipe_dit, dequantized = model.recipe, model.variant.describe()
+    sigmas, audio_sigmas = steps["sigmas"], steps["audio_sigmas"]
+    recipe_dit, dequantized = model.recipe, model.published.describe()
     del model, steps
     gc.collect()
     vae, recipe = load_vae(torch.float32)
@@ -894,12 +926,12 @@ def stage_render(size: str, frames: int):
     audio = audio_vae.decode(z * std + mean, return_dict=False)[0].float()[:, 0]
     print(f"  {i.name}: video {list(video.shape)} mean {float(video.double().mean()):.4f}, audio {list(audio.shape)} "
           f"rms {float(audio.double().pow(2).mean().sqrt()):.4f}", flush=True)
-    write(f"goldens-h3-render-{i.name}",
-          {"ids": torch.tensor(ids, dtype=torch.int32), "latent_final": latent, "audio_final": audio_rows,
-           "video": video.float(), "audio": audio},
+    write(f"goldens-h3-render-turbo-official-{i.name}",
+          {"ids": torch.tensor(ids, dtype=torch.int32), "sigmas": sigmas, "audio_sigmas": audio_sigmas,
+           "latent_final": latent, "audio_final": audio_rows, "video": video.float(), "audio": audio},
           {"size": size, "frames": frames, "seed": SEED, "prompt": RENDER_PROMPT, "tokens": len(ids), "dtype": "float32",
-           "dit": recipe_dit, "dequantized": dequantized, "text_weights": text_variant.describe(), "video_vae": recipe,
-           "audio_vae": audio_recipe})
+           "steps": TURBO_STEPS, "dit": recipe_dit, "dequantized": dequantized, **lora,
+           "text_weights": text_published.describe(), "video_vae": recipe, "audio_vae": audio_recipe})
 
 
 def main() -> None:
@@ -909,11 +941,10 @@ def main() -> None:
     p.add_argument("stage", choices=["vae", "vae-witness", "vae-bf16", "keyframe", "keyframe-witness", "keyframe-text", "keyframe-text-w8a8", "dit-keyframe", "dit-keyframe-w8a8", "audio", "audio-witness", "dit", "dit-w8a8", "dit-lora", "dit-lora-w8a8",
                                       "trajectory", "trajectory-w8a8", "render"])
     p.add_argument("--size", help="WIDTHxHEIGHT, or one side (default 768x512; render 896x512)")
-    p.add_argument("--frames", type=int, help="17n + 5: vae, vae-witness, vae-bf16 (default 39); audio, audio-witness, render (124); dit, dit-w8a8, dit-keyframe, dit-keyframe-w8a8, trajectory, trajectory-w8a8 (22)")
+    p.add_argument("--frames", type=int, help="17n + 5: vae, vae-witness, vae-bf16 (default 39); audio, audio-witness, render (124); dit, dit-w8a8, dit-lora, dit-lora-w8a8, dit-keyframe, dit-keyframe-w8a8, trajectory, trajectory-w8a8 (22)")
     p.add_argument("--device", choices=["cpu", "mps"], default="cpu", help="vae, vae-bf16: where torch computes")
     p.add_argument("--anchors", default="first", choices=["first", "last", "first,last"],
                    help="dit-keyframe, dit-keyframe-w8a8: the keyframes, in packed order (default first)")
-    p.add_argument("--lora", type=Path, help="dit-lora, dit-lora-w8a8: the user's LoRA file")
     p.add_argument("--goldens", help="output folder (default: $SILICONED_GOLDENS, else ./goldens)")
     args = p.parse_args()
     DEVICE = torch.device(args.device)
@@ -937,8 +968,8 @@ def main() -> None:
      "audio-witness": lambda: stage_audio(frames, torch.float64),
      "dit": lambda: stage_dit(args.size, frames),
      "dit-w8a8": lambda: stage_dit_w8a8(args.size, frames),
-     "dit-lora": lambda: stage_dit_lora(args.size, frames, args.lora or p.error("dit-lora takes --lora FILE")),
-     "dit-lora-w8a8": lambda: stage_dit_lora_w8a8(args.size, frames, args.lora or p.error("dit-lora-w8a8 takes --lora FILE")),
+     "dit-lora": lambda: stage_dit_lora(args.size, frames),
+     "dit-lora-w8a8": lambda: stage_dit_lora_w8a8(args.size, frames),
      "trajectory": lambda: stage_trajectory(args.size, frames),
      "trajectory-w8a8": lambda: stage_trajectory_w8a8(args.size, frames),
      "render": lambda: stage_render(args.size, frames)}[args.stage]()

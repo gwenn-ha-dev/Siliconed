@@ -1,43 +1,47 @@
 #!/usr/bin/env python3
-"""Qwen-Image-2.1 Turbo's goldens: what `siliconed check qwen-image-2.1 <stage>` judges the engine against.
+"""Qwen-Image-2.1 Turbo's goldens: what `silicheck qwen-image-2.1 <stage>` judges the engine against.
 
     qwen-image-2.1.py text [--edit N]       Qwen3-VL-8B reads the prompt (and N pictures) -> qwen21/goldens-qwen21-text[-image-N]
     qwen-image-2.1.py text --long           the same on the long prompt, past 512 tokens  -> qwen21/goldens-qwen21-text-long
     qwen-image-2.1.py text-bf16 [--edit N]  the encoder (and the vision tower) in bfloat16 on the golden's inputs -> witness-bf16-qwen21-text[-image-N]
+    qwen-image-2.1.py text --stack int8   the prompt on the int8 stack's published encoder (Comfy-Org int8 convrot),
+                                            dequantized, in float32                -> qwen21/goldens-qwen21-text-compact
+    qwen-image-2.1.py text-w8a8 --stack int8   the same in bfloat16 on the golden's identifiers, every int8 layer by
+                                            ComfyUI's default int8 product (the int8 stack's bar) -> witness-w8a8-qwen21-text-compact
     qwen-image-2.1.py vision                the vision tower, picture by picture          -> goldens-qwen21-vision
     qwen-image-2.1.py vision-bf16           the vision tower in bfloat16                  -> witness-bf16-qwen21-vision
     qwen-image-2.1.py references [--side S] a picture with transparency, prepared at S (1024) -> goldens-qwen21-preprocess-alpha-S
-    qwen-image-2.1.py dit [--edit N]        one DiT evaluation, three ways                 -> goldens-qwen21-dit[-editN]-512
-    qwen-image-2.1.py bf16 [--edit N]       that evaluation in bfloat16                    -> witness-bf16-qwen21-dit[-editN]-512
-    qwen-image-2.1.py dit|bf16 --variant compact   generation on the Compact's published DiT (Comfy-Org int8 convrot)
-                                                                                           -> goldens-qwen21-dit-compact-512
-    qwen-image-2.1.py w8a8 --variant compact   `bf16 --variant compact` with ComfyUI's default int8 products in the
-                                            int8 layers (the W8A8 bar)                    -> witness-w8a8-qwen21-dit-compact-512
+    qwen-image-2.1.py dit [--edit N]        one DiT evaluation, three ways                 -> goldens-qwen21-dit[-editN]-1024
+    qwen-image-2.1.py bf16 [--edit N]       that evaluation in bfloat16                    -> witness-bf16-qwen21-dit[-editN]-1024
+    qwen-image-2.1.py dit|bf16 --stack int8   generation on the int8 stack's published DiT (Comfy-Org int8 convrot)
+                                                                                           -> goldens-qwen21-dit-compact-1024
+    qwen-image-2.1.py w8a8 --stack int8   `bf16 --stack int8` with ComfyUI's default int8 products in the
+                                            int8 layers (the W8A8 bar)                    -> witness-w8a8-qwen21-dit-compact-1024
     qwen-image-2.1.py dit-lora --lora FILE  `dit` with a user's LoRA merged into the fp32 weights as diffusers loads it
-                                                                                           -> goldens-qwen21-dit-lora-user-512
-    qwen-image-2.1.py witness               that evaluation in float64                     -> witness-qwen21-f64-512
-    qwen-image-2.1.py trajectory [--edit N] the 8-step sampler                             -> goldens-qwen21-trajectory[-editN]-512
-    qwen-image-2.1.py trajectory-bf16       the 8 steps in bfloat16, step by step and free  -> witness-bf16-qwen21-trajectory-512
-    qwen-image-2.1.py trajectory-bf16 --edit N   an edit's 8 steps in bfloat16, free        -> witness-bf16-qwen21-trajectory-editN-512
-    qwen-image-2.1.py trajectory-steps-bf16 --edit N   an edit's steps in bfloat16, each from the fp32 latent -> witness-bf16-qwen21-trajectory-steps-editN-512
-    qwen-image-2.1.py vae [--edit N]        the decoder on the trajectory's final latent   -> goldens-qwen21-vae[-editN]-512
-    qwen-image-2.1.py vae-encode            the encoder on both pictures                   -> goldens-qwen21-vae-encode-512
-    qwen-image-2.1.py vae-encode-bf16       that encoder in bfloat16                       -> witness-bf16-qwen21-vae-encode-512
-    qwen-image-2.1.py vae-witness           the VAE in float64                             -> witness-qwen21-vae-f64-512
-    qwen-image-2.1.py vae-bf16              the decoder in bfloat16, as the pipeline runs it -> witness-bf16-qwen21-vae-512
+                                                                                           -> goldens-qwen21-dit-lora-user-1024
+    qwen-image-2.1.py witness               that evaluation in float64                     -> witness-qwen21-f64-1024
+    qwen-image-2.1.py trajectory [--edit N] the 8-step sampler                             -> goldens-qwen21-trajectory[-editN]-1024
+    qwen-image-2.1.py trajectory-bf16       the 8 steps in bfloat16, step by step and free  -> witness-bf16-qwen21-trajectory-1024
+    qwen-image-2.1.py trajectory-bf16 --edit N   an edit's 8 steps in bfloat16, free        -> witness-bf16-qwen21-trajectory-editN-1024
+    qwen-image-2.1.py trajectory-steps-bf16 --edit N   an edit's steps in bfloat16, each from the fp32 latent -> witness-bf16-qwen21-trajectory-steps-editN-1024
+    qwen-image-2.1.py vae [--edit N]        the decoder on the trajectory's final latent   -> goldens-qwen21-vae[-editN]-1024
+    qwen-image-2.1.py vae-encode            the encoder on both pictures                   -> goldens-qwen21-vae-encode-1024
+    qwen-image-2.1.py vae-encode-bf16       that encoder in bfloat16                       -> witness-bf16-qwen21-vae-encode-1024
+    qwen-image-2.1.py vae-witness           the VAE in float64                             -> witness-qwen21-vae-f64-1024
+    qwen-image-2.1.py vae-bf16              the decoder in bfloat16, as the pipeline runs it -> witness-bf16-qwen21-vae-1024
     qwen-image-2.1.py all                   every stage above, in an order that satisfies their dependencies
 
 `bf16` is the bar of a half-precision path (the ANE's fp16 products): the `dit` golden's evaluation (with
 `--edit N`, the edit's) with the reference in bfloat16, on that golden's inputs. It is not part of `all` (costly, and only
 that path reads it).
 
-`dit-lora` is the reference of `siliconed check qwen-image-2.1 dit-lora --lora FILE`: the `dit` golden's evaluation (its
+`dit-lora` is the reference of `silicheck qwen-image-2.1 dit-lora --lora FILE`: the `dit` golden's evaluation (its
 inputs, its text) with a user's LoRA merged into the fp32 weights, strength 1. The published golden was written with
 `USER_LORA` (`hf download prithivMLmods/Qwen-Image-2.1-Natural-Exposure-LoRA Qwen-Image-2.1-Natural-Exposure-LoRA-4000.safetensors
 --revision 382d066d079854a86c9513f3c5a4026ada21ddbe`); the manifest names the file the check must be given, and its digest.
 Not part of `all`: the LoRA is a file the user brings, not one of the Turbo's.
 
-`text-bf16` and `trajectory-bf16` are the Standard's bars for the text and for the render: diffusers' own bf16 against
+`text-bf16` and `trajectory-bf16` are the float stack's bars for the text and for the render: diffusers' own bf16 against
 its fp32. Not part of `all` either: `trajectory-bf16` is 15 DiT evaluations in bf16 (half an hour on an M5 Pro) and
 rereads `text`, `dit`, `trajectory` and `vae`.
 
@@ -58,7 +62,7 @@ the float64 witnesses. The pipeline is stopped where a stage ends by raising `Ca
 its goldens in place of `encode_prompt`.
 
 Prompts: generation `PROMPT`, seed 0; editing with N pictures `EDIT_PROMPTS[N]` on `EDIT_IMAGES[N]`. The output
-resolution is 512 (`--size 1024`: a generation's stages after the text, an edit's from the text on, its pictures resized to
+resolution is 1024 (`--size 512` too: a generation's stages after the text, an edit's from the text on, its pictures resized to
 about 1024^2 and its text golden named by the side). Without height/width the output takes the aspect ratio of the LAST picture (the pipeline's
 rule). The schedule is the pipeline's own: `sample_sigmas` of the Turbo's `model_index.json`, handed to the
 constructor as `from_pretrained` does; `__call__` gets neither `sigmas` nor `num_inference_steps`.
@@ -145,6 +149,13 @@ SIZED = ("dit", "dit-lora", "bf16", "w8a8", "witness", "trajectory", "trajectory
 #: both pictures): its pictures resized to about R^2 change everything from the text on.
 EDIT_SIZED = ("text", "text-bf16", "dit", "bf16", "trajectory", "trajectory-bf16", "trajectory-steps-bf16", "vae",
               "vae-encode", "vae-encode-bf16")
+
+
+def sized(stage: str, edit: object) -> bool:
+    """Whether `stage` takes `--size`: a generation's, or an edit's."""
+    return stage in (EDIT_SIZED if edit or stage.startswith("vae-encode") else SIZED)
+
+
 #: The scheduler's sigma for `sample_sigmas`, as float32 bit patterns: `float32(sample_sigmas)` then the
 #: appended 0. Every trajectory checks it gets these.
 SIGMAS_BITS = [0x3f800000, 0x3f7a7be5, 0x3f744524, 0x3f6d375d, 0x3f6523f6, 0x3f585b9f, 0x3f345c57, 0x3ed44242, 0x00000000]
@@ -164,8 +175,9 @@ def snap() -> Path:
     """Everything comes from the Turbo's publication: DiT, encoder, `processor/`, scheduler, `model_index.json`, VAE."""
     global _SNAP
     if _SNAP is None:
-        if CONFIG_ONLY:     # --variant: the weights come from the variant's file, the repository gives the configuration
-            _SNAP = common.snapshot(REPOSITORY, [], files=["transformer/config.json"])
+        if CONFIG_ONLY:     # --stack: the weights come from the stack's file, the repository gives the configuration
+            _SNAP = common.snapshot(REPOSITORY, ["processor", "scheduler"],
+                                    files=["model_index.json", "transformer/config.json", "text_encoder/config.json"])
         else:
             _SNAP = common.snapshot(REPOSITORY, ["transformer", "text_encoder", "processor", "scheduler", "vae"],
                                     files=["model_index.json"])
@@ -313,29 +325,29 @@ def replay_encoder(pipe, n: int):
 
 # ------------------------------------------------------------------ the encoder (Qwen3-VL-8B)
 
-def load_text_encoder():
+def load_text_encoder(dtype: torch.dtype = torch.float32, checkpoint=None):
     """`Qwen3VLForConditionalGeneration` on `meta` with SDPA (what `from_pretrained` picks): embedding table,
     final norm and the whole vision tower (0.4 B, 2.3 GB in fp32) resident; the 36 LLM layers and `lm_head`
     streamed. The published names match the module's (`model.language_model.*`, `model.visual.*`,
-    `lm_head.weight`)."""
+    `lm_head.weight`). `checkpoint`: the float stack's by default; the int8 stack's published file (`quantized.Int8File`,
+    dequantized in float32 and rounded once to `dtype`)."""
     from transformers import AutoConfig, Qwen3VLForConditionalGeneration
     config = AutoConfig.from_pretrained(snap() / "text_encoder")
     with torch.device("meta"):
-        model = Qwen3VLForConditionalGeneration._from_config(config, attn_implementation="sdpa",
-                                                              dtype=torch.float32)
+        model = Qwen3VLForConditionalGeneration._from_config(config, attn_implementation="sdpa", dtype=dtype)
     model.eval()
-    checkpoint = Checkpoint(snap() / "text_encoder", "model.safetensors")
+    checkpoint = checkpoint or Checkpoint(snap() / "text_encoder", "model.safetensors")
     check_keys(model, checkpoint)
     streamed = ("model.language_model.layers.", "lm_head.")
-    model.load_state_dict({k: checkpoint.tensor(k, torch.float32) for k in checkpoint.keys
+    model.load_state_dict({k: checkpoint.tensor(k, dtype) for k in checkpoint.keys
                            if not k.startswith(streamed)}, strict=False, assign=True)
     lm, visual = model.model.language_model, model.model.visual
     # Non-persistent buffers built on `meta`: redone on the CPU.
     lm.rotary_emb = type(lm.rotary_emb)(config=config.text_config)
     visual.rotary_pos_emb = type(visual.rotary_pos_emb)(visual.config)
     for i, layer in enumerate(lm.layers):
-        Streamed(layer, f"model.language_model.layers.{i}.", checkpoint, torch.float32)
-    Streamed(model.lm_head, "lm_head.", checkpoint, torch.float32)
+        Streamed(layer, f"model.language_model.layers.{i}.", checkpoint, dtype)
+    Streamed(model.lm_head, "lm_head.", checkpoint, dtype)
     check_resident(model, streamed)
     print(f"  attention: {model.config._attn_implementation} / text {config.text_config._attn_implementation}"
           f" / vision {config.vision_config._attn_implementation}")
@@ -374,10 +386,11 @@ def capture_encoder_call(encoder, record: dict, stop: bool):
     return encoder.register_forward_pre_hook(hook, with_kwargs=True)
 
 
-def stage_text(n: int, long: bool = False):
+def stage_text(n: int, long: bool = False, published=None):
     """`n = 0`: the generation prompt; `n >= 1`: the edit prompt with its N pictures (`text --edit N`);
-    `long`: `common.LONG_PROMPT`, generation only. The pipeline cuts no prompt (no `max_sequence_length`)."""
-    encoder = load_text_encoder()
+    `long`: `common.LONG_PROMPT`, generation only. The pipeline cuts no prompt (no `max_sequence_length`).
+    `published`: the int8 stack's published encoder, dequantized (generation)."""
+    encoder = load_text_encoder(checkpoint=published)
     n_layers = len(encoder.model.language_model.layers)
     if n == 0:
         taps = llm_taps(encoder, (0,), (0, n_layers // 2 - 1, n_layers - 1))
@@ -435,7 +448,9 @@ def stage_text(n: int, long: bool = False):
         extra["condition_sizes"] = [list(i.size) for i in result["image"]]
         extra["images"] = EDIT_IMAGES[n]
         extra["image_slots"] = int(image_pad_mask.sum())
-    write(text_golden(n) + ("-long" if long else ""), payload, extra)
+    if published:
+        extra["weights"] = published.describe()
+    write(text_golden(n) + ("-long" if long else "") + ("-compact" if published else ""), payload, extra)
 
 
 def stage_vision():
@@ -556,17 +571,17 @@ def stage_references(side: int):
 
 # ------------------------------------------------------------------ the DiT
 
-def load_transformer(dtype=torch.float32, variant: str | None = None, lora: tuple | None = None):
+def load_transformer(dtype=torch.float32, stack: str | None = None, lora: tuple | None = None):
     """`QwenImage21Transformer2DModel` on `meta`: embedders, the shared modulation and the output resident,
     the 32 blocks streamed. `pos_embed.freqs` (a plain list) and `time_proj.freqs` (a non-persistent buffer)
     are built at construction: on `meta`, so they are redone on the CPU. `lora`: (modules, scale) merged on read
-    (`LoraMerged`), on the Standard's weights."""
+    (`LoraMerged`), on the float stack's weights."""
     import diffusers.models.transformers.transformer_qwenimage21 as te
     config = te.QwenImage21Transformer2DModel.load_config(snap() / "transformer")
     with torch.device("meta"):
         model = te.QwenImage21Transformer2DModel.from_config(config)
     model.eval()
-    checkpoint = (quantized.Variant("qwen-image-2.1", variant) if variant
+    checkpoint = (quantized.Int8File("qwen-image-2.1", stack) if stack
                   else Checkpoint(snap() / "transformer", "diffusion_pytorch_model.safetensors.index.json"))
     if lora:
         checkpoint = LoraMerged(checkpoint, *lora)
@@ -681,17 +696,17 @@ def stage_dit(n: int = 0):
     print(f"  {time.time() - t0:.0f} s")
 
 
-def stage_dit_variant(variant: str):
-    """Generation's `dit` on the Compact's published weights, from the Standard's golden inputs
+def stage_dit_int8(stack: str):
+    """Generation's `dit` on the int8 stack's published weights, from the float stack's golden inputs
     (same latent, same text, same timestep): the prefill of the whole joint sequence, whose probes are what
-    the check judges at its three ways (prefill, step from the cache, full pass: the Standard's golden holds
-    the same rows). Writes `goldens-qwen21-dit-<variant>-512`."""
+    the check judges at its three ways (prefill, step from the cache, full pass: the float stack's golden holds
+    the same rows). Writes `goldens-qwen21-dit-compact-512`."""
     t0 = time.time()
     name = f"goldens-qwen21-dit-{RESOLUTION}"
     golden = read(name, "qwen-image-2.1.py dit")
     text = read(text_golden(0), "qwen-image-2.1.py text")
     info = json.loads((OUT / f"{name}.json").read_text())
-    model, _ = load_transformer(torch.float32, variant)
+    model, _ = load_transformer(torch.float32, stack)
     taps, _ = dit_taps(model)
     out = model(hidden_states=golden["hidden_states"][None], encoder_hidden_states=text["prompt_embeds"][None],
                 timestep=golden["timestep"], img_shapes=[[tuple(s) for s in info["img_shapes"]]],
@@ -701,13 +716,13 @@ def stage_dit_variant(variant: str):
                "model_out_full": out, "model_out": out[-target:].clone(), **taps}
     info = {k: info[k] for k in ("prompt", "references", "output_resolution", "img_shapes", "prefix", "target",
                                  "sigma", "segments", "temb_rows")}
-    write(quantized.stem(name, variant), payload,
+    write(quantized.stem(name, stack), payload,
           {**info, "inputs": name, "weights": model.published.describe(),
            "note": "prefill only: the cached step and the full pass are judged against these rows"})
     print(f"  {time.time() - t0:.0f} s")
 
 
-def stage_bf16(n: int = 0, variant: str | None = None):
+def stage_bf16(n: int = 0, stack: str | None = None):
     """`dit [--edit N]` (prefill only) with diffusers in bfloat16, as `from_pretrained(torch_dtype=torch.bfloat16)`
     and `__call__` run it: weights as published, `hidden_states` and `prompt_embeds` in bf16, `timestep` in the
     latents' dtype; the module keeps its own float32 islands (sinusoid `freqs`, RoPE, the RMSNorm variance,
@@ -721,7 +736,7 @@ def stage_bf16(n: int = 0, variant: str | None = None):
     golden = read(name, "qwen-image-2.1.py dit" + (f" --edit {n}" if n else ""))
     text = read(text_golden(n), "qwen-image-2.1.py text" + (f" --edit {n}" if n else ""))
     info = json.loads((OUT / f"{name}.json").read_text())
-    model, _ = load_transformer(half, variant)
+    model, _ = load_transformer(half, stack)
     taps, _ = dit_taps(model)
     out = model(hidden_states=golden["hidden_states"][None].to(half),
                 encoder_hidden_states=text["prompt_embeds"][None].to(half),
@@ -731,27 +746,27 @@ def stage_bf16(n: int = 0, variant: str | None = None):
             "layer0_out", "layer1_out", "layer_last_out")
     payload = {"model_out": out[-info["target"]:].float(), **{k: taps[k].float() for k in kept}}
     report = {"bf16_vs_fp32_model_out": gap("bf16 vs fp32, model_out", payload["model_out"], golden["model_out"])}
-    write(quantized.stem(f"witness-bf16-qwen21-dit{tag}-{RESOLUTION}", variant), payload,
-          {"dtype": "bfloat16", "inputs": name, **report, **({"weights": model.published.describe()} if variant else {})})
+    write(quantized.stem(f"witness-bf16-qwen21-dit{tag}-{RESOLUTION}", stack), payload,
+          {"dtype": "bfloat16", "inputs": name, **report, **({"weights": model.published.describe()} if stack else {})})
     print(f"  {time.time() - t0:.0f} s")
 
 
-def stage_w8a8(variant: str):
-    """`bf16 --variant compact` with every linear the Compact publishes in int8 convrot computed by comfy_kitchen's own
+def stage_w8a8(stack: str):
+    """`bf16 --stack int8` with every linear the int8 stack publishes in int8 convrot computed by comfy_kitchen's own
     `int8_linear` on the published integers (`quantized.Int8Products`, the recipe cited there): the bar of the
-    Compact's DiT. ComfyUI's QwenImage21 (comfy/ldm/qwen_image21/model.py at the frozen commit) calls its linears plainly,
+    int8 stack's DiT. ComfyUI's QwenImage21 (comfy/ldm/qwen_image21/model.py at the frozen commit) calls its linears plainly,
     except the MLP's down projection, `linear_input_act(self.out, self.gate_up(x), "swiglu")`: on the eager backend
     the swiglu runs in bf16 before the quantization (`_apply_input_act`), the arithmetic diffusers does in bf16 here, then
     the same `int8_linear`. Writes `witness-w8a8-qwen21-dit-compact-512`, the bf16 bar's keys."""
-    if variant != "compact":
-        raise SystemExit("w8a8: the Compact only (--variant compact)")
+    if stack != "int8":
+        raise SystemExit("w8a8: the int8 stack only (--stack int8)")
     t0 = time.time()
     half = torch.bfloat16
     name = f"goldens-qwen21-dit-{RESOLUTION}"
     golden = read(name, "qwen-image-2.1.py dit")
     text = read(text_golden(0), "qwen-image-2.1.py text")
     info = json.loads((OUT / f"{name}.json").read_text())
-    model, _ = load_transformer(half, variant)
+    model, _ = load_transformer(half, stack)
     products = quantized.Int8Products(model, model.published)
     taps, _ = dit_taps(model)
     out = model(hidden_states=golden["hidden_states"][None].to(half),
@@ -763,7 +778,7 @@ def stage_w8a8(variant: str):
             "layer0_out", "layer1_out", "layer_last_out")
     payload = {"model_out": out[-info["target"]:].float(), **{k: taps[k].float() for k in kept}}
     report = {"w8a8_vs_fp32_model_out": gap("w8a8 vs fp32, model_out", payload["model_out"], golden["model_out"])}
-    write(quantized.stem(f"witness-w8a8-qwen21-dit-{RESOLUTION}", variant), payload,
+    write(quantized.stem(f"witness-w8a8-qwen21-dit-{RESOLUTION}", stack), payload,
           {"dtype": "bfloat16", "inputs": name, **report, "int8": products.describe(), "weights": model.published.describe()})
     print(f"  {time.time() - t0:.0f} s")
 
@@ -1151,14 +1166,21 @@ def stage_vae_bf16():
     write(f"witness-bf16-qwen21-vae-{RESOLUTION}", {"image": image})
 
 
-def stage_text_bf16(n: int = 0):
+def stage_text_bf16(n: int = 0, published=None):
     """`text [--edit N]` in bfloat16: Qwen3-VL-8B as `from_pretrained(dtype=torch.bfloat16)` loads it, over the golden's own
     identifiers — and, with pictures, its own `pixel_values`, grids and token types, the vision tower in bf16 too. Writes the
     golden's float keys, widened to float32 (exact): `layer0_in` is the embedding with the tower's merged rows at the picture
-    slots, `layer1_in` … `layer3_in` carry the three deepstack additions."""
+    slots, `layer1_in` … `layer3_in` carry the three deepstack additions. `published` (`text-w8a8`, generation): the int8 stack's
+    published encoder in bfloat16, every int8 layer by ComfyUI's default int8 product (`quantized.Int8Products`), the bar
+    of `check qwen-image-2.1 text --stack int8` -> `witness-w8a8-qwen21-text-compact`."""
     from transformers import Qwen3VLForConditionalGeneration
-    golden = read(text_golden(n), "qwen-image-2.1.py text" + (f" --edit {n}" if n else ""))
-    encoder = Qwen3VLForConditionalGeneration.from_pretrained(snap() / "text_encoder", dtype=torch.bfloat16).eval()
+    stem = text_golden(n) + ("-compact" if published else "")
+    golden = read(stem, "qwen-image-2.1.py text" + (f" --edit {n}" if n else "") + (" --stack int8" if published else ""))
+    if published:
+        encoder = load_text_encoder(torch.bfloat16, checkpoint=published)
+        products = quantized.Int8Products(encoder, published)
+    else:
+        encoder = Qwen3VLForConditionalGeneration.from_pretrained(snap() / "text_encoder", dtype=torch.bfloat16).eval()
     layers = len(encoder.model.language_model.layers)
     taps = llm_taps(encoder, (0, 1, 2, 3) if n else (0,), (0, 1, 2, layers // 2 - 1, layers - 1) if n else (0, layers // 2 - 1, layers - 1))
     ids = golden["ids"].long()[None]
@@ -1173,8 +1195,11 @@ def stage_text_bf16(n: int = 0):
     out["prompt_embeds"] = taps[f"layer{layers - 1}_out"][drop:].float()
     for k, v in out.items():
         worst, _channel, median = channel_error(v, golden[k])
-        print(f"  {k}: bf16 vs float32 - worst channel {worst:.3e}, median {median:.3e}")
-    write("witness-bf16-" + text_golden(n).removeprefix("goldens-"), out, {"dtype": "bfloat16", "inputs": text_golden(n)})
+        print(f"  {k}: {'W8A8' if published else 'bf16'} vs float32 - worst channel {worst:.3e}, median {median:.3e}")
+    if published:
+        write("witness-w8a8-" + stem.removeprefix("goldens-"), out, {"inputs": stem, "weights": published.describe(), **products.describe()})
+    else:
+        write("witness-bf16-" + stem.removeprefix("goldens-"), out, {"dtype": "bfloat16", "inputs": stem})
 
 
 def stage_vision_bf16():
@@ -1366,7 +1391,7 @@ def stage_trajectory_bf16():
 
 
 #: `all`: the order satisfies the dependencies (a trajectory is decoded by `vae`, both witnesses reread goldens),
-#: and the two float64 stages come last. Roughly half an hour on an M1 Pro, the editing trajectories 5 min each.
+#: and the two float64 stages come last. Each sized stage is written at `--size`, 1024 by default.
 ALL = [["text"], ["text", "--edit", "1"], ["text", "--edit", "2"], ["vision"],
        ["references", "--side", "1024"],
        ["dit"], ["dit", "--edit", "1"], ["dit", "--edit", "2"], ["witness"],
@@ -1379,48 +1404,51 @@ def main() -> None:
     global OUT, INPUTS
     common.unbuffered()
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("stage", choices=["text", "text-bf16", "vision", "vision-bf16", "references", "dit", "dit-lora", "bf16", "w8a8", "witness", "trajectory",
+    p.add_argument("stage", choices=["text", "text-bf16", "text-w8a8", "vision", "vision-bf16", "references", "dit", "dit-lora", "bf16", "w8a8", "witness", "trajectory",
                                      "trajectory-bf16", "trajectory-steps-bf16", "vae", "vae-encode", "vae-encode-bf16", "vae-witness", "vae-bf16", "all"])
     p.add_argument("--edit", type=int, choices=[0, 1, 2], default=0,
                    help="editing with N pictures (text, text-bf16, dit, bf16, trajectory, trajectory-bf16, vae); 0 is generation")
     p.add_argument("--long", action="store_true", help="text only, generation: the long prompt, past 512 tokens")
     p.add_argument("--side", type=int, default=1024, help="references only: the prepared side (1024, the product's)")
-    p.add_argument("--size", type=int, choices=[512, 1024], default=512,
-                   help="the output side, 512 or 1024, the product's: a generation's (dit, dit-lora, bf16, w8a8, witness,"
+    p.add_argument("--size", type=int, choices=[512, 1024],
+                   help="the output side, 512 or 1024, the product's and the default: a generation's (dit, dit-lora, bf16, w8a8, witness,"
                         " trajectory, trajectory-bf16, vae, vae-witness, vae-bf16) or an edit's (text, text-bf16, dit, bf16,"
                         " trajectory, trajectory-bf16, trajectory-steps-bf16, vae with --edit N; vae-encode, vae-encode-bf16)")
-    p.add_argument("--variant", choices=quantized.VARIANTS,
-                   help="dit and bf16 (generation): the Compact's published DiT instead of the Standard's;"
-                        " w8a8: compact, required")
+    p.add_argument("--stack", choices=quantized.STACKS,
+                   help="dit and bf16 (generation): the int8 stack's published DiT instead of the float stack's;"
+                        " w8a8: int8, required")
     p.add_argument("--lora", type=Path, help="dit-lora only, required: the LoRA's file (the published golden's: USER_LORA)")
     p.add_argument("--goldens", help="output folder (default: $SILICONED_GOLDENS, else ./goldens)")
     args = p.parse_args()
     if (args.stage == "dit-lora") != (args.lora is not None):
         p.error("--lora goes with dit-lora, and dit-lora needs it")
-    if args.stage == "dit-lora" and (args.edit or args.variant):
-        p.error("dit-lora is generation's, on the Standard's weights: no --edit, no --variant")
-    if args.variant and (args.stage not in ("dit", "bf16", "w8a8") or args.edit):
-        p.error("--variant goes with dit, bf16 or w8a8, generation (no --edit)")
-    if args.stage == "w8a8" and args.variant != "compact":
-        p.error("w8a8 takes --variant compact: the Compact's int8 convrot is what ComfyUI computes in W8A8")
-    if args.size != 512 and args.stage not in (EDIT_SIZED if args.edit or args.stage.startswith("vae-encode") else SIZED):
+    if args.stage == "dit-lora" and (args.edit or args.stack):
+        p.error("dit-lora is generation's, on the float stack's weights: no --edit, no --stack")
+    if args.stack and (args.stage not in ("text", "text-w8a8", "dit", "bf16", "w8a8") or args.edit or args.long):
+        p.error("--stack goes with text, text-w8a8, dit, bf16 or w8a8, generation (no --edit, no --long)")
+    if args.stage in ("w8a8", "text-w8a8") and args.stack != "int8":
+        p.error(f"{args.stage} takes --stack int8: the int8 stack's convrot is what ComfyUI computes in W8A8")
+    if args.size and args.stage != "all" and not sized(args.stage, args.edit):
         p.error(f"--size goes with {', '.join(SIZED)} (generation) or {', '.join(EDIT_SIZED)} (an edit)")
     global CONFIG_ONLY, RESOLUTION
-    CONFIG_ONLY = bool(args.variant)
-    RESOLUTION = args.size
+    CONFIG_ONLY = bool(args.stack)
+    RESOLUTION = args.size or (1024 if sized(args.stage, args.edit) else 512)
     goldens = common.goldens_directory(args.goldens)
     OUT, INPUTS = goldens / "qwen21", common.provide_inputs(goldens)
     OUT.mkdir(parents=True, exist_ok=True)
     started = time.time()
     n = args.edit
     if args.stage == "all":
-        common.run_stages(__file__, goldens, ALL)
+        size = ["--size", str(args.size or 1024)]
+        common.run_stages(__file__, goldens, [s + (size if sized(s[0], "--edit" in s) else []) for s in ALL])
     elif args.stage == "text":
         if args.long and n:
             p.error("--long is generation's: no --edit")
-        stage_text(n, args.long)
+        stage_text(n, args.long, quantized.Int8File("qwen-image-2.1-text", args.stack) if args.stack else None)
     elif args.stage == "text-bf16":
         stage_text_bf16(n)
+    elif args.stage == "text-w8a8":
+        stage_text_bf16(0, quantized.Int8File("qwen-image-2.1-text", args.stack))
     elif args.stage == "trajectory-bf16":
         stage_trajectory_edit_bf16(n) if n else stage_trajectory_bf16()
     elif args.stage == "trajectory-steps-bf16":
@@ -1434,13 +1462,13 @@ def main() -> None:
     elif args.stage == "references":
         stage_references(args.side)
     elif args.stage == "dit":
-        stage_dit_variant(args.variant) if args.variant else stage_dit(n)
+        stage_dit_int8(args.stack) if args.stack else stage_dit(n)
     elif args.stage == "dit-lora":
         stage_dit_lora(args.lora)
     elif args.stage == "bf16":
-        stage_bf16(n, args.variant)
+        stage_bf16(n, args.stack)
     elif args.stage == "w8a8":
-        stage_w8a8(args.variant)
+        stage_w8a8(args.stack)
     elif args.stage == "witness":
         stage_witness()
     elif args.stage == "trajectory":

@@ -26,9 +26,9 @@ package enum RemoteControlHelp {
     }
 
     /// The topics in reading order (`help all` follows it).
-    static let order = ["contract", "open", "models", "install", "import", "add", "grid", "edit", "wait", "status", "trace", "follow",
-                        "cancel", "clear", "set", "compiled", "history", "save", "vary", "enlarge", "crop", "again", "remove", "undo", "sheet", "rewrite", "describe",
-                        "instructions", "settings", "start-image", "lab", "bracket", "rack", "zoom", "snapshot", "subjects", "uninstall", "macs", "library", "measure", "errors", "recipes"]
+    static let order = ["contract", "open", "models", "install", "import", "lora", "add", "grid", "edit", "wait", "status", "trace", "ceilings", "witness", "follow",
+                        "cancel", "clear", "set", "compiled", "history", "save", "vary", "enlarge", "crop", "again", "remove", "star", "undo", "sheet", "ask", "rewrite", "describe", "instructions",
+                        "settings", "start-image", "lab", "bracket", "line", "preset", "zoom", "information", "compare", "gesture", "snapshot", "subjects", "uninstall", "macs", "library", "measure", "errors", "recipes"]
     static let aliases = ["examples": "recipes", "reuse": "again", "compute": "macs"]
 
     /// French when the user puts it before English. Not `Bundle.main.preferredLocalizations`: the app's
@@ -81,9 +81,9 @@ package enum RemoteControlHelp {
         let fr: String
     }
 
-    /// Every topic's page, gathered from the five files that hold them by subject (`HelpContract.swift`, `HelpRender.swift`,
-    /// `HelpLibrary.swift`, `HelpWriter.swift`, `HelpSettings.swift`); a topic in two of them stops the process at its first help.
-    static let all: [String: Page] = [contractPages, renderPages, libraryPages, writerPages, settingsPages]
+    /// Every topic's page, gathered from the six files that hold them by subject (`HelpContract.swift`, `HelpRender.swift`,
+    /// `HelpLibrary.swift`, `HelpWriter.swift`, `HelpLab.swift`, `HelpSettings.swift`); a topic in two of them stops the process at its first help.
+    static let all: [String: Page] = [contractPages, renderPages, libraryPages, writerPages, labPages, settingsPages]
         .reduce(into: [:]) { all, group in all.merge(group) { _, _ in preconditionFailure("a help topic written twice") } }
 
     static let english = Pages(noHelp: { "no help for \"\($0)\"" }, topics: { "topics: \($0)" }, overview: overview.en, pages: all.mapValues(\.en))

@@ -7,16 +7,16 @@ import Testing
 /// **A block shared with the ANE computes what the GPU alone does**: a layer of four steps (`pre` and `out` either unit's,
 /// `heads` and `attention` the GPU's), 256 rows, the ANE told 128 of them, its stream made by an edge of the GPU's as a
 /// family's is, against the same block on the GPU alone and the CPU's in f64. The bar was written before the run: within
-/// f16's rounding (1e-3 relative). Its first run, 21/11 on the mini, read the GPU's rows of the stream as zeros (2.3 %):
+/// f16's rounding (1e-3 relative). Its first run, on the mini, read the GPU's rows of the stream as zeros (2.3 %):
 /// a buffer Core AI saw for the first time (`Block.encode`).
 extension Runs {
     @Test(.enabled(if: metalEnabled))
     func aSharedBlockIsTheGPUAlones() async throws {
         let bench = try await Bench()
-        let measured = FileManager.default.temporaryDirectory.appendingPathComponent("this-mac-shared-\(UUID().uuidString).json")
+        let measured = FileManager.default.temporaryDirectory.appendingPathComponent("this-mac-shared-\(UUID().uuidString).sqlite")
         let before = ThisMac.file
         ThisMac.file = measured
-        defer { ThisMac.file = before; try? FileManager.default.removeItem(at: measured) }
+        defer { ThisMac.file = before; removeDatabase(at: measured) }
 
         let (rows, heads, hd) = (256, 4, 64)
         let d = heads * hd
@@ -55,41 +55,26 @@ extension Runs {
         let d = heads * hd
         var b = Block.Declaration("run-shared-block", rows: rows)
         b.perRow = ["input", "x", "h", "q", "k", "v", "o", "y"].map { .init($0, width: d, .float16) }
-        b.edges["enter"] = { _ in
-            var m = Aicode.Module(arguments: [("input", Aicode.tensor([rows, d], .f16))])
-            m.outputs = [("x", m.body.binary(.mul, m.argument("input"), m.body.scalar(1, .f16)))]
-            return m
-        }
-        b.groups = [Block.Group("L", form: "s", weights: [("w", "L.w", .bfloat16(joined: []))])]
+        b.emission = .guarded(neural: false)
+        b.flowEdges = [Block.Edge("enter", rows: rows) { f in f.write("x", f.rows("input")) }]
+        b.groups = [Block.Group("L", form: "s", weights: [("w", "L.w", .bfloat16)])]
         b.cycle = ["L"]
         b.cuts = false
         b.passes = [Block.Pass("p", rows: 0..<rows, shareable: 0..<rows)]
-        b.forms = [Block.Form("s", steps: [.init("pre"), .init("heads", on: .gpu), .init("attention", on: .gpu, whole: ["k", "v"]), .init("out")]) { step, build in
-            let r = build.rows
-            switch step {
-            case "pre":
-                var m = Aicode.Module(arguments: [("x", Aicode.tensor([1, r, d], .f16))])
-                m.outputs = [("h", m.body.binary(.mul, m.argument("x"), m.body.scalar(0.5, .f16)))]
-                return m
-            case "heads":
-                var m = Aicode.Module(arguments: [("h", Aicode.tensor([r, d], .f16))])
-                let f = m.body, h = m.argument("h"), tokens = f.reshape(h, [1, r, heads, hd])
-                m.outputs = [("q", tokens), ("k", f.reshape(f.binary(.mul, h, f.scalar(0.25, .f16)), [1, r, heads, hd])), ("v", tokens)]
-                return m
-            case "attention":
-                var m = Aicode.Module(arguments: [("q", Aicode.tensor([1, r, heads, hd], .f16)), ("k", Aicode.tensor([1, rows, heads, hd], .f16)),
-                                                  ("v", Aicode.tensor([1, rows, heads, hd], .f16))])
-                let f = m.body
-                let o = f.attention([f.transpose(m.argument("q"), [0, 2, 1, 3]), f.transpose(m.argument("k"), [0, 2, 1, 3]), f.transpose(m.argument("v"), [0, 2, 1, 3])],
-                                    scale: 1 / Double(hd).squareRoot(), symbol: "sdpa_shared")
-                m.outputs = [("o", f.reshape(f.transpose(o, [0, 2, 1, 3]), [r, d]))]
-                return m
-            default:
-                var m = Aicode.Module(arguments: [("x", Aicode.tensor([1, r, d], .f16)), ("o", Aicode.tensor([1, r, d], .f16))])
-                m.outputs = [("y", m.body.binary(.add, m.argument("x"), m.argument("o")))]
-                return m
-            }
-        }]
+        let scale = 1 / Double(hd).squareRoot()
+        b.forms = [Block.Form("s", steps: [
+            .init("pre") { f in f.write("h", f.scaled(f.rows("x"), by: 0.5)) },
+            .init("heads", on: .gpu) { f in
+                let h = f.rows("h")
+                f.write("q", h); f.write("k", f.scaled(h, by: 0.25)); f.write("v", h)
+            },
+            .init("attention", on: .gpu, whole: ["k", "v"]) { f in
+                func headsFirst(_ name: String, _ n: Int) -> Aicode.Flow.Value { f.transpose(f.rows(name, shape: [1, n, heads, hd]), [0, 2, 1, 3]) }
+                let o = f.attention(headsFirst("q", f.rows), headsFirst("k", rows), headsFirst("v", rows), scale: scale, symbol: "sdpa_shared")
+                f.write("o", f.reshape(f.transpose(o, [0, 2, 1, 3]), [1, f.rows, d]))
+            },
+            .init("out") { f in f.write("y", f.add(f.rows("x"), f.rows("o"))) },
+        ])]
         return b
     }
 }

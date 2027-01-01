@@ -62,7 +62,7 @@ extension Runs {
             var unit = [Float](), factors = [Float]()
             for r in 0..<x.count / width {
                 let (u, f) = RowExponent.split(x[(r * width)..<((r + 1) * width)], .ranged16)
-                unit += u; factors.append(f)
+                unit += u; factors += [Float](repeating: f, count: 32)
             }
             (given[arg], given[factor]) = (unit, factors)
         }
@@ -74,16 +74,25 @@ extension Runs {
                 // of their codes `[p, out, in / p]`.
                 var e0 = Double.infinity
                 for p in products {
-                    guard case .weight(let shape, let element, _)? = context[p] else { preconditionFailure("\(name): no weight \(p)") }
+                    guard case .weight(let shape, let element)? = context[p] else { preconditionFailure("\(name): no weight \(p)") }
                     if element == .si8 {
-                        let s = inputs[p + "_scale"]!.map { Float16($0) }
-                        e0 = min(e0, s.withUnsafeBufferPointer { Weights.target16(scales: $0.baseAddress!, count: s.count, k: shape[0] * shape[2]) })
+                        let s = inputs[p + "_scale"]!.map { Float16($0) }, given = inputs[p]!.map { Int8($0) }
+                        // The ANE's copy is `[in, out]`: the target is read from the pieces, as the stage places them.
+                        let (n, piece) = (shape[1], shape[2])
+                        let q = !emission.neural ? given : given.indices.map { at in
+                            let (row, i) = at.quotientAndRemainder(dividingBy: piece), (part, o) = row.quotientAndRemainder(dividingBy: n)
+                            return given[(part * piece + i) * n + o]
+                        }
+                        let (sp, qp) = (UnsafeMutableBufferPointer<Float16>.allocate(capacity: s.count), UnsafeMutableBufferPointer<Int8>.allocate(capacity: q.count))
+                        defer { sp.deallocate(); qp.deallocate() }
+                        (_, _) = (sp.initialize(from: s), qp.initialize(from: q))
+                        e0 = min(e0, await Weights.target16(codes: qp.baseAddress!, shape, scales: sp.baseAddress!))
                         continue
                     }
                     let w = UnsafeMutableBufferPointer<Float16>.allocate(capacity: inputs[p]!.count)
                     defer { w.deallocate() }
                     _ = w.initialize(from: inputs[p]!.map { Float16($0) })
-                    e0 = min(e0, await Weights.target16(weights: w.baseAddress!, count: w.count, k: shape[0]))
+                    e0 = min(e0, await Weights.target16(weights: w.baseAddress!, inputs: shape[0], outputs: shape[1]))
                 }
                 store([Float(e0)], .f16, at: key)
             } else {
@@ -104,7 +113,7 @@ extension Runs {
         // True values: a per-row tensor's unit times its factor.
         for (out, a) in context {
             guard case .rows(let width, _, _, _, let factor?) = a, let u = read[out], let f = read[factor] else { continue }
-            read[out] = u.indices.map { u[$0] * f[$0 / width] }
+            read[out] = u.indices.map { u[$0] * f[$0 / width * 32] }
         }
         return read
     }
@@ -122,11 +131,11 @@ extension Runs {
             "y": .rows(width: n, element: el, count: rows, whole: false, factor: guarded ? "y_factor" : nil),
         ]
         if guarded {
-            c["x_factor"] = .rows(width: 1, element: .f16, count: rows, whole: false, factor: nil)
-            c["y_factor"] = .rows(width: 1, element: .f16, count: rows, whole: false, factor: nil)
+            c["x_factor"] = .rows(width: 32, element: .f16, count: rows, whole: false, factor: nil)
+            c["y_factor"] = .rows(width: 32, element: .f16, count: rows, whole: false, factor: nil)
         }
-        for w in weights { c[w] = .weight(shape: [n, n], element: el, transposed: false) }
-        for g in gains { c[g] = .weight(shape: [n], element: el, transposed: false) }
+        for w in weights { c[w] = .weight(shape: [n, n], element: el) }
+        for g in gains { c[g] = .weight(shape: [n], element: el) }
         for t in tensors { c[t] = .tensor(bytes: n * 2) }
         return c
     }
@@ -187,6 +196,23 @@ extension Runs {
                 let x = f.rows("x")
                 let p = f.product(f.modulate(f.layerNorm(x, eps: 1e-6), scale: f.tensor("scale", [1, 1, n]), shift: f.tensor("shift", [1, 1, n])), "w")
                 f.write("y", f.update(x, plus: p, gate: f.tensor("gate", [1, 1, n])))
+            }
+            let err = relative(got["y"]!, want)
+            #expect(err < bar, "\(e): relative error \(err)")
+        }
+    }
+
+    /// **Some rows of a stream past f16's range, normalized**: a head that reads a part of a group (`Flow.slice` along the
+    /// rows): each row's factor cut with it, no true value written in f16 (a massive channel at 300 000: an inf there).
+    @Test(.enabled(if: metalEnabled))
+    func rowsCutFromTheStreamKeepTheirFactors() async throws {
+        let bench = try await Bench()
+        let (rows, n, start) = (64, 256, 20)
+        let x = Self.massive(rows: rows, n: n, seed: 21).map { $0 * 100 }
+        let want = Self.rmsNorm(Array(x[(start * n)...]), n: n, eps: 1e-5)
+        for (e, bar) in [(Aicode.Flow.Emission.plain(.bf16), 2e-2), (.guarded(neural: false), 4e-3)] {
+            let got = try await flowRun(bench, e, rows: rows, context: Self.context(e, rows: rows, n: n, weights: [], tensors: []), inputs: ["x": x], name: "run-flow-cut-\(e.isGuarded)") { f in
+                f.write("y", f.rmsNorm(f.slice(f.rows("x"), axis: 1, start: start, size: rows - start), eps: 1e-5))
             }
             let err = relative(got["y"]!, want)
             #expect(err < bar, "\(e): relative error \(err)")
@@ -268,7 +294,7 @@ extension Runs {
         }
         for (e, bar) in [(Aicode.Flow.Emission.plain(.bf16), 2e-2), (.guarded(neural: false), 4e-3)] {
             var c = Self.context(e, rows: rows, n: n, weights: ["w"], tensors: [])
-            c["gain"] = .weight(shape: [hd], element: e.isGuarded ? .f16 : .bf16, transposed: false)
+            c["gain"] = .weight(shape: [hd], element: e.isGuarded ? .f16 : .bf16)
             c["cos"] = .rows(width: hd / 2, element: .f32, count: rows, whole: false, factor: nil)
             c["sin"] = .rows(width: hd / 2, element: .f32, count: rows, whole: false, factor: nil)
             c["q"] = .rows(width: n, element: e.isGuarded ? .f16 : .bf16, count: rows, whole: false, factor: nil)
@@ -283,7 +309,7 @@ extension Runs {
         }
     }
 
-    /// **A product on codes in the three emissions**: plain, the Compact's form C (bf16 rows, int8 × int8, no guard);
+    /// **A product on codes in the three emissions**: plain (bf16 rows, int8 × int8, no guard);
     /// guarded on the GPU (int8 × int8 under the products' target); guarded on the ANE (q64 on its copy of the codes
     /// `[1, in, out]`). LN of rows with a massive channel, rotated (ConvRot), times codes · scales. The bar, set before it
     /// ran: 10⁻² of the product of the rotated rows by the codes' true weights, every emission — the rows' quantization to
@@ -307,11 +333,11 @@ extension Runs {
             var c: [String: Aicode.Flow.Argument] = [
                 "x": .rows(width: k, element: el, count: rows, whole: false, factor: e.isGuarded ? "x_factor" : nil),
                 "y": .rows(width: n, element: el, count: rows, whole: false, factor: e.isGuarded ? "y_factor" : nil),
-                "w": .weight(shape: [count, n, piece], element: .si8, transposed: false),
+                "w": .weight(shape: [count, n, piece], element: .si8),
             ]
             if e.isGuarded {
-                c["x_factor"] = .rows(width: 1, element: .f16, count: rows, whole: false, factor: nil)
-                c["y_factor"] = .rows(width: 1, element: .f16, count: rows, whole: false, factor: nil)
+                c["x_factor"] = .rows(width: 32, element: .f16, count: rows, whole: false, factor: nil)
+                c["y_factor"] = .rows(width: 32, element: .f16, count: rows, whole: false, factor: nil)
             }
             let got = try await flowRun(bench, e, rows: rows, context: c, inputs: ["x": x, "w": e.neural ? copy : pieced, "w_scale": scales],
                                         name: "run-flow-codes-\(e.isGuarded)-\(e.neural)") { f in

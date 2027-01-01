@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif">
+  <title id="t">Calculer sur un autre Mac</title>
+  <desc id="d">Votre Mac garde la ligne, la sélection, les exports et le presse-papiers ; l’autre Mac a la file, le moteur, les modèles, leurs licences et la pellicule. Entre les deux, une liaison chiffrée par une clé par Mac appairé.</desc>
+  <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3A2A6B"/><stop offset="0.55" stop-color="#C0588F"/><stop offset="1" stop-color="#FBA451"/></linearGradient><marker id="a-3BDCC7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0,0L10,5L0,10z" fill="#3BDCC7"/></marker><marker id="a-FBA451" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0,0L10,5L0,10z" fill="#FBA451"/></marker></defs>
+  <rect width="900" height="520" rx="18" fill="#131424"/>
+  <text x="40" y="42" font-size="21" fill="#F4F2FA" font-weight="700">Vous ici, le rendu là-bas</text>
+  <rect x="40" y="70" width="300" height="190" rx="12" fill="#1B1C2F" stroke="#75C4FA" stroke-width="2"/>
+  <clipPath id="m1"><rect x="54" y="84" width="272" height="130" rx="8"/></clipPath><g clip-path="url(#m1)">
+  <rect x="54" y="84" width="272" height="130" fill="url(#sky)"/>
+  <circle cx="249.8" cy="149.0" r="22.1" fill="#FFE3A8"/>
+  <rect x="54" y="155.5" width="272" height="130" fill="#1E5E7E"/>
+  <path d="M 54,169.8Q122.0,162.0 190.0,169.8T326,167.2V175.0Q258.0,172.4 190.0,177.6T54,176.3Z" fill="#3BDCC7" opacity="0.55"/>
+  <path d="M 54,190.6Q162.8,177.6 326,193.2V214H54Z" fill="#E8B98A"/>
+  <g transform="translate(146.5 149.0) scale(1.3)"><ellipse cx="13" cy="12" rx="5" ry="27" fill="#FBA451" transform="rotate(10 13 12)"/><path d="M-5,18L-6,40M 4,18L6,40" stroke="#1B1C2F" stroke-width="5" stroke-linecap="round"/><path d="M-8,-8Q0,-14 8,-8L7,20L-7,20Z" fill="#1B1C2F"/><path d="M-7.5,-18Q-9,-4 -6,-1L-1,-9L7,-9Q8.5,-14 7.5,-19Z" fill="#4A2A2A"/><circle cx="0" cy="-17" r="7" fill="#F2C9A8"/><path d="M-7,-17A7,7 0 0 1 7,-18Q2,-22 -4,-20Z" fill="#4A2A2A"/></g>
+  </g>
+  <rect x="66" y="222" width="248" height="26" rx="13" fill="#2A283D" stroke="#75C4FA" stroke-width="1.5"/>
+  <text x="190" y="240" font-size="15" fill="#F4F2FA" text-anchor="middle">Sur : l’autre Mac</text>
+  <path d="M 20,264H360L346,280H34Z" fill="#2A283D" stroke="rgba(255,255,255,0.3)"/>
+  <text x="190" y="308" font-size="17" fill="#F4F2FA" font-weight="700" text-anchor="middle">Votre Mac</text>
+  <rect x="580" y="170" width="280" height="94" rx="20" fill="#1B1C2F" stroke="rgba(255,255,255,0.35)" stroke-width="2"/>
+  <circle cx="836" cy="240" r="4" fill="#3BDCC7"/>
+  <text x="604" y="204" font-size="15" fill="#C3C1D6">le moteur</text>
+  <rect x="604" y="216" width="206" height="14" rx="7" fill="#131424" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+  <rect x="604" y="216" width="138" height="14" rx="7" fill="#3BDCC7" stroke="none" stroke-width="1"/>
+  <text x="604" y="252" font-size="15" fill="#C3C1D6">sous sa propre limite</text>
+  <rect x="610" y="98" width="70" height="56" rx="8" fill="#2A283D" stroke="#FBA451" stroke-width="2"/>
+  <rect x="692" y="98" width="70" height="56" rx="8" fill="#2A283D" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+  <rect x="774" y="98" width="70" height="56" rx="8" fill="#2A283D" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+  <text x="720" y="88" font-size="15" fill="#C3C1D6" text-anchor="middle">sa file</text>
+  <text x="720" y="308" font-size="17" fill="#F4F2FA" font-weight="700" text-anchor="middle">Le Mac qui se prête</text>
+  <path d="M 350,150H572" fill="none" stroke="#FBA451" stroke-width="2" marker-end="url(#a-FBA451)"/>
+  <text x="461" y="140" font-size="15" fill="#FBA451" text-anchor="middle">prompt, images, fichiers</text>
+  <path d="M 572,226H350" fill="none" stroke="#3BDCC7" stroke-width="2" marker-end="url(#a-3BDCC7)"/>
+  <text x="461" y="217" font-size="15" fill="#3BDCC7" text-anchor="middle">aperçu, avancée, images</text>
+  <rect x="388" y="162" width="146" height="28" rx="14" fill="#2A283D" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+  <text x="461" y="181" font-size="15" fill="#F4F2FA" font-weight="600" text-anchor="middle">chiffré (TLS)</text>
+  <text x="461" y="250" font-size="15" fill="#C3C1D6" text-anchor="middle">même réseau</text>
+  <text x="190" y="334" font-size="15" fill="#C3C1D6" text-anchor="middle">la ligne, la sélection, vos exports,</text>
+  <text x="190" y="354" font-size="15" fill="#C3C1D6" text-anchor="middle">le presse-papiers, silicontrol</text>
+  <text x="720" y="334" font-size="15" fill="#C3C1D6" text-anchor="middle">modèles, licences, rédacteur,</text>
+  <text x="720" y="354" font-size="15" fill="#C3C1D6" text-anchor="middle">file, pellicule</text>
+  <rect x="40" y="376" width="820" height="118" rx="12" fill="#1B1C2F" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+  <circle cx="73" cy="404" r="13" fill="#75C4FA"/>
+  <text x="73" y="409.5" font-size="15" fill="#0F1021" font-weight="700" text-anchor="middle">1</text>
+  <text x="96" y="409.5" font-size="16" fill="#F4F2FA" font-weight="700">Prêter</text>
+  <text x="96" y="432" font-size="15" fill="#C3C1D6">Là-bas : Réglages › Mac ›</text>
+  <text x="96" y="452" font-size="15" fill="#C3C1D6">Prêter ce Mac, puis</text>
+  <text x="96" y="472" font-size="15" fill="#C3C1D6">Prêter à un Mac…</text>
+  <circle cx="345" cy="404" r="13" fill="#75C4FA"/>
+  <text x="345" y="409.5" font-size="15" fill="#0F1021" font-weight="700" text-anchor="middle">2</text>
+  <text x="368" y="409.5" font-size="16" fill="#F4F2FA" font-weight="700">Appairer une fois</text>
+  <text x="368" y="432" font-size="15" fill="#C3C1D6">Ici : Se servir d’un autre Mac…</text>
+  <text x="368" y="452" font-size="15" fill="#C3C1D6">Acceptez là-bas si les deux</text>
+  <text x="368" y="472" font-size="15" fill="#C3C1D6">affichent les mêmes chiffres</text>
+  <circle cx="617" cy="404" r="13" fill="#75C4FA"/>
+  <text x="617" y="409.5" font-size="15" fill="#0F1021" font-weight="700" text-anchor="middle">3</text>
+  <text x="640" y="409.5" font-size="16" fill="#F4F2FA" font-weight="700">Basculer</text>
+  <text x="640" y="432" font-size="15" fill="#C3C1D6">Rendu › Calculer sur.</text>
+  <text x="640" y="452" font-size="15" fill="#C3C1D6">Le même menu vous</text>
+  <text x="640" y="472" font-size="15" fill="#C3C1D6">ramène</text>
+</svg>

@@ -1,6 +1,7 @@
 import CoreAI
 import Foundation
 import SiliCore
+import Synchronization
 import Testing
 
 /// **A block's format is measured once, and only its format is prepared** (`Block.Format.Measurement`): a block of two
@@ -13,10 +14,10 @@ import Testing
 extension Runs {
     @Test(.enabled(if: metalEnabled))
     func aFormatIsMeasuredOnceAndItAloneIsPrepared() async throws {
-        let measured = FileManager.default.temporaryDirectory.appendingPathComponent("this-mac-format-\(UUID().uuidString).json")
+        let measured = FileManager.default.temporaryDirectory.appendingPathComponent("this-mac-format-\(UUID().uuidString).sqlite")
         let before = ThisMac.file
         ThisMac.file = measured
-        defer { ThisMac.file = before; try? FileManager.default.removeItem(at: measured) }
+        defer { ThisMac.file = before; removeDatabase(at: measured) }
 
         let (rows, d) = (1024, 256)
         let file = try SafeTensors(try weightsFile("format-block.safetensors", [("C", "u"), ("L0", "w"), ("L1", "w")].map {
@@ -51,11 +52,21 @@ extension Runs {
             return (pieces, pieces.contains { $0.unit == .neuralEngine })
         }
 
+        // Stopped once it began, by a call that came: nothing kept, the piece left to run again.
+        let began = Mutex(false), over = Mutex(false)
+        let observation = Stages.observe { if case .calling = $0 { began.withLock { $0 = true } } }
+        let stopped = await Preparation.run(front: [.format(m)], while: { !began.withLock { $0 } }, ended: { _, s, _ in over.withLock { $0 = s == nil } })
+        observation.cancel()
+        #expect(began.withLock { $0 } && over.withLock { $0 } == stopped.isEmpty)
+        #expect((ThisMac.current.ratio(key) == nil) == stopped.isEmpty, "a ratio kept by a measure stopped")
+        print("the format's measure asked to stop: \(stopped.isEmpty ? "stopped" : "ended first")")
+
         let first = try await prepared()
         let ratio = try #require(ThisMac.current.ratio(key), "a ratio kept under the block's key")
         print(String(format: "the ratio f16 / the file's format: %.3f, %@ prepared (%d pieces)", ratio,
                      Block.Format.chosen(ratio: ratio).description, first.pieces.count))
         #expect(ratio > 0)
+        #expect(try !Observations(at: measured).records(system: ThisMac.system).contains { ["reading", "reserve"].contains($0.kind) }, "what the timed part read is not the block's")
         #expect(first.ane == (Block.Format.chosen(ratio: ratio) == .f16), "the ANE's functions prepared in f16 alone")
 
         for kept in [7.0, 0.5] {

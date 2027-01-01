@@ -2,6 +2,105 @@
 
 # Siliconed — notes de version
 
+## 0.40 · Dossen
+
+Les colonnes ont disparu. La fenêtre, c'est désormais votre image, bord à bord, avec, posée sur son bas, une ligne qui dit comment elle a été faite. Cinq modèles de plus, des fichiers pris dans le format où ils arrivent, une seconde façon d'agrandir, des vidéos plus longues et, si vous le demandez, un assistant.
+
+Rhossili a fait son temps. Dossen est une plage de Santec, en Bretagne, où le sable découvre loin quand la mer est basse.
+
+### En venant de la 0.35
+
+- **Votre bibliothèque est lue telle quelle.** Deux fichiers de la 0.35 ne se lisent plus et sont proposés à la suppression : l'ancien DiT de MiniMax H3 et la LoRA DMD de MOSS-Image. Celle-ci est devenue une LoRA ordinaire, que l'app retélécharge (1,2 Go) si vous voulez retrouver vos 8 pas.
+- **MOSS-Image prend 50 pas** tant que vous n'ajoutez pas cette LoRA : environ dix fois plus long (207 s contre 22, en bf16 au M5 Pro).
+- **Une LoRA qu'une version précédente prenait peut être refusée**, quand elle ne peut pas s'appliquer en entier : la fenêtre Modèles la liste, avec la raison.
+- Le premier rendu de chaque modèle recompile et remesure.
+- **Encore en 0.30 ?** Sur certains Mac, elle quitte au lancement dès qu'une version plus récente existe : téléchargez celle-ci et mettez-la à sa place.
+
+### L'image au centre
+
+- **Une ligne pour demander un rendu.** Le prompt, **+** pour les images, puis les réglages en mots (modèle, LoRA, pas, taille, graine), ce que le rendu coûtera, le nombre d'images et **Générer**. Un clic sur un mot ouvre ce réglage seul ; **Tous les réglages…** (⌥⌘R) les étale dans un panneau à poser à côté de l'image ou sur un autre écran.
+- **La ligne tient la recette de ce que vous regardez.** Ouvrez une image : son prompt, son modèle, ses réglages et sa graine y sont. Changez quoi que ce soit et c'est une nouvelle image : la ligne le dit, et ⌘Z ou **Revenir à sa recette** y renonce.
+- **La pellicule, comme dans Photos.** Un zoom arrière depuis l'image montre toute la session, la plus ancienne d'abord, rendus en attente compris. Une **étoile** (la touche **.**) met des images de côté : montrez-les seules, et vider la pellicule les épargne. Deux à quatre images se comparent, avec ce qui change de l'une à l'autre écrit dessous. ([#24](https://github.com/gwenn-ha-dev/Siliconed/issues/24), merci à caleb-reyes-op)
+- **Les presets.** La ligne telle qu'elle est réglée, sous un nom : modèle, fichiers, LoRA, pas, guidage, solveur, taille, jamais le prompt, la graine ni une image. Un preset s'exporte en fichier et se redépose.
+- **Le bracketing va plus loin.** Après les graines, les mots du prompt, les LoRA et l'image de départ, le ± jaune fait varier le guidage et le fichier du DiT : la même image sort en int8 et en bf16, côte à côte.
+- **Informations** (⌘I) pose sur l'image ce qu'elle a coûté : une rangée par étage, avec son temps, sa mémoire, son fichier, et qui l'a calculé, le GPU, le Neural Engine ou les deux.
+
+### Cinq nouveaux modèles
+
+- **Ideogram 4.6**, pour le lettrage, les affiches et les mises en page, à partir d'un prompt ordinaire ou d'une légende JSON qui place chaque élément ; 12 pas. Son éditeur ne remet le modèle d'image qu'à un compte qui a accepté sa licence : vous téléchargez ce fichier-là vous-même et l'importez, l'app va chercher le reste. Licence Ideogram Non-Commercial (usage commercial sous 1 M$ de revenu annuel). ([#26](https://github.com/gwenn-ha-dev/Siliconed/issues/26), merci à switchpants)
+- **FLUX.2 klein 4B et 9B**, en 4 pas. Le 4B est sous Apache 2.0, le 9B sous la licence FLUX Non-Commercial.
+- **MOSS-Image Base** et **Kromoss** (le fine-tune qu'en a tiré lodestones), tous deux sous Apache 2.0, en 50 pas avec guidage.
+- Ideogram 4.6 et FLUX.2 klein rendent à partir d'un texte ou d'une image de départ ; leur édition n'est pas encore proposée.
+
+### Pas que du turbo
+
+- **MOSS-Image rend comme son éditeur** : 50 pas à un guidage de 3, deux évaluations par pas. En bonus, 8 pas sous la LoRA DMD de lodestones, que l'app propose maintenant de télécharger en un clic. MiniMax H3 fait de même : les 49 pas de son éditeur, ou 4 sous une LoRA turbo.
+- **Le guidage** est dans la ligne pour les modèles qui guident (les MOSS-Image et Kromoss), de 1 à 10. Il n'y a pas de champ de prompt négatif.
+- **Une LoRA distillée apporte ses pas** quand le nom de son fichier les dit, avec sa force et, sur un modèle qui guide, un guidage de 1. Les pas et les solveurs (Euler a, DPM++ 2M, UniPC, sur les modèles qui les prennent) ne sont plus des options bêta.
+
+### Vos fichiers, composant par composant
+
+- **Un encodeur de texte, un DiT et un VAE font trois fichiers, chacun dans son format**, lu dans son en-tête et jamais dans son nom. Choisissez-les un à un : tout mélange se rend. Nos deux piles, `float` et `int8`, sont celles que nous contrôlons contre la référence ; vos mélanges, à vous de les juger.
+- **Plus de formats lus** : GGUF (q5 et au-dessus calculé en bf16 ; surtout en q4 et moins, requantifié en int8 à la lecture, et le menu le dit), NVFP4, l'int4 et les 3 à 6 bits groupés de ComfyUI, les DiT qui gardent q, k et v à part. Les encodeurs de texte et les VAE s'importent aussi, plus seulement les DiT et les LoRA ; un encodeur publié sans sa partie vision emprunte celle de l'encodeur installé.
+- **Le fp8 se calcule en int8.** Un DiT ou un encodeur de texte en fp8 à une seule échelle par matrice est quantifié en int8 à la lecture, en mémoire, le fichier inchangé, comme le NVFP4 ; à côté de couches en flottants il se déplie en bf16. Un VAE en fp8 reste calculé en bf16.
+- **Les fine-tunes** s'importent aussi pour Ideogram 4.6, FLUX.2 klein et MiniMax H3.
+
+### Agrandir en redessinant
+
+- **Agrandir › Détaillé ×1, ×2, ×4** avec Kandinsky ImageSR 2.0 (MIT), un modèle à part, installé depuis la fenêtre Modèles. Il redessine le détail tuile par tuile, avec une **Créativité** de 0 à 8, attend dans la file et s'arrête comme un rendu. Il prend aussi vos propres photos. La ×4 rapide d'Apple reste. Une image de 1024 × 1024 en ×4 prend environ 1 min 12 sur un M5 Pro.
+
+### MiniMax H3 et H3-Image
+
+- **Des vidéos de 5, 10 ou 14 secondes**, avec leur son. Exportez-en une en HEVC, H.264 ou ProRes, quel que soit le format de son rendu, et son son seul en WAV ou en M4A. Le lecteur ne couvre plus l’image : un clic lance ou arrête la vidéo.
+- **Le DiT de l'éditeur** remplace la distillation en 8 pas de la 0.34 : 49 pas par défaut, et c'est long, ou 4 avec la LoRA turbo que l'app propose. C'est un nouveau fichier à télécharger (21 Go) ; l'ancien est proposé à la suppression.
+- **Fini la limite à trois images.** Une édition, avec MiniMax-H3-Image comme avec Qwen-Image-2.1, prend autant d'images que son encodeur de texte en lit ; au-delà, elle est refusée avant d'entrer dans la file, chiffres à l'appui. ([#29](https://github.com/gwenn-ha-dev/Siliconed/issues/29), merci à phrozen)
+- **Une consigne courte** donnée à H3-Image est maintenant développée par le rédacteur, les images sous les yeux.
+- Les deux licences excluent toujours des territoires : elles sont accordées hors de l'Union européenne, du Royaume-Uni, de la République de Corée et des États-Unis. Lisez-les avant d'installer.
+- Ni l'un ni l'autre n'est plus en bêta.
+
+### Le rédacteur, et un assistant si vous en voulez un
+
+- **Réécrire** est à côté du prompt, son texte apparaît à mesure qu'il s'écrit, et il voit désormais l'image de départ de la ligne. Environ 24 jetons par seconde sur un M5 Pro, une fois la demande lue.
+- **L'assistant**, en bêta et éteint tant que vous ne l'allumez pas dans les Réglages (il lui faut le rédacteur) : ⌘K, et dites ce que vous voulez avec vos mots. Il choisit le modèle, les LoRA et la taille parmi ce qui est installé, écrit le prompt et règle la ligne. Il part de l'image à l'écran (« la même de nuit »), agit sur les images (recadrer, agrandir, étoiler, enregistrer, annuler) et enchaîne plusieurs étapes après Retour ; pour le reste, il dit où le faire. Ses consignes sont à vous, jusqu'à en faire une simple conversation. Il tourne sur votre Mac, comme le reste.
+- **Réglages › Rédacteur** montre ce qu'on dit au rédacteur et à l'assistant, à changer ou à restaurer.
+
+### silicontrol
+
+- `ask`, `line`, `preset`, `star`, `information` et `compare` sont nouvelles, comme `lora note` (ce que fait une LoRA, dit à l'assistant), `gesture` (clics et touches, pour les scripts qui essaient la fenêtre), `ceilings` (le moins que chaque opération du dernier rendu peut prendre sur ce Mac) et `witness` (si le Mac a ralenti depuis) ; `add` prend `--guidance` et `--seconds`. `set` règle désormais toute la ligne (modèle, pas, taille, graine, LoRA, le fichier de chaque composant), et `enlarge --detailed` redessine depuis un terminal. `silicontrol help all` liste toutes les commandes.
+
+### Sous le capot
+
+- **Un modèle est désormais une donnée** : un manifeste et le pipeline de son éditeur tracé en graphe, d'où le moteur tire chaque calcul. Le code écrit à la main pour chaque modèle a disparu.
+- **Le VAE en 16 bits** se calcule en bf16 ou en f16, selon ce que ce Mac fait le plus vite.
+- **Temps** au Mac mini M5 Pro, 1024², 8 pas, le modèle chargé, 0.35 → 0.40 : en bf16, Z-Image 22,8 → 22,0 s, Anima 7,9 → 7,4, Krea 2 46,5 → 42,6, MOSS-Image sous sa LoRA 8 pas 23,4 → 21,6, Qwen-Image-2.1 29,3 → 29,0 ; en int8, 16,9 → 15,7 s, 7,4 → 7,1, 26,5 → 26,4, 19,4 → 15,5, 19,4 → 17,9. Le M1 Pro de 16 Go et les nouveaux venus : [Les chiffres](ENGINE.fr.md#les-chiffres).
+- **La fenêtre Machine** se lit d'un coup d'œil : une couleur par rôle, trois chiffres en tête. Le réglage Augmenter le contraste est suivi partout.
+
+### Rendre sur un autre Mac
+
+- **Ce que la fenêtre fait ici, elle le fait là-bas** : Réécrire et Décrire par le rédacteur de l'autre Mac, vos presets, rendre ensuite ou tout de suite, modifier un rendu qui attend, Agrandir › Détaillé, installer le rédacteur et l'agrandisseur. Restent à part l'assistant (et `silicontrol ask`), et ce que l'autre Mac est seul à faire de son disque (ouvrir, déplacer ou montrer sa bibliothèque, libérer les fichiers qu'elle ne lit plus, effacer ce que Core AI a compilé). Vos rendus ne passent jamais devant ceux d'un autre Mac.
+- **`silicontrol` suit** : `install`, `import`, `uninstall`, `trace`, `ceilings` et `witness` agissent sur le Mac que vous suivez. Un retrait attend toujours un clic là-bas.
+- Les deux Macs en 0.40.
+
+### Retiré
+
+- **Le rack, ses câbles, la colonne d'historique, l'Atelier de prompts et l'inspecteur de la chaîne.** La ligne, la pellicule et Informations prennent leur place ; `silicontrol rack` part avec eux, et ⌥⌘R ouvre désormais Tous les réglages.
+- **Les interrupteurs du Neural Engine et du Verre.** Le moteur décide seul de ce que prend le Neural Engine (`silicontrol set neural-engine off` l'interdit encore, pour un diagnostic, jusqu'à ce que l'app quitte).
+- **L'interrupteur Écrire les prompts courts** : ils sont toujours développés ; le couper passe désormais par `silicontrol set short-prompts off`.
+- **Standard et Compacte**, comme noms et comme versions entières : ce sont maintenant des fichiers, `float` et `int8`. Dans vos scripts, `--standard`, `--compact` et `--variant` deviennent `--float`, `--int8` et `--stack`, `variant` devient `stack` dans les réponses de `silicontrol`, et `set glass` disparaît.
+- La commande `siliconed` d'une construction depuis les sources : `silicheck` pour les contrôles, `silicontrol measure` pour les temps.
+
+### Corrigé
+
+- **Un long texte sans espace** ne gèle plus la fenêtre.
+- **Un calcul cassé est signalé**, pas enregistré comme une image : un texte encodé ou un décodeur qui sort des nombres non finis fait échouer le rendu.
+- **Une fonction compilée que Core AI refuse de charger** est effacée et recompilée, et le rendu repart, une fois.
+- **Un rendu attend** la fin de celui d'un autre programme au lieu d'échouer.
+- **Les imports** lisent chaque fichier en entier ou le refusent, deux fichiers de même nom sont tous deux gardés, et un fichier verrouillé dans le Finder s'importe.
+- **Vos fichiers sont mieux protégés** : déplacer la bibliothèque ne retire que ce qui a été copié, et désinstaller un modèle dont le dossier est un lien n'efface jamais ce qu'il y a derrière.
+- **Entre deux Macs**, redémarrer le Mac prêteur ne fait plus perdre les images que votre fenêtre tient.
+- **Annuler un retrait** remet chaque image à sa place, même si un rendu a fini entre-temps.
+- Un serveur de téléchargement occupé (429) est redemandé après le délai qu'il indique ; une image glissée dans le Finder compte comme enregistrée.
+
 ## 0.35.1 · Rhossili
 
 Deux corrections.

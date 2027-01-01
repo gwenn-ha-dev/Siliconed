@@ -1,0 +1,314 @@
+{
+  "schema": 1,
+  "family": "krea2",
+  "name": "Krea 2",
+  "models": [
+    {
+      "id": "krea2",
+      "name": "Krea 2 Turbo",
+      "blurb": "Aesthetic images, from photography to painting.",
+      "pipeline": "krea/Krea-2-Turbo",
+      "steps": 8,
+      "license": {
+        "text": "Krea 2 Community (commercial < $1M, mandatory content filter)",
+        "commercial": true,
+        "filter": true,
+        "pages": [["Comfy-Org/Krea-2", "LICENSE.pdf"], ["Comfy-Org/Krea-2", "README.md"]]
+      },
+      "civitai": 3064584,
+      "dit": [
+        {
+          "at": "krea2_turbo_bf16.safetensors",
+          "files": [
+            {
+              "repository": "Comfy-Org/Krea-2",
+              "path": "diffusion_models/krea2_turbo_bf16.safetensors",
+              "at": "krea2_turbo_bf16.safetensors",
+              "bytes": 26283332608,
+              "sha256": "78bbf8f4165eda19cea3cb06c78089221932a39e2eed8af9da741f942c47ffb3"
+            }
+          ]
+        },
+        {
+          "at": "krea2_turbo_int8_convrot.safetensors",
+          "files": [
+            {
+              "repository": "Comfy-Org/Krea-2",
+              "path": "diffusion_models/krea2_turbo_int8_convrot.safetensors",
+              "at": "krea2_turbo_int8_convrot.safetensors",
+              "bytes": 13492686496,
+              "sha256": "8e4eeda70dd5037ab1ba2bef6b417f9f901e26093117cf397f741fc1fdaaf3f1"
+            }
+          ]
+        }
+      ],
+      "stacks": {"float": "krea2_turbo_bf16.safetensors", "int8": "krea2_turbo_int8_convrot.safetensors"}
+    }
+  ],
+  "presentation": {
+    "symbol": "camera.aperture",
+    "details": {
+      "int8": "8-bit weights published by Comfy-Org: the image model and the text encoder (int8 convrot). VAE and tokenizer are Qwen’s.",
+      "float": "The image model and the text encoder in the publisher’s precision (bf16), downloaded from Comfy-Org’s copy; the VAE and the tokenizer from Qwen’s. Each is the publisher’s file, value for value."
+    },
+    "licenseNotes": [
+      "Commercial use is allowed only while your annual revenue, your companies’ included, is under $1 million.",
+      "The license asks whoever deploys the model to filter the content it makes (§ 4.2). Siliconed applies no filter: by installing the model and accepting its license, you take on that responsibility."
+    ],
+    "sources": {
+      "float": "Siliconed ships no weights. The publisher’s repository asks for a Hugging Face account, so its files are downloaded from copies proven identical: the image model and the text encoder from Comfy-Org, the VAE and the tokenizer from Qwen. The publisher’s license applies, and each model card says whose files they are."
+    },
+    "licenseName": "Krea 2 Community (commercial under $1M, mandatory content filter)"
+  },
+  "writer": {
+    "assistant": {"for": "the most beautiful images: cinematic scenes, epic or historical scenes, art photography, painting; slow"},
+    "words": 250,
+    "rewrite": "Natural language, one paragraph of four to eight full sentences, each one saying something new. Group each subject with its attributes and its action. Do not invent clothing, colours, objects or materials the text does not support. Keep the medium the text asks for (\"photo of\", \"painting of\"); a text that names none and tells of a real scene is a photograph. Then the composition, the framing, the lighting and the style. A text that is already detailed is lightly polished, its phrasing and its direction kept.",
+    "describe": "Write in natural language, one detailed paragraph, no bullets: each subject with its attributes, then the composition, framing, lighting and style, naming the medium (photo, painting, render). Under 350 words."
+  },
+  "agreement": {
+    "notice": "Krea 2 is licensed under the Krea 2 Community License Agreement. For more information, visit https://krea.ai/krea-2-licensing.",
+    "sha256": "b82a2805162bde714a4eb27b9063c4fc3345d08a30be055134a6160e5430ba74"
+  },
+  "text": {
+    "name": "Qwen3-VL-4B",
+    "unreadTower": true,
+    "tokenizers": [{"name": "qwen", "at": "composants/krea2/tokenizer"}],
+    "graphs": [
+      {"graph": "qwen3vl_text.taps", "file": "text", "inputs": {"input_ids": "qwen"}},
+      {"graph": "krea2.fusion", "file": "denoiser", "inputs": {"taps": "qwen3vl_text.taps"}, "output": "y"}
+    ]
+  },
+  "vae": {
+    "decoder": "qwenimage.vae_decode",
+    "encoder": "qwenimage.vae_encode",
+    "name": "qwen-image-vae",
+    "space": {
+      "name": "VAE Qwen-Image",
+      "channels": 16,
+      "factor": 8,
+      "preview": {
+        "weights": [
+          -0.039004, 0.023708, 0.328656,
+          -0.023992, -0.030591, -0.025290,
+          0.216827, 0.160770, 0.109125,
+          0.131991, 0.213204, 0.060481,
+          -0.040015, -0.059801, -0.087307,
+          0.079022, -0.046904, -0.050131,
+          -0.190713, -0.311770, -0.270786,
+          -0.089385, 0.015674, 0.044169,
+          -0.280212, -0.244080, -0.283342,
+          -0.130107, 0.065055, 0.139009,
+          -0.076211, 0.092954, 0.053454,
+          0.038746, 0.077790, 0.087452,
+          -0.083879, 0.081037, 0.157425,
+          -0.009589, -0.044433, -0.026813,
+          0.326472, 0.193572, 0.291136,
+          0.106329, 0.063365, 0.123700
+        ],
+        "bias": [-0.260957, -0.276968, -0.454771]
+      }
+    }
+  },
+  "dit": {
+    "graph": "krea2.dit",
+    "name": "Krea 2's DiT",
+    "codes": "blocks.0.attn.wq.weight",
+    "paliers": {"caption": {"steps": [512]}},
+    "beside": ["krea2.fusion"]
+  },
+  "repositories": {
+    "Comfy-Org/Krea-2": "588feaf955b08b9ac4723eeb751752ab045dba71",
+    "Qwen/Qwen-Image": "75e0b4be04f60ec59a75f475837eced720f823b6",
+    "Qwen/Qwen-Image-2.1-Turbo": "d65dbc9a7e8f6b5479e33dee6030eaab2a906509"
+  },
+  "components": {
+    "text": [
+      {
+        "at": "qwen3vl_4b_bf16.safetensors",
+        "files": [
+          {
+            "repository": "Comfy-Org/Krea-2",
+            "path": "text_encoders/qwen3vl_4b_bf16.safetensors",
+            "at": "qwen3vl_4b_bf16.safetensors",
+            "bytes": 8875719384,
+            "sha256": "36f3ff447ef59201722e8f9ce6020c9819fdcfba6aa2608c4e09b1c0ce114e34"
+          }
+        ]
+      },
+      {
+        "at": "qwen3vl_4b_int8_convrot.safetensors",
+        "files": [
+          {
+            "repository": "Comfy-Org/Krea-2",
+            "path": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+            "at": "qwen3vl_4b_int8_convrot.safetensors",
+            "bytes": 4858559240,
+            "sha256": "32de113cbf8282b02cbff0794b637b9d6676da09314a1db5a30bcea9bf4ee01c"
+          }
+        ]
+      }
+    ],
+    "vae": [
+      {
+        "at": "composants/krea2/vae.safetensors",
+        "files": [
+          {
+            "repository": "Qwen/Qwen-Image",
+            "path": "vae/diffusion_pytorch_model.safetensors",
+            "at": "composants/krea2/vae.safetensors",
+            "bytes": 253806966,
+            "sha256": "0c8bc8b758c649abef9ea407b95408389a3b2f610d0d10fcb054fe171d0a8344"
+          }
+        ]
+      }
+    ]
+  },
+  "common": [
+    {
+      "repository": "Qwen/Qwen-Image-2.1-Turbo",
+      "path": "processor/tokenizer.json",
+      "at": "composants/krea2/tokenizer/tokenizer.json",
+      "bytes": 11422650,
+      "sha256": "be75606093db2094d7cd20f3c2f385c212750648bd6ea4fb2bf507a6a4c55506"
+    }
+  ],
+  "stacks": {
+    "float": {"text": "qwen3vl_4b_bf16.safetensors", "vae": "composants/krea2/vae.safetensors"},
+    "int8": {"text": "qwen3vl_4b_int8_convrot.safetensors", "vae": "composants/krea2/vae.safetensors"}
+  },
+  "interface": {
+    "subtleVariation": 0.05,
+    "everySolver": true
+  },
+  "bases": [
+    {"source": "Comfy-Org/Krea-2@588feaf9 krea2_raw_bf16", "bytes": 26283332608, "sha256": "f99bb0ff8e362b77342bc4994e0c50906fe7ef7074864b181b7d48d2fa6d03d7"},
+    {
+      "source": "Comfy-Org/Krea-2@588feaf9 krea2_raw_int8_convrot",
+      "bytes": 13492686496,
+      "sha256": "5585a4a38c4bcfb6fde2d480a4aa6edf7f665721ebde56d30662c35a45f5fa5c"
+    }
+  ],
+  "checks": {
+    "text": {
+      "oracle": "tools/oracle/krea2.py text; text-bf16; with --stack int8, text and text-w8a8 with --stack int8; the fusion's, dit and bf16 (w8a8 --stack int8) --size 1024",
+      "reference": "krea2/goldens-krea2-text",
+      "half": {"file": "krea2/witness-bf16-krea2-text.safetensors", "oracle": "tools/oracle/krea2.py text-bf16"},
+      "stacks": {
+        "int8": {
+          "reference": "krea2/goldens-krea2-text-compact",
+          "half": {"file": "krea2/witness-w8a8-krea2-text-compact.safetensors", "oracle": "tools/oracle/krea2.py text-w8a8 --stack int8", "int8": true}
+        }
+      },
+      "prompt": {"file": "krea2/goldens-krea2-text", "key": "prompt"},
+      "tokens": {"qwen": "ids"},
+      "masks": {"ids": "mask"},
+      "graphs": [
+        {"inputs": {"input_ids": "ids"}, "output": "hidden_valid"},
+        {
+          "inputs": {"taps": "hidden_valid"},
+          "output": "txt_in_out",
+          "outputs": {"fused": "text_fused"},
+          "stacks": {
+            "float": {
+              "reference": "krea2/goldens-krea2-dit-1024",
+              "half": {"file": "krea2/witness-bf16-krea2-dit-1024.safetensors", "oracle": "tools/oracle/krea2.py bf16 --size 1024"},
+              "inputs": "krea2/goldens-krea2-text"
+            },
+            "int8": {
+              "reference": "krea2/goldens-krea2-dit-compact-1024",
+              "half": {
+                "file": "krea2/witness-w8a8-krea2-dit-compact-1024.safetensors",
+                "oracle": "tools/oracle/krea2.py w8a8 --size 1024 --stack int8",
+                "int8": true
+              },
+              "inputs": "krea2/goldens-krea2-text"
+            }
+          }
+        }
+      ]
+    },
+    "dit": {
+      "sizes": ["1024", "832x1216"],
+      "oracle": "tools/oracle/krea2.py dit --size {size}; witness --size {size}; witness-step --size {size} --step 0; bf16 --size {size}; with --stack int8, dit, w8a8, witness and witness-step --step 0 with --stack int8 --size {size}",
+      "stacks": {
+        "float": {
+          "reference": "krea2/goldens-krea2-dit-{size}",
+          "half": {"file": "krea2/witness-bf16-krea2-dit-{size}.safetensors", "oracle": "tools/oracle/krea2.py bf16 --size {size}"},
+          "witness": ["krea2/witness-krea2-f64-{size}.safetensors", "krea2/witness-krea2-f64-{size}-step0.safetensors"]
+        },
+        "int8": {
+          "reference": "krea2/goldens-krea2-dit-compact-{size}",
+          "half": {
+            "file": "krea2/witness-w8a8-krea2-dit-compact-{size}.safetensors",
+            "oracle": "tools/oracle/krea2.py w8a8 --size {size} --stack int8",
+            "int8": true
+          },
+          "witness": ["krea2/witness-krea2-f64-compact-{size}.safetensors", "krea2/witness-krea2-f64-compact-{size}-step0.safetensors"]
+        }
+      },
+      "inputs": {"latent": "latent_in", "text": "txt_in_out", "time": "timestep"},
+      "output": "model_out",
+      "textFirst": true,
+      "boundaries": [
+        ["temb_mod", "transformer_blocks.in0"],
+        ["img_in_out", "transformer_blocks.in1"],
+        ["block0_out", "transformer_blocks.0"],
+        ["block1_out", "transformer_blocks.1"],
+        ["block13_out", "transformer_blocks.13"],
+        ["block27_out", "transformer_blocks.27"]
+      ],
+      "lora": {"sizes": ["1024"], "change": {"text_fused": 0.01}}
+    },
+    "vae": {
+      "sizes": ["1024", "832x1216"],
+      "oracle": "tools/oracle/krea2.py vae --size {size}; vae-witness --size {size}; vae-bf16 --size {size}",
+      "reference": "krea2/goldens-krea2-vae-{size}",
+      "latent": "latent_final",
+      "image": "image",
+      "witness": "krea2/witness-krea2-vae-f64-{size}.safetensors",
+      "half": {"file": "krea2/witness-bf16-krea2-vae-{size}.safetensors", "oracle": "tools/oracle/krea2.py vae-bf16 --size {size}"}
+    },
+    "img2img": {
+      "sizes": ["1024"],
+      "oracle": "tools/oracle/krea2.py text; img2img --size {size}; img2img-bf16 --size {size}",
+      "reference": "krea2/goldens-krea2-img2img-{size}",
+      "half": {"file": "krea2/witness-bf16-krea2-img2img-{size}.safetensors", "oracle": "tools/oracle/krea2.py img2img-bf16 --size {size}"},
+      "prompt": {"file": "krea2/goldens-krea2-text", "key": "prompt"}
+    },
+    "render": {
+      "sizes": ["1024"],
+      "stacks": ["float", "int8"],
+      "steps": 8,
+      "oracle": "tools/oracle/krea2.py trajectory --size {size}; vae --size {size}; render-bf16 --size {size}",
+      "picture": {"file": "krea2/goldens-krea2-vae-{size}.safetensors", "tensor": "image"},
+      "bf16": {"file": "krea2/witness-bf16-krea2-render-{size}.safetensors", "tensor": "image", "oracle": "tools/oracle/krea2.py render-bf16 --size {size}"},
+      "prompt": {"file": "krea2/goldens-krea2-text", "key": "prompt"},
+      "seed": {"file": "krea2/goldens-krea2-trajectory-{size}", "key": "seed"}
+    },
+    "trajectory": {
+      "sizes": ["1024"],
+      "stack": "float",
+      "oracle": "tools/oracle/krea2.py trajectory --size {size}; trajectory-bf16 --size {size}; witness-step --size {size} --step N for a step at its threshold",
+      "reference": "krea2/goldens-krea2-trajectory-{size}",
+      "velocity": "velocity_{step}",
+      "prompt": {"file": "krea2/goldens-krea2-text", "key": "prompt"},
+      "seed": {"file": "krea2/goldens-krea2-trajectory-{size}", "key": "seed"},
+      "text": {"file": "krea2/goldens-krea2-text.safetensors", "tensor": "hidden_valid"},
+      "half": {"file": "krea2/witness-bf16-krea2-trajectory-{size}.safetensors", "oracle": "tools/oracle/krea2.py trajectory-bf16 --size {size}"},
+      "witness": {"file": "krea2/witness-krea2-f64-{size}-step{step}.safetensors", "tensor": "model_out"}
+    }
+  },
+  "why": {
+    "presentation": "A DiT of 12.8 B. Krea's repository is gated (a Hugging Face account, its form): every byte comes from ungated copies, each proven equal to Krea's files. § 4.2 asks whoever deploys the model for content filtering; the app filters nothing (no prompt is censored): said once, plainly, where the license is accepted.",
+    "writer": "Krea 2's expansion prompt and prompting guide, rules 1 to 7 and 9 (fidelity, subjects with their attributes, quoted text, no over-specifying, one paragraph, light polish of a detailed prompt, the requested medium): https://github.com/krea-ai/krea-2/blob/main/docs/expansion.txt · https://github.com/krea-ai/krea-2/blob/main/docs/prompting.md. Its rule 8 (« Respect the Human Form ») dresses people whatever the request says: not followed. The guide's twenty example prompts are all descriptions of what is in the picture — none says « no » or « without ». The length stays a ceiling: a range (60 to 150 words) and « cohesive » turned the rich rewrites into shorter mood prose under one golden light, and a short text's development is asked without a setting or a light to impose. The rule against absences comes second: placed last, the greedy writer let « no … » clauses back into « cat » and the library. Krea 2 has no captioner: the description follows the guide's long, detailed natural language. Five to eight full sentences: without a count, « a cat » ran as one comma-chained sentence to the 768-token limit (26/12). The rule against absences and English are now every family's (`PromptWriterInstructions`).",
+    "agreement": "§ 3.1 asks whoever makes the model available for a copy of the Agreement and its attribution notice (c), word for word: shown before the first byte of its installation and before its first render (`LicenseTerms`). The text (`krea2.license.md`, the Agreement v.1 of June 22, 2026) is that of `LICENSE.pdf`, the LFS object whose SHA-256 is `sha256` (the same in Krea's gated repository and in Comfy-Org's), extracted page by page and joined back into its paragraphs: the PDF's line breaks and hyphenation artefacts removed, not a word changed.",
+    "vae": "Qwen-Image's VAE, one frame of a causal video VAE; its pipeline runs it in bf16, its stages of bands in f16 under the guard. Its preview's projection, the latent before `×std + mean` to RGB, fitted by least squares on the (latent, decoded image) pairs of the golden tensors, the image averaged over 8×8 blocks (`PreviewProjection`): 24.5 to 27.0 dB on a pair held out, against 23.8 to 26.5 for ComfyUI's `Wan21` coefficients on the same pairs, not copied.",
+    "dit": "The caption at 512, the most rows the app gives (the prompt truncated there, as the pipeline truncates it), what the graph's domain covers. The text fusion's weights lie in the DiT's file: a file and a LoRA are recognized by both graphs.",
+    "text": "Twelve taps of Qwen3-VL-4B (`text_encoder_select_layers` of `model_index.json`, traced into its graph), the template's 34 first states dropped (`get_text_hidden_states`); the reference pads in the middle and masks, the render runs the real tokens alone, the positions `cumsum(mask) − 1` the plain ones. Then the DiT's own fusion (`text_fusion` and `txt_in`), once a prompt where the reference runs it at every step (it reads no latent and no time); it lies in the DiT's file and a LoRA reaches it. Its references are the DiT's, from the text's taps: the text check judges it there, at 1024.",
+    "checks": "The DiT judged from the reference's fused text (`txt_in_out`), its block outputs the caption's rows first as the reference concatenates them. No reference under a LoRA: the int8 stack's change against the float one's, the fused text within 1e-2 of its change (its change computed on the same bf16 weights in both files, the engine's low rank, within its bf16 rounding), the rest within the floor two rounded runs leave.",
+    "stacks": "As published, read where they lie: Comfy-Org's bf16 and int8 `convrot` files, the DiT's (`diffusion_models`) and Qwen3-VL-4B's (`text_encoders`).",
+    "subtleVariation": "Its 8 steps open on σ 1 · 0.957 · 0.905 and decide who is in the picture: at 0.1 a variation gave another woman (15.3 dB from the original), at 0.05 the same one, her smile changed (25.9 dB) — one pair of seeds, 512².",
+    "bases": "Sizes and digests read on the Hub: the undistilled models of this architecture."
+  }
+}

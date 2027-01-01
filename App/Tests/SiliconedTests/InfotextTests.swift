@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **The `parameters` chunk Civitai reads** (`Infotext`), and the LoRA's sha256 it credits by.
 final class InfotextTests: XCTestCase {
@@ -40,10 +40,24 @@ final class InfotextTests: XCTestCase {
         // Krea 2: the page Civitai joins Comfy-Org's bf16 file to.
         XCTAssertTrue(render(model: "krea2", name: "Krea 2 Turbo").parameters(version: nil).contains(
             #"Civitai resources: [{"type":"checkpoint","modelVersionId":3064584}]"#))
-        // MOSS-Image: CivitaiOfficial's SFT, which holds the Compact's two files, and the DMD LoRA its 8 steps
-        // run under.
+        // MOSS-Image: CivitaiOfficial's SFT, which holds the two int8 files.
         XCTAssertTrue(render(model: "moss-image", name: "MOSS-Image").parameters(version: nil).contains(
-            #"Civitai resources: [{"type":"checkpoint","modelVersionId":3409867},{"type":"lora","weight":1,"modelVersionId":3411385}], "#))
+            #"Civitai resources: [{"type":"checkpoint","modelVersionId":3409867}], "#))
+    }
+
+    /// **Each component's file and its format**, in A1111's text and in the app's own keys, read back by « Reuse ».
+    func testTheFilesItWasReadFrom() throws {
+        var r = render()
+        r.weights = [WeightsFile(component: .dit, place: "z_image_turbo_bf16.safetensors", format: .bf16),
+                     WeightsFile(component: .text, place: "composants/z-image/text_encoder/model.safetensors.index.json", format: .int8),
+                     WeightsFile(component: .vae, place: "importes/z-image/vae/my, vae.safetensors", format: .fp32)]
+        XCTAssertTrue(r.parameters(version: nil).contains(
+            #"Model: Z-Image Turbo, DiT: z_image_turbo_bf16.safetensors (bf16), Text encoder: text_encoder (int8), VAE: "my, vae.safetensors (fp32)", "#))
+        XCTAssertEqual(r.metadata["text_encoder"], "text_encoder:int8")
+        let recipe = try XCTUnwrap(Engine.Render.Recipe(metadata: r.metadata))
+        XCTAssertEqual(recipe.weights, [.dit: .init(name: "z_image_turbo_bf16.safetensors", format: .bf16),
+                                        .text: .init(name: "text_encoder", format: .int8), .vae: .init(name: "my, vae.safetensors", format: .fp32)])
+        XCTAssertEqual(recipe.unreadable, [])
     }
 
     /// The weight goes in a prompt tag, the hash in `Lora hashes`, both under one sanitized name;

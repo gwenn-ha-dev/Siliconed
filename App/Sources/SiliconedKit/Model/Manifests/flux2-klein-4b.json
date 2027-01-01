@@ -1,0 +1,756 @@
+{
+  "schema": 1,
+  "family": "flux2-klein-4b",
+  "name": "FLUX.2 klein 4B",
+  "models": [
+    {
+      "id": "flux2-klein-4b",
+      "name": "FLUX.2 klein 4B",
+      "blurb": "Small and quick: photographs and illustrations.",
+      "pipeline": "black-forest-labs/FLUX.2-klein-4B",
+      "steps": 4,
+      "civitai": 2612557,
+      "license": {
+        "text": "Apache 2.0",
+        "commercial": true,
+        "filter": false,
+        "pages": [
+          [
+            "black-forest-labs/FLUX.2-klein-4B",
+            "LICENSE.md"
+          ]
+        ]
+      },
+      "dit": [
+        {
+          "at": "flux-2-klein-4b.safetensors",
+          "files": [
+            {
+              "repository": "black-forest-labs/FLUX.2-klein-4B",
+              "path": "flux-2-klein-4b.safetensors",
+              "at": "flux-2-klein-4b.safetensors",
+              "bytes": 7751105712,
+              "sha256": "ec3d4e733a771f61c052fb4856c48b336c55eaf2c65487c2a1faeb9bbda7a343"
+            }
+          ]
+        },
+        {
+          "at": "flux-2-klein-4b-int8-convrot.safetensors",
+          "files": [
+            {
+              "repository": "Botoni/Flux-2-Klein-INT8-ConvRot-Collection",
+              "path": "transformers/flux-2-klein-4b-int8-convrot.safetensors",
+              "at": "flux-2-klein-4b-int8-convrot.safetensors",
+              "bytes": 4074445184,
+              "sha256": "ac629fa69e0700ae689bce6b694ac0fc90ba5c24de15bd6c47195ad0c16fe90e"
+            }
+          ]
+        }
+      ],
+      "stacks": {
+        "float": "flux-2-klein-4b.safetensors",
+        "int8": "flux-2-klein-4b-int8-convrot.safetensors"
+      }
+    }
+  ],
+  "presentation": {
+    "symbol": "hare",
+    "details": {
+      "int8": "8-bit weights published by third parties: the image model from Botoni (int8 convrot), the text encoder from Disty0 (SDNQ int8). Tokenizer and VAE are the publisher’s.",
+      "float": "The image model and the text encoder in the publisher’s precision (bf16). VAE and tokenizer are the publisher’s."
+    }
+  },
+  "writer": {
+    "assistant": {"for": "quick drafts, the fastest"},
+    "words": 200,
+    "rewrite": "One paragraph of descriptive prose: the subject first, then its concrete specifics: form, scale, textures, materials, the lighting (its quality, direction and colour), shadows, spatial relationships, the surroundings. A sign, a label or a screen the text names has its words between straight double quotes. No quality tags, no style change the user did not ask for. A structured text stays structured, better filled.",
+    "describe": "Write in English, as descriptive prose: the subject first, then forms, textures, materials, lighting, spatial relationships and surroundings. Any visible wording is quoted word for word between straight double quotes. Include only what is visible."
+  },
+  "text": {
+    "name": "Qwen3-4B",
+    "tokenizers": [
+      {
+        "name": "qwen",
+        "at": "composants/z-image/tokenizer"
+      }
+    ],
+    "graphs": [
+      {
+        "graph": "qwen3.three",
+        "file": "text",
+        "inputs": {
+          "input_ids": "qwen"
+        },
+        "length": "length"
+      }
+    ]
+  },
+  "vae": {
+    "decoder": "ideogram46.vae_decode",
+    "encoder": "ideogram46.vae_encode",
+    "name": "flux2-vae",
+    "space": {
+      "name": "VAE FLUX.2",
+      "channels": 128,
+      "factor": 16,
+      "preview": {
+        "weights": [
+          0.012039,
+          0.013185,
+          0.014823,
+          0.017394,
+          0.014037,
+          0.016079,
+          0.008738,
+          0.000431,
+          0.008769,
+          0.007372,
+          0.004446,
+          0.003329,
+          -0.003358,
+          -0.007712,
+          0.008917,
+          0.002088,
+          0.004858,
+          0.02983,
+          0.000982,
+          -0.009559,
+          0.012879,
+          -0.004556,
+          0.001899,
+          0.027746,
+          -0.009673,
+          -0.01246,
+          -0.001937,
+          -0.003314,
+          -0.006019,
+          0.005192,
+          0.005934,
+          0.013373,
+          0.022729,
+          -0.005121,
+          -0.003057,
+          0.004082,
+          0.013265,
+          0.074445,
+          0.147122,
+          0.061592,
+          0.098769,
+          0.151296,
+          0.053368,
+          0.101887,
+          0.14752,
+          0.083995,
+          0.115801,
+          0.155697,
+          -0.010617,
+          -0.019319,
+          -0.002424,
+          -0.008136,
+          -0.021525,
+          -0.008612,
+          0.012295,
+          0.00816,
+          0.010783,
+          0.002107,
+          -0.007256,
+          -0.009787,
+          -0.001099,
+          -0.011038,
+          -0.015787,
+          0.003807,
+          0.000489,
+          0.00538,
+          0.002687,
+          0.000291,
+          -0.009021,
+          -0.010447,
+          -0.010141,
+          -0.008765,
+          -0.003017,
+          0.027537,
+          -0.013812,
+          -0.013704,
+          0.021581,
+          -0.006332,
+          -0.001161,
+          0.023492,
+          -0.009308,
+          -0.007006,
+          0.022712,
+          -0.006493,
+          0.003288,
+          0.009078,
+          0.015733,
+          0.015861,
+          0.020151,
+          0.02768,
+          -0.005094,
+          0.006583,
+          0.009811,
+          0.008753,
+          0.014363,
+          0.01358,
+          -0.118662,
+          -0.091427,
+          -0.056186,
+          -0.109705,
+          -0.075971,
+          -0.021419,
+          -0.105436,
+          -0.074151,
+          -0.019008,
+          -0.073283,
+          -0.02016,
+          0.046945,
+          0.011946,
+          0.008353,
+          0.023407,
+          0.002681,
+          -0.006674,
+          0.002445,
+          -0.002718,
+          -0.010409,
+          -0.002675,
+          0.009655,
+          0.005607,
+          0.007477,
+          -0.003563,
+          0.00663,
+          0.010357,
+          0.000715,
+          0.003442,
+          0.024233,
+          -0.003479,
+          0.006899,
+          0.012019,
+          -0.001652,
+          0.002501,
+          0.006398,
+          -0.003802,
+          -0.009745,
+          -0.027312,
+          0.000522,
+          -0.005941,
+          -0.022291,
+          -0.000761,
+          0.003582,
+          -0.014108,
+          0.004263,
+          0.002201,
+          -0.018266,
+          0.006126,
+          0.016088,
+          0.003986,
+          -0.002876,
+          0.00729,
+          0.014442,
+          0.006014,
+          0.006183,
+          0.000606,
+          0.000223,
+          0.006611,
+          0.01341,
+          -0.000177,
+          -0.008404,
+          -0.016749,
+          -0.010178,
+          -0.004104,
+          -0.003785,
+          -0.010873,
+          -0.00927,
+          -0.002606,
+          0.001511,
+          -0.001036,
+          -0.003428,
+          -0.020672,
+          -0.017721,
+          -0.025952,
+          -0.0085,
+          -0.014159,
+          -0.002957,
+          0.005189,
+          -0.003396,
+          -0.007665,
+          -0.001559,
+          -0.008642,
+          -0.01489,
+          -0.040115,
+          0.002848,
+          0.010488,
+          -0.026464,
+          0.015025,
+          0.019404,
+          -0.035352,
+          -0.000215,
+          0.009546,
+          -0.037458,
+          0.005339,
+          0.014309,
+          -0.007867,
+          -0.009234,
+          -0.010695,
+          0.007777,
+          0.000666,
+          -0.007164,
+          0.007884,
+          -0.001978,
+          -0.001229,
+          0.018298,
+          0.030277,
+          0.036353,
+          -0.006289,
+          -0.014828,
+          -0.003231,
+          0.005493,
+          -0.001595,
+          -0.0041,
+          0.000796,
+          0.002294,
+          0.000727,
+          0.003865,
+          0.003418,
+          0.006972,
+          0.002037,
+          0.004675,
+          0.018571,
+          -0.000297,
+          -0.002888,
+          -0.002523,
+          0.006159,
+          0.007264,
+          -0.00353,
+          0.000568,
+          0.016492,
+          0.006758,
+          0.038578,
+          -0.020335,
+          -0.010923,
+          0.028503,
+          -0.025675,
+          -0.004049,
+          0.047943,
+          -0.01102,
+          0.012667,
+          0.040783,
+          -0.013333,
+          0.008124,
+          0.006236,
+          0.006929,
+          0.001601,
+          -0.00672,
+          -0.002693,
+          -0.005612,
+          -0.008758,
+          -0.006993,
+          0.001386,
+          -0.0017,
+          0.003717,
+          0.001454,
+          0.005342,
+          0.00435,
+          0.01138,
+          -0.001932,
+          -0.004241,
+          0.00463,
+          -0.000228,
+          -0.002034,
+          -0.005768,
+          -0.005293,
+          -0.007131,
+          -0.007435,
+          -0.003095,
+          0.004966,
+          -0.01025,
+          -0.003951,
+          0.003458,
+          -0.00534,
+          -0.002791,
+          0.004469,
+          0.000329,
+          -0.011602,
+          0.000453,
+          -0.004343,
+          0.00723,
+          0.005053,
+          -0.002592,
+          0.016581,
+          0.007996,
+          0.019318,
+          -0.003924,
+          -0.009849,
+          -0.004786,
+          -0.008543,
+          -0.012639,
+          -0.002837,
+          -0.015494,
+          -0.000199,
+          -0.002232,
+          -0.002286,
+          -0.004745,
+          -0.016252,
+          -0.021645,
+          -0.00086,
+          -0.004665,
+          0.009269,
+          -0.004007,
+          -0.020298,
+          -0.003549,
+          0.009504,
+          0.010507,
+          -0.005931,
+          0.006491,
+          0.009099,
+          0.011633,
+          0.029467,
+          0.031771,
+          0.002734,
+          0.013202,
+          0.018982,
+          0.003741,
+          -0.004809,
+          0.001664,
+          0.00481,
+          -0.012003,
+          -0.005377,
+          0.006731,
+          -0.005821,
+          0.009706,
+          0.007721,
+          -0.00842,
+          -0.004096,
+          0.009793,
+          0.011186,
+          0.018376,
+          0.013965,
+          0.016478,
+          0.035518,
+          0.018572,
+          0.010814,
+          0.022926,
+          0.010717,
+          0.023656,
+          0.031846,
+          -0.007693,
+          -0.002568,
+          0.000978,
+          -0.021172,
+          -0.007422,
+          -0.006695,
+          -0.010291,
+          -0.007543,
+          -0.013182,
+          -0.010662,
+          -0.009879,
+          -0.016291,
+          -0.006437,
+          -0.001836,
+          0.001977,
+          -0.01699,
+          -0.00437,
+          -0.000899,
+          -0.02469,
+          -0.004641,
+          0.002021,
+          -0.019858,
+          -0.014403,
+          -0.006667,
+          -0.001123,
+          0.001152,
+          -0.005337,
+          0.002064,
+          0.006639,
+          -0.007181,
+          0.00801,
+          0.009261,
+          -0.000765,
+          0.007769,
+          0.000299,
+          -0.000651,
+          0.013287,
+          0.004057,
+          -0.001464,
+          -0.005048,
+          -0.011306,
+          -0.014555,
+          0.006663,
+          0.005667,
+          -0.007448,
+          0.010945,
+          0.005011,
+          -0.004665
+        ],
+        "bias": [
+          -0.066671,
+          -0.087091,
+          -0.170948
+        ]
+      }
+    }
+  },
+  "dit": {
+    "graph": "flux2.dit",
+    "name": "FLUX.2 klein 4B's DiT",
+    "codes": "double_blocks.0.img_attn.qkv.weight",
+    "rows": 64,
+    "paliers": {
+      "caption": {
+        "steps": [
+          512
+        ]
+      }
+    }
+  },
+  "repositories": {
+    "black-forest-labs/FLUX.2-klein-4B": "e7b7dc27f91deacad38e78976d1f2b499d76a294",
+    "Botoni/Flux-2-Klein-INT8-ConvRot-Collection": "08ca7d0bafb6c72a6e68e808932fb5d660a01827",
+    "Tongyi-MAI/Z-Image-Turbo": "f332072aa78be7aecdf3ee76d5c247082da564a6",
+    "Disty0/Z-Image-Turbo-SDNQ-int8": "43d0947f91c14b93da75704be27565ee30694f21"
+  },
+  "components": {
+    "text": [
+      {
+        "at": "composants/z-image/text_encoder/model.safetensors.index.json",
+        "files": [
+          {
+            "repository": "Tongyi-MAI/Z-Image-Turbo",
+            "path": "text_encoder/model.safetensors.index.json",
+            "at": "composants/z-image/text_encoder/model.safetensors.index.json",
+            "bytes": 32819,
+            "git": "95c0a0059df040d75dc6c396b174382cf61d2f91"
+          },
+          {
+            "repository": "Tongyi-MAI/Z-Image-Turbo",
+            "path": "text_encoder/model-00001-of-00003.safetensors",
+            "at": "composants/z-image/text_encoder/model-00001-of-00003.safetensors",
+            "bytes": 3957900840,
+            "sha256": "328a91d3122359d5547f9d79521205bc0a46e1f79a792dfe650e99fc2d651223"
+          },
+          {
+            "repository": "Tongyi-MAI/Z-Image-Turbo",
+            "path": "text_encoder/model-00002-of-00003.safetensors",
+            "at": "composants/z-image/text_encoder/model-00002-of-00003.safetensors",
+            "bytes": 3987450520,
+            "sha256": "6cd087b316306a68c562436b5492edbcf6e16c6dba3a1308279caa5a58e21ca5"
+          },
+          {
+            "repository": "Tongyi-MAI/Z-Image-Turbo",
+            "path": "text_encoder/model-00003-of-00003.safetensors",
+            "at": "composants/z-image/text_encoder/model-00003-of-00003.safetensors",
+            "bytes": 99630640,
+            "sha256": "7ca841ee75b9c61267c0c6148fd8d096d3d21b6d3e161256a9b878154f91fc52"
+          }
+        ]
+      },
+      {
+        "at": "composants/z-image/text_encoder-sdnq-int8/model.safetensors",
+        "files": [
+          {
+            "repository": "Disty0/Z-Image-Turbo-SDNQ-int8",
+            "path": "text_encoder/model.safetensors",
+            "at": "composants/z-image/text_encoder-sdnq-int8/model.safetensors",
+            "bytes": 4413905040,
+            "sha256": "21a5e09e4d05ddb2900dc5c51db5e2bc7bc8b3fa08ba10b372798fba3c594677"
+          }
+        ]
+      }
+    ],
+    "vae": [
+      {
+        "at": "composants/ideogram-4.6/vae.safetensors",
+        "files": [
+          {
+            "repository": "black-forest-labs/FLUX.2-klein-4B",
+            "path": "vae/diffusion_pytorch_model.safetensors",
+            "at": "composants/ideogram-4.6/vae.safetensors",
+            "bytes": 168120878,
+            "sha256": "ca70d2202afe6415bdbcb8793ba8cd99fd159cfe6192381504d6c4d3036e0f04"
+          }
+        ]
+      }
+    ]
+  },
+  "common": [
+    {
+      "repository": "Tongyi-MAI/Z-Image-Turbo",
+      "path": "tokenizer/tokenizer.json",
+      "at": "composants/z-image/tokenizer/tokenizer.json",
+      "bytes": 11422654,
+      "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+    }
+  ],
+  "stacks": {
+    "float": {
+      "text": "composants/z-image/text_encoder/model.safetensors.index.json",
+      "vae": "composants/ideogram-4.6/vae.safetensors"
+    },
+    "int8": {
+      "text": "composants/z-image/text_encoder-sdnq-int8/model.safetensors",
+      "vae": "composants/ideogram-4.6/vae.safetensors"
+    }
+  },
+  "interface": {},
+  "bases": [],
+  "checks": {
+    "text": {
+      "oracle": "tools/oracle/flux2-klein.py text; text-bf16; with --stack int8, the same with --stack int8",
+      "reference": "flux2-klein-4b/goldens-text",
+      "half": {
+        "file": "flux2-klein-4b/witness-bf16-text.safetensors",
+        "oracle": "tools/oracle/flux2-klein.py text-bf16"
+      },
+      "stacks": {
+        "int8": {
+          "reference": "flux2-klein-4b/goldens-text-compact",
+          "half": {
+            "file": "flux2-klein-4b/witness-bf16-text-compact.safetensors",
+            "oracle": "tools/oracle/flux2-klein.py text-bf16 --stack int8"
+          }
+        }
+      },
+      "prompt": {
+        "file": "flux2-klein-4b/goldens-text",
+        "key": "prompt"
+      },
+      "tokens": {
+        "qwen": "ids"
+      },
+      "graphs": [
+        {
+          "inputs": {
+            "input_ids": "ids",
+            "length": "length"
+          },
+          "output": "states"
+        }
+      ]
+    },
+    "dit": {
+      "sizes": [
+        "1024"
+      ],
+      "oracle": "tools/oracle/flux2-klein.py dit; dit-bf16; with --stack int8, dit and dit-w8a8",
+      "stacks": {
+        "float": {
+          "reference": "flux2-klein-4b/goldens-dit-{size}",
+          "half": {
+            "file": "flux2-klein-4b/witness-bf16-dit-{size}.safetensors",
+            "oracle": "tools/oracle/flux2-klein.py dit-bf16"
+          }
+        },
+        "int8": {
+          "reference": "flux2-klein-4b/goldens-dit-compact-{size}",
+          "half": {
+            "file": "flux2-klein-4b/witness-w8a8-dit-compact-{size}.safetensors",
+            "oracle": "tools/oracle/flux2-klein.py dit-w8a8",
+            "int8": true
+          }
+        }
+      },
+      "inputs": {
+        "latent": "latent_in",
+        "text": "text_in",
+        "time": "timestep"
+      },
+      "told": true,
+      "output": "model_out",
+      "boundaries": [
+        [
+          "single0_out",
+          "single_transformer_blocks.0"
+        ],
+        [
+          "single1_out",
+          "single_transformer_blocks.1"
+        ],
+        [
+          "single10_out",
+          "single_transformer_blocks.10"
+        ],
+        [
+          "single19_out",
+          "single_transformer_blocks.19"
+        ]
+      ],
+      "textFirst": true
+    },
+    "vae": {
+      "sizes": [
+        "1024"
+      ],
+      "oracle": "tools/oracle/flux2-klein.py vae; vae-witness; vae-bf16",
+      "reference": "flux2-klein-4b/goldens-vae-{size}",
+      "latent": "latent",
+      "image": "image",
+      "witness": "flux2-klein-4b/witness-vae-f64-{size}.safetensors",
+      "half": {
+        "file": "flux2-klein-4b/witness-bf16-vae-{size}.safetensors",
+        "oracle": "tools/oracle/flux2-klein.py vae-bf16"
+      }
+    },
+    "trajectory": {
+      "sizes": [
+        "1024"
+      ],
+      "stack": "float",
+      "oracle": "tools/oracle/flux2-klein.py trajectory; trajectory-bf16",
+      "reference": "flux2-klein-4b/goldens-trajectory-{size}",
+      "velocity": "velocity_{step}",
+      "tokens": true,
+      "told": "timesteps",
+      "prompt": {
+        "file": "flux2-klein-4b/goldens-trajectory-{size}",
+        "key": "prompt"
+      },
+      "seed": {
+        "file": "flux2-klein-4b/goldens-trajectory-{size}",
+        "key": "seed"
+      },
+      "text": {
+        "file": "flux2-klein-4b/goldens-text.safetensors",
+        "tensor": "states"
+      },
+      "half": {
+        "file": "flux2-klein-4b/witness-bf16-trajectory-{size}.safetensors",
+        "oracle": "tools/oracle/flux2-klein.py trajectory-bf16"
+      }
+    },
+    "render": {
+      "sizes": [
+        "1024"
+      ],
+      "stacks": [
+        "float",
+        "int8"
+      ],
+      "steps": 4,
+      "oracle": "tools/oracle/flux2-klein.py trajectory; vae-final; render-bf16",
+      "picture": {
+        "file": "flux2-klein-4b/goldens-vae-final-{size}.safetensors",
+        "tensor": "image"
+      },
+      "bf16": {
+        "file": "flux2-klein-4b/witness-bf16-render-{size}.safetensors",
+        "tensor": "image",
+        "oracle": "tools/oracle/flux2-klein.py render-bf16"
+      },
+      "prompt": {
+        "file": "flux2-klein-4b/goldens-trajectory-{size}",
+        "key": "prompt"
+      },
+      "seed": {
+        "file": "flux2-klein-4b/goldens-trajectory-{size}",
+        "key": "seed"
+      }
+    }
+  },
+  "why": {
+    "models": "The distilled model alone: four steps, one pass a step, its guidance ignored by its own pipeline. The publisher's DiT as it publishes it; the int8 one is Botoni's, codes turned by ConvRot under ComfyUI's prefix, its norms' scales named `.weight` (the graph's `also`).",
+    "text": "Qwen3-4B's states 9, 18 and 27 side by side over the chat template, the thinking block closed, padded to 512 rows: the DiT reads the padding's rows too, computed as the pipeline does, each seeing the prompt's tokens alone (`length`). The encoder is the very one Z-Image reads: tensor for tensor the same up to layer 34, and only the first 27 are read; installed once for both.",
+    "vae": "FLUX.2's `AutoencoderKLFlux2`, the publisher's bf16 file, the one Ideogram reads too. Its latent's normalization is the pipeline's, traced: the batch-norm's running statistics of its file, in bf16. The DiT's space is MOSS-Image's, its preview's projection too.",
+    "dit": "The caption is always 512 rows, as the pipeline pads it; the rows by 64.",
+    "writer": "Black Forest Labs' own prompt upsampling for FLUX.2 (`SYSTEM_MESSAGE_UPSAMPLING_T2I`): keep the subject and the intent, keep a structured input structured, add concrete visual specifics (form, scale, textures, materials, lighting, shadows, spatial relationships, context), all text in quotation marks: https://github.com/black-forest-labs/flux2/blob/main/src/flux2/system_messages.py",
+    "interface": "Its edits (reference pictures) are not drawn yet.",
+    "checks": "Judged against the publisher's own pipeline (tools/oracle/flux2-klein.py)."
+  }
+}

@@ -8,7 +8,7 @@ import Testing
 /// fact a test, true on the M1 Pro and the M5 Pro. If one turns, the design it holds up is to be read again, not the test.
 extension Runs {
     /// An input whose buffer does not start on a page is copied by Core AI's GPU at every call: what a call adds to the
-    /// footprint grows by the tensor's size (measured 17/11: 41.4 MiB more a pass for two tensors of 41.25 placed on
+    /// footprint grows by the tensor's size (measured: 41.4 MiB more a pass for two tensors of 41.25 placed on
     /// 8 KiB). Hence `Arena.take`: every tensor on a page. The bar: the off-page call's share at least half the weight's
     /// size above the on-page call's.
     @Test(.enabled(if: metalEnabled))
@@ -29,7 +29,7 @@ extension Runs {
         arena.write(rng.uniform(rows * k), at: x)
 
         var m = Aicode.Module(arguments: [("x", Aicode.tensor([rows, k], .f16)), ("w", Aicode.tensor([k, n], .f16))])
-        m.outputs = [("y", m.body.product(m.argument("x"), m.argument("w")))]
+        m.outputs = [("y", m.body.matmul(m.argument("x"), m.argument("w"), result: Aicode.tensor([rows, n], .f16)))]
         let f = try await Functions.load(try Functions.asset(m, "run-product-\(rows)-\(k)-\(n)"))
         func call(_ w: MTLBuffer, _ y: Int) async throws {
             try await Run.call(f, bench.stream, inputs: ["x": View(buffer: arena.buffer(x), type: .float16, shape: [rows, k]), "w": View(buffer: w, type: .float16, shape: [k, n])],
@@ -42,8 +42,8 @@ extension Runs {
     }
 
     /// The file's codes `[out, in]` given to a function that reads `[in, out]` as a transposed view (strides `[1, in]`)
-    /// are copied at every call, and the copy is held while the function's calls read the view (measured 17/11 on the
-    /// M1 Pro, 1024 × 3840 × 10240: 277 ms a call against 24.5, +37 MiB of share; 18/11 on the M5 Pro, 512 rows: 145 ms
+    /// are copied at every call, and the copy is held while the function's calls read the view (measured on the
+    /// M1 Pro, 1024 × 3840 × 10240: 277 ms a call against 24.5, +37 MiB of share; on the M5 Pro, 512 rows: 145 ms
     /// against 2.4, +37.5 MiB of the device's, given back by the next call on the codes themselves). Hence the codes
     /// written once into the arena in the layout the GPU's function reads (`Recipe.codes`), and the ANE's copy made once
     /// a group (`Block`'s). The bar: the view's
@@ -65,9 +65,9 @@ extension Runs {
     }
 
     /// **A function holds the buffers of its last call**, inputs and outputs, until it is called again or let go —
-    /// another function's calls do not release them (measured 18/11 on the M5 Pro, a heap of 16 MiB beside its tensors:
+    /// another function's calls do not release them (measured on the M5 Pro, a heap of 16 MiB beside its tensors:
     /// held 2 s after its arena was let go while the function lived, whatever function was called next; gone at once
-    /// with the function, or when no tensor of the last call was in it; 18/11 on the M1 Pro, three stages of a model in
+    /// with the function, or when no tensor of the last call was in it; on the M1 Pro, three stages of a model in
     /// a row: a 1 MiB output kept a 6 GiB heap past its stage). Hence `Arena.take(apart:)` for what a stage's last call
     /// writes. The bar: a heap held 2 s after its arena while its function lives and others are called; gone within 3 s
     /// once its function is called on buffers apart, or let go.
@@ -112,7 +112,7 @@ extension Runs {
     }
 
     /// The GPU reads a surface of the arena (an `MTLBuffer` over its bytes) as it reads the heap: the same values to the
-    /// bit (measured 17/11: 68.7 ms against 69.0). Hence the ANE's operands as surfaces the GPU reads too.
+    /// bit (measured: 68.7 ms against 69.0). Hence the ANE's operands as surfaces the GPU reads too.
     @Test(.enabled(if: metalEnabled))
     func theGPUReadsASurfaceAsItReadsTheHeap() async throws {
         let bench = try await Bench()

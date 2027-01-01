@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 570" width="900" height="570" role="img" aria-labelledby="t d">
+<title id="t">Decoding by bands</title>
+<desc id="d">The latent goes through a chain of layers to the picture. Each layer computes its plane in bands of rows, and reads a few rows beyond the edge of each band, so no seam appears. Two calls are in flight: the CPU prepares the next one while the GPU computes the current one.</desc>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14183A"/><stop offset="1" stop-color="#2B1438"/></linearGradient>
+<linearGradient id="rule" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF5E7A"/><stop offset=".5" stop-color="#FFB38A"/><stop offset="1" stop-color="#6FF0E0"/></linearGradient>
+<marker id="a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1 9 5 0 9z" fill="#F3F1F8"/></marker>
+</defs>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;fill:#F3F1F8}
+.h{font-size:23px;font-weight:700} .b{font-weight:600} .m{fill:#BDB8D3} .k{fill:#14121F;font-weight:600}
+</style>
+<rect width="900" height="570" rx="18" fill="url(#bg)"/>
+<rect x=".5" y=".5" width="899" height="569" rx="17.5" fill="none" stroke="#fff" stroke-opacity=".14"/>
+<rect x="32" y="26" width="44" height="4" rx="2" fill="url(#rule)"/>
+<text x="32" y="58" class="h">Decoding by bands</text>
+<text x="32" y="83" class="m">The decoder is a chain of layers. Each one is a function called band after band down the picture.</text>
+<rect x="32" y="191" width="78" height="76" rx="3" fill="#75C4FA" fill-opacity="1"/>
+<text x="71" y="292" class="m" text-anchor="middle">latent</text>
+<rect x="170" y="161" width="136" height="32" rx="3" fill="#A79CF9" fill-opacity="0.38"/>
+<rect x="170" y="195" width="136" height="32" rx="3" fill="#A79CF9" fill-opacity="0.38"/>
+<rect x="170" y="229" width="136" height="32" rx="3" fill="#A79CF9" fill-opacity="0.38"/>
+<rect x="170" y="263" width="136" height="32" rx="3" fill="#A79CF9" fill-opacity="0.38"/>
+<text x="238" y="320" class="m" text-anchor="middle">layer 1</text>
+<rect x="366" y="141" width="176" height="42" rx="3" fill="#A79CF9" fill-opacity="0.38"/>
+<rect x="366" y="185" width="176" height="42" rx="3" fill="#A79CF9" fill-opacity="0.38"/>
+<rect x="366" y="229" width="176" height="42" rx="3" fill="#A79CF9" fill-opacity="1"/>
+<rect x="366" y="273" width="176" height="42" rx="3" fill="#A79CF9" fill-opacity="0.13"/>
+<text x="454" y="340" class="m" text-anchor="middle">layer n</text>
+<rect x="606" y="121" width="216" height="52" rx="3" fill="#FBA451" fill-opacity="1"/>
+<rect x="606" y="175" width="216" height="52" rx="3" fill="#FBA451" fill-opacity="1"/>
+<rect x="606" y="229" width="216" height="52" rx="3" fill="#FBA451" fill-opacity="1"/>
+<rect x="606" y="283" width="216" height="52" rx="3" fill="#FBA451" fill-opacity="1"/>
+<text x="714" y="360" class="m" text-anchor="middle">picture</text>
+<path d="M 116 228H162" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<path d="M 312 228H358" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<path d="M 548 228H598" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<text x="335" y="216" class="b" text-anchor="middle">…</text>
+<rect x="366" y="220" width="176" height="60" rx="4" fill="none" stroke="#FBA451" stroke-width="2" stroke-dasharray="5 4"/>
+<text x="32" y="392" class="b">Under the dashes</text>
+<text x="170" y="392" class="m">the rows a band reads: its own and a few beyond its edges, so that no seam shows</text>
+<text x="32" y="420" class="b">A taller picture</text>
+<text x="170" y="420" class="m">more calls of the same functions, the bands stay the same size</text>
+<text x="32" y="448" class="b">Attention</text>
+<text x="170" y="448" class="m">a layer that reads every row is computed whole</text>
+<text x="32" y="495" class="b">CPU</text>
+<text x="32" y="537" class="b">GPU</text>
+<rect x="170" y="476" width="64" height="28" rx="6" fill="#FB92D5"/>
+<text x="202" y="495" class="k" text-anchor="middle" style="font-size:14px">write 1</text>
+<rect x="240" y="518" width="134" height="28" rx="6" fill="#A79CF9"/>
+<text x="307" y="537" class="k" text-anchor="middle" style="font-size:14px">band 1</text>
+<rect x="308" y="476" width="64" height="28" rx="6" fill="#FB92D5"/>
+<text x="340" y="495" class="k" text-anchor="middle" style="font-size:14px">write 2</text>
+<rect x="378" y="518" width="134" height="28" rx="6" fill="#A79CF9"/>
+<text x="445" y="537" class="k" text-anchor="middle" style="font-size:14px">band 2</text>
+<rect x="446" y="476" width="64" height="28" rx="6" fill="#FB92D5"/>
+<text x="478" y="495" class="k" text-anchor="middle" style="font-size:14px">write 3</text>
+<rect x="516" y="518" width="134" height="28" rx="6" fill="#A79CF9"/>
+<text x="583" y="537" class="k" text-anchor="middle" style="font-size:14px">band 3</text>
+<rect x="584" y="476" width="64" height="28" rx="6" fill="#FB92D5"/>
+<text x="616" y="495" class="k" text-anchor="middle" style="font-size:14px">write 4</text>
+<rect x="654" y="518" width="134" height="28" rx="6" fill="#A79CF9"/>
+<text x="721" y="537" class="k" text-anchor="middle" style="font-size:14px">band 4</text>
+<rect x="722" y="476" width="64" height="28" rx="6" fill="#FB92D5"/>
+<text x="754" y="495" class="k" text-anchor="middle" style="font-size:14px">write 5</text>
+<rect x="792" y="518" width="76" height="28" rx="6" fill="#A79CF9"/>
+<text x="830" y="537" class="k" text-anchor="middle" style="font-size:14px">band 5</text>
+</svg>

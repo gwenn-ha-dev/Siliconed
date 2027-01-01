@@ -46,6 +46,29 @@ extension Runs {
         let err = relative(got, delta)
         #expect(err < (element == .float16 ? 3e-3 : 2e-3), "\(element): the change's relative error \(err)")
     }
+
+    /// **x, y and the factors in bf16**, as a GPU in the file's format has them: the path computed in bf16 too. y zero, so
+    /// that the change alone is read; the bar, written before it ran: 1e-2, some of bf16's roundings (2⁻⁹ each).
+    @Test(.enabled(if: metalEnabled))
+    func aLowRankPathOnBf16RowsIsTheCPUs() async throws {
+        let (rows, inn, out, R) = (64, 256, 192, 32)
+        var rng = Seeded(state: 13)
+        let x = rng.uniform(rows * inn, -4...4), down = rng.uniform(inn * R, -0.1...0.1), up = rng.uniform(R * out, -0.5...0.5)
+        let got = try await flowRun(try await Bench(), .plain(.bf16), rows: rows,
+                                    context: ["x": .tensor(bytes: rows * inn * 2), "d": .tensor(bytes: inn * R * 2),
+                                              "u": .tensor(bytes: R * out * 2), "y": .tensor(bytes: rows * out * 2)],
+                                    inputs: ["x": x, "d": down, "u": up], name: "run-low-rank-bf16-rows") { f in
+            let change = f.block.lowRankChange(f.tensor("x", [rows, inn]).unit, down: f.tensor("d", [inn, R]).unit, up: f.tensor("u", [R, out]).unit)
+            #expect(Aicode.shape(f.block.types[change]).element == .bf16)
+            f.write("y", Aicode.Flow.Value(change))
+        }
+        func held(_ v: [Float]) -> [Double] { v.map { Double(BFloat16Bits.widened(BFloat16Bits.rounded($0))) } }
+        let d = held(down), u = held(up)
+        let want = product(held(x).map(Float.init), rows: rows, k: inn, n: out) { i, o in (0..<R).reduce(0.0) { $0 + d[i * R + $1] * u[$1 * out + o] } }
+        let err = relative(got["y"]!, want)
+        #expect(err < 1e-2, "the change's relative error \(err)")
+    }
+
     /// **The same path in bands** (`LowRank.Layout`, three bands of a fused product's columns, a rank of 12 on each, up
     /// `[R, out / 3]`): each band's change on its own columns alone, against the CPU over the factors as written. The bar is
     /// the dense path's.

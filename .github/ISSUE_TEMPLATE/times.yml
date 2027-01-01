@@ -15,7 +15,7 @@ body:
            /Applications/Siliconed.app/Contents/Helpers/silicontrol measure --renders 1
            ```
 
-           Z-Image at 1024×1024, seed 42, four renders: one that loads the weights, a witness, the timed one, a witness again (they show whether the Mac drifted), with the memory peak. On an 8 GB Mac it takes a quarter of an hour; leave the Mac alone meanwhile. If Z-Image is not installed, add `--model` and the model you have (`… silicontrol models` lists them).
+           Z-Image at 1024×1024, seed 42, four renders: one that loads the weights, a witness, the timed one, a witness again (they show whether the Mac drifted), with the memory peak. Leave the Mac alone meanwhile. If Z-Image is not installed, add `--model` and the model you have (`… silicontrol models` lists them): on an 8 GB Mac, `--model anima` is the one to start with, and nobody knows yet how long it takes.
   - type: input
     id: mac
     attributes:
@@ -28,7 +28,7 @@ body:
     id: output
     attributes:
       label: What the command printed
-      description: All of it, as it is. It already names the version of the app, macOS, the chip and its memory, the model and its version, the Neural Engine switch and the memory limit (B).
+      description: All of it, as it is. It already names the version of the app, macOS, the chip and its memory, the model and its stack, the Neural Engine switch and the memory limit (B).
       render: text
     validations:
       required: true

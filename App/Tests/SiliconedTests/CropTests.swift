@@ -1,5 +1,5 @@
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **The crop frame** (`Crop`): which rectangles exist on an image — the floor, the proportions, the
 /// edges. Pure: no image is decoded.

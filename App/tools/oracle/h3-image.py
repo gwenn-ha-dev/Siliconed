@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""MiniMax-H3-Image's goldens: what `siliconed check h3-image <stage>` judges the engine against.
+"""MiniMax-H3-Image's goldens: what `silicheck h3-image <stage>` judges the engine against.
 
 The recipe is the publisher's: 6 distilled steps, one PDD head per step, no guidance, 2048 x 2048 at the least.
 
     h3-image.py tokenizer                      the identifiers of seven prompts, one past 4096 tokens  -> goldens-h3-image-tokenizer
-    h3-image.py text --variant compact         Qwen3-VL-32B to layer 50 on the reference prompt, float32, on the Compact's
+    h3-image.py text --stack int8              Qwen3-VL-32B to layer 50 on the reference prompt, float32, on the int8 stack's
                                                published int8 encoder dequantized by comfy_kitchen (`quantized.py`): layers
                                                0, 24 and 49 (hidden_states[50])          -> goldens-h3-image-text-compact
-    h3-image.py text-w8a8 --variant compact    the same in bfloat16, every int8 layer computed by ComfyUI's default int8
-                                               product (the Compact's bar)               -> witness-w8a8-h3-image-text-compact
-    h3-image.py text|text-w8a8 --variant compact --long   the same on the long prompt (844 tokens): a palier of its own,
+    h3-image.py text-w8a8 --stack int8         the same in bfloat16, every int8 layer computed by ComfyUI's default int8
+                                               product (the int8 stack's bar)            -> witness-w8a8-h3-image-text-compact
+    h3-image.py text|text-w8a8 --stack int8 --long   the same on the long prompt (844 tokens): a palier of its own,
                                                hundreds of keys                          -> …-text-long-compact
     h3-image.py refiner [--long]               `context_embedder` and the token refiner (diffusers 0.43) on the text
-                                               golden's hidden_states[50], float32, on the Compact's own weights (bf16 in
+                                               golden's hidden_states[50], float32, on the int8 stack's own weights (bf16 in
                                                its file): the projection, block 0, the refined text
                                                                                          -> goldens-h3-image-refiner[-long]
     h3-image.py refiner-bf16 [--long]          the same in bfloat16                      -> witness-bf16-h3-image-refiner[-long]
@@ -20,7 +20,7 @@ The recipe is the publisher's: 6 distilled steps, one PDD head per step, no guid
                                                the pruned file's curve form (`adaln_t_table`), computed by ComfyUI's own
                                                code (the only reference that reads that form) -> goldens-h3-image-tables
     h3-image.py dit [--size 2048|1792x2368]   one evaluation at step 0 (σ = 1) of diffusers' transformer, float32, on the
-                                               Compact's int8 weights dequantized by comfy_kitchen, the curve form's recipe
+                                               int8 stack's weights dequantized by comfy_kitchen, the curve form's recipe
                                                by ComfyUI's code (`load_dit`): the refined text, the image's embedding,
                                                block 0's attention and feed-forward, blocks 0, 1, 25, 49, block 49's
                                                modulation rows, the velocity  -> goldens-h3-image-dit-compact-<size>
@@ -35,7 +35,7 @@ The recipe is the publisher's: 6 distilled steps, one PDD head per step, no guid
     h3-image.py trajectory-w8a8 [--size 512]   each step in W8A8 from the reference's latent
                                                                 -> witness-w8a8-h3-image-trajectory-compact-<size>
     h3-image.py dit-w8a8 [--size …]            the same in bfloat16, every int8 layer by ComfyUI's default int8 product
-                                               (the Compact's bar)       -> witness-w8a8-h3-image-dit-compact-<size>
+                                               (the int8 stack's bar)    -> witness-w8a8-h3-image-dit-compact-<size>
     h3-image.py vae [--size 2048|1792x2368]   the publisher's VAE decoder (diffusers 0.43, its keys mapped by diffusers'
                                                own converter), tiled as published, in float32, on the 512² trajectory's
                                                final latent repeated over the size's grid: the picture in [0, 1] before
@@ -73,12 +73,12 @@ The recipe is the publisher's: 6 distilled steps, one PDD head per step, no guid
     h3-image.py tables-publisher               the modulation rows of the publisher's own DiT at the six steps (its time
                                                embedder and each block's full `adaln_proj`), float32, against the pruned
                                                file's curve (`tables`): the error per step -> witness-publisher-h3-image-tables
-    h3-image.py render-publisher [--size 2048] `render` with the publisher's own DiT in place of the Compact's, the same
+    h3-image.py render-publisher [--size 2048] `render` with the publisher's own DiT in place of the int8 stack's, the same
                                                text, noise and decoder     -> witness-publisher-h3-image-render-<size> (.png)
 
-There is no Standard: the bf16 encoder and DiT are never installed by the app (`H3ImageModules.swift`), so the Compact is
+There is no float stack: the bf16 encoder and DiT are never installed by the app (`Manifests/h3-image.json`), so the int8 stack is
 judged against its own int8 references. The two `-publisher` stages read the publisher's DiT (62 GB, `transformer/` of
-the pinned snapshot, through HF_HUB_CACHE) to see what the Compact's file departs from: they judge the Compact's file,
+the pinned snapshot, through HF_HUB_CACHE) to see what the int8 stack's file departs from: they judge the int8 stack's file,
 not the engine.
 
 Goldens go in `<goldens>/h3-image/`; `--goldens DIR`, else `SILICONED_GOLDENS`, else `./goldens`.
@@ -187,21 +187,21 @@ def stage_tokenizer():
 # ------------------------------------------------------------------ the DiT's file
 
 def dit_file():
-    """The Compact's DiT as the app installs it (`quantized.SOURCES`), its sha256 checked, opened lazily."""
+    """The int8 stack's DiT as the app installs it (`quantized.SOURCES`), its sha256 checked, opened lazily."""
     from safetensors import safe_open
-    source = quantized.SOURCES["h3-image"]["compact"]
+    source = quantized.SOURCES["h3-image"]["int8"]
     return safe_open(str(quantized.pinned(source)), framework="pt"), source
 
 
 # ------------------------------------------------------------------ the text encoder
 
 class Stop(Exception):
-    """Raised after layer 49: the Compact's file has no layer past it, and nothing after it is the conditioning."""
+    """Raised after layer 49: the int8 stack's file has no layer past it, and nothing after it is the conditioning."""
 
 
 def load_text_encoder(dtype: torch.dtype):
     """`Qwen3VLModel` on `meta` with the file's 50 layers, the embedding table resident, the layers streamed from the
-    Compact's published int8 file (`quantized.Variant`, dequantized in float32 and rounded once to `dtype`). The vision
+    int8 stack's published file (`quantized.Int8File`, dequantized in float32 and rounded once to `dtype`). The vision
     tower and the final norm stay on `meta`: a prompt alone never enters the one, and the run stops before the other.
 
     `hidden_states[50]` of the 64-layer model is what layer 50 reads (transformers records each decoder layer's input,
@@ -216,16 +216,16 @@ def load_text_encoder(dtype: torch.dtype):
         model = Qwen3VLModel(config)
     model.eval()
     lm = model.language_model
-    variant = quantized.Variant("h3-image-text", "compact")
+    published = quantized.Int8File("h3-image-text", "int8")
     wanted = {k for k in model.state_dict() if k.startswith("language_model.")} - {"language_model.norm.weight"}
-    if set(variant.keys) != wanted:
-        missing, extra = sorted(wanted - set(variant.keys)), sorted(set(variant.keys) - wanted)
+    if set(published.keys) != wanted:
+        missing, extra = sorted(wanted - set(published.keys)), sorted(set(published.keys) - wanted)
         raise SystemExit(f"keys: {len(missing)} missing {missing[:4]}, {len(extra)} extra {extra[:4]}")
-    lm.embed_tokens.load_state_dict({"weight": variant.tensor("language_model.embed_tokens.weight", dtype)}, assign=True)
+    lm.embed_tokens.load_state_dict({"weight": published.tensor("language_model.embed_tokens.weight", dtype)}, assign=True)
     lm.rotary_emb = Qwen3VLTextRotaryEmbedding(config=config.text_config)    # `inv_freq` is no tensor of the file
     for i, layer in enumerate(lm.layers):
-        Streamed(layer, f"language_model.layers.{i}.", variant, dtype)
-    return model, variant
+        Streamed(layer, f"language_model.layers.{i}.", published, dtype)
+    return model, published
 
 
 def encode(model, ids: list[int]) -> dict:
@@ -261,33 +261,33 @@ def reference_ids(long: bool) -> list[int]:
 
 def stage_text(long: bool):
     ids = reference_ids(long)
-    model, variant = load_text_encoder(torch.float32)
+    model, published = load_text_encoder(torch.float32)
     out = encode(model, ids)
     for k, v in out.items():
         print(f"  {k}: {list(v.shape)} rms {float(v.double().pow(2).mean().sqrt()):.4f}")
     write(f"goldens-h3-image-text{'-long' if long else ''}-compact", {"ids": torch.tensor(ids, dtype=torch.int32), **out},
-          {"taps": TAPS, "text_encoder_layer": TEXT_LAYER, "weights": variant.describe(), "dtype": "float32", "long": long})
+          {"taps": TAPS, "text_encoder_layer": TEXT_LAYER, "weights": published.describe(), "dtype": "float32", "long": long})
 
 
 def stage_text_w8a8(long: bool):
     ids = reference_ids(long)
-    model, variant = load_text_encoder(torch.bfloat16)
-    products = quantized.Int8Products(model, variant)
+    model, published = load_text_encoder(torch.bfloat16)
+    products = quantized.Int8Products(model, published)
     out = encode(model, ids)
     write(f"witness-w8a8-h3-image-text{'-long' if long else ''}-compact", out,
-          {"taps": TAPS, "text_encoder_layer": TEXT_LAYER, "weights": variant.describe(), "long": long, **products.describe()})
+          {"taps": TAPS, "text_encoder_layer": TEXT_LAYER, "weights": published.describe(), "long": long, **products.describe()})
 
 
 def vision_encoder(dtype: torch.dtype):
     """The encoder (`load_text_encoder`) with the tower too: the file's `visual.` tensors in `dtype` (Comfy-Org's file,
     the bytes H3's and H3-Image's repositories carry alike: one sha256). An edit's and a keyframe's (`h3-video.py`)."""
     from safetensors import safe_open
-    model, variant = load_text_encoder(dtype)
-    with safe_open(str(variant.path), framework="pt") as f:
+    model, published = load_text_encoder(dtype)
+    with safe_open(str(published.path), framework="pt") as f:
         model.visual.load_state_dict({k.removeprefix("visual."): f.get_tensor(k).to(dtype) for k in f.keys() if k.startswith("visual.")},
                                      strict=True, assign=True)
     model.visual.rotary_pos_emb = type(model.visual.rotary_pos_emb)(model.visual.config)    # no tensor of the file
-    return model, variant
+    return model, published
 
 
 def vision_encode(model, p: types.SimpleNamespace, dtype: torch.dtype, layers: tuple[int, ...]) -> dict:
@@ -324,7 +324,7 @@ def vision_encode(model, p: types.SimpleNamespace, dtype: torch.dtype, layers: t
 
 def load_refiner(dtype: torch.dtype):
     """`MiniMaxH3ImageTransformer2DModel` on `meta` (its defaults, checked against the publisher's config), then its
-    `context_embedder` and `token_refiner` loaded from the Compact's file — bf16 there, not quantized — by diffusers' own
+    `context_embedder` and `token_refiner` loaded from the int8 stack's file — bf16 there, not quantized — by diffusers' own
     converter (`convert_minimax_h3_transformer_checkpoint_to_diffusers`: the names, `[q; k; v]` split, `[gate; value]`
     swapped for its SwiGLU)."""
     import json
@@ -364,7 +364,7 @@ def refined(embedder, refiner, hidden: torch.Tensor, dtype: torch.dtype) -> dict
 
 def stage_refiner(long: bool, dtype: torch.dtype):
     stem = f"text{'-long' if long else ''}-compact"
-    text = common.read_golden(OUT, f"goldens-h3-image-{stem}", f"h3-image.py text --variant compact{' --long' if long else ''}")
+    text = common.read_golden(OUT, f"goldens-h3-image-{stem}", f"h3-image.py text --stack int8{' --long' if long else ''}")
     embedder, refiner, source = load_refiner(dtype)
     out = refined(embedder, refiner, text["hidden"], dtype)
     for k, v in out.items():
@@ -522,7 +522,7 @@ def curve_norm_out(projection):
 
 
 class LoraMerged:
-    """A `quantized.Variant` with a LoRA merged on read, `W' = W + B @ A` in float32 on the dequantized weight (the algebra
+    """A `quantized.Int8File` with a LoRA merged on read, `W' = W + B @ A` in float32 on the dequantized weight (the algebra
     of what PEFT adds beside, `(x · Aᵀ) · Bᵀ`, up to float32 rounding); `pairs` by the map's module names, any `alpha`
     already folded by diffusers' converter. Every module must name a weight of the map."""
 
@@ -565,7 +565,7 @@ def read_lora(path: Path) -> dict:
 
 
 def load_dit(dtype: torch.dtype, lora: dict | None = None):
-    """`MiniMaxH3ImageTransformer2DModel` on `meta`, from the Compact's published file (`quantized.Variant`: the int8 codes
+    """`MiniMaxH3ImageTransformer2DModel` on `meta`, from the int8 stack's published file (`quantized.Int8File`: the int8 codes
     dequantized by comfy_kitchen in float32, rounded once to `dtype`; the blocks streamed), the curve form's recipe set in
     by ComfyUI's code: the time as `_time_embedding`, each `adaln_proj` and the final layer's as `AdalnProj` in float32,
     the step heads from the fused bank as `_pdd_head` takes them (head i = rows 0 + rows i, i ≥ 1). `proj_in` and the
@@ -578,17 +578,17 @@ def load_dit(dtype: torch.dtype, lora: dict | None = None):
     # `inv_freq` is no tensor of the file (diffusers recomputes it from the config): made here, off `meta`.
     model.rope = MiniMaxH3ImageRotaryPosEmbed(model.config.rope_freq_dim, model.config.rope_theta)
     f, source = dit_file()
-    variant = quantized.Variant("h3-image", "compact")
+    published = quantized.Int8File("h3-image", "int8")
     if lora:
-        variant = LoraMerged(variant, lora)
+        published = LoraMerged(published, lora)
     curve_keys = {"time_proj.", "time_embedder.", "pdd_proj_out.", "norm_out.linear."}
     wanted = {k for k in model.state_dict() if not k.startswith(tuple(curve_keys)) and ".adaln_proj." not in k}
-    if set(variant.keys) != wanted:
-        missing, extra = sorted(wanted - set(variant.keys)), sorted(set(variant.keys) - wanted)
+    if set(published.keys) != wanted:
+        missing, extra = sorted(wanted - set(published.keys)), sorted(set(published.keys) - wanted)
         raise SystemExit(f"keys: {len(missing)} missing {missing[:4]}, {len(extra)} extra {extra[:4]}")
     f32 = ("proj_in.",)
-    model.load_state_dict({k: variant.tensor(k, torch.float32 if k.startswith(f32) else dtype)
-                           for k in variant.keys if not k.startswith("transformer_blocks.")}, strict=False, assign=True)
+    model.load_state_dict({k: published.tensor(k, torch.float32 if k.startswith(f32) else dtype)
+                           for k in published.keys if not k.startswith("transformer_blocks.")}, strict=False, assign=True)
     table = f.get_tensor("adaln_t_table")
     rank, width = table.shape[1], model.config.hidden_size
 
@@ -599,7 +599,7 @@ def load_dit(dtype: torch.dtype, lora: dict | None = None):
     model.time_proj, model.time_embedder = CurveTime(time_embedding, table), CurveIdentity()
     for i, block in enumerate(model.transformer_blocks):
         block.adaln_proj = CurveModulation(projection(f"blocks.{i}.adaln_proj.linear.", 6, 3), dtype)
-        StreamedBlock(block, f"transformer_blocks.{i}.", variant, dtype)
+        StreamedBlock(block, f"transformer_blocks.{i}.", published, dtype)
     final = projection("final_layer.adaln_proj.linear.", 2, 1)
     model.norm_out.forward = types.MethodType(curve_norm_out(final), model.norm_out)
     bank, bias = f.get_tensor("final_layer.video_out.weight"), f.get_tensor("final_layer.video_out.bias")
@@ -612,7 +612,7 @@ def load_dit(dtype: torch.dtype, lora: dict | None = None):
         head.load_state_dict({"weight": weight.clone(), "bias": b.clone()})
         heads.append(head.eval())
     model.pdd_proj_out = heads
-    model.variant = variant
+    model.published = published
     model.recipe = {"comfyui": {**COMFY_H3, "sha256": digest}, "weights": {k: source[k] for k in ("repo", "revision", "file", "sha256")}}
     return model, AdalnProj
 
@@ -632,7 +632,7 @@ def dit_inputs(size: str, text: torch.Tensor | None = None) -> types.SimpleNames
     height, width, name = common.parse_size(size)
     lh, lw = height // 16, width // 16
     if text is None:
-        text = common.read_golden(OUT, "goldens-h3-image-text-compact", "h3-image.py text --variant compact")["hidden"]
+        text = common.read_golden(OUT, "goldens-h3-image-text-compact", "h3-image.py text --stack int8")["hidden"]
     noise = randn_tensor((1, 24, 1, lh, lw), generator=torch.Generator("cpu").manual_seed(SEED), dtype=torch.float32)
     positions, tags, image_indices, text_indices, _ = build_image_packed_sequence(
         torch.ones(text.shape[0], dtype=torch.long), [], lh, lw, (1, 2, 2), image_tag=0)
@@ -659,7 +659,7 @@ def velocity_of(model, i: types.SimpleNamespace, rows: torch.Tensor, timestep: t
 def scheduler(sigmas: list[float] | None = None):
     """The published scheduler (`scheduler/scheduler_config.json`: the Euler update along the velocity), set as the
     modular pipeline sets it: each σ of `pdd_sigmas` through its float32 timestep 1 − σ and back. `sigmas`: the
-    Compact's file's (its metadata) unless given (the publisher's `pdd_config.json`, `PublisherWeights.sigmas`)."""
+    int8 stack's file's (its metadata) unless given (the publisher's `pdd_config.json`, `PublisherWeights.sigmas`)."""
     import json
     from diffusers import MiniMaxH3Scheduler
     snap = common.snapshot(REPOSITORY, [], files=["scheduler/scheduler_config.json"])
@@ -695,7 +695,7 @@ def evaluate_dit(model, size: str, dtype: torch.dtype) -> tuple[dict, dict]:
     for b in BLOCKS:
         model.transformer_blocks[b].register_forward_hook(keep(f"block{b}_out"))
     velocity = velocity_of(model, i, rows, timestep, 0, dtype)
-    # Block 49's modulation at this t, the image's and the text's rows in the engine's order (`MiniMaxH3Block.Streams.gains`).
+    # Block 49's modulation at this t, the image's and the text's rows in the engine's order.
     t_emb = model.time_proj(timestep)
     parts = model.transformer_blocks[49].adaln_proj.projection(t_emb)     # six [3, d]: modality 0, 1, 2
     order = {"s1": (1, True), "t1": (0, False), "g1": (2, False), "s2": (4, True), "t2": (3, False), "g2": (5, False)}
@@ -705,11 +705,11 @@ def evaluate_dit(model, size: str, dtype: torch.dtype) -> tuple[dict, dict]:
     for k, v in payload.items():
         print(f"  {k}: {list(v.shape)} rms {float(v.double().pow(2).mean().sqrt()):.4f}")
     return payload, {"size": name, "sigma": sigma, "seed": SEED, "text_rows": T, "pdd_step_index": 0, "gains": GAINS,
-                     "input": "goldens-h3-image-text-compact hidden", **model.recipe, "dequantized": model.variant.describe()}
+                     "input": "goldens-h3-image-text-compact hidden", **model.recipe, "dequantized": model.published.describe()}
 
 
 def stage_dit(size: str):
-    """The Compact's reference: diffusers in float32 on the dequantized int8 weights -> goldens-h3-image-dit-compact-<size>."""
+    """The int8 stack's reference: diffusers in float32 on the dequantized int8 weights -> goldens-h3-image-dit-compact-<size>."""
     model, _ = load_dit(torch.float32)
     payload, manifest = evaluate_dit(model, size, torch.float32)
     write(f"goldens-h3-image-dit-compact-{common.parse_size(size)[2]}", payload, {**manifest, "dtype": "float32"})
@@ -728,8 +728,8 @@ def stage_dit_lora(size: str, lora: Path):
     print(f"  {lora.name}: {len(pairs)} map modules, ranks {ranks}")
     model, _ = load_dit(torch.float32, lora=pairs)
     payload, manifest = evaluate_dit(model, size, torch.float32)
-    merged = model.variant.merged
-    assert merged == set(model.variant.factors), f"{len(set(model.variant.factors) - merged)} LoRA modules never read"
+    merged = model.published.merged
+    assert merged == set(model.published.factors), f"{len(set(model.published.factors) - merged)} LoRA modules never read"
     name = common.parse_size(size)[2]
     moved = {}
     base_path = OUT / f"goldens-h3-image-dit-compact-{name}.safetensors"
@@ -764,7 +764,7 @@ def stage_dit_lora_w8a8(size: str, lora: Path):
         raise SystemExit(f"{lora}: no such file")
     pairs = read_lora(lora)
     model, _ = load_dit(torch.bfloat16)
-    products = quantized.Int8Products(model, model.variant)
+    products = quantized.Int8Products(model, model.published)
     adapted = 0
     for name, m in model.named_modules():
         if name in pairs:
@@ -783,10 +783,10 @@ def stage_dit_lora_w8a8(size: str, lora: Path):
 
 
 def stage_dit_w8a8(size: str):
-    """The Compact's bar: the same in bfloat16, every int8 layer computed by ComfyUI's default int8 product
+    """The int8 stack's bar: the same in bfloat16, every int8 layer computed by ComfyUI's default int8 product
     (`quantized.Int8Products`), the curve form's rows rounded to bf16 as ComfyUI rounds them -> witness-w8a8-…"""
     model, _ = load_dit(torch.bfloat16)
-    products = quantized.Int8Products(model, model.variant)
+    products = quantized.Int8Products(model, model.published)
     payload, manifest = evaluate_dit(model, size, torch.bfloat16)
     assert products.calls == len(products.layers), (products.calls, len(products.layers))
     write(f"witness-w8a8-h3-image-dit-compact-{common.parse_size(size)[2]}",
@@ -804,7 +804,7 @@ def stage_trajectory(size: str):
     payload = six_steps(model, i)
     write(f"goldens-h3-image-trajectory-compact-{i.name}", payload,
           {"size": i.name, "seed": SEED, "steps": len(payload["sigmas"]) - 1, "dtype": "float32", **model.recipe,
-           "dequantized": model.variant.describe(), "input": "goldens-h3-image-text-compact hidden"})
+           "dequantized": model.published.describe(), "input": "goldens-h3-image-text-compact hidden"})
 
 
 def six_steps(model, i: types.SimpleNamespace, sigmas: list[float] | None = None) -> dict:
@@ -822,13 +822,13 @@ def six_steps(model, i: types.SimpleNamespace, sigmas: list[float] | None = None
 
 
 def stage_trajectory_w8a8(size: str):
-    """**Each step in W8A8 from the reference's own latent at that step** (the Compact's bar, as `dit-w8a8`): bfloat16,
+    """**Each step in W8A8 from the reference's own latent at that step** (the int8 stack's bar, as `dit-w8a8`): bfloat16,
     every int8 layer by ComfyUI's default int8 product, the timestep in float32 as the pipeline passes it ->
     `witness-w8a8-h3-image-trajectory-compact-<size>`: `velocity_0` … `velocity_5`."""
     i = dit_inputs(size)
     reference = common.read_golden(OUT, f"goldens-h3-image-trajectory-compact-{i.name}", f"h3-image.py trajectory --size {size}")
     model, _ = load_dit(torch.bfloat16)
-    products, sched = quantized.Int8Products(model, model.variant), scheduler()
+    products, sched = quantized.Int8Products(model, model.published), scheduler()
     out = {}
     for step, t in enumerate(sched.timesteps):
         latent = reference["latent_init" if step == 0 else f"latent_{step}"]
@@ -1086,12 +1086,12 @@ def stage_edit_text(dtype: torch.dtype):
     `pixel_values`, `image_grid_thw`, the outputs); bfloat16 with ComfyUI's int8 products -> witness-w8a8-h3-image-edit-text."""
     import numpy as np
     p = edit_presentation()
-    model, variant = vision_encoder(dtype)
-    products = quantized.Int8Products(model, variant) if dtype == torch.bfloat16 else None
+    model, published = vision_encoder(dtype)
+    products = quantized.Int8Products(model, published) if dtype == torch.bfloat16 else None
     payload = vision_encode(model, p, dtype, tuple(range(EDIT_TEXT_LAYERS)))
     for k, v in payload.items():
         print(f"  {k}: {list(v.shape)} rms {float(v.double().pow(2).mean().sqrt()):.4f}", flush=True)
-    manifest = {"prompt": EDIT_PROMPT, "layers": EDIT_TEXT_LAYERS, "weights": variant.describe(),
+    manifest = {"prompt": EDIT_PROMPT, "layers": EDIT_TEXT_LAYERS, "weights": published.describe(),
                 "vision": "the file's `visual.` tensors, bfloat16 as published", "processor": f"{REPOSITORY} processor/"}
     if dtype == torch.float32:
         payload = {"ids": torch.tensor(p.ids, dtype=torch.int32), "tags": torch.tensor(p.tags, dtype=torch.int32),
@@ -1130,7 +1130,7 @@ def stage_edit_vision():
 
 #: The edit cases' seed: not the keyframe's 42, so that a reference sampled off a generator of its own would show.
 EDIT_SEED = 3001
-#: The modulation rows of an edit, the references' as the engine's condition stream (`MiniMaxH3Block.Streams`).
+#: The modulation rows of an edit, the references' as the engine's condition stream.
 EDIT_GAINS = [f"{g}_{m}" for g in ("s1", "t1", "g1", "s2", "t2", "g2") for m in ("image", "text", "condition")]
 
 
@@ -1174,7 +1174,7 @@ def stage_edit_dit(size: str):
     del vae
     gc.collect()
     p = edit_presentation()
-    encoder, variant = vision_encoder(torch.float32)
+    encoder, published = vision_encoder(torch.float32)
     hidden = vision_encode(encoder, p, torch.float32, (TEXT_LAYER - 1,))[f"layer{TEXT_LAYER - 1}_out"]
     del encoder
     gc.collect()
@@ -1227,11 +1227,11 @@ def stage_edit_dit(size: str):
     write(f"goldens-h3-image-dit-edit-compact-{name}", payload,
           {"size": name, "sigma": 1.0, "seed": EDIT_SEED, "text_rows": hidden.shape[0], "reference_rows": num_reference_rows,
            "reference_grids": [list(g) for g in grids], "pdd_step_index": 0, "gains": EDIT_GAINS, "prompt": EDIT_PROMPT,
-           "dtype": "float32", **model.recipe, "dequantized": model.variant.describe(), "text_weights": variant.describe(), **recipe_vae})
+           "dtype": "float32", **model.recipe, "dequantized": model.published.describe(), "text_weights": published.describe(), **recipe_vae})
 
 
 def stage_edit_dit_w8a8(size: str):
-    """The Compact's bar for `dit-edit`: the f32 golden's text, tags, noise and noised references, the same evaluation in
+    """The int8 stack's bar for `dit-edit`: the f32 golden's text, tags, noise and noised references, the same evaluation in
     bfloat16, every int8 layer by ComfyUI's default int8 product -> witness-w8a8-h3-image-dit-edit-compact-<size>."""
     from diffusers.modular_pipelines.minimax_h3_image.before_denoise import build_image_packed_sequence, patchify_video_latents
     height, width, name = common.parse_size(size)
@@ -1247,7 +1247,7 @@ def stage_edit_dit_w8a8(size: str):
     row_timesteps[image_indices[:num_reference_rows]] = 0.999
     unique, indices = torch.unique(row_timesteps, sorted=True, return_inverse=True)
     model, _ = load_dit(torch.bfloat16)
-    products = quantized.Int8Products(model, model.variant)
+    products = quantized.Int8Products(model, model.published)
     taps = {}
 
     def keep(tap, pick=lambda o: o):
@@ -1274,22 +1274,22 @@ def stage_render(size: str, publisher: bool = False):
     tokenizer step, Qwen3-VL-32B to hidden_states[50], the six steps at that size, the decoder tiled as published ->
     goldens-h3-image-render-<size> (`ids`, `latent_final`, `image` `[3, H, W]` in [0, 1] before the 8-bit truncation).
 
-    `publisher`: the same render, the same text (the Compact's encoder), the same noise and decoder, the DiT alone the
+    `publisher`: the same render, the same text (the int8 stack's encoder), the same noise and decoder, the DiT alone the
     publisher's own (`load_publisher_dit`) -> witness-publisher-h3-image-render-<size>, and its picture beside it in
-    8 bits (`.png`): what the Compact's two departures from the published DiT, the pruned modulation and the int8
+    8 bits (`.png`): what the int8 stack's two departures from the published DiT, the pruned modulation and the int8
     codes, change in the picture, against goldens-h3-image-render-<size>."""
     import gc
     ids_of, _ = pipeline_ids()
     ids, _ = ids_of(RENDER_PROMPT)
     print(f"  prompt: {len(ids)} tokens", flush=True)
-    encoder, variant = load_text_encoder(torch.float32)
+    encoder, published = load_text_encoder(torch.float32)
     text = encode(encoder, ids)["hidden"]
     del encoder
     gc.collect()
     model = load_publisher_dit(torch.float32) if publisher else load_dit(torch.float32)[0]
     i = dit_inputs(size, text)
-    latent = six_steps(model, i, model.variant.sigmas if publisher else None)["latent_final"]
-    recipe_dit, dequantized = model.recipe, model.variant.describe()
+    latent = six_steps(model, i, model.published.sigmas if publisher else None)["latent_final"]
+    recipe_dit, dequantized = model.recipe, model.published.describe()
     del model
     gc.collect()
     vae, recipe = load_vae(torch.float32)
@@ -1298,9 +1298,9 @@ def stage_render(size: str, publisher: bool = False):
     stem = f"{'witness-publisher' if publisher else 'goldens'}-h3-image-render-{i.name}"
     write(stem, {"ids": torch.tensor(ids, dtype=torch.int32), "latent_final": latent, "image": image.float()},
           {"size": i.name, "seed": SEED, "prompt": RENDER_PROMPT, "tokens": len(ids), "dtype": "float32", **recipe, "dit": recipe_dit,
-           "text_weights": variant.describe(), ("weights" if publisher else "dequantized"): dequantized})
+           "text_weights": published.describe(), ("weights" if publisher else "dequantized"): dequantized})
     if publisher:
-        # Both pictures in 8 bits, to be judged side by side: this one and the Compact's reference of the same render.
+        # Both pictures in 8 bits, to be judged side by side: this one and the int8 stack's reference of the same render.
         from PIL import Image
         reference = f"goldens-h3-image-render-{i.name}"
         pictures = {stem: image, reference: common.read_golden(OUT, reference, f"h3-image.py render --size {size}")["image"]}
@@ -1343,7 +1343,7 @@ def diffusers_converter():
 class PublisherWeights:
     """**The publisher's DiT** (`transformer/`: bfloat16, its time embedder, patch projection and heads float32; the
     per-step heads of `pdd_fused_heads.safetensors`), never installed by the app: each block's full modulation
-    projection (`adaln_proj`, 2688 → 96768) where the Compact's pruned file has a rank-8 curve of the time embedding
+    projection (`adaln_proj`, 2688 → 96768) where the int8 stack's pruned file has a rank-8 curve of the time embedding
     (`adaln_t_table`, 1025 rows interpolated) and its 8 → 96768 projection. Read key by key and mapped onto diffusers'
     names by the converter's own functions, as its shard streamer applies them (`convert_transformer`: the raw
     per-head-interleaved QKV reordered by `reorder_interleaved_qkv`, then `convert_transformer_key`; the heads by
@@ -1410,13 +1410,13 @@ def load_publisher_dit(dtype: torch.dtype):
                            for k in weights.keys if not k.startswith("transformer_blocks.")}, strict=False, assign=True)
     for i, block in enumerate(model.transformer_blocks):
         Streamed(block, f"transformer_blocks.{i}.", weights, dtype)
-    model.variant, model.recipe = weights, {"weights": weights.describe()}
+    model.published, model.recipe = weights, {"weights": weights.describe()}
     return model
 
 
 def stage_tables_publisher():
     """**The modulation rows the publisher's DiT computes** at the six steps, against the pruned curve's
-    (`goldens-h3-image-tables`, the Compact's): diffusers' `time_proj` and `time_embedder` on t = 1 − σ, then each
+    (`goldens-h3-image-tables`, the int8 stack's): diffusers' `time_proj` and `time_embedder` on t = 1 − σ, then each
     block's `adaln_proj` and the final layer's `norm_out.linear` (SiLU, then the projection), float32 on the published
     weights, laid as the golden lays them. Prints, per step, the relative error of the curve's rows (all blocks, the
     worst block) -> witness-publisher-h3-image-tables."""
@@ -1455,14 +1455,14 @@ def main() -> None:
     common.unbuffered()
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("stage", choices=["tokenizer", "text", "text-w8a8", "refiner", "refiner-bf16", "tables", "dit", "dit-w8a8", "dit-lora", "dit-lora-w8a8", "trajectory", "trajectory-w8a8", "vae", "vae-witness", "vae-bf16", "edit-vae", "edit-vae-witness", "edit-text", "edit-text-w8a8", "edit-vision", "dit-edit", "dit-edit-w8a8", "render", "tables-publisher", "render-publisher"])
-    p.add_argument("--variant", choices=["compact"], help="text, text-w8a8: the Compact's published int8 encoder (required)")
+    p.add_argument("--stack", choices=["int8"], help="text, text-w8a8: the int8 stack's published encoder (required)")
     p.add_argument("--size", default="512", help="dit, dit-w8a8, trajectory, trajectory-w8a8, vae, vae-witness, vae-bf16, render, render-publisher: 512, or WIDTHxHEIGHT (1792x2368: the orientation counter-test)")
     p.add_argument("--long", action="store_true", help="text, text-w8a8, refiner, refiner-bf16: the long prompt (844 tokens)")
     p.add_argument("--lora", type=Path, help="dit-lora: the user's LoRA file")
     p.add_argument("--goldens", help="output folder (default: $SILICONED_GOLDENS, else ./goldens)")
     args = p.parse_args()
-    if args.stage.startswith("text") and args.variant != "compact":
-        p.error(f"{args.stage} takes --variant compact: the Compact is the only version of the family")
+    if args.stage.startswith("text") and args.stack != "int8":
+        p.error(f"{args.stage} takes --stack int8: the family's only stack")
     if args.long and not args.stage.startswith(("text", "refiner")):
         p.error("--long goes with text, text-w8a8, refiner or refiner-bf16")
     OUT = common.goldens_directory(args.goldens) / "h3-image"

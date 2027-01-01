@@ -1,5 +1,5 @@
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **An edit, from the request to the DiT's sequence, without a byte of weights**: the output's
 /// format, what is refused before any computation, the order of the images and their `<imageN>`.
@@ -7,10 +7,10 @@ import XCTest
 /// `fileMissing`, not the one expected (`RequestTests`' convention).
 final class EditSequenceTests: XCTestCase {
 
-    private let qwen = Model(card: .qwenImage21, chain: try! Chain(
-        text: QwenImage21TextModule(map: "", tokenizer: ""),
-        denoising: QwenImage21DenoisingModule(map: ""),
-        decoding: QwenImage21DecodingModule(path: ""), encoding: QwenImage21EncodingModule(path: "")))
+    private let qwen = Model(card: .of(.qwenImage21), chain: try! Chain(
+        text: Family.qwenImage21.drawnText,
+        denoising: Family.qwenImage21.drawnDenoiser,
+        decoding: GraphDecodingModule(Family.qwenImage21.traits.manifest, path: ""), encoding: GraphEncodingModule(Family.qwenImage21.traits.manifest, path: "")))
 
     private func image(_ width: Int, _ height: Int, rgb: (Float, Float, Float) = (0, 0, 0)) -> ImageRGB {
         let plane = width * height
@@ -52,7 +52,7 @@ final class EditSequenceTests: XCTestCase {
     /// **The protocol's default** (a denoiser that does not edit): the reference's own size floored
     /// to a multiple of 16, each side raised to 512, the long side shrunk under `Format.editSurface`.
     func testTheDefaultEditFormatIsAlwaysRenderable() {
-        let d = ZImageDenoisingModule(map: "")
+        let d = Family.zImage.drawnDenoiser
         for (w, h) in sizes {
             let f = d.editFormat(referenceWidth: w, referenceHeight: h)
             XCTAssertEqual(f.width % 16, 0, "\(w)×\(h) → \(f)"); XCTAssertEqual(f.height % 16, 0, "\(w)×\(h) → \(f)")
@@ -71,19 +71,18 @@ final class EditSequenceTests: XCTestCase {
 
     // ── what is refused before any computation ──────────────────────────────────────────────
 
-    /// Three references pass the count (the request then stops on its 6 steps, which the Turbo has no
-    /// schedule for — still before any file); a fourth is refused as such.
-    func testAtMostThreeReferences() async {
-        XCTAssertEqual(qwen.chain.denoising.maxReferences, 3)
+    /// No count of references: four, or twelve, pass the admission as one does (the request then stops on its 6 steps,
+    /// which the Turbo has no schedule for — still before any file). The bound is the encoder's longest sequence and
+    /// memmax, past the admission.
+    func testNoCountOfReferences() async {
+        XCTAssertTrue(qwen.chain.denoising.readsReferences)
         let reference = image(64, 64)
         var r = Request("replace the cloudy sky with a blue sky", resolution: 512, steps: 6)
-        r.references = Array(repeating: reference, count: 3)
-        await XCTAssertThrowsErrorAsync(try await Engine().render(r, model: qwen)) {
-            XCTAssertEqual($0 as? EngineError, .invalidSteps(steps: 6, allowed: [8]), "\($0)")
-        }
-        r.references.append(reference)
-        await XCTAssertThrowsErrorAsync(try await Engine().render(r, model: qwen)) {
-            XCTAssertEqual($0 as? EngineError, .tooManyReferences(count: 4, max: 3), "\($0)")
+        for count in [1, 4, 12] {
+            r.references = Array(repeating: reference, count: count)
+            await XCTAssertThrowsErrorAsync(try await Engine().render(r, model: qwen)) {
+                XCTAssertEqual($0 as? EngineError, .invalidSteps(steps: 6, allowed: [8]), "\(count): \($0)")
+            }
         }
     }
 
@@ -104,8 +103,7 @@ final class EditSequenceTests: XCTestCase {
     /// references need it) and still takes no starting image: the denoiser refuses img2img.
     func testTheChainDeclaresTheEdit() {
         XCTAssertTrue(qwen.chain.text.output.readsImages)
-        XCTAssertTrue(qwen.chain.text is any ImageTextModule)
-        XCTAssertGreaterThan(qwen.chain.denoising.maxReferences, 0)
+        XCTAssertTrue(qwen.chain.denoising.readsReferences)
         XCTAssertFalse(qwen.chain.acceptsStartImage)
     }
 
@@ -117,12 +115,12 @@ final class EditSequenceTests: XCTestCase {
         let prepared = try qwen.chain.denoising.preparedReferences([image(1216, 832), image(640, 480, rgb: (1, 1, 1))])
         XCTAssertTrue(prepared.map { [$0.width, $0.height] } == [[1248, 832], [1184, 896]], "\(prepared.map { [$0.width, $0.height] })")
         XCTAssertNil(prepared[0].rgba)
-        XCTAssertEqual(QwenImage21References.rgba(prepared[1]).suffix(4), [1, 1, 1, 1], "an opaque picture's alpha is +1")
+        XCTAssertEqual(prepared[1].planes(4).suffix(4), [1, 1, 1, 1], "an opaque picture's alpha is +1")
         let clear = ImageRGB(pixels: [Float](repeating: 1, count: 3 * 64 * 64), height: 64, width: 64,
                              rgba: [UInt8](repeating: 0, count: 4 * 64 * 64))
-        let kept = QwenImage21References.prepared(clear, resolution: 64)
+        let kept = try ManifestDenoisingModule(Family.qwenImage21.traits.manifest, pipeline: Family.qwenImage21.drawnPipeline, map: "", side: 64).preparedReferences([clear])[0]
         XCTAssertEqual(kept.rgba?.count, 4 * 64 * 64)
-        XCTAssertEqual(QwenImage21References.rgba(kept).last, -1, "a transparent pixel's alpha is −1, not composited")
+        XCTAssertEqual(kept.planes(4).last, -1, "a transparent pixel's alpha is −1, not composited")
         XCTAssertEqual(kept.pixels.first, 1, "the vision copy is over white")
     }
 
@@ -141,21 +139,22 @@ final class EditSequenceTests: XCTestCase {
         XCTAssertEqual(Array(table.sin[..<64]), Array(table.sin[64...]))
     }
 
-    /// `(z − mean) / std` in bf16, every operation rounded: the decoder's de-normalization, inverted.
-    func testTheReferencesNormalization() {
+    /// `(z − mean) / std` in bf16, every operation rounded: the decoder's de-normalization traced in the pipeline
+    /// (`bf16(z*std+mean)`), inverted; the latent laid as tokens and back.
+    func testTheReferencesNormalization() throws {
+        let latent = try XCTUnwrap(Family.qwenImage21.drawnPipeline.latent), (mean, std) = (latent.mean!, latent.std!)
+        XCTAssertEqual(latent.form, .product)
+        XCTAssertEqual([mean.count, std.count], [64, 64])
         let x: Float = 1.25
-        let out = QwenImage21VAEEncoder.normalized([Float](repeating: x, count: 64))
-        for c in [0, 15, 63] {
-            let std = BFloat.round(Float(QwenImage21Published.latentsStd[c])), mean = BFloat.round(Float(QwenImage21Published.latentsMean[c]))
-            XCTAssertEqual(out[c], BFloat.round(BFloat.round(x - mean) / std))
-        }
+        let out = latent.encoded([Float](repeating: x, count: 64), width: 1)
+        for c in [0, 15, 63] { XCTAssertEqual(out[c], BFloat.round(BFloat.round(x - BFloat.round(mean[c])) / BFloat.round(std[c]))) }
         let planes = [1, 2, 3, 4] + [Float](repeating: 0, count: 63 * 4)
-        XCTAssertEqual(QwenImage21Render.tokens(planes: planes).prefix(65).filter { $0 != 0 }, [1, 2])
-        XCTAssertEqual(QwenImage21Render.planes(tokens: QwenImage21Render.tokens(planes: planes)), planes, "and back")
+        XCTAssertEqual(Latent.tokens(planes: planes, channels: 64).prefix(65).filter { $0 != 0 }, [1, 2])
+        XCTAssertEqual(Latent.planes(tokens: Latent.tokens(planes: planes, channels: 64), channels: 64), planes, "and back")
     }
 
     /// The template's one slot a picture becomes the picture's slots; a prompt that spells the slot is refused.
     func testASlotAPictureBecomesItsSlots() throws {
-        XCTAssertTrue(QwenImage21Text.template(prompt: "x", images: 1).contains("user\n<image1><|vision_start|><|image_pad|><|vision_end|>x"))
+        XCTAssertTrue(try Family.qwenImage21.drawnPipeline.template.text("x", pictures: 1).contains("user\n<image1><|vision_start|><|image_pad|><|vision_end|>x"))
     }
 }

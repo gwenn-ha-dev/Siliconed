@@ -10,7 +10,7 @@ import Testing
 /// wired pages as the system counts them up by at least 90 % of each tensor as it is wired, and down by at least 90 % of
 /// both as the arena goes; every value the GPU copies the one the CPU wrote.
 ///
-/// Measured 20/11 on the M1 Pro: the system wires each page once (its whole count up by 1024.5 MiB for a tensor of 1 GiB
+/// Measured on the M1 Pro: the system wires each page once (its whole count up by 1024.5 MiB for a tensor of 1 GiB
 /// of the heap), while the process's count says twice that for a tensor of the heap, once for a surface.
 extension Runs {
     @Test(.enabled(if: metalEnabled))
@@ -18,7 +18,7 @@ extension Runs {
         let bench = try await Bench()
         let n = 256 << 20
         // The process's own wired pages (`proc_pid_rusage`): the system's whole count moves by 100 to 150 MiB of other
-        // processes' within one 256 MiB wiring (20/11), the process's not.
+        // processes' within one 256 MiB wiring, the process's not.
         func systemWired() -> Int {
             var info = rusage_info_v2()
             let status = withUnsafeMutablePointer(to: &info) {
@@ -46,7 +46,7 @@ extension Runs {
         #expect(Arena.wiredBytes == engine0)
 
         // The GPU reads what the CPU wrote past the wiring, an arena of its own: once the GPU has used a buffer, Metal
-        // keeps its pages wired until it frees it (within 0.5 s of the let-go, 20/11), which no reading at once sees.
+        // keeps its pages wired until it frees it (within 0.5 s of the let-go), which no reading at once sees.
         let read = try Arena(bench.device, bytes: Arena.aligned(n))
         let queue = try #require(bench.device.makeCommandQueue())
         for key in [read.take(n), read.take(surface: [16384, n / 2 / 16384], element: 2)] {

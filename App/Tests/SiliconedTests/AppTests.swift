@@ -1,8 +1,9 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import SiliCore
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **What an app reads from the library** — catalog, errors, cancellation token, preview
 /// projection, PNG chunks, progress. No map, no GPU.
@@ -25,28 +26,25 @@ final class AppTests: XCTestCase {
 
     /// The sheet says what the module does: default steps, space — a single truth.
     func testTheCardMatchesTheDenoiser() {
-        let denoisers: [String: any DenoisingModule] = [
-            "z-image": ZImageDenoisingModule(map: ""), "anima": AnimaDenoisingModule(map: ""), "krea2": Krea2DenoisingModule(map: ""),
-            "moss-image": MossImageDenoisingModule(map: "", turbo: ""), "qwen-image-2.1": QwenImage21DenoisingModule(map: ""),
-            "h3-image": H3ImageDenoisingModule(map: ""), "h3": H3DenoisingModule(map: "")]
-        XCTAssertEqual(Model.identifiers, ["z-image", "anima", "krea2", "moss-image", "qwen-image-2.1", "h3-image", "h3"])
+        XCTAssertEqual(Model.identifiers, ["z-image", "anima", "krea2", "moss-image", "moss-image-base", "kromoss", "qwen-image-2.1", "ideogram-4.6", "flux2-klein-4b", "flux2-klein-9b", "h3-image", "h3"])
         for card in ModelCard.allCards {
-            let d = denoisers[card.id]!
+            let d = card.drawnDenoiser
             XCTAssertEqual(card.defaultSteps, d.defaultSteps)
             XCTAssertEqual(card.space, d.space)
             XCTAssertEqual(d.model, card.id)
-            XCTAssertEqual(ModelCard.of(card.family), card)
+            XCTAssertEqual(ModelCard.withID(card.id), card)
+            XCTAssertEqual(Family(model: card.id), card.family)
         }
-        XCTAssertFalse(ModelCard.anima.license.commercial)
-        XCTAssertFalse(ModelCard.qwenImage21.license.commercial)
-        XCTAssertTrue(ModelCard.krea2.license.requiredFilter)
+        XCTAssertFalse(ModelCard.of(.anima).license.commercial)
+        XCTAssertFalse(ModelCard.of(.qwenImage21).license.commercial)
+        XCTAssertTrue(ModelCard.of(.krea2).license.requiredFilter)
     }
 
     /// An empty library does not throw: it has nothing, and says what is missing.
     func testAnEmptyLibraryDoesNotThrow() {
         let empty = Library(root: URL(fileURLWithPath: "/nulle-part-\(UUID())"))
         XCTAssertEqual(empty.models().count, 0)
-        XCTAssertNotNil(ModelCard.krea2.missing(in: empty))
+        XCTAssertNotNil(ModelCard.of(.krea2).missing(in: empty))
     }
 
     // ── the errors ─────────────────────────────────────────────────────────────────────────
@@ -59,12 +57,11 @@ final class AppTests: XCTestCase {
             (Model.Failure.unknown("sd15"), .unknownModel(model: "sd15")),
             (MissingFile("/x", .published), .fileMissing(path: "/x")),
             (MissingFile("/x.safetensors", .map), .fileMissing(path: "/x.safetensors")),
-            (Chain.Failure.latentIncompatible(output: .flux, entry: .qwenImage),
-             .incompatibleChain(output: "\(LatentSpace.flux)", input: "\(LatentSpace.qwenImage)")),
-            (Safetensors.Failure.cannotOpen("/vae", EACCES), .fileUnreadable(path: "/vae")),
-            (Safetensors.Failure.cannotStat("/vae", EIO), .fileUnreadable(path: "/vae")),
-            (Safetensors.Failure.cannotMap("/vae", ENOMEM), .fileUnreadable(path: "/vae")),
-            (Safetensors.Failure.missingTensor(file: "/vae", name: "w"), .corruptMap(file: "/vae")),
+            (Chain.Failure.latentIncompatible(output: Family.zImage.traits.manifest.latentSpace, entry: Family.anima.traits.manifest.latentSpace),
+             .incompatibleChain(output: "\(Family.zImage.traits.manifest.latentSpace)", input: "\(Family.anima.traits.manifest.latentSpace)")),
+            (SafeTensors.Unreadable.system("/vae", call: "open", code: EACCES), .fileUnreadable(path: "/vae")),
+            (SafeTensors.Unreadable.absent("/vae"), .fileMissing(path: "/vae")),
+            (SafeTensors.Unreadable.header("/vae", "length"), .corruptMap(file: "/vae")),
             (ImageRGB.Failure.unreadable("/a.png"), .imageUnreadable(file: "/a.png")),
             (Request.Failure.emptyPrompt, .emptyPrompt),
             (Request.Failure.steps(0), .invalidSteps(steps: 0, allowed: [])),
@@ -95,8 +92,8 @@ final class AppTests: XCTestCase {
     /// "File absent" is an error of its own — not a bad header.
     func testAMissingFileIsNotABadHeader() {
         let path = "/nulle-part-\(UUID()).safetensors"
-        XCTAssertThrowsError(try Safetensors(path: path)) {
-            XCTAssertEqual($0 as? MissingFile, MissingFile(path, .published))
+        XCTAssertThrowsError(try SafeTensors(path)) {
+            XCTAssertEqual($0 as? SafeTensors.Unreadable, .absent(path))
         }
     }
 
@@ -150,12 +147,14 @@ final class AppTests: XCTestCase {
 
     /// Every space has its fitted coefficients, channels × 3, finite and non-zero.
     func testEverySpaceHasAProjection() throws {
-        for space in [LatentSpace.flux, .qwenImage, .flux2, .h3Image, .h3] {
+        for space in [Family.zImage.traits.manifest.latentSpace, Family.anima.traits.manifest.latentSpace, Family.mossImage.traits.manifest.latentSpace, Family.h3Image.traits.manifest.latentSpace, ModelManifest.shipped("h3").latentSpace] {
             let p = try XCTUnwrap(space.preview)
             XCTAssertEqual(p.channels * p.cell * p.cell, space.channels)
             XCTAssertTrue(p.weights.allSatisfy(\.isFinite) && p.weights.contains { $0 != 0 })
         }
-        XCTAssertNotEqual(LatentSpace.flux.preview, LatentSpace.qwenImage.preview)
+        XCTAssertNotEqual(Family.zImage.traits.manifest.latentSpace.preview, Family.anima.traits.manifest.latentSpace.preview)
+        // Anima and Krea 2 read the same VAE: their manifests say the same space, and a chain wires one to the other.
+        XCTAssertEqual(Family.anima.traits.manifest.latentSpace, Family.krea2.traits.manifest.latentSpace)
     }
 
     // ── images and PNG ────────────────────────────────────────────────────────────────
@@ -235,6 +234,19 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(b.estimatedRemaining ?? 0, 3.4, accuracy: 1e-9)
     }
 
+    /// The first step pays the compilations and the weights read: once another is done, it says nothing of those left.
+    func testTheFirstStepDoesNotWeighOnTheTimeRemaining() {
+        var p = Engine.Progress()
+        p.receive(.start(Engine.Plan(images: [DenoisingPlan(startStep: 0, startSigma: 1, evaluations: 8)], stages: [.text, .denoising, .decoding])))
+        func step(_ n: Int, _ seconds: Double) {
+            p.receive(.step(image: 0, index: n, total: 8, sigma: 1, seconds: seconds, latentGridHeight: 64, latentGridWidth: 64))
+        }
+        step(1, 40)
+        XCTAssertEqual(p.estimatedRemaining ?? 0, 7.2 * 40, accuracy: 1e-9)
+        step(2, 5)
+        XCTAssertEqual(p.estimatedRemaining ?? 0, 6.2 * 5, accuracy: 1e-9)
+    }
+
     /// An image lost at the DiT is never decoded: its decoding counts as done, the fraction reaches 1 and the time
     /// remaining no longer counts it.
     func testAnImageLostAtTheDiTCountsAsDecoded() {
@@ -289,6 +301,15 @@ final class AppTests: XCTestCase {
         XCTAssertNil(recipe.strength); XCTAssertFalse(recipe.sourceImageMissing)
         XCTAssertEqual(recipe.unreadable, [])
 
+        // A comma in a file's name, whatever follows it: the names whole, an entry ended by its strength alone.
+        let commas = ["flat, v2.safetensors", "a,b,c.safetensors", "plain.safetensors", "ink:2,3.safetensors"]
+        let listed = Engine.Render(model: "m", prompt: "p", seed: 1, steps: 1, loras: commas.map { LoRAEntry($0, strength: 0.8) },
+                                   image: ImageRGB(pixels: [Float](repeating: 0, count: 3 * 16 * 32), height: 16, width: 32), evaluations: 1, strength: nil,
+                                   startStep: 0, startSigma: 1, timings: .init(), footprints: .init(), tokens: 1)
+        let relisted = try XCTUnwrap(Engine.Render.Recipe(metadata: PNG.text(try listed.png())))
+        XCTAssertEqual(relisted.loras, commas.map { LoRAEntry($0, strength: 0.8) })
+        XCTAssertEqual(relisted.unreadable, [])
+
         // img2img: the strength comes back, and the fact that the source image does not.
         let i2i = try XCTUnwrap(Engine.Render.Recipe(metadata: ["Software": "Siliconed", "strength": "0.60",
                                                                 "image": "source not included"]))
@@ -321,15 +342,13 @@ final class AppTests: XCTestCase {
         XCTAssertNil(Engine.Render.Recipe(metadata: PNG.text(Data("not a png".utf8))))
     }
 
-    /// A starting image only with an encoder. A module without a name of its own bears its type's.
+    /// A starting image only with an encoder.
     func testTheChainTakesAStartImageWithAnEncoder() throws {
         let without = try Chain(text: FakeTextModule(), denoising: FakeDenoisingModule(), decoding: FakeDecodingModule())
         XCTAssertFalse(without.acceptsStartImage)
-        XCTAssertEqual(without.text.name, "FakeTextModule")
         let with = try Chain(text: FakeTextModule(), denoising: FakeDenoisingModule(), decoding: FakeDecodingModule(),
                               encoding: FakeEncodingModule())
         XCTAssertTrue(with.acceptsStartImage)
-        XCTAssertEqual(with.encoding?.name, "VAE factice")
     }
 }
 
@@ -347,21 +366,17 @@ private struct FakeTextModule: TextModule {
 private struct FakeDenoisingModule: DenoisingModule {
     var model: String { "factice" }
     var entry: TextFormat { TextFormat("factice") }
-    var space: LatentSpace { .flux }
+    var space: LatentSpace { Family.zImage.traits.manifest.latentSpace }
     var defaultSteps: Int { 2 }
-    func sigmas(steps: Int) -> [Float] { [1, 0.5, 0] }
-    func plan(height: Int, width: Int, steps: Int, start: Int) -> DenoisingPlan {
-        DenoisingPlan(startStep: 0, startSigma: 1, evaluations: 2)
-    }
+    var pipeline: PublishedPipeline { .fixed([1, 0.5, 0]) }
 }
 
 private struct FakeDecodingModule: DecodingModule {
-    var space: LatentSpace { .flux }
+    var space: LatentSpace { Family.zImage.traits.manifest.latentSpace }
 }
 
 private struct FakeEncodingModule: ImageEncodingModule {
-    var name: String { "VAE factice" }
-    var space: LatentSpace { .flux }
+    var space: LatentSpace { Family.zImage.traits.manifest.latentSpace }
 }
 
 final class EntriesTests: XCTestCase {
@@ -369,7 +384,7 @@ final class EntriesTests: XCTestCase {
 
 final class FacadeTests: XCTestCase {
     private func model() throws -> Model {
-        Model(card: .zImage, chain: try Chain(text: FakeTextModule(), denoising: FakeDenoisingModule(), decoding: FakeDecodingModule()))
+        Model(card: .of(.zImage), chain: try Chain(text: FakeTextModule(), denoising: FakeDenoisingModule(), decoding: FakeDecodingModule()))
     }
 
     /// The request's own refusals come first, then the model's: no family is translated for the engine yet.

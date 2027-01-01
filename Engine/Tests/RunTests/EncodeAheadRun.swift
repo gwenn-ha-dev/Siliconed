@@ -10,7 +10,7 @@ import Testing
 extension Runs {
     /// Two functions in turn, x → y (`y = x + 1`) and y → x, 16 calls put on the stream unwaited but for each function's
     /// previous call (`Block`'s rule: one invocation of a function in flight), over 64 Mi values: exact, on the arena's
-    /// tracked heap. The same chain on an untracked heap, said (what 18/11 saw: a call read its input before it was written).
+    /// tracked heap. The same chain on an untracked heap (a call read its input before it was written).
     @Test(.enabled(if: metalEnabled))
     func callsEncodedAheadReadWhatTheCallBeforeWrote() async throws {
         let bench = try await Bench()

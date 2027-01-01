@@ -3,6 +3,6 @@
 .DS_Store
 *.dmg
 # What docs/VERIFY.md has a reader create: the oracle environment, the goldens, Python caches.
-oracle-env/
+oracle-env*/
 goldens/
 __pycache__/

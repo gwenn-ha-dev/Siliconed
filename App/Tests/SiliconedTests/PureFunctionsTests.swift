@@ -1,6 +1,6 @@
 import Synchronization
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **What was missing BELOW the developer checks.**
 ///
@@ -41,36 +41,36 @@ final class PureFunctionsTests: XCTestCase {
 
     func testScheduleIsDiffusersToTheBit() {
         for (steps, bits) in referenceSchedules {
-            XCTAssertEqual(FlowMatchSchedule(steps: steps).sigmas.map(\.bitPattern), bits, "\(steps) steps")
+            XCTAssertEqual(Family.zImage.drawnDenoiser.sigmas(steps: steps).map(\.bitPattern), bits, "\(steps) steps")
         }
     }
 
     func testEightStepsAreEightEvaluations() {
-        let s = FlowMatchSchedule(steps: 8)
+        let s = Family.zImage.drawnDenoiser.sigmas(steps: 8)
         // `steps + 1` values, ending with zero, strictly decreasing: every step moves the latent.
         // The 0.36 schedule (`linspace(1, 0, N)` + 0) ended `0, 0` and gave N − 1 evaluations.
-        XCTAssertEqual(s.sigmas.count, 9)
-        XCTAssertEqual(s.sigmas.last, 0)
-        XCTAssertEqual(s.sigmas[0], 1)
-        for i in 0..<(s.sigmas.count - 1) {
-            XCTAssertGreaterThan(s.sigmas[i], s.sigmas[i + 1], "σ must decrease strictly; at index \(i) it does not")
+        XCTAssertEqual(s.count, 9)
+        XCTAssertEqual(s.last, 0)
+        XCTAssertEqual(s[0], 1)
+        for i in 0..<(s.count - 1) {
+            XCTAssertGreaterThan(s[i], s[i + 1], "σ must decrease strictly; at index \(i) it does not")
         }
-        XCTAssertEqual(ZImageDenoisingModule(map: "").plan(height: 64, width: 64, steps: 8, start: 0).evaluations, 8)
+        XCTAssertEqual(Family.zImage.drawnDenoiser.plan(height: 64, width: 64, steps: 8, start: 0).evaluations, 8)
     }
 
     func testScheduleGivesBackTheReferenceValues() {
-        // The σ of the reference's schedule, as in `FlowMatchSchedule`'s documentation.
+        // The σ of the reference's schedule, as Tongyi's model card gives them.
         let expected: [Float] = [1, 0.955, 0.9, 0.833, 0.75, 0.643, 0.5, 0.3, 0]
-        let s = FlowMatchSchedule(steps: 8)
+        let s = Family.zImage.drawnDenoiser.sigmas(steps: 8)
         for (i, value) in expected.enumerated() {
-            XCTAssertEqual(s.sigmas[i], value, accuracy: 1e-3,
+            XCTAssertEqual(s[i], value, accuracy: 1e-3,
                            "σ[\(i)]: the schedule has changed, or the shift is no longer 3")
         }
     }
 
     /// **Krea 2's plan**: the recipe's eight evaluations, one per step from the start.
     func testKrea2Plan() {
-        let module = Krea2DenoisingModule(map: "")
+        let module = Family.krea2.drawnDenoiser
         let plan = module.plan(height: 128, width: 128, steps: 8, start: 0)
         XCTAssertEqual(plan.evaluations, 8)
         XCTAssertEqual(plan.startSigma, 1)
@@ -160,7 +160,7 @@ final class PureFunctionsTests: XCTestCase {
     /// `FlowMatchEulerDiscreteScheduler`, shift 3) — copied here so the test opens no file.
     func testAnimaScheduleIsTheOraclesOne() {
         let expectedCounts: [Float] = [1, 0.954545, 0.9, 0.833333, 0.75, 0.642857, 0.5, 0.3, 0]
-        let schedule = AnimaDiT.sigmas(steps: 8)
+        let schedule = Family.anima.drawnDenoiser.sigmas(steps: 8)
         XCTAssertEqual(schedule.count, expectedCounts.count)
         for (a, b) in zip(schedule, expectedCounts) { XCTAssertEqual(a, b, accuracy: 1e-6) }
     }
@@ -171,7 +171,7 @@ final class PureFunctionsTests: XCTestCase {
     /// `FlowMatchEulerDiscreteScheduler` gives under `retrieve_timesteps(…, mu=1.15)`, copied here.
     func testKrea2ScheduleIsTheReferencesOne() {
         let expectedCounts: [Float] = [1, 0.956724, 0.904531, 0.840349, 0.759511, 0.654567, 0.512844, 0.310901, 0]
-        let schedule = Krea2DiT.sigmas(steps: 8)
+        let schedule = Family.krea2.drawnDenoiser.sigmas(steps: 8)
         XCTAssertEqual(schedule.count, expectedCounts.count)
         for (a, b) in zip(schedule, expectedCounts) { XCTAssertEqual(a, b, accuracy: 1e-6) }
     }
@@ -179,9 +179,10 @@ final class PureFunctionsTests: XCTestCase {
     /// Krea 2's license as the app shows it: whole (its last section reached), and still carrying the
     /// § 3.1 notice the app quotes apart, word for word.
     func testKrea2LicenseCarriesItsNotice() {
-        let t = Krea2License.text
+        guard let agreement = Family.krea2.traits.agreement else { return XCTFail("Krea 2 quotes its license") }
+        let t = agreement.text
         XCTAssertTrue(t.hasPrefix("KREA 2 COMMUNITY LICENSE AGREEMENT"))
-        XCTAssertTrue(t.contains("\"" + Krea2License.attribution + "\""))
+        XCTAssertTrue(t.contains("\"" + agreement.notice + "\""))
         XCTAssertTrue(t.contains("4.2 Content Filtering Requirement."))
         XCTAssertTrue(t.hasSuffix("will not operate as a waiver of such right or provision."))
         XCTAssertFalse(t.contains("\n_\n"), "a PDF extraction artefact left in")

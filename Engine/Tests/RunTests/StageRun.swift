@@ -5,11 +5,11 @@ import SiliCore
 import Testing
 
 /// **A real stage under its plan, its groups kept in flight**: four groups of int8 codes in a cycle, the socle a ring
-/// of two, B leaving room past it for the product's Core AI share (≈ 56 MiB alone, 19/11) and two groups and a half;
+/// of two, B leaving room past it for the product's Core AI share (≈ 56 MiB alone) and two groups and a half;
 /// three cycles of a product per group, the signal after each cycle's second group, the footprint's peak against B, then
 /// everything let go; each product's first rows judged, once the stage is gone, against the same function called on the
 /// group's weights read apart (the ring's slots and the kept places hold what was acquired: the arithmetic is the single
-/// product's to judge, `theCompactsProductIsTheCPUsOnEitherUnitsCodes`). The bars were written before the run: the peak
+/// product's to judge, `theProductOnCodesIsTheCPUsOnEitherUnitsCodes`). The bars were written before the run: the peak
 /// at most B; a group kept at least; each product the same to the bit; the stage let go back within 64 MiB of the
 /// footprint before it; its reading kept on this Mac (`ThisMac.reserves`).
 extension Runs {

@@ -1,0 +1,539 @@
+{
+  "schema": 1,
+  "family": "moss-image",
+  "name": "MOSS-Image",
+  "models": [
+    {
+      "id": "moss-image",
+      "name": "MOSS-Image",
+      "blurb": "For long, detailed prompts.",
+      "pipeline": "OpenMOSS-Team/MOSS-Image-SFT",
+      "steps": 50,
+      "guides": true,
+      "license": {"text": "Apache 2.0", "commercial": true, "filter": false, "pages": [["OpenMOSS-Team/MOSS-Image-SFT", "LICENSE"]]},
+      "civitai": 3409867,
+      "dit": [
+        {
+          "at": "moss_image_sft_bf16.safetensors",
+          "files": [
+            {
+              "repository": "Comfy-Org/MOSS-Image",
+              "path": "diffusion_models/moss_image_sft_bf16.safetensors",
+              "at": "moss_image_sft_bf16.safetensors",
+              "bytes": 10164655808,
+              "sha256": "f96738d8116d78b7316b57c663d8c98591ddafab7488f48e3099b7655e34ab6f"
+            }
+          ]
+        },
+        {
+          "at": "moss_image_sft_int8_convrot.safetensors",
+          "files": [
+            {
+              "repository": "Comfy-Org/MOSS-Image",
+              "path": "diffusion_models/moss_image_sft_int8_convrot.safetensors",
+              "at": "moss_image_sft_int8_convrot.safetensors",
+              "bytes": 5413698958,
+              "sha256": "b4d1475bc7eeffd7b809e82ea13a1fba1fb85c4e18365af3813722faa5c0fe4f"
+            }
+          ]
+        }
+      ],
+      "stacks": {"float": "moss_image_sft_bf16.safetensors", "int8": "moss_image_sft_int8_convrot.safetensors"},
+      "turbo": {
+        "file": {
+          "repository": "lodestones/MOSS-Image-SFT-8-steps-dmd",
+          "path": "lora.safetensors",
+          "at": "loras/moss-image/MOSS-Image-SFT-8-steps-dmd.safetensors",
+          "bytes": 1189176800,
+          "sha256": "4abb14e39c1a59018907581e609f43616ec6810126144ec2b1d2e6f8969628fe"
+        },
+        "authors": "lodestones",
+        "pages": [["lodestones/MOSS-Image-SFT-8-steps-dmd", "README.md"]]
+      }
+    },
+    {
+      "id": "moss-image-base",
+      "name": "MOSS-Image Base",
+      "blurb": "The base of MOSS-Image, for the LoRAs and fine-tunes made on it.",
+      "pipeline": "OpenMOSS-Team/MOSS-Image-Base",
+      "steps": 50,
+      "guides": true,
+      "license": {"text": "Apache 2.0", "commercial": true, "filter": false, "pages": [["OpenMOSS-Team/MOSS-Image-Base", "LICENSE"]]},
+      "civitai": 3409868,
+      "dit": [
+        {
+          "at": "moss_image_base_bf16.safetensors",
+          "files": [
+            {
+              "repository": "Comfy-Org/MOSS-Image",
+              "path": "diffusion_models/moss_image_base_bf16.safetensors",
+              "at": "moss_image_base_bf16.safetensors",
+              "bytes": 10164655808,
+              "sha256": "cacd158728a1fb9e57c408a922b54752ec71fceb566b3821269927964e62b41f"
+            }
+          ]
+        },
+        {
+          "at": "moss_image_base_int8_convrot.safetensors",
+          "files": [
+            {
+              "repository": "Comfy-Org/MOSS-Image",
+              "path": "diffusion_models/moss_image_base_int8_convrot.safetensors",
+              "at": "moss_image_base_int8_convrot.safetensors",
+              "bytes": 5413698958,
+              "sha256": "f601c1e1161915fb3fea003da0c1782e374dd960fbb3978bc0e4e3fa1f2d8e6f"
+            }
+          ]
+        }
+      ],
+      "stacks": {"float": "moss_image_base_bf16.safetensors", "int8": "moss_image_base_int8_convrot.safetensors"},
+      "turbo": {
+        "file": {
+          "repository": "lodestones/MOSS-Image-Base-8-steps-dmd",
+          "path": "lora.safetensors",
+          "at": "loras/moss-image/MOSS-Image-Base-8-steps-dmd.safetensors",
+          "bytes": 1189176800,
+          "sha256": "f0e6cd07f222dfaea798afe3b796e2c2995cadfd44ad56e02ca616f0467aec28"
+        },
+        "authors": "lodestones",
+        "pages": [["lodestones/MOSS-Image-Base-8-steps-dmd", "README.md"]]
+      }
+    },
+    {
+      "id": "kromoss",
+      "name": "Kromoss",
+      "blurb": "MOSS-Image Base fine-tuned for photographs and drawings alike.",
+      "pipeline": "lodestones/Kromoss",
+      "steps": 50,
+      "guides": true,
+      "license": {"text": "Apache 2.0", "commercial": true, "filter": false, "pages": [["lodestones/Kromoss", "LICENSE"]]},
+      "dit": [
+        {
+          "at": "kromoss_bf16_OPD-priming.safetensors",
+          "files": [
+            {
+              "repository": "lodestones/Kromoss",
+              "path": "diffusion_models/kromoss_bf16_OPD-priming.safetensors",
+              "at": "kromoss_bf16_OPD-priming.safetensors",
+              "bytes": 10164655808,
+              "sha256": "9aaf2388ea79a4fcf08fc64a39ce1523fa39b96dcdcfcb8ad04cd614b0bfe612"
+            }
+          ]
+        },
+        {
+          "at": "kromoss_int8_convrot_OPD-priming.safetensors",
+          "files": [
+            {
+              "repository": "lodestones/Kromoss",
+              "path": "diffusion_models/kromoss_int8_convrot_OPD-priming.safetensors",
+              "at": "kromoss_int8_convrot_OPD-priming.safetensors",
+              "bytes": 5413698958,
+              "sha256": "25adb080a562b0f47ed240ca3504c1c89512186d38dc43311e288b6ac0fd96dd"
+            }
+          ]
+        }
+      ],
+      "stacks": {"float": "kromoss_bf16_OPD-priming.safetensors", "int8": "kromoss_int8_convrot_OPD-priming.safetensors"},
+      "turbo": {
+        "file": {
+          "repository": "lodestones/Kromoss",
+          "path": "experimental/opd-priming-8-steps-dmd-lora_cfg-static_46000.safetensors",
+          "at": "loras/moss-image/Kromoss-8-steps-dmd-lora_cfg-static_46000.safetensors",
+          "bytes": 1189176800,
+          "sha256": "4f34b6b9d8e77facc53c005adc0cb116efff7b1f08a21d5d14fe26d8f8c74ba9"
+        },
+        "authors": "lodestones",
+        "pages": [["lodestones/Kromoss", "README.md"]]
+      }
+    }
+  ],
+  "presentation": {
+    "symbol": "text.viewfinder",
+    "details": {
+      "int8": "8-bit weights published by Comfy-Org: the image model and the text encoder (int8 convrot). VAE and tokenizer are the publisher’s.",
+      "float": "The image model and the text encoder in the publisher’s precision (bf16). VAE and tokenizer are the publisher’s."
+    }
+  },
+  "writer": {
+    "assistant": {"for": "scenes with many precise elements described at length; very slow"},
+    "words": 200,
+    "rewrite": "Unless the user's text is a tag sequence, one paragraph of cohesive prose, usually 60 to 120 words, with the spatial relationships in words: composition, subjects and their actions, setting, colours, lighting, style. No redundant quality tags, no style change the user did not ask for. A text that asks for a minimalist image stays minimal. A tag sequence stays a tag sequence, in this order: quality, score, meta, year, character, series, artist (with @ in front of the name), general.",
+    "describe": "Write in English, as cohesive prose: composition, subjects and their actions, setting, colours, lighting and style, with the spatial relationships in words. Include only what is visible."
+  },
+  "text": {
+    "name": "Qwen3.5-9B",
+    "unreadTower": true,
+    "tokenizers": [{"name": "qwen", "at": "composants/moss-image/tokenizer"}],
+    "graphs": [{"graph": "qwen35.states", "file": "text", "inputs": {"input_ids": "qwen"}}]
+  },
+  "vae": {
+    "decoder": "moss_image.vae_decode",
+    "encoder": "moss_image.vae_encode",
+    "name": "flux2-vae",
+    "space": {
+      "name": "VAE FLUX.2",
+      "channels": 128,
+      "factor": 16,
+      "preview": {
+        "weights": [
+          0.012039, 0.013185, 0.014823,
+          0.017394, 0.014037, 0.016079,
+          0.008738, 0.000431, 0.008769,
+          0.007372, 0.004446, 0.003329,
+          -0.003358, -0.007712, 0.008917,
+          0.002088, 0.004858, 0.029830,
+          0.000982, -0.009559, 0.012879,
+          -0.004556, 0.001899, 0.027746,
+          -0.009673, -0.012460, -0.001937,
+          -0.003314, -0.006019, 0.005192,
+          0.005934, 0.013373, 0.022729,
+          -0.005121, -0.003057, 0.004082,
+          0.013265, 0.074445, 0.147122,
+          0.061592, 0.098769, 0.151296,
+          0.053368, 0.101887, 0.147520,
+          0.083995, 0.115801, 0.155697,
+          -0.010617, -0.019319, -0.002424,
+          -0.008136, -0.021525, -0.008612,
+          0.012295, 0.008160, 0.010783,
+          0.002107, -0.007256, -0.009787,
+          -0.001099, -0.011038, -0.015787,
+          0.003807, 0.000489, 0.005380,
+          0.002687, 0.000291, -0.009021,
+          -0.010447, -0.010141, -0.008765,
+          -0.003017, 0.027537, -0.013812,
+          -0.013704, 0.021581, -0.006332,
+          -0.001161, 0.023492, -0.009308,
+          -0.007006, 0.022712, -0.006493,
+          0.003288, 0.009078, 0.015733,
+          0.015861, 0.020151, 0.027680,
+          -0.005094, 0.006583, 0.009811,
+          0.008753, 0.014363, 0.013580,
+          -0.118662, -0.091427, -0.056186,
+          -0.109705, -0.075971, -0.021419,
+          -0.105436, -0.074151, -0.019008,
+          -0.073283, -0.020160, 0.046945,
+          0.011946, 0.008353, 0.023407,
+          0.002681, -0.006674, 0.002445,
+          -0.002718, -0.010409, -0.002675,
+          0.009655, 0.005607, 0.007477,
+          -0.003563, 0.006630, 0.010357,
+          0.000715, 0.003442, 0.024233,
+          -0.003479, 0.006899, 0.012019,
+          -0.001652, 0.002501, 0.006398,
+          -0.003802, -0.009745, -0.027312,
+          0.000522, -0.005941, -0.022291,
+          -0.000761, 0.003582, -0.014108,
+          0.004263, 0.002201, -0.018266,
+          0.006126, 0.016088, 0.003986,
+          -0.002876, 0.007290, 0.014442,
+          0.006014, 0.006183, 0.000606,
+          0.000223, 0.006611, 0.013410,
+          -0.000177, -0.008404, -0.016749,
+          -0.010178, -0.004104, -0.003785,
+          -0.010873, -0.009270, -0.002606,
+          0.001511, -0.001036, -0.003428,
+          -0.020672, -0.017721, -0.025952,
+          -0.008500, -0.014159, -0.002957,
+          0.005189, -0.003396, -0.007665,
+          -0.001559, -0.008642, -0.014890,
+          -0.040115, 0.002848, 0.010488,
+          -0.026464, 0.015025, 0.019404,
+          -0.035352, -0.000215, 0.009546,
+          -0.037458, 0.005339, 0.014309,
+          -0.007867, -0.009234, -0.010695,
+          0.007777, 0.000666, -0.007164,
+          0.007884, -0.001978, -0.001229,
+          0.018298, 0.030277, 0.036353,
+          -0.006289, -0.014828, -0.003231,
+          0.005493, -0.001595, -0.004100,
+          0.000796, 0.002294, 0.000727,
+          0.003865, 0.003418, 0.006972,
+          0.002037, 0.004675, 0.018571,
+          -0.000297, -0.002888, -0.002523,
+          0.006159, 0.007264, -0.003530,
+          0.000568, 0.016492, 0.006758,
+          0.038578, -0.020335, -0.010923,
+          0.028503, -0.025675, -0.004049,
+          0.047943, -0.011020, 0.012667,
+          0.040783, -0.013333, 0.008124,
+          0.006236, 0.006929, 0.001601,
+          -0.006720, -0.002693, -0.005612,
+          -0.008758, -0.006993, 0.001386,
+          -0.001700, 0.003717, 0.001454,
+          0.005342, 0.004350, 0.011380,
+          -0.001932, -0.004241, 0.004630,
+          -0.000228, -0.002034, -0.005768,
+          -0.005293, -0.007131, -0.007435,
+          -0.003095, 0.004966, -0.010250,
+          -0.003951, 0.003458, -0.005340,
+          -0.002791, 0.004469, 0.000329,
+          -0.011602, 0.000453, -0.004343,
+          0.007230, 0.005053, -0.002592,
+          0.016581, 0.007996, 0.019318,
+          -0.003924, -0.009849, -0.004786,
+          -0.008543, -0.012639, -0.002837,
+          -0.015494, -0.000199, -0.002232,
+          -0.002286, -0.004745, -0.016252,
+          -0.021645, -0.000860, -0.004665,
+          0.009269, -0.004007, -0.020298,
+          -0.003549, 0.009504, 0.010507,
+          -0.005931, 0.006491, 0.009099,
+          0.011633, 0.029467, 0.031771,
+          0.002734, 0.013202, 0.018982,
+          0.003741, -0.004809, 0.001664,
+          0.004810, -0.012003, -0.005377,
+          0.006731, -0.005821, 0.009706,
+          0.007721, -0.008420, -0.004096,
+          0.009793, 0.011186, 0.018376,
+          0.013965, 0.016478, 0.035518,
+          0.018572, 0.010814, 0.022926,
+          0.010717, 0.023656, 0.031846,
+          -0.007693, -0.002568, 0.000978,
+          -0.021172, -0.007422, -0.006695,
+          -0.010291, -0.007543, -0.013182,
+          -0.010662, -0.009879, -0.016291,
+          -0.006437, -0.001836, 0.001977,
+          -0.016990, -0.004370, -0.000899,
+          -0.024690, -0.004641, 0.002021,
+          -0.019858, -0.014403, -0.006667,
+          -0.001123, 0.001152, -0.005337,
+          0.002064, 0.006639, -0.007181,
+          0.008010, 0.009261, -0.000765,
+          0.007769, 0.000299, -0.000651,
+          0.013287, 0.004057, -0.001464,
+          -0.005048, -0.011306, -0.014555,
+          0.006663, 0.005667, -0.007448,
+          0.010945, 0.005011, -0.004665
+        ],
+        "bias": [-0.066671, -0.087091, -0.170948]
+      }
+    }
+  },
+  "dit": {
+    "graph": "moss_image.dit",
+    "name": "MOSS-Image's DiT",
+    "codes": "layers.0.proj.qkv.weight",
+    "rows": 64,
+    "paliers": {"caption": {"steps": [128, 512, 1152], "then": 64}}
+  },
+  "repositories": {
+    "Comfy-Org/MOSS-Image": "2929efe3cdd506c0a430bcfca70a9a8d805cc095",
+    "OpenMOSS-Team/MOSS-Image-SFT": "f972bd4b4b9e3852133cc5da954d87bc32cd8fb9",
+    "OpenMOSS-Team/MOSS-Image-Base": "85975793d8b3d432f1b6e27f352abaa4c2a4c0d3",
+    "lodestones/Kromoss": "6aa0ae3503a073dc1b23d506a188972cc3cb8972",
+    "lodestones/MOSS-Image-SFT-8-steps-dmd": "f95df83b5e90ae91ea412434b3f9b7f1c8c6314f",
+    "lodestones/MOSS-Image-Base-8-steps-dmd": "da05cb3b52899179e2bb5f7efe1058fefcbae21b"
+  },
+  "components": {
+    "text": [
+      {
+        "at": "qwen3.5_9b_bf16.safetensors",
+        "files": [
+          {
+            "repository": "Comfy-Org/MOSS-Image",
+            "path": "text_encoders/qwen3.5_9b_bf16.safetensors",
+            "at": "qwen3.5_9b_bf16.safetensors",
+            "bytes": 19306312328,
+            "sha256": "7e6e9f08d598f829cb940e60ac0c698e1f1c27a47daffd7e598cd78c78b4cc53"
+          }
+        ]
+      },
+      {
+        "at": "qwen3.5_9b_int8_convrot.safetensors",
+        "files": [
+          {
+            "repository": "Comfy-Org/MOSS-Image",
+            "path": "text_encoders/qwen3.5_9b_int8_convrot.safetensors",
+            "at": "qwen3.5_9b_int8_convrot.safetensors",
+            "bytes": 9748121532,
+            "sha256": "32e3787472f708fa5f83624acbf5ef23f7fc89c439e05065ea57cfe5a97f025a"
+          }
+        ]
+      }
+    ],
+    "vae": [
+      {
+        "at": "composants/moss-image/vae.safetensors",
+        "files": [
+          {
+            "repository": "OpenMOSS-Team/MOSS-Image-SFT",
+            "path": "vae/diffusion_pytorch_model.safetensors",
+            "at": "composants/moss-image/vae.safetensors",
+            "bytes": 249521372,
+            "sha256": "c3bdf94dc67ec69b30ea9fe1fa8340085679cae64d019f7c7e4a9921f1a7f17a"
+          }
+        ]
+      }
+    ]
+  },
+  "common": [
+    {
+      "repository": "OpenMOSS-Team/MOSS-Image-SFT",
+      "path": "tokenizer/tokenizer.json",
+      "at": "composants/moss-image/tokenizer/tokenizer.json",
+      "bytes": 19989325,
+      "sha256": "06b9509352d2af50381ab2247e083b80d32d5c0aba91c272ca9ff729b6a0e523"
+    }
+  ],
+  "stacks": {
+    "float": {"text": "qwen3.5_9b_bf16.safetensors", "vae": "composants/moss-image/vae.safetensors"},
+    "int8": {"text": "qwen3.5_9b_int8_convrot.safetensors", "vae": "composants/moss-image/vae.safetensors"}
+  },
+  "interface": {
+    "startStrength": 0.8
+  },
+  "bases": [],
+  "checks": {
+    "text": {
+      "oracle": "tools/oracle/moss-image.py text; text-bf16; with --stack int8, text and text-w8a8 with --stack int8; --long, --longest (the int8 ones) the same",
+      "reference": "moss/goldens-moss-text",
+      "half": {"file": "moss/witness-bf16-moss-text.safetensors", "oracle": "tools/oracle/moss-image.py text-bf16"},
+      "stacks": {
+        "int8": {
+          "reference": "moss/goldens-moss-text-compact",
+          "half": {"file": "moss/witness-w8a8-moss-text-compact.safetensors", "oracle": "tools/oracle/moss-image.py text-w8a8 --stack int8", "int8": true}
+        }
+      },
+      "prompt": {"file": "moss/goldens-moss-text", "key": "prompt"},
+      "tokens": {"qwen": "ids"},
+      "graphs": [{"inputs": {"input_ids": "ids"}, "output": "final"}],
+      "lengths": {
+        "long": {
+          "reference": "moss/goldens-moss-text-long",
+          "half": {"file": "moss/witness-bf16-moss-text-long.safetensors", "oracle": "tools/oracle/moss-image.py text-bf16 --long"},
+          "stacks": {
+            "int8": {
+              "reference": "moss/goldens-moss-text-long-compact",
+              "half": {
+                "file": "moss/witness-w8a8-moss-text-long-compact.safetensors",
+                "oracle": "tools/oracle/moss-image.py text-w8a8 --stack int8 --long",
+                "int8": true
+              }
+            }
+          }
+        },
+        "longest": {
+          "stacks": {
+            "int8": {
+              "reference": "moss/goldens-moss-text-longest-compact",
+              "half": {
+                "file": "moss/witness-w8a8-moss-text-longest-compact.safetensors",
+                "oracle": "tools/oracle/moss-image.py text-w8a8 --stack int8 --longest",
+                "int8": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "dit": {
+      "sizes": ["1024"],
+      "oracle": "tools/oracle/moss-image.py dit --size {size}; witness --size {size}; dit-bf16 --size {size}; with --stack int8, dit, witness and w8a8 with --stack int8 --size {size}",
+      "stacks": {
+        "float": {
+          "reference": "moss/goldens-moss-dit-{size}",
+          "half": {"file": "moss/witness-bf16-moss-dit-{size}.safetensors", "oracle": "tools/oracle/moss-image.py dit-bf16 --size {size}"},
+          "witness": ["moss/witness-moss-dit-f64-{size}.safetensors"]
+        },
+        "int8": {
+          "reference": "moss/goldens-moss-dit-compact-{size}",
+          "half": {
+            "file": "moss/witness-w8a8-moss-dit-compact-{size}.safetensors",
+            "oracle": "tools/oracle/moss-image.py w8a8 --stack int8 --size {size}",
+            "int8": true
+          },
+          "witness": ["moss/witness-moss-dit-compact-f64-{size}.safetensors"]
+        }
+      },
+      "inputs": {"latent": "latent_in", "text": "text_in", "time": "timestep"},
+      "told": true,
+      "output": "model_out",
+      "boundaries": [
+        ["shared_modulation", "layers.in0"],
+        ["block0_out", "layers.0"],
+        ["block1_out", "layers.1"],
+        ["block13_out", "layers.13"],
+        ["block27_out", "layers.27"],
+        ["block41_out", "layers.41"]
+      ],
+      "lora": {
+        "sizes": ["1024"],
+        "oracle": "tools/oracle/moss-image.py dit --lora --size {size}; witness --lora --size {size}; bf16 --size {size}",
+        "reference": "moss/goldens-moss-dit-lora-{size}",
+        "half": {"file": "moss/witness-moss-bf16-{size}.safetensors", "oracle": "tools/oracle/moss-image.py bf16 --size {size}", "tensor": "model_out_apart"},
+        "witness": "moss/witness-moss-dit-lora-f64-{size}.safetensors",
+        "file": {"file": "moss/goldens-moss-dit-lora-{size}", "key": "lora"}
+      },
+      "guided": {
+        "oracle": "tools/oracle/moss-image.py dit, w8a8 and guided, each with --stack int8 --size {size}",
+        "stacks": {
+          "int8": {
+            "reference": "moss/goldens-moss-guided-compact-{size}",
+            "half": {
+              "file": "moss/witness-w8a8-moss-guided-compact-{size}.safetensors",
+              "oracle": "tools/oracle/moss-image.py guided --stack int8 --size {size}",
+              "int8": true
+            }
+          }
+        },
+        "negative": "negative_in",
+        "ids": {"qwen": "negative_ids"},
+        "unconditional": "unconditional_out",
+        "combined": "guided_out"
+      }
+    },
+    "vae": {
+      "sizes": ["1024"],
+      "oracle": "tools/oracle/moss-image.py vae --size {size}; vae-witness --size {size}",
+      "reference": "moss/goldens-moss-vae-{size}",
+      "latent": "latent",
+      "image": "image",
+      "witness": "moss/witness-moss-vae-f64-{size}.safetensors"
+    },
+    "img2img": {
+      "sizes": ["1024"],
+      "oracle": "tools/oracle/moss-image.py text; img2img --size {size}",
+      "reference": "moss/goldens-moss-img2img-{size}",
+      "prompt": {"file": "moss/goldens-moss-img2img-{size}", "key": "prompt"},
+      "lora": "MOSS-Image-SFT-8-steps-dmd/lora.safetensors",
+      "guidance": 1
+    },
+    "render": {
+      "sizes": ["1024"],
+      "stacks": ["float", "int8"],
+      "steps": 8,
+      "oracle": "tools/oracle/moss-image.py trajectory --size {size}; vae-final --size {size}",
+      "picture": {"file": "moss/goldens-moss-vae-final-{size}.safetensors", "tensor": "image"},
+      "prompt": {"file": "moss/goldens-moss-trajectory-{size}", "key": "prompt"},
+      "seed": {"file": "moss/goldens-moss-trajectory-{size}", "key": "seed"},
+      "bar": 25,
+      "lora": "MOSS-Image-SFT-8-steps-dmd/lora.safetensors",
+      "guidance": 1
+    },
+    "trajectory": {
+      "sizes": ["1024"],
+      "stack": "float",
+      "oracle": "tools/oracle/moss-image.py trajectory --size {size}; dit --size {size}; trajectory-bf16 --size {size}",
+      "reference": "moss/goldens-moss-trajectory-{size}",
+      "velocity": "velocity_{step}",
+      "prompt": {"file": "moss/goldens-moss-trajectory-{size}", "key": "prompt"},
+      "seed": {"file": "moss/goldens-moss-trajectory-{size}", "key": "seed"},
+      "text": {"file": "moss/goldens-moss-dit-{size}.safetensors", "tensor": "text_in"},
+      "half": {"file": "moss/witness-bf16-moss-trajectory-{size}.safetensors", "oracle": "tools/oracle/moss-image.py trajectory-bf16 --size {size}"},
+      "told": "timesteps",
+      "lora": "MOSS-Image-SFT-8-steps-dmd/lora.safetensors",
+      "guidance": 1
+    }
+  },
+  "why": {
+    "presentation": "A 9 B language model reads the prompt; the image comes in its pipeline's 50 guided steps, two evaluations each, hence « long to render ». No LoRA comes with it: lodestones' 8-step distillation is one the user brings, asked with its own steps and a guidance of 1.",
+    "writer": "MOSS-Image's user guide (English, the tag order, the @ before artists) and its prompt-enhancer skill (keep subjects, counts, relations, medium, style and visible wording; no redundant quality tags; « Keep an explicit minimalist brief minimalist » — explicit: a short text is not a minimalist brief); the length is that of the global brief of MOSS-Image's reference enhancer (report, appendix F: « 60–120 English words »), the skill's own caption setting none: https://github.com/OpenMOSS/MOSS-Image/blob/main/USERGUIDE.md · https://github.com/OpenMOSS/MOSS-Image/blob/main/skills/moss-image-prompt-enhancer/SKILL.md · https://arxiv.org/abs/2610.23374. The description: its recaptioner reference, a cohesive long caption of what is visible, spatial relationships in words (the user guide).",
+    "dit": "The caption's palier: 128, 512 or 1152, past that its multiple of 64; the rows by 64.",
+    "text": "Qwen3.5-9B's last hidden state after its final norm (`last_hidden_state`) over the chat template (no system turn, the thinking block open), every token kept, one unpadded forward: the caption the DiT reads.",
+    "vae": "FLUX.2's `AutoencoderKLFlux2` (the publisher's `vae/`), f32 in its file and run in f32 end to end as the pipeline decodes (`force_upcast`); its latent's normalization the pipeline's, traced: the batch-norm's running statistics of its file, then each cell of the DiT's latent laid out again as 2 × 2 of the VAE's 32 channels, the picture clamped to [−1, 1]. Its preview's projection, the 128 channels the DiT sees (before the batch-norm) to RGB, one pixel per 16-px cell against the image's 16×16 block mean, fitted by least squares on twelve 512² renders of the installed chain (twelve prompts: portrait, animal, food, night street, sea, anime, black and white, jungle, desert, interior, watercolour, pastel; seed 100 + i), one held out: 16.7 to 20.4 dB, 18.7 on average, below the other spaces (the cell's sub-pixel detail leaks into it as coloured speckle, which no ridge reduces; a projection shared by the four sub-positions does worse, 17.2 dB). ComfyUI's factors were not compared.",
+    "guides": "MOSS-Image, the SFT, is rendered at its pipeline's 50 steps and guidance 3, both sides of each step, the unconditional pass skipping the layer its guidance names (22); the eight steps of lodestones' distillation are a LoRA asked with its own steps and a guidance of 1.",
+    "checks": "The references are the publisher's pipeline in f32 on the CPU, the 8-step ones (the LoRA's, the trajectory's, the render's, img2img's) under lodestones' DMD LoRA at strength 1, guidance 1. The DiT judged from the reference's caption states and the time it is told (σ·1000, `told`); the image's embedding, the RoPE table, the text path and block 0's branches lie inside, judged by the blocks and the velocity. Under the LoRA, the reference merges it in f32, the publisher's bf16 run keeps it apart (`model_out_apart`), the output alone written. The guided evaluation on the int8 stack alone: the publisher's weights are not kept. The VAE's encoder runs in f32: z₀ judged per plane against the reference.",
+    "models": "Base and the SFT differ by their DiT alone: the publisher's two repositories hold the same configurations, tokenizer, text encoder and VAE, and their pipelines trace to the same data (50 steps, guidance 3, layer 22 skipped on the unconditional side). Base's DiTs are Comfy-Org's, whose q, k and v are one tensor as the graph reads them; the publisher's keeps them apart. « Layouts less orderly »: the publisher's own comparison (Base's model card).",
+    "turbo": "Each model's LoRA is the one its distiller names for it, on its card at the pinned revision: strength 1, guidance 1, 8 steps, the pipeline's own schedule. The file keeps its repository's name in the library, where its steps are said (`lora.safetensors` says none). Kromoss's is the checkpoint its card recommends beside the OPD-priming DiT; the later ones are its author's ablations."
+  }
+}

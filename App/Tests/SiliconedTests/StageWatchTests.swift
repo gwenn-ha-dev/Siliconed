@@ -1,7 +1,7 @@
 import Foundation
 @testable import SiliCore
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **A render's stages as the engine's told them** (`StageWatch`): each engine stage opened while a stage of the render
 /// was under way is that stage's; what its plan counted above the floor, its ring, the
@@ -34,6 +34,51 @@ final class StageWatchTests: XCTestCase {
         XCTAssertGreaterThan(stages[1].process, 0)
         XCTAssertEqual(ledger.heard.map(\.name), ["text", "dit"])
         XCTAssertEqual(ledger.heard.map(\.open), [false, false])
+    }
+
+    /// **What a stage executed and held is said whole**: a text encoder's work, its rate over its span; the Neural Engine's
+    /// memory read, beside the footprint. A render kept before that reading reads back with none.
+    func testAStageTellsItsWorkAndTheNeuralEnginesMemory() throws {
+        let ledger = StageWatch()
+        defer { ledger.stop() }
+        let tell = SiliCore.Stages.tell, text = try plan("text", bytes: 64 << 20)
+        ledger.begin(.text)
+        tell(.opened(text)); tell(.calling(stage: "text"))
+        tell(.work(.init(stage: "text", flops: .init(gpu: 3_000_000_000_000), seconds: 1.5, end: DispatchTime.now().uptimeNanoseconds)))
+        tell(.closed(text, seconds: 2))
+
+        let held = try XCTUnwrap(ledger.held().stages.first)
+        XCTAssertEqual(held.work.map(\.tflops), [2])
+        XCTAssertNotNil(held.neuralMemory)
+        var kept = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(held)) as? [String: Any])
+        kept["neuralMemory"] = nil
+        let back = try JSONDecoder().decode(Engine.Held.self, from: JSONSerialization.data(withJSONObject: kept))
+        XCTAssertNil(back.neuralMemory)
+        XCTAssertEqual(back.work, held.work)
+    }
+
+    /// **A stage lists the operations its calls executed**, the same one's runs summed over its engine stages, the most FLOP
+    /// first; a render told before they were listed reads back with none.
+    func testAStageListsTheOperationsItExecuted() throws {
+        func operation(_ rows: Int, neural: Bool = false) -> Ceiling.Operation {
+            .init(.init(kind: .product, shape: [1, rows, 8, 8], elements: [.si8, .si8], masked: false, added: nil, flops: 2 * rows * 64), neural: neural)
+        }
+        let ledger = StageWatch()
+        defer { ledger.stop() }
+        let tell = SiliCore.Stages.tell, dit = try plan("dit", bytes: 64 << 20)
+        ledger.begin(.denoising)
+        tell(.opened(dit)); tell(.calling(stage: "dit"))
+        for runs in [2, 3] {
+            tell(.work(.init(stage: "dit", flops: .init(gpu: 1), seconds: 1, end: DispatchTime.now().uptimeNanoseconds,
+                             operations: [operation(64): runs, operation(512, neural: true): 1])))
+        }
+        tell(.closed(dit, seconds: 2))
+        let held = try XCTUnwrap(ledger.held().stages.first)
+        XCTAssertEqual(held.operations, [.init(operation(512, neural: true), runs: 2), .init(operation(64), runs: 5)])
+        var kept = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(held)) as? [String: Any])
+        XCTAssertEqual(try JSONDecoder().decode(Engine.Held.self, from: JSONSerialization.data(withJSONObject: kept)), held)
+        kept["operations"] = nil
+        XCTAssertNil(try JSONDecoder().decode(Engine.Held.self, from: JSONSerialization.data(withJSONObject: kept)).operations)
     }
 
     /// **A compilation is the stage's that loads**: the DiT opened beside the text compiles past the text's close —
@@ -100,8 +145,8 @@ final class StageWatchTests: XCTestCase {
         ffn.add(rows: 2048, seconds: 0.5, flops: 3_000_000_000_000)
         var aneIdle = SiliCore.Stages.Occupancy.Idle(), gpuIdle = SiliCore.Stages.Occupancy.Idle()
         (aneIdle.acrossAlone, aneIdle.atGroups, aneIdle.between, aneIdle.outside) = (0.25, 0.125, 0.0625, 0.5)
-        gpuIdle.between = 0.03125
-        return .init(start: start, end: start + UInt64(seconds * 1e9), ane: 0.5, gpu: 0.75, aneIdle: aneIdle, gpuIdle: gpuIdle, copyWait: 0.015625,
+        (gpuIdle.between, gpuIdle.inside) = (0.03125, 0.0078125)
+        return .init(start: start, end: start + UInt64(seconds * 1e9), ane: 0.5, gpu: 0.75, aneIdle: aneIdle, gpuIdle: gpuIdle, copyWait: 0.015625, ringWait: 0.0234375,
                      steps: [ffn, .init(name: "heads", unit: "alone")], unread: 2)
     }
 
@@ -118,7 +163,9 @@ final class StageWatchTests: XCTestCase {
         XCTAssertEqual([o.ane, o.gpu], [0.5, 0.75])
         XCTAssertEqual([o.aneIdle.acrossAlone, o.aneIdle.atGroups, o.aneIdle.between, o.aneIdle.outside], [0.25, 0.125, 0.0625, 0.5])
         XCTAssertEqual([o.gpuIdle.acrossAlone, o.gpuIdle.atGroups, o.gpuIdle.between, o.gpuIdle.outside], [0, 0, 0.03125, 0])
+        XCTAssertEqual([o.aneIdle.inside, o.gpuIdle.inside], [0, 0.0078125])
         XCTAssertEqual(o.copyWait, 0.015625)
+        XCTAssertEqual(o.ringWait, 0.0234375)
         XCTAssertEqual(o.unread, 2)
         XCTAssertEqual(o.steps, [.init(unit: "ane", name: "ffn", calls: 1, rows: 2048, seconds: 0.5, tflops: 6),
                                  .init(unit: "alone", name: "heads", calls: 0, rows: 0, seconds: 0, tflops: 0)])

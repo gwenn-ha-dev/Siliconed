@@ -3,8 +3,8 @@ import Metal
 import Testing
 @testable import SiliCore
 
-/// The shards of one set of weights, and a product's parts joined along `out` (`Recipe.product`): what the arena
-/// takes from the headers alone, and what it holds once read, the codes in either layout, counted by hand.
+/// The shards of one set of weights: what the arena takes from the headers alone, and what it holds once read, the
+/// codes of two products in two shards under either scales' convention, counted by hand.
 @Suite struct ProductRecipes {
     static func le<T>(_ values: [T]) -> [UInt8] { values.withUnsafeBytes { Array($0) } }
 
@@ -23,7 +23,7 @@ import Testing
             ("dup", "F32", [1], le([Float(2)]))])
         return try! SafeTensors(shards: [first, second])
     }()
-    static let entries: [Weights.Entry] = [("w", "a", .product(joined: ["b"])), ("v", "p", .product(joined: ["q"]))]
+    static let entries: [Weights.Entry] = [("w", "a", .codes), ("v", "b", .codes), ("p", "p.weight", .bfloat16), ("q", "q.weight", .bfloat16)]
 
     @Test func everyShardsTensorIsReadFromItsOwn() throws {
         #expect(Self.file.tensors["a.weight"]?.file == 0 && Self.file.tensors["b.weight"]?.file == 1)
@@ -36,27 +36,24 @@ import Testing
         #expect(try again.floats("q.weight") == [7, 8, 9])
     }
 
-    @Test func aJoinedProductTakesItsPartsSideBySide() async throws {
+    @Test func codesAndScalesAreReadFromTheirShards() async throws {
         let slots = try Weights.layout(Self.entries, in: Self.file)
-        #expect(slots.map(\.name) == ["w", "w_scale", "v"])
-        #expect(slots.map(\.shape) == [[1, 3, 3], [3], [3, 3]] && slots.map(\.bytes) == [9, 6, 18])
-        // Through the staging: a part's scales; codes of one piece and the bf16 parts straight to their place.
+        #expect(slots.map(\.name) == ["w", "w_scale", "v", "v_scale", "p", "q"])
+        #expect(slots.map(\.shape) == [[1, 2, 3], [2], [1, 1, 3], [1], [2, 3], [1, 3]] && slots.map(\.bytes) == [6, 4, 3, 2, 12, 6])
+        // Through the staging: SDNQ's bf16 scales and ComfyUI's f32 ones; codes of one piece and bf16 straight to their place.
         #expect(try Weights.staging(Self.entries, in: Self.file) == 4)
         guard let device = MTLCreateSystemDefaultDevice() else { return }
         let arena = try Arena(device, bytes: try Weights.size(Self.entries, in: Self.file))
         let placed = try await Weights.load(Self.entries, from: Self.file, into: arena)
-        let w = arena.pointer(placed["w"]!.offset).assumingMemoryBound(to: Int8.self)
-        let s = arena.pointer(placed["w_scale"]!.offset).assumingMemoryBound(to: Float16.self)
-        let v = arena.pointer(placed["v"]!.offset).assumingMemoryBound(to: UInt16.self)
-        // [out, in]: a's rows then b's, as the bf16 weights.
-        #expect((0..<9).map { w[$0] } == [1, 2, 3, 4, 5, 6, -7, -8, -9])
-        #expect((0..<3).map { s[$0] } == [0.5, 0.25, 2])
-        #expect((0..<9).map { BFloat16Bits.widened(v[$0]) } == [1, 2, 3, 4, 5, 6, 7, 8, 9])
+        func codes(_ name: String, _ n: Int) -> [Int8] { let p = arena.pointer(placed[name]!.offset).assumingMemoryBound(to: Int8.self); return (0..<n).map { p[$0] } }
+        func scales(_ name: String, _ n: Int) -> [Float16] { let p = arena.pointer(placed[name]!.offset).assumingMemoryBound(to: Float16.self); return (0..<n).map { p[$0] } }
+        func reals(_ name: String, _ n: Int) -> [Float] { let p = arena.pointer(placed[name]!.offset).assumingMemoryBound(to: UInt16.self); return (0..<n).map { BFloat16Bits.widened(p[$0]) } }
+        #expect(codes("w", 6) == [1, 2, 3, 4, 5, 6] && codes("v", 3) == [-7, -8, -9])
+        #expect(scales("w_scale", 2) == [0.5, 0.25] && scales("v_scale", 1) == [2])
+        #expect(reals("p", 6) == [1, 2, 3, 4, 5, 6] && reals("q", 3) == [7, 8, 9])
     }
 
-    @Test func aProductWhosePartsDoNotJoinIsRefused() throws {
-        let bad: [Weights.Entry] = [("w", "a", .product(joined: ["q"]))]
-        #expect(throws: Failure.self) { try Weights.layout(bad, in: Self.file) }
+    @Test func codesOfARealWeightAreRefused() throws {
         let none: [Weights.Entry] = [("w", "p", .codes)]
         #expect(throws: Failure.self) { try Weights.layout(none, in: Self.file) }
     }

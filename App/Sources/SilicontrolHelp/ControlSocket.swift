@@ -28,4 +28,26 @@ package enum ControlSocket {
         guard r == 0 else { close(fd); return nil }
         return fd
     }
+
+    /// **The exit code of a command whose last line is `last`**: 0 done, 2 a usage mistake, 1 any other refusal. 3, the app
+    /// cannot be reached: no verdict came — it was quit, or fell, between two lines of a `wait`.
+    package static func exitCode(_ last: [String: Any]?) -> Int32 {
+        guard let ok = last?["ok"] as? Bool else { return 3 }
+        return ok ? 0 : last?["error"] as? String == "usage" ? 2 : 1
+    }
+
+    /// What the app writes as it takes a connection, before it reads a word of it: an empty line, which says nothing in the protocol.
+    package static let taken: [UInt8] = [0x0A]
+
+    /// **Whether the app took the connection `fd`**, within `seconds`: the system connects to a socket nobody accepts from, and a command waited
+    /// there without end (an app open for an hour, 28/12). Only this is timed: what a command then takes is its own.
+    package static func isTaken(_ fd: Int32, within seconds: Double = 10) -> Bool {
+        var one = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        let end = Date(timeIntervalSinceNow: seconds)
+        while true {
+            let n = poll(&one, 1, Int32(max(0, end.timeIntervalSinceNow) * 1000))
+            if n < 0, errno == EINTR { continue }
+            return n > 0
+        }
+    }
 }

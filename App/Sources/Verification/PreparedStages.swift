@@ -1,11 +1,12 @@
 import Foundation
-import Siliconed
+import SiliconedKit
 import SiliCore
+import Synchronization
 
-// **A render prepared compiles nothing** — `siliconed check <model> prepared [--size 1024]`.
+// **A render prepared compiles nothing** — `silicheck <model> prepared [--size 1024]`.
 //
 // What this process specialized erased (`Functions.eraseSpecializations`: the command line's alone, never the app's
-// engine's), the render's preparation (`Engine.prepare`) run piece by piece — its functions specialized, a stage of bands
+// engine's), the render's preparation (`Engine.prepare`) run front by front (`Preparation.run`) — its functions specialized, a stage of bands
 // this Mac never read read once (`Preparation`) —, then the render itself: each of its stages must say no second of Core
 // AI's compilation (`Engine.Held.compilation`). What a stage still compiles is a shape the preparation did not foresee — a
 // share move, a palier, a decoder's band. Each engine stage of the render said: its name (a decoder's bands), its
@@ -16,10 +17,10 @@ import SiliCore
 //                       order is `Preparation.ordered`'s, held by the engine's pure tests
 //     each stage        0 s compiled at the render                       its function was prepared
 enum PreparedStages {
-    static let all: [Stage] = ModelCard.allCards.map(stage)
+    static let all: [CheckedStage] = ModelCard.allCards.map(stage)
 
-    static func stage(_ card: ModelCard) -> Stage {
-        Stage(
+    static func stage(_ card: ModelCard) -> CheckedStage {
+        CheckedStage(
             model: card.id, name: "prepared",
             proves: "a render prepared ahead compiles nothing: this process's specializations erased, the render's preparation specialized, then the render's stages each at 0 s of Core AI compilation",
             sizes: MemoryStages.sizes(card), oracle: nil, weights: ["text encoder", "DiT", "VAE"],
@@ -30,20 +31,23 @@ enum PreparedStages {
             let request = Request(MemoryStages.prompt(card), width: invocation.width, height: invocation.height)
             Functions.eraseSpecializations(of: [ProcessInfo.processInfo.processName])
             let began = Date()
-            var queue = try await Engine().prepare(request, model: model), all: [Preparation] = []
+            let pieces = try await Engine().prepare(request, model: model)
             let planned = Date().timeIntervalSince(began)
-            // A format measured gives its block's pieces, run next.
-            while !queue.isEmpty {
-                let s = queue.removeFirst()
-                all.append(s)
-                queue = Preparation.ordered(try await s.run() + queue)
-                if case .format(let m) = s, let r = m.ratio {
-                    print(String(format: "%@: the ratio f16 / the file's format %.3f, %@ prepared alone", m.name, r,
-                                 Block.Format.chosen(ratio: r).description))
-                }
+            let ran = Mutex<[Preparation]>([])
+            var failure: (any Error)?
+            await Preparation.run(pieces, began: { piece, _ in ran.withLock { $0.append(piece) } }, failed: { failure = failure ?? $1 })
+            if let failure { throw failure }
+            let all = ran.withLock { $0 }
+            for case .format(let m) in all {
+                guard let r = m.ratio else { continue }
+                print(String(format: "%@: the ratio f16 / the file's format %.3f, %@ prepared alone", m.name, r,
+                             m.chosen(r).description))
             }
             let units = all.compactMap { s -> String? in
-                if case .format = s { return nil }
+                switch s {
+                case .format, .bands: return nil
+                default: break
+                }
                 return s.unit == .neuralEngine ? "ane" : s.unit == nil ? "read" : "gpu"
             }
             let specialized = Date().timeIntervalSince(began) - planned

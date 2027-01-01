@@ -1,40 +1,36 @@
 import Foundation
-import Siliconed
+import SiliconedKit
 import SiliCore
+import Synchronization
 
-// **A decoder by bands is the decoder** — `siliconed check <model> vae-bands [--size 1024] [--budget GiB]`.
+// **A decoder by bands is the decoder** — `silicheck <model> vae-bands [--size 1024] [--budget GiB] [--trace <file>]`.
 //
-// A decoder whose norms read the whole plane (Flux's two: `FluxVAE`) always decodes layer by layer and by bands of
-// rows; B only chooses how short (`FluxVAE.candidates`). Its stage decodes the reference's latent by much shorter bands
+// A decoder drawn from its graph (`GraphPlanes`) always decodes layer by layer and by
+// bands of rows; B only chooses how short (`GraphPlanes.candidates`). Its stage decodes the reference's latent by much shorter bands
 // than it prefers and judges it as the `vae` stage judges the decoder, on its own reference; at a size no reference is
 // written at, the latent repeated over the grid, the memory alone is judged: what the process held against what the
 // stage was judged on under B (`bar`).
 //
-// A decoder whose norms read no more than a position (Wan's, Qwen-Image's VAE and its kin: its RMS norms over the
-// channels; its one attention, at the latent's size, is computed whole) always decodes layer by layer and by bands of
-// rows too, each band reading its neighbours' rows as its margins; B only chooses how short (`QwenImageVAE.positions`).
-// Its stage decodes one latent twice — under this Mac's B, then under a small one — and compares the two pictures value
-// by value: the bands' factors are powers of two and their rows' own, so how short they are changes no bit.
-//
-//     the latent    the `vae` stage's at 1024², repeated over the grid of the size asked
-//     the small B   `--budget`, else three quarters of what the plan this Mac's B takes held, its P and Core AI's
-//                   share read (`Stage.observe`): a B its bands do not fit
-//
-// The memory of either is held to what the stage was judged on under B (`Stage.choose`): its P, the floor and the arena
-// alone, and Core AI's share estimated beside it (`BandStage.estimate`), the margin beside. Measured 03/12/2026 on the
-// mini: the footprint's peak is P and Core AI's share to the MiB (Flux's decoder at 1024², bands of 2048 positions,
-// 1.77 GiB, P 1.25, the share 0.52; at 2048² under 10 GiB 6.42, 4.35, 2.06), each share within its estimate.
+// Measured on the mini: the footprint's peak is P and Core AI's share to the MiB (Flux's decoder at 1024², bands
+// of 2048 positions, 1.77 GiB, P 1.25, the share 0.52; at 2048² under 10 GiB 6.42, 4.35, 2.06), each share within its
+// estimate.
 
 enum BandStages {
-    static let all: [Stage] = [
-        stage("anima", sizes: ["1024"], QwenImageVAEDecoder.self, latent: { try plain($0, "anima") }, path: { try Library.processWide.component(.anima, "vae.safetensors") }),
-        stage("krea2", sizes: ["1024"], QwenImageVAEDecoder.self, latent: { try plain($0, "krea2") }, path: { try Library.processWide.component(.krea2, "vae.safetensors") }),
-        stage("qwen-image-2.1", sizes: ["1024"], QwenImage21VAEDecoder.self, latent: packed, path: { Library.processWide.map(QwenImage21Stages.vaeMap) }),
+    static let all: [CheckedStage] = [
+        layers("qwen-image-2.1", sizes: ["1024", "2048"], reference: "1024", goldens: "qwen21/goldens-qwen21-vae-{size}", witness: "qwen21/witness-qwen21-vae-f64-{size}",
+               half: ("qwen21/witness-bf16-qwen21-vae-{size}", "tools/oracle/qwen-image-2.1.py vae-bf16"), latent: "latent_final",
+               vae: .drawn(.qwenImage21, tokens: true), path: { try Library.processWide.map(Family.qwenImage21.judged(.vae, in: .float)) }),
         layers("z-image", sizes: ["1024", "2048"], reference: "1024", goldens: "goldens-vae-{size}", witness: "witness-vae-f64-{size}",
                half: ("witness-bf16-vae-{size}", "tools/oracle/z-image.py vae-bf16 --size {size}"),
-               vae: FluxVAEDecoder.vae, path: { try Library.processWide.component(.zImage, "vae.safetensors") }),
+               vae: .drawn(.zImage), path: { try Library.processWide.map(Family.zImage.judged(.vae, in: .float)) }),
         layers("moss-image", sizes: ["1024", "2048"], reference: "1024", goldens: "moss/goldens-moss-vae-{size}", witness: "moss/witness-moss-vae-f64-{size}",
-               half: nil, vae: Flux2VAEDecoder.vae, path: { try Library.processWide.component(.mossImage, "vae.safetensors") }),
+               half: nil, vae: .drawn(.mossImage), path: { try Library.processWide.map(Family.mossImage.judged(.vae, in: .float)) }),
+        layers("anima", sizes: ["1024", "2048"], reference: "1024", goldens: "anima/goldens-anima-vae-{size}", witness: "anima/witness-anima-vae-f64-{size}",
+               half: ("anima/witness-bf16-anima-vae-{size}", "tools/oracle/anima.py vae-bf16 --size {size}"), latent: "latent_final",
+               vae: .drawn(.anima), path: { try Library.processWide.map(Family.anima.judged(.vae, in: .float)) }),
+        layers("krea2", sizes: ["1024", "2048"], reference: "1024", goldens: "krea2/goldens-krea2-vae-{size}", witness: "krea2/witness-krea2-vae-f64-{size}",
+               half: ("krea2/witness-bf16-krea2-vae-{size}", "tools/oracle/krea2.py vae-bf16 --size {size}"), latent: "latent_final",
+               vae: .drawn(.krea2), path: { try Library.processWide.map(Family.krea2.judged(.vae, in: .float)) }),
     ]
 
     /// A decoder by layers and bands: at the reference's size its own latent, decoded by bands of `--elements`
@@ -42,11 +38,11 @@ enum BandStages {
     /// the reference by the `vae` stage's rule; at another size the same latent repeated over the grid, under `--budget`
     /// (by default 10 GiB, a Mac of 16 GB's), the memory judged.
     static func layers(_ model: String, sizes: [String], reference size: String, goldens: String, witness: String, half: (file: String, script: String)?,
-                       vae: FluxVAE, path: @escaping @Sendable () throws -> String) -> Stage {
-        Stage(
+                       latent key: String = "latent", vae: Layered, path: @escaping @Sendable () throws -> String) -> CheckedStage {
+        CheckedStage(
             model: model, name: "vae-bands",
             proves: "the decoder layer by layer and by bands of rows, at bands much shorter than it prefers, on the vae stage's reference: the norms' statistics combined from the bands' parts, the margins masked at the plane's edges; and at a size no reference reaches, what it held against its plan",
-            sizes: sizes, options: ["--budget", "--elements"], oracle: nil, weights: ["VAE"],
+            sizes: sizes, options: ["--budget", "--elements", "--trace"], oracle: nil, weights: ["VAE"],
             rule: "at the reference's size, per plane, at the fp64 witness: no further from it than the reference in the decoder's arithmetic, + 25 % (the vae stage's rule); at any size, the footprint's peak no higher than the plan's P and Core AI's share estimated beside it + 64 MiB (that share never read on this Mac: B − 64 MiB)"
         ) { invocation in
             let report = Report(title: "\(model) vae-bands \(invocation.size)")
@@ -54,9 +50,11 @@ enum BandStages {
             let file = try invocation.goldens.open(named(goldens) + ".safetensors")
             let fp64 = invocation.goldens.optional(named(witness) + ".safetensors")
             let reference = try half.map { try invocation.goldens.half(named($0.file) + ".safetensors", script: named($0.script)) }
-            guard let entry = file.entries["latent"], let latent = file.float32("latent"), let expected = file.float32("image") else {
-                throw Skip("\(file.path): latent or image missing")
+            // A latent of tokens `[h·w, C]` (`vae_in` its planes' shape) laid as its planes.
+            guard let entry = file.tensors[vae.tokens ? "vae_in" : key], let read = file.float32(key), let expected = file.float32("image") else {
+                throw Skip("\(file.path): \(key) or image missing")
             }
+            let latent = vae.tokens ? Latent.planes(tokens: Array(read), channels: entry.shape[0]) : Array(read)
             let (h, w) = (invocation.height / vae.factor, invocation.width / vae.factor), judged = [h, w] == Array(entry.shape[1...])
             let (c, h0, w0) = (entry.shape[0], entry.shape[1], entry.shape[2])
             var values = [Float](repeating: 0, count: c * h * w)
@@ -66,32 +64,81 @@ enum BandStages {
                 guard let gib = Double(text), gib > 0 else { throw UsageError("--budget \(text): GiB") }
                 budget = Int(gib * Double(1 << 30))
             } else { budget = judged ? MemoryBudget.machineCeiling() : 10 << 30 }
-            let forced = try invocation.integer("--elements", judged && invocation.extras["--budget"] == nil ? FluxVAE.candidates.last! : 0)
+            let forced = try invocation.integer("--elements", judged && invocation.extras["--budget"] == nil ? vae.candidates.last! : 0)
             let vaePath = try path()
+            let traced = invocation.extras["--trace"].map(Self.trace(to:))
+            defer { traced?() }
 
             let watch = FootprintWatch()
             watch.reset()
             let start = Date()
-            let (image, plan, p, estimate) = try await { () async throws -> ([Float], FluxVAEPlan, SiliCore.Stage.Plan, SiliCore.Stage.Estimate) in
-                let (pass, _) = try await vae.open(.decode, path: vaePath, height: h, width: w, budget: budget, positions: forced > 0 ? forced : nil)
-                defer { await pass.stage.close() }
-                return (try await pass.decode(values), pass.plan, pass.stage.plan, pass.estimate)
-            }()
+            let run = try await vae.decode(vaePath, h, w, budget, forced > 0 ? forced : nil, values)
             let seconds = Date().timeIntervalSince(start), peak = watch.peak
             watch.stop()
             let gib = { (bytes: Int) in Double(bytes) / Double(1 << 30) }
-            report.add(Judge.holds("the plan cuts", plan.positions < FluxVAE.candidates[0] || !judged,
+            report.add(Judge.holds("the plan cuts", run.positions < vae.candidates[0] || !judged,
                                    note: String(format: "bands of at most %d positions, %d functions, %d calls; B %.2f GiB",
-                                                plan.positions, plan.bands.functionCount, plan.bands.callCount, gib(budget))))
+                                                run.positions, run.functions, run.calls, gib(budget))))
             if judged {
-                report.add(Judge.planes("image RGB", engine: image, oracle: expected, witness: fp64?.float32("image"),
-                                        reference: reference?.float32("image").map(Array.init), planes: 3))
+                // A reference written RGBA: its RGB, the picture a render hands back.
+                let area = h0 * w0 * vae.factor * vae.factor, rgb = { (p: [Float]) in GraphStages.rgb(p, area: area) }
+                let witnessed = fp64?.float32("image").map { rgb(Array($0)) }, halved = reference?.float32("image").map { rgb(Array($0)) }
+                rgb(Array(expected)).withUnsafeBufferPointer { e in
+                    func judge(_ w: UnsafeBufferPointer<Float>?) { report.add(Judge.planes("image RGB", engine: run.image, oracle: e, witness: w, reference: halved, planes: 3)) }
+                    if let witnessed { witnessed.withUnsafeBufferPointer { judge($0) } } else { judge(nil) }
+                }
             }
-            let bar = Self.bar(p, estimate)
+            let (p, bar) = (run.p, Self.bar(run.p, run.estimate))
             report.add(Judge.bound("the footprint's peak", gib(peak), gib(bar.bytes), unit: "GiB",
                                    note: String(format: "%@; P %.2f GiB (floor %.2f, arena %.2f) under B %.2f; decoded in %.2f s, the stage opened and closed",
                                                 bar.note, gib(p.p), gib(p.floor), gib(p.arena), gib(budget), seconds)))
             return report
+        }
+    }
+
+    /// **Each function's seconds in a decoding by bands** (`--trace <file>`): the trace switched on for the stages the
+    /// check opens (`Stages.tracing`), each run's calls (`Stages.Trace.calls`) written to `file` a function a line — its
+    /// calls, its seconds on the GPU, its FLOP —, the run summed on the output. The calls are those of the run untraced,
+    /// in the same order, no wait added: a distribution, not a time to note. What it gives back ends the trace.
+    static func trace(to file: String) -> @Sendable () -> Void {
+        let lines = Mutex(["run\tstage\tfunction\tcalls\tseconds\tflop"]), runs = Atomic(0)
+        Stages.tracing = true
+        let observation = Stages.observe { event in
+            guard case .traced(.calls(let stage, _, let o)) = event else { return }
+            let n = runs.add(1, ordering: .relaxed).newValue
+            print(String(format: "trace run %d of %@: %.3f s, the GPU busy %.3f s, idle %.3f s, %d calls, %d unread", n, stage, o.seconds, o.gpu,
+                         o.gpuIdle.total, o.steps.reduce(0) { $0 + $1.calls }, o.unread))
+            let written = lines.withLock { all in
+                all += o.steps.sorted { $0.seconds > $1.seconds }.map { "\(n)\t\(stage)\t\($0.name)\t\($0.calls)\t" + String(format: "%.6f", $0.seconds) + "\t\($0.flops)" }
+                return all.joined(separator: "\n") + "\n"
+            }
+            do { try written.write(toFile: file, atomically: true, encoding: .utf8) } catch { print("trace: \(file): \(error)") }
+        }
+        return { observation.cancel(); Stages.tracing = false }
+    }
+
+    /// **A decoder by layers and bands as the `vae-bands` stage runs it**: its pixels' factor over the latent, its candidate
+    /// bands (the preferred first), and a decoding at a band forced or under B, with what its plan was.
+    struct Layered: Sendable {
+        struct Run { let image: [Float]; let positions, functions, calls: Int; let p: SiliCore.Stage.Plan; let estimate: SiliCore.Stage.Estimate }
+        let factor: Int
+        let candidates: [Int]
+        /// Whether the reference's latent is tokens.
+        var tokens = false
+        let decode: @Sendable (_ path: String, _ h: Int, _ w: Int, _ budget: Int, _ positions: Int?, _ latent: [Float]) async throws -> Run
+
+        /// **A VAE drawn from the manifest of `family`** (`GraphVAE`), the latent normalized as its pipeline does.
+        static func drawn(_ family: Family, tokens: Bool = false) -> Layered {
+            let manifest = family.traits.manifest
+            return Layered(factor: manifest.latentSpace.factor, candidates: GraphPlanes.candidates, tokens: tokens) { path, h, w, budget, positions, latent in
+                let vae = GraphVAE.shipped(manifest, pipeline: .shipped(manifest.pipeline))
+                let decoder = try await GraphVAEDecoder.open(try vae.decoderCandidates(path: path, latentHeight: h, latentWidth: w, budget: budget, positions: positions))
+                defer { await decoder.stage.close() }
+                let image = try await decoder.pixels(latent)
+                let bands = decoder.bands!
+                return Run(image: image, positions: bands.positions, functions: bands.plan.bands.functionCount,
+                           calls: bands.plan.bands.callCount, p: decoder.stage.plan, estimate: bands.estimate)
+            }
         }
     }
 
@@ -108,85 +155,5 @@ enum BandStages {
         }
         let share = estimate.bytes!
         return (p.p + share + SiliCore.Stage.margin, String(format: "P + Core AI's share %.2f GiB (%@) + 64 MiB", Double(share) / Double(1 << 30), how))
-    }
-
-    typealias Latent = (shape: [Int], values: [Float])
-
-    /// Anima's and Krea 2's final latent, `[16, h, w]`, normalized as their renders give it to the decoder.
-    static func plain(_ goldens: Goldens, _ family: String) throws -> Latent {
-        let file = try goldens.open("\(family)/goldens-\(family)-vae-1024.safetensors")
-        guard let entry = file.entries["latent_final"], let latent = file.float32("latent_final") else { throw Skip("\(file.path): latent_final missing") }
-        return (entry.shape, QwenImageVAEDecoder.normalized(Array(latent)))
-    }
-
-    /// Qwen-Image 2.1's, `[h·w, 64]` tokens unpacked to planes and de-normalized.
-    static func packed(_ goldens: Goldens) throws -> Latent {
-        let file = try goldens.open("qwen21/goldens-qwen21-vae-1024.safetensors")
-        guard let entry = file.entries["vae_in"], let tokens = file.float32("latent_final") else { throw Skip("\(file.path): latent_final missing") }
-        let (channels, area) = (entry.shape[0], entry.shape[1] * entry.shape[2])
-        var latent = [Float](repeating: 0, count: tokens.count)
-        for t in 0..<area { for c in 0..<channels { latent[c * area + t] = tokens[t * channels + c] } }
-        return (entry.shape, QwenImage21VAEDecoder.denormalized(latent))
-    }
-
-    /// A decoder by bands of rows against the whole one, bit for bit, under a small B (`--budget`).
-    static func stage<Decoder: BandedDecoder>(_ model: String, sizes: [String], _: Decoder.Type, latent: @escaping @Sendable (Goldens) throws -> Latent,
-                                              path: @escaping @Sendable () throws -> String) -> Stage {
-        Stage(
-            model: model, name: "vae-bands",
-            proves: "the decoder the plan takes by bands of rows under a B its whole session does not fit: the same picture as the whole decoder's, and what the device held against the plan's need",
-            sizes: sizes, options: ["--budget"], oracle: nil, weights: ["VAE"],
-            rule: "under the small B the plan cuts; every value of the picture is the whole decoder's, bit for bit; the footprint's peak no higher than the banded plan's P and Core AI's share estimated beside it + 64 MiB (that share never read on this Mac: B − 64 MiB)"
-        ) { invocation in
-            let report = Report(title: "\(model) vae-bands \(invocation.size)")
-            let seed = try latent(invocation.goldens)
-            let (c, h0, w0) = (seed.shape[0], seed.shape[1], seed.shape[2])
-            let (h, w) = (invocation.height / Decoder.factor, invocation.width / Decoder.factor)
-            var values = [Float](repeating: 0, count: c * h * w)
-            for k in 0..<c { for y in 0..<h { for x in 0..<w { values[(k * h + y) * w + x] = seed.values[(k * h0 + y % h0) * w0 + x % w0] } } }
-            let given = try invocation.extras["--budget"].map { text -> Int in
-                guard let gib = Double(text), gib > 0 else { throw UsageError("--budget \(text): GiB") }
-                return Int(gib * Double(1 << 30))
-            }
-            let machine = MemoryBudget.machineCeiling()
-            let gib = { (bytes: Int) in Double(bytes) / Double(1 << 30) }
-            let (input, vae) = (values, try path())
-
-            var start = Date()
-            let admitted = try Decoder.admit(path: vae, latentHeight: h, latentWidth: w, budget: machine)
-            let (whole, preferred, wholeHeld) = try await { () async throws -> ([Float], Int, Int) in
-                let run = try await Decoder.open(admitted)
-                defer { await run.stage.close() }
-                let pixels = try await run.pixels(input)
-                return (pixels, run.positions, run.stage.plan.p + run.stage.observe())
-            }()
-            let wholeSeconds = Date().timeIntervalSince(start), budget = given ?? wholeHeld / 4 * 3
-
-            // Then the bands, under the small B: the peak is theirs, its floor counted in their plan's P.
-            let watch = FootprintWatch()
-            watch.reset()
-            start = Date()
-            let small = try Decoder.admit(path: vae, latentHeight: h, latentWidth: w, budget: budget)
-            let (banded, positions, p, estimate) = try await { () async throws -> ([Float], Int, SiliCore.Stage.Plan, SiliCore.Stage.Estimate) in
-                let run = try await Decoder.open(small)
-                defer { await run.stage.close() }
-                return (try await run.pixels(input), run.positions, run.stage.plan, run.estimate)
-            }()
-            let bandedSeconds = Date().timeIntervalSince(start), peak = watch.peak
-            watch.stop()
-
-            report.add(Judge.holds("the plan cuts", positions < preferred,
-                                   note: String(format: "B %.2f GiB: bands of at most %d positions; %d under this Mac's B %.2f GiB, its P and Core AI's share %.2f GiB",
-                                                gib(budget), positions, preferred, gib(machine), gib(wholeHeld))))
-            var differing = 0, worst: Float = 0
-            for (a, b) in zip(banded, whole) where a != b { differing += 1; worst = max(worst, abs(a - b)) }
-            if differing > 0 { print("  worst |Δ| \(worst)") }
-            report.add(Judge.identity("pixels, bands against whole", differing: banded.count == whole.count ? differing : -1, of: whole.count, against: banded.count))
-            let bar = Self.bar(p, estimate)
-            report.add(Judge.bound("the footprint's peak", gib(peak), gib(bar.bytes), unit: "GiB",
-                                   note: String(format: "%@; P %.2f GiB (floor %.2f, arena %.2f) under B %.2f; decoded in %.2f s, the whole one in %.2f s, each stage opened and closed",
-                                                bar.note, gib(p.p), gib(p.floor), gib(p.arena), gib(budget), bandedSeconds, wholeSeconds)))
-            return report
-        }
     }
 }

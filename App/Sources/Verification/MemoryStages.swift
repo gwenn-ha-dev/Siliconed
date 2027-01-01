@@ -1,10 +1,10 @@
 import CryptoKit
 import Foundation
-import Siliconed
+import SiliconedKit
 import SiliCore
 import Synchronization
 
-// **The memory of a render, stage by stage** — `siliconed check <model> memory [--size 1024]`.
+// **The memory of a render, stage by stage** — `silicheck <model> memory [--size 1024]`.
 //
 // A render is a few of the engine's stages: the text, [the image,] the DiT, the decoder, one beside the one before it
 // where B holds both (`SiliCore.Stage.beside`), after it otherwise. The engine plans each under B before it allocates (P = the floor + the arena, `SiliCore.Stage.plan`) and reads Core AI's
@@ -14,19 +14,19 @@ import Synchronization
 //     a stage      the footprint at its most           what the stage kept in flight left the margin it counts
 //                  ≤ B − the margin (64 MiB)
 //     the render   the footprint at its most ≤ B       the budget, on this Mac
-//     the swap     no page swapped out                 a render under B that swaps is not under B
+//     the swap     said, not judged                    macOS's own (`swap`): the footprint holds the pages it swaps
 //
-// No golden: the stage is judged against the plan's own word. `--reference <image>`: an edit of that picture instead, at
-// the format the app derives from it (`DenoisingModule.editFormat`, capped to `editingSurface`, `--size` unused), its
-// encoder's stage among the others.
+// No golden: the stage is judged against the plan's own word. `--reference <image>`, repeatable: an edit of those pictures
+// instead, in order, at the format the app derives from the first (`DenoisingModule.editFormat`, capped to
+// `editingSurface`, `--size` unused), its encoder's stages among the others.
 
 enum MemoryStages {
-    static let all: [Stage] = ModelCard.allCards.map(stage) + Family.allCases.filter { $0.traits.writer != nil }.map(writer)
+    static let all: [CheckedStage] = ModelCard.allCards.map(stage)
 
     /// **The prompt of the memory, preparation and import checks of `card`**: the short one, or for a model that
     /// refuses a short prompt (`Family.Traits.shortPrompt`) the same scene written out, past its floor — the short one
     /// made these checks fail on it before any computation.
-    static func prompt(_ card: ModelCard) -> String { card.family.traits.shortPrompt == nil ? short : detailed }
+    static func prompt(_ card: ModelCard) -> String { card.traits.shortPrompt == nil ? short : detailed }
     static let short = "a lighthouse on a cliff at dusk, waves breaking on the rocks below, a warm light in its window"
     static let detailed = """
         A tall white lighthouse stands on the edge of a steep granite cliff at dusk, its red lantern room catching the \
@@ -41,27 +41,27 @@ enum MemoryStages {
         """
 
     /// **The size a render of `card` is checked at** (here and `prepared`): its first format, the size it renders.
-    static func sizes(_ card: ModelCard) -> [String] { [Stage.rendered(card.id)] }
+    static func sizes(_ card: ModelCard) -> [String] { [CheckedStage.rendered(card.id)] }
 
-    static func stage(_ card: ModelCard) -> Stage {
-        Stage(
+    static func stage(_ card: ModelCard) -> CheckedStage {
+        CheckedStage(
             model: card.id, name: "memory",
-            proves: "one render's memory, stage by stage (text, DiT, decoder): the footprint at its most while each lived against B less the margin its stage keeps, the process's footprint against B, no page swapped out",
+            proves: "one render's memory, stage by stage (text, DiT, decoder): the footprint at its most while each lived against B less the margin its stage keeps, the process's footprint against B; the pages the Mac swapped out are said",
             sizes: sizes(card), options: ["--reference"], oracle: nil, weights: ["text encoder", "DiT", "VAE"],
-            rule: "each stage's footprint stays under B less 64 MiB; the process's under B (¾ · RAM − 2 GiB); no swap-out"
+            rule: "each stage's footprint stays under B less 64 MiB; the process's under B (¾ · RAM − 2 GiB)"
         ) { invocation in
             let report = Report(title: "\(card.id) memory \(invocation.extras["--reference"] == nil ? invocation.size : "edit")")
             let model = try Model.named(card.id, in: Library.processWide)
             let asked = ProcessInfo.processInfo.environment["SILICONED_MEMORY_PROMPT"]
             var request = Request(asked ?? prompt(card), width: invocation.width, height: invocation.height)
-            if let path = invocation.extras["--reference"] {
-                let reference = try ImageRGB(contentsOf: URL(fileURLWithPath: path))
+            if let paths = invocation.repeated["--reference"], let first = paths.first {
+                let references = try paths.map { try ImageRGB(contentsOf: URL(fileURLWithPath: $0)) }
                 let d = model.chain.denoising
-                guard d.maxReferences > 0 else { throw Skip("\(card.id) reads no reference") }
-                let f = d.editFormat(referenceWidth: reference.width, referenceHeight: reference.height)
+                guard d.readsReferences else { throw Skip("\(card.id) reads no reference") }
+                let f = d.editFormat(referenceWidth: references[0].width, referenceHeight: references[0].height)
                 let (w, h) = Format.cappedForEditing(width: f.width, height: f.height, surface: d.editingSurface)
-                (request.width, request.height, request.references) = (w, h, [reference])
-                print("edit of \(reference.width)×\(reference.height) at \(w)×\(h)")
+                (request.width, request.height, request.references) = (w, h, references)
+                print("edit of \(references.map { "\($0.width)×\($0.height)" }.joined(separator: ", ")) at \(w)×\(h) (\(first) first)")
             }
             let watch = StageWatch()
             let ledger = lettingGo()
@@ -80,36 +80,6 @@ enum MemoryStages {
             // What Core AI specialized for the render, stage by stage: the first render of a plan's functions pays it.
             print("compiled: " + render.footprints.stages.map { "\($0.stage.rawValue) \(String(format: "%.1f", $0.compilation)) s" }.joined(separator: ", "))
             flight(watch.heard)
-            judge(watch.heard, report)
-            return report
-        }
-    }
-
-    /// **The prompt writer's memory**, the same judgment on one writing: a rewrite, or with `--describe <image>` a
-    /// description, under the product's own limits (the caches are planned for the longest answer).
-    static func writer(_ family: Family) -> Stage {
-        Stage(
-            model: family.rawValue, name: "writer-memory",
-            proves: "one writing's memory (a rewrite; with --describe <image>, a description): the footprint at its most while each of its stages lived against B less the margin, the process's footprint against B, no page swapped out",
-            options: ["--describe"], oracle: nil, weights: ["text encoder"],
-            rule: "each stage's footprint stays under B less 64 MiB; the process's under B (¾ · RAM − 2 GiB); no swap-out"
-        ) { invocation in
-            let report = Report(title: "\(family.rawValue) writer-memory")
-            guard let writer = PromptWriter(library: Library.processWide) else { throw Skip("no writer installed") }
-            let request: PromptWriter.Request
-            if let path = invocation.extras["--describe"] {
-                let image = try PromptWriterImage.rgb8(from: Data(contentsOf: URL(fileURLWithPath: path)))
-                request = .describe(image: image, instruction: PromptWriterInstructions.instruction(for: family, .describe), ask: "")
-            } else {
-                request = .rewrite(text: short, instruction: PromptWriterInstructions.instruction(for: family, .rewrite))
-            }
-            let watch = StageWatch()
-            var tokens = 0
-            do {
-                for try await event in writer.write(request) { if case .finished(_, let n) = event { tokens = n } }
-            } catch { watch.stop(); throw error }
-            watch.stop()
-            print("wrote \(tokens) tokens")
             judge(watch.heard, report)
             return report
         }
@@ -175,7 +145,7 @@ enum MemoryStages {
     static func bar(_ e: StageWatch.Entry) -> (bytes: Int, unit: String) { (e.budget - SiliCore.Stage.margin, "GiB, B − 64 MiB") }
 
     /// Each engine stage's footprint at its most against its B less the margin, to the MiB, what its plan counted
-    /// said beside; then the process against B and the swap. Nothing heard: the stage opened no engine stage, and says so.
+    /// said beside; then the process against B, and the swap said. Nothing heard: the stage opened no engine stage, and says so.
     static func judge(_ heard: [StageWatch.Entry], _ report: Report) {
         guard !heard.isEmpty else { return report.add(Judge.holds("an engine stage", false, note: "the render opened none")) }
         for e in heard {
@@ -186,22 +156,26 @@ enum MemoryStages {
             report.add(Judge.bound(e.name, gib(e.peak), gib(bar(e).bytes), unit: bar(e).unit, note: note))
         }
         report.add(Judge.bound("the process", gib(heard.map(\.peak).max() ?? 0), gib(MemoryBudget.machineCeiling()), unit: "GiB, B"))
-        report.add(swap(heard))
+        print(swap(heard))
     }
 
-    /// No page swapped out while the stages lived (the Mac's counter: nothing else computes under the token).
-    static func swap(_ heard: [StageWatch.Entry]) -> Measure {
-        Judge.bound("swap", Double(heard.reduce(0) { $0 + $1.swapouts }), 0, unit: "pages swapped out")
+    /// **The pages the Mac swapped out while the stages lived: said, never judged.** The counter is the whole Mac's and the
+    /// kernel keeps none by process. A stage past its plan is the footprint's to show: it counts the process's pages the
+    /// compressor and the swap hold. macOS also swaps far from any shortage, when its free pages fall under its reserve for an
+    /// instant or when it packs its compressor. Measured on the M5 Pro (64 GB), another program taking 20 GiB at once
+    /// beside: 156 pages, the process at 21.98 GiB under 46, the kernel's reason its free pages under the reserve.
+    static func swap(_ heard: [StageWatch.Entry]) -> String {
+        "swap · the Mac swapped out \(heard.reduce(0) { $0 + $1.swapouts }) pages meanwhile (every program's: said, not judged)"
     }
 
     /// **The memory rule on any stage's engine stages** (`Stage.execute`): each holds no more than its B less the margin,
     /// whatever the control proves — a stage past it is found by the first control that opens it, not by the one written
-    /// to look. Two lines: the engine stage nearest its bar (`bar`) or furthest past it, and the swap. Nothing where the control
-    /// opened no engine stage.
+    /// to look. One line: the engine stage nearest its bar (`bar`) or furthest past it. Nothing where the control opened no
+    /// engine stage.
     static func rule(_ heard: [StageWatch.Entry]) -> [Measure] {
         guard let worst = heard.max(by: { $0.peak - bar($0).bytes < $1.peak - bar($1).bytes }) else { return [] }
         let note = String(format: "%@, %+d MiB; %d engine stage%@", worst.name, (worst.peak - bar(worst).bytes) / (1 << 20),
                           heard.count, heard.count == 1 ? "" : "s")
-        return [Judge.bound("memory", gib(worst.peak), gib(bar(worst).bytes), unit: bar(worst).unit, note: note), swap(heard)]
+        return [Judge.bound("memory", gib(worst.peak), gib(bar(worst).bytes), unit: bar(worst).unit, note: note)]
     }
 }

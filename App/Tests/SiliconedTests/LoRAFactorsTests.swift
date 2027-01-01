@@ -3,7 +3,7 @@ import Foundation
 import Metal
 import SiliCore
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **A stack's factors as a family's function reads them** (`LoRAStack.read`): each module landing on its product side
 /// by side along the rank, its up rows at its own rows of the product, times strength · alpha / rank — the change
@@ -64,7 +64,7 @@ final class LoRAFactorsTests: XCTestCase {
         for element in [NDArray.ScalarType.float32, .float16] {
             let products = [qkv, LoRAProduct(name: "out", key: "l.out", inn: d, out: d)]
             let ranks = ["qkv": LowRank.Layout(rank: 96, bands: 3), "out": LowRank.Layout(rank: 32)]
-            let tensors = LoRAStack.tensors(products, ranks: ranks, element: element, prefix: "l.")
+            let tensors = Self.tensors(products, ranks: ranks, element: element, prefix: "l.")
             XCTAssertEqual(tensors.map(\.name), ["l.qkv_down", "l.qkv_up", "l.out_down", "l.out_up"])
             let arena = try Arena(device, bytes: tensors.reduce(0) { $0 + Arena.aligned($1.bytes) })
             let at = Dictionary(uniqueKeysWithValues: tensors.map { ($0.name, (arena.take($0.bytes), $0.bytes)) })
@@ -96,6 +96,15 @@ final class LoRAFactorsTests: XCTestCase {
         }
     }
 
+    /// The factors' tensors as a stage declares them.
+    private static func tensors(_ products: [LoRAProduct], ranks: [String: LowRank.Layout], element: NDArray.ScalarType,
+                                prefix: String = "") -> [(name: String, bytes: Int)] {
+        products.flatMap { p in
+            let b = LowRank.bytes(inn: p.inn, out: p.out, ranks[p.name]!, element: element)
+            return [(prefix + p.name + "_down", b.down), (prefix + p.name + "_up", b.up)]
+        }
+    }
+
     /// A place smaller than what lands on it is refused, never cut.
     func testARankPastItsPlaceIsRefused() throws {
         guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("no Metal device") }
@@ -103,7 +112,7 @@ final class LoRAFactorsTests: XCTestCase {
             ("m.lora_A.weight", [40, 4], [Float](repeating: 0.1, count: 160)), ("m.lora_B.weight", [4, 40], [Float](repeating: 0.1, count: 160)),
         ]))
         let products = [LoRAProduct(name: "m", key: "m", inn: 4, out: 4)]
-        let tensors = LoRAStack.tensors(products, ranks: ["m": LowRank.Layout(rank: 32)], element: .float32)
+        let tensors = Self.tensors(products, ranks: ["m": LowRank.Layout(rank: 32)], element: .float32)
         let arena = try Arena(device, bytes: tensors.reduce(0) { $0 + Arena.aligned($1.bytes) })
         let at = Dictionary(uniqueKeysWithValues: tensors.map { ($0.name, arena.take($0.bytes)) })
         XCTAssertThrowsError(try LoRAStack(entries: [(a, 1)]).write(products, modules: ["m": .init(out: 4, inn: 4)], ranks: ["m": LowRank.Layout(rank: 32)],

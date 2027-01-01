@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Qwen3-VL-8B writes: the goldens of `siliconed check qwen-image-2.1 writer` — greedy `generate`, fp32 on the CPU.
+"""Qwen3-VL-8B writes: the goldens of `silicheck qwen-image-2.1 writer` — greedy `generate`, fp32 on the CPU.
 
     qwen-image-2.1-writer.py [CASE …] [--max-new N] [--goldens DIR]
     qwen-image-2.1-writer.py [CASE …] --bf16              the bf16 witness of each case, teacher-forced on its golden
-    qwen-image-2.1-writer.py system --variant compact     the Compact's published encoder, dequantized
+    qwen-image-2.1-writer.py system --stack int8          the int8 stack's published encoder, dequantized
 
 CASE is one of `system` (a rewrite with a system turn), `plain` (the same prompt, no system turn) and
 `describe` (one 512x512 picture and an instruction); none given: all three, in one process (the model is
@@ -45,12 +45,12 @@ import common  # noqa: E402
 from common import Checkpoint, Streamed  # noqa: E402
 
 REPOSITORY = "Qwen/Qwen-Image-2.1-Turbo"
-#: The Compact's encoder, where the app reads it: Comfy-Org's int8 convrot, the pin of `QwenImage21Modules.swift`.
-COMPACT = dict(repo="Comfy-Org/Qwen-Image-2.1", revision="aacf31a6d48e707f352ecba714cee0680da3479b",
+#: The int8 stack's encoder, where the app reads it: Comfy-Org's int8 convrot, the pin of its manifest (`Manifests/qwen-image-2.1.json`).
+INT8 = dict(repo="Comfy-Org/Qwen-Image-2.1", revision="aacf31a6d48e707f352ecba714cee0680da3479b",
                file="text_encoders/qwen3vl_8b_int8_convrot.safetensors",
                sha256="8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f")
 PROMPT = "woman posing in a library"
-#: The Lab's two instructions are the check's own, written here and in `QwenImage21WriterStages.swift` to the
+#: The Lab's two instructions are the check's own, written here and in `WriterStage.swift` to the
 #: character (the check compares the manifest's with its own).
 SYSTEM = ("You write prompts for a text-to-image model. Rewrite the user's short prompt as one vivid, detailed "
           "paragraph: subject, pose, clothing, setting, light, mood. Answer with the prompt only.")
@@ -89,8 +89,8 @@ def check_resident(module, streamed: tuple[str, ...]):
             raise SystemExit(f"still on meta: {name}")
 
 
-class Compact:
-    """The Compact's published encoder (`COMPACT`: the linears, the embedding table and the head in int8 convrot with
+class Int8Encoder:
+    """The int8 stack's published encoder (`INT8`: the linears, the embedding table and the head in int8 convrot with
     a scale per output row, the rest in bf16), read as a `Checkpoint`: every int8 tensor is DEQUANTIZED by the
     publisher's own code (comfy_kitchen's `dequantize_int8_convrot_weight`, fp32, `(q * s)` rotated back by the
     Hadamard of its group), so that the reference computes with the values the file holds.
@@ -101,7 +101,7 @@ class Compact:
 
     def __init__(self, turbo: Checkpoint):
         import quantized
-        self.path = quantized.pinned(COMPACT)
+        self.path = quantized.pinned(INT8)
         _, self._dequantize = quantized.comfy_functions()
         self._file = safe_open(str(self.path), framework="pt")
         names = set(self._file.keys())
@@ -146,30 +146,30 @@ class Compact:
                 continue
             r = (ours - theirs).double().norm(dim=1) / theirs.double().norm(dim=1)
             out[name] = {"worst_row": float(r.max()), "median_row": float(r.median())}
-        print("  Compact against the Turbo's bf16, layer 0:", json.dumps(out))
+        print("  int8 against the Turbo's bf16, layer 0:", json.dumps(out))
         return out
 
     def describe(self) -> dict:
         """For the golden's manifest: the file, and how it was read."""
-        return {"variant": "compact", "repository": COMPACT["repo"], "revision": COMPACT["revision"],
-                "file": COMPACT["file"], "sha256": COMPACT["sha256"],
+        return {"stack": "int8", "repository": INT8["repo"], "revision": INT8["revision"],
+                "file": INT8["file"], "sha256": INT8["sha256"],
                 "dequantized_by": "comfy_kitchen dequantize_int8_convrot_weight, fp32",
                 "layer0_against_turbo": self.layer0}
 
 
-def load_model(compact: bool = False, dtype: torch.dtype = torch.float32):
+def load_model(int8: bool = False, dtype: torch.dtype = torch.float32):
     """`Qwen3VLForConditionalGeneration` on `meta` (SDPA, fp32): the embedding table, the final norm and the
     vision tower resident, the 36 layers and `lm_head` streamed; the Turbo's `generation_config.json` attached
-    as `from_pretrained` would. With `compact`, the weights are the Compact's published file's, dequantized.
-    Returns the model and, for a Compact, its reader."""
+    as `from_pretrained` would. With `int8`, the weights are the int8 stack's published file's, dequantized.
+    Returns the model and, for an int8 stack, its reader."""
     from transformers import AutoConfig, GenerationConfig, Qwen3VLForConditionalGeneration
     config = AutoConfig.from_pretrained(snap() / "text_encoder")
     with torch.device("meta"):
         model = Qwen3VLForConditionalGeneration._from_config(config, attn_implementation="sdpa", dtype=dtype)
     model.eval()
     checkpoint = Checkpoint(snap() / "text_encoder", "model.safetensors")
-    if compact:
-        checkpoint = Compact(checkpoint)
+    if int8:
+        checkpoint = Int8Encoder(checkpoint)
     check_keys(model, checkpoint)
     streamed = ("model.language_model.layers.", "lm_head.")
     model.load_state_dict({k: checkpoint.tensor(k, dtype) for k in checkpoint.keys
@@ -185,7 +185,7 @@ def load_model(compact: bool = False, dtype: torch.dtype = torch.float32):
     model.generation_config = GenerationConfig.from_pretrained(snap() / "text_encoder")
     print(f"  tie_word_embeddings {config.tie_word_embeddings}, stops {model.generation_config.eos_token_id}, "
           f"attention {model.config._attn_implementation}")
-    return model, checkpoint if compact else None
+    return model, checkpoint if int8 else None
 
 
 def load_processor():
@@ -250,7 +250,7 @@ class Steps:
             print(f"  step {self.n}, {time.time() - self.started:.0f} s", flush=True)
 
 
-def run_case(case: str, model, processor, goldens: Path, max_new: int, compact: Compact | None = None):
+def run_case(case: str, model, processor, goldens: Path, max_new: int, int8: Int8Encoder | None = None):
     print(f"== {case}", flush=True)
     messages = messages_of(case)
     text = processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
@@ -287,8 +287,8 @@ def run_case(case: str, model, processor, goldens: Path, max_new: int, compact: 
     if image:
         payload["pixel_values"] = batch["pixel_values"].float()
         payload["image_grid_thw"] = batch["image_grid_thw"][0].to(torch.int32)
-    common.write_golden(goldens / "qwen21", f"goldens-qwen21-writer-{case}" + ("-compact" if compact else ""), payload, {
-        "weights": compact.describe() if compact else None,
+    common.write_golden(goldens / "qwen21", f"goldens-qwen21-writer-{case}" + ("-compact" if int8 else ""), payload, {
+        "weights": int8.describe() if int8 else None,
         "model": f"{REPOSITORY}@{common.REVISIONS[REPOSITORY]}", **versions(), "case": case,
         "system": SYSTEM if case == "system" else None, "prompt": PROMPT if case != "describe" else None,
         "rewrite_plain": REWRITE_PLAIN if case == "plain" else None,
@@ -336,7 +336,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("cases", nargs="*", choices=CASES)
     p.add_argument("--max-new", type=int, default=MAX_NEW, help="tokens at most per case (default 48: ~10 s each)")
-    p.add_argument("--variant", choices=("compact",), help="the Compact's published encoder (int8 convrot), dequantized "
+    p.add_argument("--stack", choices=("int8",), help="the int8 stack's published encoder (convrot), dequantized "
                    "for the reference: the `system` case, the one its check reads (`goldens-qwen21-writer-system-compact`)")
     p.add_argument("--bf16", action="store_true", help="write the bf16 witness of each case, teacher-forced on its fp32 "
                                                       "golden (`witness-bf16-qwen21-writer-…`)")
@@ -345,20 +345,20 @@ def main() -> None:
     goldens = common.goldens_directory(args.goldens)
     (goldens / "qwen21").mkdir(parents=True, exist_ok=True)
     started = time.time()
-    compact = args.variant == "compact"
-    cases = args.cases or (["system"] if compact else list(CASES))
-    if compact and cases != ["system"]:
-        p.error("--variant compact: the `system` case, the one the Compact's check reads")
+    int8 = args.stack == "int8"
+    cases = args.cases or (["system"] if int8 else list(CASES))
+    if int8 and cases != ["system"]:
+        p.error("--stack int8: the `system` case, the one the int8 stack's check reads")
     processor = load_processor()
     if args.bf16:
-        if compact:
-            p.error("--bf16 is the Standard's witness")
+        if int8:
+            p.error("--bf16 is the float stack's witness")
         model, _ = load_model(dtype=torch.bfloat16)
         for case in cases:
             run_witness(case, model, processor, goldens)
         print(f"  total {time.time() - started:.0f} s")
         return
-    model, weights = load_model(compact)
+    model, weights = load_model(int8)
     for case in cases:
         run_case(case, model, processor, goldens, args.max_new, weights)
     print(f"  total {time.time() - started:.0f} s")

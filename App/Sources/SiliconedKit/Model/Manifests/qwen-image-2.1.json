@@ -1,0 +1,469 @@
+{
+  "schema": 1,
+  "family": "qwen-image-2.1",
+  "name": "Qwen-Image 2.1",
+  "models": [
+    {
+      "id": "qwen-image-2.1",
+      "name": "Qwen-Image-2.1 Turbo",
+      "blurb": "Generates, and edits a photo by instruction: “change her jacket to red”.",
+      "pipeline": "Qwen/Qwen-Image-2.1-Turbo",
+      "steps": 8,
+      "license": {
+        "text": "Qwen Research (non-commercial)",
+        "commercial": false,
+        "filter": false,
+        "pages": [["Qwen/Qwen-Image-2.1-Turbo", "LICENSE"], ["Qwen/Qwen-Image-2.1-Turbo", "README.md"]]
+      },
+      "civitai": 3400828,
+      "dit": [
+        {
+          "at": "qwen_image_2.1_turbo_bf16.safetensors",
+          "files": [
+            {
+              "repository": "Comfy-Org/Qwen-Image-2.1",
+              "path": "diffusion_models/qwen_image_2.1_turbo_bf16.safetensors",
+              "at": "qwen_image_2.1_turbo_bf16.safetensors",
+              "bytes": 14230280616,
+              "sha256": "8b74237a7f505773e2c66726fa696444b4c704585c93a347cff9044937f7914a"
+            }
+          ]
+        },
+        {
+          "at": "qwen_image_2.1_turbo_int8_convrot.safetensors",
+          "files": [
+            {
+              "repository": "Comfy-Org/Qwen-Image-2.1",
+              "path": "diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors",
+              "at": "qwen_image_2.1_turbo_int8_convrot.safetensors",
+              "bytes": 7256787829,
+              "sha256": "8144a0182964aa8403ad6dbc011db837304167d235161b9aabaa8532e967314c"
+            }
+          ]
+        }
+      ],
+      "stacks": {"float": "qwen_image_2.1_turbo_bf16.safetensors", "int8": "qwen_image_2.1_turbo_int8_convrot.safetensors"}
+    }
+  ],
+  "presentation": {
+    "symbol": "wand.and.stars",
+    "details": {
+      "int8": "8-bit weights published by Comfy-Org: the image model and the text encoder (int8 convrot). VAE and tokenizer are the publisher’s.",
+      "float": "The image model and the text encoder in the publisher’s precision (bf16), downloaded from Comfy-Org’s single files; the VAE and the tokenizer from Qwen’s repository."
+    },
+    "licenseName": "Qwen Research (non-commercial)"
+  },
+  "writer": {
+    "assistant": {"for": "changing an existing picture by instruction (clothes, colour, season, background, add or remove something)"},
+    "words": 320,
+    "rewrite": "One paragraph, in the present tense, as an observer reports a finished image. The opening sentence names the medium, the style, the subject and the background, as in: The image is a wide realistic photograph of a red tractor in a wheat field, under a pale grey sky. Then the frame is walked in order, each thing with its place (in the upper left, across the lower third, behind the left shoulder), its colour with a modifier (deep navy, muted olive), its material, and its quantity as a word. Sizes are said against what is around, never in figures. Then one sentence for the light: its source, its direction, its quality. One last sentence for the whole composition. No quality words such as 4K or masterpiece.",
+    "describe": "Write in English, one paragraph, in the present tense: each subject with its colour, shape, size, texture and quantity, then the spatial relationships, the setting, the lighting, the medium and style. No quality words. Under 350 words.",
+    "language": {
+      "prefill": "qwen3vl.prefill",
+      "pictured": "qwen3vl.prefill_pictures",
+      "decode": "qwen3vl.decode",
+      "counter": "length",
+      "capacity": 4096,
+      "theta": 5000000
+    }
+  },
+  "text": {
+    "name": "Qwen3-VL-8B",
+    "tokenizers": [{"name": "qwen", "at": "composants/qwen-image-2.1/tokenizer"}],
+    "graphs": [{"graph": "qwen3vl_text.last", "file": "text", "inputs": {"input_ids": "qwen"}, "pictured": "qwen3vl_text.last_pictures"}],
+    "vision": {"graph": "qwen3vl.vision", "theta": 5000000, "citation": "tag"}
+  },
+  "vae": {
+    "decoder": "qwenimage21.vae_decode",
+    "encoder": "qwenimage21.vae_encode",
+    "name": "qwen-image-2.1-vae",
+    "unreadNames": {
+      "decoder.middle.0.residual.2.weight": [1152, 1152, 1, 3, 3],
+      "decoder.conv1.weight": [1152, 64, 1, 3, 3]
+    },
+    "space": {
+      "name": "VAE Qwen-Image-2.1",
+      "channels": 64,
+      "factor": 16,
+      "preview": {
+        "weights": [
+          0.004842, -0.005538, -0.009152,
+          0.003870, 0.010174, 0.017347,
+          0.066124, 0.040209, -0.005329,
+          0.035138, 0.046121, -0.005377,
+          -0.005690, 0.000120, -0.010971,
+          0.010421, 0.020627, 0.016463,
+          0.011977, 0.016070, 0.026829,
+          -0.049198, -0.061993, -0.035031,
+          0.020464, 0.015447, 0.022097,
+          -0.096282, -0.035471, -0.006469,
+          -0.025989, -0.043067, -0.057512,
+          -0.016315, -0.008524, -0.021850,
+          0.013721, -0.029879, -0.015928,
+          -0.031230, -0.013414, -0.012528,
+          0.042512, 0.030647, 0.008605,
+          -0.011444, -0.018858, -0.022785,
+          0.032248, 0.032188, 0.019050,
+          -0.017852, -0.024517, -0.034113,
+          -0.003410, -0.003745, -0.014594,
+          -0.031835, -0.029210, -0.012230,
+          0.005769, 0.005132, -0.005526,
+          0.010815, 0.009622, -0.007613,
+          0.026643, 0.016095, 0.031696,
+          0.007323, -0.003253, -0.025652,
+          -0.046462, 0.009825, 0.027096,
+          0.007369, 0.036621, 0.079080,
+          -0.014368, -0.001649, 0.007696,
+          -0.003393, 0.007498, -0.013362,
+          -0.006312, 0.011122, 0.017691,
+          -0.012770, -0.018235, -0.025416,
+          0.002446, 0.006986, 0.005707,
+          -0.030742, -0.027469, -0.011763,
+          0.003682, 0.008116, 0.004298,
+          -0.032977, -0.006787, -0.030046,
+          0.085405, 0.102019, 0.117396,
+          0.007967, 0.013688, 0.014754,
+          -0.007916, 0.014210, 0.020987,
+          0.020394, 0.011857, 0.007694,
+          0.000956, 0.004952, 0.020765,
+          0.009696, 0.002855, 0.002099,
+          0.002041, 0.000370, 0.000239,
+          0.134764, 0.071739, 0.060966,
+          -0.015617, -0.022160, -0.017979,
+          0.045418, 0.019079, 0.002842,
+          0.015152, 0.024388, 0.029838,
+          0.025830, 0.023645, 0.019045,
+          0.011731, -0.058613, -0.126899,
+          -0.099453, -0.034334, -0.035551,
+          0.018037, 0.007495, 0.007787,
+          0.029511, 0.089145, 0.053372,
+          -0.018908, -0.014312, -0.020246,
+          0.030131, -0.000707, 0.000467,
+          0.042585, 0.024022, 0.012312,
+          0.050507, -0.036655, -0.087090,
+          0.031318, 0.029243, 0.024195,
+          -0.031438, 0.016232, -0.025503,
+          0.027991, 0.016405, 0.001808,
+          -0.025911, -0.028287, -0.039083,
+          -0.020797, -0.002922, -0.010825,
+          -0.014713, -0.004621, 0.004488,
+          0.019820, 0.008262, 0.006191,
+          0.002690, 0.007281, 0.007487,
+          0.009711, 0.005954, -0.001892,
+          0.021673, 0.019519, 0.025297
+        ],
+        "bias": [-0.102026, -0.131619, -0.214295]
+      }
+    }
+  },
+  "dit": {
+    "graph": "qwenimage21.dit",
+    "name": "Qwen-Image-2.1's DiT",
+    "codes": "transformer_blocks.0.attn.to_q.weight",
+    "rows": 64,
+    "paliers": {"prefix": {"then": 256}},
+    "prefix": {"pictures": "pictures", "blocks": "blocks", "positions": "positions", "frame": "frame"}
+  },
+  "repositories": {
+    "Comfy-Org/Qwen-Image-2.1": "aacf31a6d48e707f352ecba714cee0680da3479b",
+    "Qwen/Qwen-Image-2.1-Turbo": "d65dbc9a7e8f6b5479e33dee6030eaab2a906509"
+  },
+  "components": {
+    "text": [
+      {
+        "at": "qwen3vl_8b_bf16.safetensors",
+        "files": [
+          {
+            "repository": "Comfy-Org/Qwen-Image-2.1",
+            "path": "text_encoders/qwen3vl_8b_bf16.safetensors",
+            "at": "qwen3vl_8b_bf16.safetensors",
+            "bytes": 17534334616,
+            "sha256": "68bdc82bc1b66851162ae656225e7e2068166b603db19bd5d5a3b90eb12669a9"
+          }
+        ]
+      },
+      {
+        "at": "qwen3vl_8b_int8_convrot.safetensors",
+        "files": [
+          {
+            "repository": "Comfy-Org/Qwen-Image-2.1",
+            "path": "text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+            "at": "qwen3vl_8b_int8_convrot.safetensors",
+            "bytes": 9350798360,
+            "sha256": "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f"
+          }
+        ]
+      }
+    ],
+    "vae": [
+      {
+        "at": "composants/qwen-image-2.1/vae.safetensors",
+        "files": [
+          {
+            "repository": "Qwen/Qwen-Image-2.1-Turbo",
+            "path": "vae/diffusion_pytorch_model.safetensors",
+            "at": "composants/qwen-image-2.1/vae.safetensors",
+            "bytes": 675508656,
+            "sha256": "71879ffd5321e6d10c3c87513e2b474b1252efa7f3dec2969214a9bf06a6dd5c"
+          }
+        ]
+      }
+    ]
+  },
+  "common": [
+    {
+      "repository": "Qwen/Qwen-Image-2.1-Turbo",
+      "path": "processor/tokenizer.json",
+      "at": "composants/qwen-image-2.1/tokenizer/tokenizer.json",
+      "bytes": 11422650,
+      "sha256": "be75606093db2094d7cd20f3c2f385c212750648bd6ea4fb2bf507a6a4c55506"
+    }
+  ],
+  "stacks": {
+    "float": {"text": "qwen3vl_8b_bf16.safetensors", "vae": "composants/qwen-image-2.1/vae.safetensors"},
+    "int8": {"text": "qwen3vl_8b_int8_convrot.safetensors", "vae": "composants/qwen-image-2.1/vae.safetensors"}
+  },
+  "interface": {
+    "sideMultiple": 32,
+    "everySolver": true,
+    "references": {"side": 1024},
+    "startImage": false
+  },
+  "bases": [
+    {
+      "source": "Comfy-Org/Qwen-Image-2.1@aacf31a6 qwen_image_2.1_bf16",
+      "bytes": 14230280616,
+      "sha256": "89f4158d066cc33906a199fca85634f766892dd78f49b6698dabf187ac86c4bc"
+    },
+    {
+      "source": "Comfy-Org/Qwen-Image-2.1@aacf31a6 qwen_image_2.1_int8_convrot",
+      "bytes": 7256783064,
+      "sha256": "cb74113cb03faecd79611b01fd7fd642f0aa60d6f0b95086abee214d75eaa57d"
+    },
+    {
+      "source": "Comfy-Org/Qwen-Image-2.1@8150226f qwen_image_2.1_bf16",
+      "bytes": 14230284584,
+      "sha256": "b4c1ebf5167cbb568eddf9ddf0e1a25fa06888a7f057765f04fc9f9acc4bcc5e"
+    },
+    {
+      "source": "Comfy-Org/Qwen-Image-2.1@8150226f qwen_image_2.1_int8_convrot",
+      "bytes": 7256796872,
+      "sha256": "4ab3fd2516ac19231e76236ad78ac3d8d3b75e9dfedeca5a258d8c1ab60e9788"
+    },
+    {
+      "source": "unsloth/Qwen-Image-2.1 Qwen-Image-2.1-INT8-ConvRot",
+      "bytes": 7258370288,
+      "sha256": "f5f30176b7314cdc0574fe80778c56ef6651a4ac2b89aa28bbc897818fb497f0"
+    },
+    {"source": "unsloth/Qwen-Image-2.1 Qwen-Image-2.1-INT8", "bytes": 7258361376, "sha256": "51ed9fe73c8780e43d91c2ff2f36bf609369a8af2761d617b9a10c83d6ea3c60"}
+  ],
+  "checks": {
+    "text": {
+      "oracle": "tools/oracle/qwen-image-2.1.py text; text-bf16; with --stack int8, text and text-w8a8 with --stack int8",
+      "reference": "qwen21/goldens-qwen21-text",
+      "half": {"file": "qwen21/witness-bf16-qwen21-text.safetensors", "oracle": "tools/oracle/qwen-image-2.1.py text-bf16"},
+      "stacks": {
+        "int8": {
+          "reference": "qwen21/goldens-qwen21-text-compact",
+          "half": {
+            "file": "qwen21/witness-w8a8-qwen21-text-compact.safetensors",
+            "oracle": "tools/oracle/qwen-image-2.1.py text-w8a8 --stack int8",
+            "int8": true
+          }
+        }
+      },
+      "prompt": {"file": "qwen21/goldens-qwen21-text", "key": "prompt"},
+      "tokens": {"qwen": "ids"},
+      "dropped": {"file": "qwen21/goldens-qwen21-text", "key": "drop_idx"},
+      "graphs": [{"inputs": {"input_ids": "ids"}, "output": "prompt_embeds"}],
+      "pictures": {
+        "counts": [1, 2],
+        "oracle": "tools/oracle/qwen-image-2.1.py text --edit N --size {size}; text-bf16 --edit N --size {size}",
+        "reference": "qwen21/goldens-qwen21-text-image-{edit}-{size}",
+        "half": {
+          "file": "qwen21/witness-bf16-qwen21-text-image-{edit}-{size}.safetensors",
+          "oracle": "tools/oracle/qwen-image-2.1.py text-bf16 --edit {edit} --size {size}"
+        },
+        "grids": "image_grid_thw",
+        "pixels": "pixel_values",
+        "positions": "position_ids",
+        "cos": "rope_cos",
+        "sin": "rope_sin"
+      }
+    },
+    "vision": {
+      "oracle": "tools/oracle/qwen-image-2.1.py vision; vision-bf16",
+      "reference": "qwen21/goldens-qwen21-vision",
+      "half": {"file": "qwen21/witness-bf16-qwen21-vision.safetensors", "oracle": "tools/oracle/qwen-image-2.1.py vision-bf16"},
+      "count": 2,
+      "grids": "image_grid_thw_{i}",
+      "pixels": "pixel_values_{i}",
+      "outputs": {
+        "layer0": "vit_block0_out_{i}",
+        "layer26": "vit_last_hidden_{i}",
+        "tokens": "vit_out_{i}",
+        "deepstack0": "deepstack0_{i}",
+        "deepstack1": "deepstack1_{i}",
+        "deepstack2": "deepstack2_{i}"
+      }
+    },
+    "references": {
+      "sizes": ["1024"],
+      "oracle": "tools/oracle/qwen-image-2.1.py references --side {size}; text --edit 2 --size {size}; vae-encode --size {size}",
+      "pictures": {"file": "qwen21/goldens-qwen21-text-image-2-{size}", "key": "images"},
+      "patches": {"file": "qwen21/goldens-qwen21-text-image-2-{size}.safetensors", "tensor": "pixel_values"},
+      "encoded": "qwen21/goldens-qwen21-vae-encode-{size}.safetensors",
+      "image": "image_{i}",
+      "alone": {"reference": "qwen21/goldens-qwen21-preprocess-alpha-{size}", "picture": "image", "image": "vae_image", "patches": "pixel_values"}
+    },
+    "dit": {
+      "sizes": ["1024"],
+      "oracle": "tools/oracle/qwen-image-2.1.py dit --size {size}; witness --size {size}; bf16 --size {size}; with --stack int8, dit and w8a8 with --stack int8 --size {size}",
+      "stacks": {
+        "float": {
+          "reference": "qwen21/goldens-qwen21-dit-{size}",
+          "half": {"file": "qwen21/witness-bf16-qwen21-dit-{size}.safetensors", "oracle": "tools/oracle/qwen-image-2.1.py bf16 --size {size}"},
+          "witness": ["qwen21/witness-qwen21-f64-{size}.safetensors"]
+        },
+        "int8": {
+          "reference": "qwen21/goldens-qwen21-dit-compact-{size}",
+          "half": {
+            "file": "qwen21/witness-w8a8-qwen21-dit-compact-{size}.safetensors",
+            "oracle": "tools/oracle/qwen-image-2.1.py w8a8 --stack int8 --size {size}",
+            "int8": true
+          }
+        }
+      },
+      "inputs": {"latent": "hidden_states", "text": "prompt_embeds", "time": "timestep"},
+      "told": true,
+      "output": "model_out",
+      "boundaries": [
+        ["modulation", "transformer_blocks#2.in0", "transformer_blocks#0.in0"],
+        ["txt_in_out", "transformer_blocks#2.in1", "transformer_blocks#0.in1", "text"],
+        ["img_in_out", "transformer_blocks#2.in1", "transformer_blocks#0.in1", "pictures"],
+        ["joint_in", "transformer_blocks#2.in1", "transformer_blocks#0.in1"],
+        ["layer0_out", "transformer_blocks.0"],
+        ["layer1_out", "transformer_blocks.1"],
+        ["layer_last_out", "transformer_blocks.31", ""]
+      ],
+      "prefix": {
+        "text": {"file": "qwen21/goldens-qwen21-text.safetensors", "tensor": "prompt_embeds"},
+        "slots": "img_mask",
+        "shapes": "img_shapes",
+        "segments": "segments",
+        "target": "target_token_mask",
+        "rope": {"tables": ["cat", "cat_2"], "cos": "rope_cos", "sin": "rope_sin"}
+      },
+      "edit": {
+        "counts": [1, 2],
+        "oracle": "tools/oracle/qwen-image-2.1.py text --edit N --size {size}; dit --edit N --size {size}; bf16 --edit N --size {size}",
+        "reference": "qwen21/goldens-qwen21-dit-edit{edit}-{size}",
+        "half": {
+          "file": "qwen21/witness-bf16-qwen21-dit-edit{edit}-{size}.safetensors",
+          "oracle": "tools/oracle/qwen-image-2.1.py bf16 --edit {edit} --size {size}"
+        },
+        "text": {"file": "qwen21/goldens-qwen21-text-image-{edit}-{size}.safetensors", "tensor": "prompt_embeds"}
+      },
+      "lora": {
+        "sizes": ["1024"],
+        "oracle": "tools/oracle/qwen-image-2.1.py dit --size {size}; bf16 --size {size}; dit-lora --lora FILE --size {size}",
+        "reference": "qwen21/goldens-qwen21-dit-lora-user-{size}",
+        "half": {"file": "qwen21/witness-bf16-qwen21-dit-{size}.safetensors", "oracle": "tools/oracle/qwen-image-2.1.py bf16 --size {size}"},
+        "file": {"file": "qwen21/goldens-qwen21-dit-lora-user-{size}", "key": "user_lora"},
+        "bare": true
+      }
+    },
+    "vae": {
+      "sizes": ["1024"],
+      "oracle": "tools/oracle/qwen-image-2.1.py vae; vae-witness; vae-bf16",
+      "reference": "qwen21/goldens-qwen21-vae-{size}",
+      "latent": "latent_final",
+      "tokens": "vae_in",
+      "image": "image",
+      "witness": "qwen21/witness-qwen21-vae-f64-{size}.safetensors",
+      "half": {"file": "qwen21/witness-bf16-qwen21-vae-{size}.safetensors", "oracle": "tools/oracle/qwen-image-2.1.py vae-bf16"},
+      "encoder": {
+        "sizes": ["1024"],
+        "oracle": "tools/oracle/qwen-image-2.1.py vae-encode --size {size}; vae-encode-bf16 --size {size}",
+        "reference": "qwen21/goldens-qwen21-vae-encode-{size}",
+        "half": {"file": "qwen21/witness-bf16-qwen21-vae-encode-{size}.safetensors", "oracle": "tools/oracle/qwen-image-2.1.py vae-encode-bf16 --size {size}"},
+        "count": 2,
+        "pictures": "image_{i}",
+        "raw": "latent_mean_raw_{i}",
+        "latent": "latent_{i}"
+      }
+    },
+    "render": {
+      "sizes": ["1024"],
+      "stacks": ["float", "int8"],
+      "steps": 8,
+      "oracle": "tools/oracle/qwen-image-2.1.py trajectory; vae; trajectory-bf16",
+      "picture": {"file": "qwen21/goldens-qwen21-vae-{size}.safetensors", "tensor": "image", "planes": 3},
+      "bf16": {
+        "file": "qwen21/witness-bf16-qwen21-trajectory-{size}.safetensors",
+        "tensor": "image",
+        "planes": 3,
+        "oracle": "tools/oracle/qwen-image-2.1.py trajectory-bf16"
+      },
+      "prompt": {"file": "qwen21/goldens-qwen21-text", "key": "prompt"},
+      "seed": {"file": "qwen21/goldens-qwen21-trajectory-{size}", "key": "seed"},
+      "edit": {
+        "counts": [1, 2],
+        "oracle": "tools/oracle/qwen-image-2.1.py trajectory --edit N --size {size}; vae --edit N --size {size}; trajectory-bf16 --edit N --size {size}",
+        "picture": {"file": "qwen21/goldens-qwen21-vae-edit{edit}-{size}.safetensors", "tensor": "image", "planes": 3},
+        "bf16": {
+          "file": "qwen21/witness-bf16-qwen21-trajectory-edit{edit}-{size}.safetensors",
+          "tensor": "image",
+          "planes": 3,
+          "oracle": "tools/oracle/qwen-image-2.1.py trajectory-bf16 --edit {edit} --size {size}"
+        },
+        "prompt": {"file": "qwen21/goldens-qwen21-text-image-{edit}-{size}", "key": "prompt"},
+        "seed": {"file": "qwen21/goldens-qwen21-trajectory-edit{edit}-{size}", "key": "seed"},
+        "size": "qwen21/goldens-qwen21-vae-edit{edit}-{size}",
+        "pictures": {"file": "qwen21/goldens-qwen21-text-image-{edit}-{size}", "key": "images"}
+      }
+    },
+    "trajectory": {
+      "sizes": ["1024"],
+      "stack": "float",
+      "oracle": "tools/oracle/qwen-image-2.1.py trajectory; trajectory-bf16",
+      "reference": "qwen21/goldens-qwen21-trajectory-{size}",
+      "velocity": "velocity_{step}",
+      "prompt": {"file": "qwen21/goldens-qwen21-text", "key": "prompt"},
+      "seed": {"file": "qwen21/goldens-qwen21-trajectory-{size}", "key": "seed"},
+      "text": {"file": "qwen21/goldens-qwen21-text.safetensors", "tensor": "prompt_embeds"},
+      "half": {"file": "qwen21/witness-bf16-qwen21-trajectory-{size}.safetensors", "oracle": "tools/oracle/qwen-image-2.1.py trajectory-bf16"},
+      "tokens": true,
+      "edit": {
+        "counts": [1, 2],
+        "oracle": "tools/oracle/qwen-image-2.1.py text --edit N --size {size}; trajectory --edit N --size {size}; trajectory-steps-bf16 --edit N --size {size}",
+        "reference": "qwen21/goldens-qwen21-trajectory-edit{edit}-{size}",
+        "prompt": {"file": "qwen21/goldens-qwen21-text-image-{edit}-{size}", "key": "prompt"},
+        "seed": {"file": "qwen21/goldens-qwen21-trajectory-edit{edit}-{size}", "key": "seed"},
+        "text": {"file": "qwen21/goldens-qwen21-text-image-{edit}-{size}.safetensors", "tensor": "prompt_embeds", "slots": "image_pad_mask"},
+        "half": {
+          "file": "qwen21/witness-bf16-qwen21-trajectory-steps-edit{edit}-{size}.safetensors",
+          "oracle": "tools/oracle/qwen-image-2.1.py trajectory-steps-bf16 --edit {edit} --size {size}"
+        },
+        "pictures": {"file": "qwen21/goldens-qwen21-text-image-{edit}-{size}", "key": "images"},
+        "latents": "reference_latents"
+      }
+    },
+    "writer": {
+      "oracle": "tools/oracle/qwen-image-2.1-writer.py [CASE]; qwen-image-2.1-writer.py --bf16 [CASE]; qwen-image-2.1-writer.py system --stack int8",
+      "reference": "qwen21/goldens-qwen21-writer-{case}",
+      "half": {"file": "qwen21/witness-bf16-qwen21-writer-{case}.safetensors", "oracle": "tools/oracle/qwen-image-2.1-writer.py --bf16 {case}"},
+      "int8": "qwen21/goldens-qwen21-writer-system-compact"
+    }
+  },
+  "why": {
+    "text": "Qwen3-VL-8B's last layer before its final norm (the pipeline hooks the norm to hand back its input) over the raw template, the system turn's 14 rows dropped after it. An edit's references are read with the prompt, each at its `<imageN>` place: the tower's merged rows at its slots, its three deepstack rows added after layers 0, 1 and 2, the rotation on three axes (`text_encoder/config.json`: the vision config, `rope_theta`; Comfy-Org's file names the tower `model.visual.`).",
+    "writer": "Qwen-Image-2.1's rewriter guidance (style only; its prompts belong to its own weights), https://github.com/QwenLM/Qwen-Image-2.1/tree/main/prompt_rewrite, and its text encoder's own system prompt (colour, shape, size, texture, quantity, text, spatial relations), https://github.com/QwenLM/Qwen-Image-2.1; the description in the same style. Its language model as the writer runs it, `language`: the prefill and the decoding step its reader traced from Qwen3-VL-8B (`tools/reader/recipes/qwen3vl.py`), the step's keys and values held by the engine up to `capacity` rows (prompt and answer), counted under `length`; a picture described, the prefill over a sequence with pictures (`pictured`), the tower's rows at their slots; RoPE's θ 5·10⁶, `text_encoder/config.json`'s `text_config`. The published encoder carries its final norm and its head, so it writes as it is installed, with the image model or alone. Sizes are said against what is around: asked for a size, the writer gave a lighthouse 30 feet and its beam ten seconds (26/12). Its shape since 27/12 is the rewriter's own (`prompts/system_prompt_t2i.txt`): the opening sentence, the frame walked by places, the light, one closing sentence. Not its size: it writes 400 to 500 words whatever the request.",
+    "dit": "The prefix (the template and the references) by 256; the rows by 64. The text and the references are one prefix ahead of the target, as the recipe lays it out (`qwenimage21.py`): the text's rows where the encoder had them, each reference's latent tokens at its picture's slots (four a slot, row-major), each row's picture and its `QwenImage21Rope` position.",
+    "references": "`output_resolution` = 1024, the pipeline's default: the references at about 1 MP (`calculate_dimensions`, round half to even at 32), one Pillow Lanczos for the vision tower and the VAE; the pipeline has no img2img, its image encoder serves the references.",
+    "vae": "Qwen-Image-2.1's own `AutoencoderKLQwenImage21` (the publisher's `vae/`), 2-D, run in f16 under the guard; RGBA both ways, its graphs say four planes: a reference goes in with its alpha (+1 where it is opaque), the decoder's alpha is dropped without compositing (the picture's RGB, `convert(\"RGB\")`). Its latent's normalization the pipeline's, traced. Its preview's projection, the 64 channels before their normalization to the RGB of the RGBA decode: fitted on seven pairs at ~512² (the generation in 6 and 9 steps, two edits, the encoder's two references), on goldens of the base model under the third-party turbo LoRA the family carried before the official Turbo (the same latent space and VAE, the Turbo's VAE the base's rounded to bf16: the fit was not redone). One pair held out: 26.2 to 29.1 dB, optimistic, the pairs go by twos; both generations held out together: 23.9 dB. ComfyUI publishes nothing for this space.",
+    "stacks": "As published, read where they lie: Comfy-Org's bf16 and int8 `convrot` files, the DiT's (`diffusion_models`) and Qwen3-VL-8B's (`text_encoders`).",
+    "sideMultiple": "Its VAE divides by 16 and the pipeline floors a side to 32 without a word (`_unpack_latents`).",
+    "bases": "Sizes and digests read on the Hub: the undistilled models of this architecture."
+  }
+}

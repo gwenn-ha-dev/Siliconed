@@ -30,8 +30,23 @@ struct Bench {
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../.build/run").standardizedFileURL
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         Functions.folder = folder
+        _ = Self.emptied
         try await Functions.witness(device)
     }
+
+    /// **Nothing read of what an earlier process compiled**: the tests' specializations erased once, before the first
+    /// call. An ANE function's program is not in Core AI's entry but in the ANE daemon's own store, filed by the
+    /// caller's code signature and collected on the daemon's schedule; the entry left behind is still said present, and
+    /// its load fails (`nilError`). Measured on the M5 Pro: the same entries, byte for byte, read under another signature
+    /// fail so in 0.04 s; erased, they compile again and pass. The one bench that reads what another process compiled
+    /// (`benchAFirstCallInANewProcess`) keeps them.
+    private static let emptied: Int = ProcessInfo.processInfo.environment["SILICORE_FIRST_CALL"] != nil ? 0
+        : Functions.eraseSpecializations(of: [ProcessInfo.processInfo.processName])
+}
+
+/// A test's own database of measures and what SQLite keeps beside it, removed: nothing else ever takes its name again.
+func removeDatabase(at url: URL) {
+    for end in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: url.path + end) }
 }
 
 /// The same values from one run to the next: a linear congruence, uniform in `range`.

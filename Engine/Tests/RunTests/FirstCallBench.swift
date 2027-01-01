@@ -7,7 +7,7 @@ import Testing
 /// drawn now), loaded by one of three paths — `AIModel(contentsOf:options:)` (`Functions.loaded`'s compilation), the
 /// model `AIModel.specialize` returns, `AIModel.specialize` then the model Core AI's cache hands (`AIModelCache.model`) —,
 /// its load timed, then its first and second calls; and the same asset loaded again from the cache, its first call.
-/// The trivial function of 20/11 (`y = x · c + c`, 64 × 64 f16) on the GPU and the ANE, a product `[512, 2048] ·
+/// The trivial function (`y = x · c + c`, 64 × 64 f16) on the GPU and the ANE, a product `[512, 2048] ·
 /// [2048, 2048]` on the GPU; five draws a path, the paths in turn.
 extension Runs {
     @Test(.enabled(if: benchEnabled))

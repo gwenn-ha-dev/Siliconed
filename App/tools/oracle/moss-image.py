@@ -1,36 +1,42 @@
 #!/usr/bin/env python3
-"""MOSS-Image's goldens: what `siliconed check moss-image <stage>` judges the engine against.
+"""MOSS-Image's goldens: what `silicheck moss-image <stage>` judges the engine against.
 
 The recipe is the community turbo: MOSS-Image-SFT + the LoRA `lodestones/MOSS-Image-SFT-8-steps-dmd`
-(`lora.safetensors`, strength 1), 8 Euler steps, CFG 1 (one forward per step), 512 x 512 (`--size 1024`: 1024 x 1024), seed 42.
+(`lora.safetensors`, strength 1), 8 Euler steps, CFG 1 (one forward per step), 1024 x 1024 (`--size 512`: 512 x 512), seed 42.
 
     moss-image.py schedule                     the sigmas of 2..10, 20 and 50 steps          -> goldens-moss-schedule
     moss-image.py tokenizer                    chat template and ids, six prompts            -> goldens-moss-tokenizer
     moss-image.py text                         Qwen3.5-9B on the reference prompt (taps)     -> goldens-moss-text
     moss-image.py text --long                  the same on the long prompt (delta rule chunks) -> goldens-moss-text-long
     moss-image.py text-witness                 the same, in float64                          -> witness-moss-text-f64
-    moss-image.py text --variant compact [--long]   the same on the Compact's published encoder (Comfy-Org's int8 convrot,
+    moss-image.py text --stack int8 [--long]   the same on the int8 stack's published encoder (Comfy-Org's int8 convrot,
                                                the embedding table too), dequantized    -> goldens-moss-text[-long]-compact
-    moss-image.py text-w8a8 --variant compact [--long]   that encoder in bfloat16, every int8 layer by ComfyUI's default
-                                               int8 product (the Compact's bar)         -> witness-w8a8-moss-text[-long]-compact
-    moss-image.py vae                          a picture encoded, then decoded               -> goldens-moss-vae-512
-    moss-image.py vae-witness                  the decoder in float64                        -> witness-moss-vae-f64-512
-    moss-image.py dit [--lora]                 one DiT evaluation at step 0 (taps)           -> goldens-moss-dit[-lora]-512
-    moss-image.py witness [--lora]             the same evaluation in float64                -> witness-moss-dit[-lora]-f64-512
-    moss-image.py dit|witness --variant compact   the same, on the Compact's published DiT (Comfy-Org's int8 convrot,
-                                               dequantized by comfy_kitchen: `quantized.py`) -> goldens-moss-dit-compact-512,
-                                               witness-moss-dit-compact-f64-512
-    moss-image.py dit-bf16 [--variant compact] the dit evaluation in bfloat16, on its golden's inputs (taps)
-                                               -> witness-bf16-moss-dit[-compact]-512 (the bar of --neural-engine)
-    moss-image.py w8a8 --variant compact       `dit-bf16 --variant compact` with ComfyUI's default int8 products in the
-                                               int8 layers (the W8A8 bar)    -> witness-w8a8-moss-dit-compact-512
-    moss-image.py bf16                         LoRA merged into bf16 weights vs kept apart   -> witness-moss-bf16-512
-    moss-image.py trajectory                   the 8 steps with the LoRA                     -> goldens-moss-trajectory-512
+    moss-image.py text-w8a8 --stack int8 [--long]   that encoder in bfloat16, every int8 layer by ComfyUI's default
+                                               int8 product (the int8 stack's bar)      -> witness-w8a8-moss-text[-long]-compact
+    moss-image.py text|text-w8a8 --stack int8 --longest   the same two on the longest prompt the app admits (1,024
+                                               tokens of the prompt, the template around: past the long prompt's 858)
+                                               -> goldens-moss-text-longest-compact, witness-w8a8-moss-text-longest-compact
+    moss-image.py vae                          a picture encoded, then decoded               -> goldens-moss-vae-1024
+    moss-image.py vae-witness                  the decoder in float64                        -> witness-moss-vae-f64-1024
+    moss-image.py dit [--lora]                 one DiT evaluation at step 0 (taps)           -> goldens-moss-dit[-lora]-1024
+    moss-image.py witness [--lora]             the same evaluation in float64                -> witness-moss-dit[-lora]-f64-1024
+    moss-image.py dit|witness --stack int8   the same, on the int8 stack's published DiT (Comfy-Org's int8 convrot,
+                                               dequantized by comfy_kitchen: `quantized.py`) -> goldens-moss-dit-compact-1024,
+                                               witness-moss-dit-compact-f64-1024
+    moss-image.py dit-bf16 [--stack int8]      the dit evaluation in bfloat16, on its golden's inputs (taps)
+                                               -> witness-bf16-moss-dit[-compact]-1024 (the bar of --neural-engine)
+    moss-image.py w8a8 --stack int8            `dit-bf16 --stack int8` with ComfyUI's default int8 products in the
+                                               int8 layers (the W8A8 bar)    -> witness-w8a8-moss-dit-compact-1024
+    moss-image.py guided --stack int8          the pipeline's guided call at that step: the empty negative prompt, the
+                                               unconditional forward skipping block 22, u + 3·(c − u); then its W8A8 bar
+                                               -> goldens-moss-guided-compact-1024, witness-w8a8-moss-guided-compact-1024
+    moss-image.py bf16                         LoRA merged into bf16 weights vs kept apart   -> witness-moss-bf16-1024
+    moss-image.py trajectory                   the 8 steps with the LoRA                     -> goldens-moss-trajectory-1024
     moss-image.py text-bf16                    the text in bfloat16                          -> witness-bf16-moss-text
-    moss-image.py trajectory-bf16              each step's velocity in bfloat16, LoRA apart  -> witness-bf16-moss-trajectory-512
-    moss-image.py vae-final                    the final latent decoded, the image's md5     -> goldens-moss-vae-final-512
-    moss-image.py img2img [--variant compact]  img2img at strength 0.6 with the LoRA: the picture encoded, the start,
-                                               the truncated loop (steps 3-7)                -> goldens-moss-img2img[-compact]-512
+    moss-image.py trajectory-bf16              each step's velocity in bfloat16, LoRA apart  -> witness-bf16-moss-trajectory-1024
+    moss-image.py vae-final                    the final latent decoded, the image's md5     -> goldens-moss-vae-final-1024
+    moss-image.py img2img [--stack int8]       img2img at strength 0.6 with the LoRA: the picture encoded, the start,
+                                               the truncated loop (steps 3-7)                -> goldens-moss-img2img[-compact]-1024
     moss-image.py all                          all of the above, in dependency order
 
 Goldens go in `<goldens>/moss/`; `--goldens DIR`, else `SILICONED_GOLDENS`, else `./goldens`. Each stage rereads what an
@@ -58,6 +64,8 @@ What the reference does that a port by analogy would miss:
   - the feed-forward is SITU, not SwiGLU, with `ffn_up_gate` = [hidden | gate] in that order;
   - the latent is already 128 channels (32 x 2 x 2): the pipeline denormalises with the VAE's batch-norm statistics,
     THEN unpatchifies (channel = c * 4 + py * 2 + px), and only then decodes;
+  - guided (`guidance_scale` 3, the default), the negative branch skips block 22 at every step (`uncond_skip_layers`,
+    active from `slg_start` 0 to `slg_stop` 1) and each text is evaluated at its own length, unpadded;
   - the LoRA is rank 128 / alpha 128 on the 252 block linears (q, k, v, o, ffn_up_gate, ffn_down), fp32. Merged into
     bf16 weights it would vanish in the rounding (see `bf16`): merge in fp32 or keep it apart.
 
@@ -68,6 +76,7 @@ import hashlib
 import importlib.util
 import inspect
 import json
+import re
 import sys
 import textwrap
 from pathlib import Path
@@ -87,6 +96,7 @@ PROMPT = "a 30 year old woman posing in a library"      # the reference prompt
 SEED = 42
 STEPS = 8
 MAX_SEQUENCE_LENGTH = 4096
+APP_PROMPT_TOKENS = 1024    # `Request.maximumPromptTokens`: the most tokens of a prompt the app admits, the template's apart
 DIT_INDEX = "diffusion_pytorch_model.safetensors.index.json"
 TEXT_INDEX = "model.safetensors.index.json"
 EXTRA_PROMPTS = [       # tokenizer cases beyond the reference prompt
@@ -103,12 +113,12 @@ OUT: Path
 _SNAP: Path | None = None
 _LORA: Path | None = None
 _REF = None
-VARIANT: str | None = None      # --variant: the Compact's published DiT, for `dit` and `witness`
+STACK: str | None = None        # --stack: the int8 stack's published DiT, for `dit` and `witness`
 
 
 def snap() -> Path:
-    if VARIANT:
-        # The weights come from the variant's file: the repository gives the reference's code and the DiT's config.
+    if STACK:
+        # The weights come from the stack's file: the repository gives the reference's code and the DiT's config.
         return common.snapshot(REPOSITORY, [], files=["pipeline_moss_image.py", "transformer/config.json"])
     return full_snap()
 
@@ -189,8 +199,9 @@ def stage_schedule():
 # ------------------------------------------------------------------ the tokenizer
 
 def load_tokenizer():
+    """The tokenizer alone: an int8 stack's stage fetches none of the publisher's weights."""
     from transformers import AutoTokenizer
-    return AutoTokenizer.from_pretrained(snap() / "tokenizer")
+    return AutoTokenizer.from_pretrained(common.snapshot(REPOSITORY, ["tokenizer"]) / "tokenizer")
 
 
 def encode_ids(tokenizer, prompt: str):
@@ -199,6 +210,27 @@ def encode_ids(tokenizer, prompt: str):
                                               add_generation_prompt=True, enable_thinking=True)
     inputs = tokenizer(formatted, return_tensors="pt", truncation=True, max_length=MAX_SEQUENCE_LENGTH)
     return formatted, inputs
+
+
+def longest_prompt(tokenizer) -> str:
+    """**The longest prompt the app admits**: the long prompt written twice, cut at the last word boundary that keeps
+    its own tokens at most `APP_PROMPT_TOKENS`, counted as `PublishedPipeline.admitted` counts them (the formatted
+    text's less the empty template's)."""
+    text = common.LONG_PROMPT + "\n\n" + common.LONG_PROMPT
+    template = encode_ids(tokenizer, "")[1].input_ids.shape[1]
+
+    def tokens(prompt: str) -> int:
+        return encode_ids(tokenizer, prompt)[1].input_ids.shape[1] - template
+
+    cuts = [m.start() for m in re.finditer(r"\s+", text)]
+    low, high = 0, len(cuts) - 1      # tokens(text[:cuts[low]]) fits, tokens(text) does not
+    assert tokens(text[:cuts[low]]) <= APP_PROMPT_TOKENS < tokens(text)
+    while high - low > 1:
+        middle = (low + high) // 2
+        low, high = (middle, high) if tokens(text[:cuts[middle]]) <= APP_PROMPT_TOKENS else (low, middle)
+    prompt = text[:cuts[low]]
+    assert tokens(prompt) <= APP_PROMPT_TOKENS < tokens(text[:cuts[low + 1]])
+    return prompt
 
 
 def stage_tokenizer():
@@ -216,23 +248,23 @@ def stage_tokenizer():
 
 # ------------------------------------------------------------------ the text encoder
 
-def load_text_encoder(dtype=torch.float32, variant: str | None = None):
+def load_text_encoder(dtype=torch.float32, stack: str | None = None):
     """`Qwen3_5Model` on `meta`, the final norm resident, the 32 layers streamed. The embedding table (4 GB in fp32)
     is never loaded: `embed_rows` reads the rows of the prompt. The vision tower stays on `meta`: a prompt alone
     never enters it (and if it did, the computation would raise instead of returning a wrong number).
 
-    With a `variant`, the weights are the Compact's published encoder (`quantized.Variant`, Comfy-Org's int8 convrot,
+    With a `stack`, the weights are the int8 stack's published encoder (`quantized.Int8File`, Comfy-Org's int8 convrot,
     dequantized in float32 and rounded once to `dtype`); only the configuration is read from the publisher's."""
     from transformers import AutoConfig, Qwen3_5Model
     from transformers.models.qwen3_5.modeling_qwen3_5 import Qwen3_5TextRotaryEmbedding
-    root = common.snapshot(REPOSITORY, [], files=["text_encoder/config.json"]) if variant else snap()
+    root = common.snapshot(REPOSITORY, [], files=["text_encoder/config.json"]) if stack else snap()
     config = AutoConfig.from_pretrained(root / "text_encoder")
     with torch.device("meta"):
         model = Qwen3_5Model(config)
     model.eval()
     lm = model.language_model
-    if variant:
-        checkpoint = quantized.Variant("moss-image-text", variant)
+    if stack:
+        checkpoint = quantized.Int8File("moss-image-text", stack)
         module_keys = {k for k in model.state_dict() if k.startswith("language_model.")}
     else:
         checkpoint = Checkpoint(snap() / "text_encoder", TEXT_INDEX)
@@ -251,8 +283,8 @@ def load_text_encoder(dtype=torch.float32, variant: str | None = None):
 
 def embed_rows(checkpoint, ids: list[int], dtype) -> torch.Tensor:
     key = "language_model.embed_tokens.weight"
-    if isinstance(checkpoint, quantized.Variant):
-        # The Compact's table is int8 convrot too: each row the prompt reads dequantized alone, `(q · s) · R`, by the
+    if isinstance(checkpoint, quantized.Int8File):
+        # The int8 file's table is convrot too: each row the prompt reads dequantized alone, `(q · s) · R`, by the
         # publisher's code (a row's rotation needs no other row), in float32, then rounded once to `dtype`.
         name = checkpoint._where[key]
         layer = name[:-len(".weight")]
@@ -302,43 +334,55 @@ def run_text(model, dtype, ids):
     return inputs_embeds[0], taps
 
 
-def text_stem(long: bool, variant: str | None = None) -> str:
-    return ("goldens-moss-text-long" if long else "goldens-moss-text") + (f"-{variant}" if variant else "")
+def text_stem(length: str | None, stack: str | None = None) -> str:
+    """`length`: None for the reference prompt, `long` or `longest`."""
+    return "goldens-moss-text" + (f"-{length}" if length else "") + quantized.tag(stack)
 
 
-def stage_text(long: bool = False, variant: str | None = None):
+def stage_text(length: str | None = None, stack: str | None = None):
     """`--long`: the long prompt (`common.LONG_PROMPT`), several 64-token chunks of the gated delta rule, the recurrent
-    state carried from one to the next. Writes `goldens-moss-text-long`. With `--variant compact`, the same on the
-    Compact's published encoder, dequantized, on the Standard golden's identifiers -> `goldens-moss-text[-long]-compact`."""
-    if variant:
-        ids = read(text_stem(long), "moss-image.py text" + (" --long" if long else ""))["ids"].tolist()
+    state carried from one to the next. Writes `goldens-moss-text-long`. With `--stack int8`, the same on the
+    int8 stack's published encoder, dequantized, on the float golden's identifiers -> `goldens-moss-text[-long]-compact`.
+    `--longest` (the int8 stack only): the longest prompt the app admits (`longest_prompt`), tokenized here, no float stack
+    golden written for it -> `goldens-moss-text-longest-compact`."""
+    prompt = None
+    if length == "longest":
+        tokenizer = load_tokenizer()
+        prompt = longest_prompt(tokenizer)
+        ids = encode_ids(tokenizer, prompt)[1].input_ids[0].tolist()
+    elif stack:
+        ids = read(text_stem(length), "moss-image.py text" + (" --long" if length else ""))["ids"].tolist()
     else:
-        ids = encode_ids(load_tokenizer(), common.LONG_PROMPT if long else PROMPT)[1].input_ids[0].tolist()
-    if not long and not variant:
+        ids = encode_ids(load_tokenizer(), common.LONG_PROMPT if length else PROMPT)[1].input_ids[0].tolist()
+    if not length and not stack:
         tokens = read("goldens-moss-tokenizer", "moss-image.py tokenizer")["ids"]
         assert tokens.tolist() == ids
-    model = load_text_encoder(variant=variant)
+    print(f"  {len(ids)} tokens")
+    model = load_text_encoder(stack=stack)
     embed, taps = run_text(model, torch.float32, ids)
-    write(text_stem(long, variant), {"ids": torch.tensor(ids, dtype=torch.int32), "embed": embed, **taps},
+    write(text_stem(length, stack), {"ids": torch.tensor(ids, dtype=torch.int32), "embed": embed, **taps},
           {"tokens": len(ids), "layer_types": model.config.text_config.layer_types,
-           **({"prompt": "<common.LONG_PROMPT>"} if long else {}),
-           **({"weights": model.published.describe(), "inputs": text_stem(long)} if variant else {})})
+           **({"prompt": "<common.LONG_PROMPT>"} if length == "long" else {}),
+           **({"prompt": prompt, "prompt_tokens": APP_PROMPT_TOKENS} if prompt else {}),
+           **({"weights": model.published.describe()} if stack else {}),
+           **({"inputs": text_stem(length)} if stack and not prompt else {})})
 
 
-def stage_text_w8a8(long: bool, variant: str):
-    """**The Compact's bar for the text**: the encoder in bfloat16 on the Compact's file, every int8 layer computed by
+def stage_text_w8a8(length: str | None, stack: str):
+    """**The int8 stack's bar for the text**: the encoder in bfloat16 on the int8 stack's file, every int8 layer computed by
     ComfyUI's default int8 product (`quantized.Int8Products`), the embedding rows dequantized and rounded to bf16, on
-    the Compact golden's identifiers; the taps widened to float32 (exact). Writes `witness-w8a8-moss-text[-long]-compact`."""
-    golden = read(text_stem(long, variant), "moss-image.py text --variant compact" + (" --long" if long else ""))
+    the int8 golden's identifiers; the taps widened to float32 (exact). Writes
+    `witness-w8a8-moss-text[-long|-longest]-compact`."""
+    golden = read(text_stem(length, stack), "moss-image.py text --stack int8" + (f" --{length}" if length else ""))
     ids = golden["ids"].tolist()
-    model = load_text_encoder(torch.bfloat16, variant)
+    model = load_text_encoder(torch.bfloat16, stack)
     products = quantized.Int8Products(model, model.published)
     embed, taps = run_text(model, torch.bfloat16, ids)
     payload = {"embed": embed.float(), **{k: v.float() for k, v in taps.items()}}
     for k in ("layer0_out", "final"):
         print(f"  {k}: W8A8 against fp32 on the same codes, {relative(golden[k], payload[k])}")
-    write(f"witness-w8a8-moss-text{'-long' if long else ''}-{variant}", payload,
-          {"dtype": "bfloat16", "inputs": text_stem(long, variant), "weights": model.published.describe(), **products.describe()})
+    write(f"witness-w8a8-moss-text{f'-{length}' if length else ''}{quantized.tag(stack)}", payload,
+          {"dtype": "bfloat16", "inputs": text_stem(length, stack), "weights": model.published.describe(), **products.describe()})
 
 
 def patch_text64():
@@ -397,7 +441,7 @@ def patch_text64():
 
 def stage_text_witness(long: bool = False):
     """The encoder in float64 on the fp32 golden's tokens: every layer's output and the final state, stored in fp32."""
-    golden = read(text_stem(long), "moss-image.py text")
+    golden = read(text_stem("long" if long else None), "moss-image.py text")
     suffix = "-long" if long else ""
     patch_text64()
     ids = golden["ids"].tolist()
@@ -416,7 +460,7 @@ def stage_text_witness(long: bool = False):
         print(f"  {name}: fp32 against fp64, {report[name]}")
     save_file(payload, str(OUT / f"witness-moss-text{suffix}-f64.safetensors"))
     (OUT / f"witness-moss-text{suffix}-f64.json").write_text(json.dumps(
-        {"inputs": [text_stem(long)], "oracle_fp32_vs_witness": report}, indent=1))
+        {"inputs": [text_stem("long" if long else None)], "oracle_fp32_vs_witness": report}, indent=1))
     print(f"-> {OUT / f'witness-moss-text{suffix}-f64.safetensors'}")
 
 
@@ -465,12 +509,12 @@ class LoraCheckpoint:
         return {k[n:]: self.tensor(k, dtype) for k in self.keys if k.startswith(prefix)}
 
     def describe(self) -> dict:
-        """The base's weights (a variant's provenance), the LoRA merged on them named."""
+        """The base's weights (a stack's provenance), the LoRA merged on them named."""
         return {**self.base.describe(), "lora": lora_path().name, "lora_strength": self.strength}
 
 
 def dit_checkpoint(lora: bool):
-    base = quantized.Variant("moss-image", VARIANT) if VARIANT else Checkpoint(snap() / "transformer", DIT_INDEX)
+    base = quantized.Int8File("moss-image", STACK) if STACK else Checkpoint(snap() / "transformer", DIT_INDEX)
     return LoraCheckpoint(base, lora_path()) if lora else base
 
 
@@ -542,10 +586,10 @@ def stage_dit(size: str, lora: bool):
     taps = probe_dit(model)
     out = model(latent, timestep, embeds).sample
     payload = {"latent_in": latent[0], "timestep": timestep, "text_in": embeds[0], "model_out": out[0], **taps}
-    stem = quantized.stem(f"goldens-moss-dit-lora-{name}" if lora else f"goldens-moss-dit-{name}", VARIANT)
+    stem = quantized.stem(f"goldens-moss-dit-lora-{name}" if lora else f"goldens-moss-dit-{name}", STACK)
     write(stem, payload, {"sigma": float(scheduler.sigmas[0]), "lora": lora and "lora.safetensors, strength 1",
                           "lora_revision": common.REVISIONS[LORA_REPOSITORY] if lora else None,
-                          **({"weights": model.published.describe()} if VARIANT else {})})
+                          **({"weights": model.published.describe()} if STACK else {})})
 
 
 def patch_dit64():
@@ -574,8 +618,8 @@ def rope64(height, width, text_length, base=10000.0, bands=16):
 def stage_witness(size: str, lora: bool):
     """One whole evaluation in float64 on the fp32 golden's inputs (latent, timestep, the encoder's fp32 output)."""
     _, _, name = common.parse_size(size)
-    stem = quantized.stem(f"goldens-moss-dit-lora-{name}" if lora else f"goldens-moss-dit-{name}", VARIANT)
-    golden = read(stem, f"moss-image.py dit{' --lora' if lora else ''}{' --variant ' + VARIANT if VARIANT else ''}")
+    stem = quantized.stem(f"goldens-moss-dit-lora-{name}" if lora else f"goldens-moss-dit-{name}", STACK)
+    golden = read(stem, f"moss-image.py dit{' --lora' if lora else ''}{' --stack ' + STACK if STACK else ''}")
     patch_dit64()
     f64 = torch.float64
     ref = reference()
@@ -622,7 +666,7 @@ def stage_witness(size: str, lora: bool):
     report = {k: relative(golden[k], payload[k], 0 if golden[k].ndim == 3 else -1) for k in payload if k in golden}
     for k in ("model_out", "block0_out", "block41_out", "text_block1_out", "shared_modulation"):
         print(f"  {k}: fp32 against fp64, {report[k]}")
-    path = OUT / f"witness-moss-dit{'-lora' if lora else ''}{'-' + VARIANT if VARIANT else ''}-f64-{name}.safetensors"
+    path = OUT / f"witness-moss-dit{'-lora' if lora else ''}{quantized.tag(STACK)}-f64-{name}.safetensors"
     save_file({k: v.contiguous() for k, v in payload.items()}, str(path))
     path.with_suffix(".json").write_text(json.dumps({"inputs": [stem], "oracle_fp32_vs_witness": report}, indent=1))
     print(f"-> {path}")
@@ -681,14 +725,14 @@ def stage_bf16(size: str):
 
 def stage_dit_bf16(size: str):
     """`dit` with the reference in bfloat16, as the pipeline runs it under `torch_dtype=torch.bfloat16`: the weights
-    in bf16 (the Compact's dequantized, then rounded), the module casting its fp32 inputs itself (`forward` casts the
+    in bf16 (the int8 stack's dequantized, then rounded), the module casting its fp32 inputs itself (`forward` casts the
     latent, the text and the time vector to its weights' dtype). The inputs are the dit golden's, so only the
     arithmetic differs; the taps are widened to float32 (exact) under the golden's keys. It is the bar of the engine's
-    half-precision paths (`--neural-engine`, `--bf16-activations`): `witness-bf16-…`, the name `siliconed check` looks for.
+    half-precision paths (`--neural-engine`, `--bf16-activations`): `witness-bf16-…`, the name `silicheck` looks for.
     No LoRA: `bf16` is the stage that weighs it."""
     _, _, name = common.parse_size(size)
-    stem = quantized.stem(f"goldens-moss-dit-{name}", VARIANT)
-    golden = read(stem, f"moss-image.py dit{' --variant ' + VARIANT if VARIANT else ''}")
+    stem = quantized.stem(f"goldens-moss-dit-{name}", STACK)
+    golden = read(stem, f"moss-image.py dit{' --stack ' + STACK if STACK else ''}")
     model = load_dit(torch.bfloat16)
     taps = probe_dit(model)
     out = model(golden["latent_in"][None], golden["timestep"], golden["text_in"][None]).sample
@@ -696,13 +740,13 @@ def stage_dit_bf16(size: str):
     for k in ("model_out", "block0_out", "block41_out"):
         print(f"  {k}: bf16 against fp32, {relative(golden[k], payload[k], 0 if golden[k].ndim == 3 else -1)}")
     write(stem.replace("goldens-", "witness-bf16-"), payload,
-          {"dtype": "bfloat16", "inputs": stem, **({"weights": model.published.describe()} if VARIANT else {})})
+          {"dtype": "bfloat16", "inputs": stem, **({"weights": model.published.describe()} if STACK else {})})
 
 
 def stage_w8a8(size: str):
-    """`dit-bf16 --variant compact` with every linear the Compact publishes in int8 convrot computed by comfy_kitchen's own
+    """`dit-bf16 --stack int8` with every linear the int8 stack publishes in int8 convrot computed by comfy_kitchen's own
     `int8_linear` on the published integers (`quantized.Int8Products`, the recipe cited there): the bar of the
-    Compact's DiT. The frozen ComfyUI of `quantized.COMFY` (v0.39.0) predates MOSS-Image: its graph is read at
+    int8 stack's DiT. The frozen ComfyUI of `quantized.COMFY` (v0.39.0) predates MOSS-Image: its graph is read at
     ComfyUI 63e5bf59 (comfy/ldm/moss_image/model.py; the fused situ came in a639f187), which needs comfy_kitchen 0.2.38 or
     later for one thing only, the `situ` input activation. `backends/eager/quantization.py` of 0.2.38 is the frozen
     0.2.37's byte for byte, and 0.2.41's (what 63e5bf59 requires) only adds functions: `int8_linear` is the same. The
@@ -710,13 +754,13 @@ def stage_w8a8(size: str):
     y for the three: the same integers as three products on y) and `o` plainly, and the feed-forward
     `linear_input_act(ffn_down, ffn_up_gate(y), "situ")`: on the eager backend `apply_input_act` evaluates situ in bf16
     before the quantization, "in the same order and dtype as MOSS-Image's module" (0.2.38 `_activations.py`), which is
-    the reference's `_situ` in bf16 here, op for op; the text blocks call theirs plainly. Inputs: the Compact's dit golden,
+    the reference's `_situ` in bf16 here, op for op; the text blocks call theirs plainly. Inputs: the int8 stack's dit golden,
     as `dit-bf16` reads them. Writes `witness-w8a8-moss-dit-compact-<size>`, the bf16 bar's keys."""
-    if VARIANT != "compact":
-        raise SystemExit("w8a8: the Compact only (--variant compact): its int8 convrot is what ComfyUI computes in W8A8")
+    if STACK != "int8":
+        raise SystemExit("w8a8: the int8 stack only (--stack int8): its convrot is what ComfyUI computes in W8A8")
     _, _, name = common.parse_size(size)
-    stem = quantized.stem(f"goldens-moss-dit-{name}", VARIANT)
-    golden = read(stem, f"moss-image.py dit --variant {VARIANT}")
+    stem = quantized.stem(f"goldens-moss-dit-{name}", STACK)
+    golden = read(stem, f"moss-image.py dit --stack {STACK}")
     model = load_dit(torch.bfloat16)
     products = quantized.Int8Products(model, model.published)
     taps = probe_dit(model)
@@ -727,6 +771,59 @@ def stage_w8a8(size: str):
         print(f"  {k}: w8a8 against fp32, {relative(golden[k], payload[k], 0 if golden[k].ndim == 3 else -1)}")
     write(stem.replace("goldens-", "witness-w8a8-"), payload,
           {"dtype": "bfloat16", "inputs": stem, "int8": products.describe(), "weights": model.published.describe()})
+
+
+# ------------------------------------------------------------------ the guided evaluation
+
+GUIDANCE = 3.0          # the pipeline's default `guidance_scale`
+UNCOND_SKIP = [22]      # its default `uncond_skip_layers`, active at every step (`slg_start` 0, `slg_stop` 1)
+
+
+def stage_guided(size: str):
+    """The pipeline's guided call at the dit golden's step (`MOSSImagePipeline.__call__`, `do_cfg`): the negative prompt
+    the empty one through the chat template, encoded alone at its own length (`encode_prompt`), the unconditional
+    forward skipping block 22, then `u + g·(c − u)` at the default guidance, in float32. The conditional side is the dit
+    golden's own `model_out` (the same forward: the positive mask is all ones). The int8 stack only: its weights are
+    in the stock, the publisher's are not; the negative text is the int8 encoder's (an input the check hands the DiT,
+    as `dit` hands it `text_in`). Then the W8A8 bar of the same two forwards, on the same inputs.
+    Writes `goldens-moss-guided-compact-<size>` and `witness-w8a8-moss-guided-compact-<size>`."""
+    if STACK != "int8":
+        raise SystemExit("guided: the int8 stack only (--stack int8)")
+    _, _, name = common.parse_size(size)
+    stem = quantized.stem(f"goldens-moss-dit-{name}", STACK)
+    golden = read(stem, f"moss-image.py dit --stack {STACK} --size {name}")
+    bar = read(stem.replace("goldens-", "witness-w8a8-"), f"moss-image.py w8a8 --stack {STACK} --size {name}")
+    tokenizer = load_tokenizer()
+    formatted, inputs = encode_ids(tokenizer, "")
+    ids = inputs.input_ids[0].tolist()
+    encoder = load_text_encoder(stack=STACK)
+    _, taps = run_text(encoder, torch.float32, ids)
+    negative = taps["final"]
+    del encoder, taps
+    latent, timestep = golden["latent_in"][None], golden["timestep"]
+
+    model = load_dit()
+    unconditional = model(latent, timestep, negative[None], skip_layers=UNCOND_SKIP).sample[0]
+    conditional = golden["model_out"]
+    guided = unconditional + GUIDANCE * (conditional - unconditional)
+    print(f"  unconditional against conditional, {relative(conditional, unconditional, 0)}")
+    out = stem.replace("-dit-", "-guided-")
+    write(out, {"negative_ids": torch.tensor(ids, dtype=torch.int32), "negative_in": negative,
+                "unconditional_out": unconditional, "guided_out": guided},
+          {"inputs": stem, "negative_prompt": "", "formatted": formatted, "guidance_scale": GUIDANCE,
+           "uncond_skip_layers": UNCOND_SKIP, "weights": model.published.describe()})
+    del model
+
+    model = load_dit(torch.bfloat16)
+    products = quantized.Int8Products(model, model.published)
+    half = model(latent, timestep, negative[None], skip_layers=UNCOND_SKIP).sample[0].float()
+    skipped = [n for n in products.layers if any(n.startswith(f"layers.{i}.") for i in UNCOND_SKIP)]
+    assert skipped and products.calls == len(products.layers) - len(skipped), (products.calls, len(products.layers), len(skipped))
+    half_guided = half + GUIDANCE * (bar["model_out"] - half)
+    for k, ours, exact in (("unconditional_out", half, unconditional), ("guided_out", half_guided, guided)):
+        print(f"  {k}: w8a8 against fp32, {relative(exact, ours, 0)}")
+    write(out.replace("goldens-", "witness-w8a8-"), {"unconditional_out": half, "guided_out": half_guided},
+          {"dtype": "bfloat16", "inputs": [stem, out], "int8": products.describe(), "weights": model.published.describe()})
 
 
 # ------------------------------------------------------------------ the trajectory
@@ -751,9 +848,9 @@ def stage_trajectory(size: str):
 
 def stage_text_bf16(long: bool = False):
     """**`text` in bfloat16**: Qwen3.5-9B as `from_pretrained(torch_dtype=torch.bfloat16)` loads it, the prompt's embedding
-    rows in bf16, the same taps widened to float32 (exact). The bar of `siliconed check moss-image text`. Writes
+    rows in bf16, the same taps widened to float32 (exact). The bar of `silicheck moss-image text`. Writes
     `witness-bf16-moss-text` (`--long`: `witness-bf16-moss-text-long`)."""
-    golden = read(text_stem(long), "moss-image.py text")
+    golden = read(text_stem("long" if long else None), "moss-image.py text")
     ids = golden["ids"].tolist()
     model = load_text_encoder(torch.bfloat16)
     embed, taps = run_text(model, torch.bfloat16, ids)
@@ -761,14 +858,14 @@ def stage_text_bf16(long: bool = False):
     for k in ("layer0_out", "final"):
         print(f"  {k}: bf16 against fp32, {relative(golden[k], payload[k])}")
     write("witness-bf16-moss-text-long" if long else "witness-bf16-moss-text", payload,
-          {"dtype": "bfloat16", "inputs": text_stem(long)})
+          {"dtype": "bfloat16", "inputs": text_stem("long" if long else None)})
 
 
 def stage_trajectory_bf16(size: str):
     """**Each step's velocity in bfloat16, from the trajectory's own latent at that step**: the DiT in bf16 with the LoRA
     KEPT APART, as the model card's demo applies it (`apart_hook`): merged into bf16 weights, 92 % of the delta is lost to the
     rounding (`bf16`'s report: 0.22 from fp32 merged, 0.019 apart). The module casts its fp32 latent, text and time to its
-    weights' dtype as `dit-bf16` relies on; the output widened. The bar of each step of `siliconed check moss-image trajectory`.
+    weights' dtype as `dit-bf16` relies on; the output widened. The bar of each step of `silicheck moss-image trajectory`.
     Writes `witness-bf16-moss-trajectory-<size>`: `velocity_0` …"""
     _, _, name = common.parse_size(size)
     reference_run = read(f"goldens-moss-trajectory-{name}", "moss-image.py trajectory")
@@ -803,16 +900,16 @@ def stage_img2img(size: str):
                                                                     pipeline's own noise for the seed
         then the trajectory's loop from x_s, steps t_start ... N - 1
 
-    With `--variant`, the Standard's start (the same picture, z0, noise and x_s) through the Compact's DiT, the
-    Standard's LoRA on it."""
+    With `--stack`, the float stack's start (the same picture, z0, noise and x_s) through the int8 stack's DiT, the
+    float stack's LoRA on it."""
     import types
     from diffusers import Flux2Pipeline
     from diffusers.pipelines.qwenimage.pipeline_qwenimage_img2img import QwenImageImg2ImgPipeline
     height, width, name = common.parse_size(size)
     text = read("goldens-moss-text", "moss-image.py text")["final"]
-    standard = f"goldens-moss-img2img-{name}"
-    if VARIANT:
-        start = read(standard, f"moss-image.py img2img --size {name}")
+    float_stem = f"goldens-moss-img2img-{name}"
+    if STACK:
+        start = read(float_stem, f"moss-image.py img2img --size {name}")
         picture, z0, eps = start["image"], start["z0"], start["eps"]
     else:
         picture = common.start_picture(height, width)
@@ -827,8 +924,8 @@ def stage_img2img(size: str):
         lambda sch, n, strength: QwenImageImg2ImgPipeline.get_timesteps(types.SimpleNamespace(scheduler=sch), n, strength, "cpu"),
         scheduler, count, common.IMG2IMG_STRENGTH)
     latents = scheduler.scale_noise(z0[None], timesteps[:1], eps[None])
-    if VARIANT:
-        assert torch.equal(latents[0], start["x_s"]), "the Standard's x_s is not recomputed bit for bit"
+    if STACK:
+        assert torch.equal(latents[0], start["x_s"]), "the float stack's x_s is not recomputed bit for bit"
     model = load_dit(lora=True)
     embeds = text[None]
     payload = {"image": picture, "z0": z0.clone(), "eps": eps.clone(), "x_s": latents[0].clone(),
@@ -843,12 +940,12 @@ def stage_img2img(size: str):
         payload[f"latent_{i + 1}"] = latents[0].clone()
         print(f"  step {i}: sigma = {float(scheduler.sigmas[i]):.4f}, t = {float(t):.1f}", flush=True)
     payload["latent_final"] = latents[0].clone()
-    write(quantized.stem(standard, VARIANT), payload, {
+    write(quantized.stem(float_stem, STACK), payload, {
         "lora": "lora.safetensors, strength 1", "cfg": 1.0, "strength": common.IMG2IMG_STRENGTH, "t_start": t_start,
         "sigma_s": sigma_s, "evaluations": len(timesteps),
         "picture": f"inputs/{common.START_PICTURE}, covered and center-cropped, LANCZOS",
         "recipe": "Flux2Pipeline._encode_vae_image; QwenImageImg2ImgPipeline.get_timesteps; scale_noise",
-        **({"inputs": standard, "weights": model.published.describe()} if VARIANT else {})})
+        **({"inputs": float_stem, "weights": model.published.describe()} if STACK else {})})
 
 
 # ------------------------------------------------------------------ the VAE
@@ -943,11 +1040,11 @@ def stage_vae_final(size: str):
     print(f"  md5 of the RGB8 image: {md5}")
 
 
-def everything(goldens: Path):
-    stages = [["schedule"], ["tokenizer"], ["text"], ["vae", "--size", "512"], ["dit", "--size", "512"],
-              ["dit", "--size", "512", "--lora"], ["text-witness"], ["vae-witness", "--size", "512"],
-              ["witness", "--size", "512", "--lora"], ["witness", "--size", "512"], ["dit-bf16", "--size", "512"], ["bf16", "--size", "512"],
-              ["trajectory", "--size", "512"], ["vae-final", "--size", "512"], ["img2img", "--size", "512"]]
+def everything(goldens: Path, size: str):
+    stages = [["schedule"], ["tokenizer"], ["text"], ["vae", "--size", size], ["dit", "--size", size],
+              ["dit", "--size", size, "--lora"], ["text-witness"], ["vae-witness", "--size", size],
+              ["witness", "--size", size, "--lora"], ["witness", "--size", size], ["dit-bf16", "--size", size], ["bf16", "--size", size],
+              ["trajectory", "--size", size], ["vae-final", "--size", size], ["img2img", "--size", size]]
     common.run_stages(__file__, goldens, stages)
 
 
@@ -956,37 +1053,42 @@ def main() -> None:
     common.unbuffered()
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("stage", choices=["schedule", "tokenizer", "text", "text-witness", "vae", "vae-witness", "dit", "witness",
-                                     "dit-bf16", "w8a8", "bf16", "trajectory", "vae-final", "img2img", "text-bf16", "text-w8a8", "trajectory-bf16", "all"])
-    p.add_argument("--size", default="512", help="512 or 1024 (every stage that takes a size)")
+                                     "dit-bf16", "w8a8", "guided", "bf16", "trajectory", "vae-final", "img2img", "text-bf16", "text-w8a8", "trajectory-bf16", "all"])
+    p.add_argument("--size", default="1024", help="512 or 1024, the product's and the default (every stage that takes a size, `all` included)")
     p.add_argument("--lora", action="store_true", help="dit, witness: the 8-step LoRA merged at strength 1")
     p.add_argument("--long", action="store_true", help="text, text-witness, text-bf16: the long prompt, several chunks of the delta rule")
-    p.add_argument("--variant", choices=list(quantized.SOURCES["moss-image"]),
-                   help="dit, witness, dit-bf16, img2img: the Compact's published DiT (Comfy-Org's int8 convrot) instead of the publisher's;"
-                        " w8a8: compact, required")
+    p.add_argument("--longest", action="store_true", help="text, text-w8a8 with --stack int8: the longest prompt the app admits")
+    p.add_argument("--stack", choices=list(quantized.SOURCES["moss-image"]),
+                   help="dit, witness, dit-bf16, img2img: the int8 stack's published DiT (Comfy-Org's int8 convrot) instead of the publisher's;"
+                        " w8a8, guided: int8, required")
     p.add_argument("--goldens", help="output folder (default: $SILICONED_GOLDENS, else ./goldens)")
     args = p.parse_args()
-    global VARIANT
-    if args.variant and (args.stage not in ("dit", "witness", "dit-bf16", "w8a8", "img2img", "text", "text-w8a8") or args.lora):
-        p.error("--variant goes with dit, witness, dit-bf16, w8a8, img2img, text or text-w8a8, without --lora (the Compact takes the Standard's LoRA)")
-    if args.stage in ("w8a8", "text-w8a8") and args.variant != "compact":
-        p.error(f"{args.stage} takes --variant compact: the Compact's int8 convrot is what ComfyUI computes in W8A8")
+    global STACK
+    if args.stack and (args.stage not in ("dit", "witness", "dit-bf16", "w8a8", "guided", "img2img", "text", "text-w8a8") or args.lora):
+        p.error("--stack goes with dit, witness, dit-bf16, w8a8, guided, img2img, text or text-w8a8, without --lora (the int8 stack takes the float stack's LoRA)")
+    if args.stage in ("w8a8", "guided", "text-w8a8") and args.stack != "int8":
+        p.error(f"{args.stage} takes --stack int8: the int8 stack's convrot is what ComfyUI computes in W8A8")
     if args.long and args.stage not in ("text", "text-witness", "text-bf16", "text-w8a8"):
         p.error("--long goes with text, text-witness, text-bf16 or text-w8a8")
-    VARIANT = args.variant
+    if args.longest and (args.stage not in ("text", "text-w8a8") or args.stack != "int8" or args.long):
+        p.error("--longest goes with text or text-w8a8, with --stack int8, without --long")
+    length = "longest" if args.longest else "long" if args.long else None
+    STACK = args.stack
     OUT = common.goldens_directory(args.goldens) / "moss"
     OUT.mkdir(parents=True, exist_ok=True)
     if args.stage == "all":
-        everything(common.goldens_directory(args.goldens))
+        everything(common.goldens_directory(args.goldens), args.size)
     elif args.stage == "dit":
         stage_dit(args.size, args.lora)
     elif args.stage == "witness":
         stage_witness(args.size, args.lora)
     else:
-        {"schedule": stage_schedule, "tokenizer": stage_tokenizer, "text": lambda: stage_text(args.long, args.variant),
-         "text-w8a8": lambda: stage_text_w8a8(args.long, args.variant),
+        {"schedule": stage_schedule, "tokenizer": stage_tokenizer, "text": lambda: stage_text(length, args.stack),
+         "text-w8a8": lambda: stage_text_w8a8(length, args.stack),
          "text-witness": lambda: stage_text_witness(args.long),
          "vae": lambda: stage_vae(args.size), "vae-witness": lambda: stage_vae_witness(args.size),
          "bf16": lambda: stage_bf16(args.size), "dit-bf16": lambda: stage_dit_bf16(args.size), "w8a8": lambda: stage_w8a8(args.size),
+         "guided": lambda: stage_guided(args.size),
          "trajectory": lambda: stage_trajectory(args.size), "text-bf16": lambda: stage_text_bf16(args.long),
          "trajectory-bf16": lambda: stage_trajectory_bf16(args.size),
          "vae-final": lambda: stage_vae_final(args.size), "img2img": lambda: stage_img2img(args.size)}[args.stage]()

@@ -93,7 +93,7 @@ import Testing
         #expect(d.perRow.allSatisfy { $0.factor == nil && $0.type == .bfloat16 } && d.perRow.count == 7)
         let r = Self.recipes(d)
         for p in ["q", "k", "v", "o"] { #expect(r[p]?.recipe == .bfloatTransposed, "\(p)") }
-        #expect(r["q_norm"]?.recipe == .bfloat16(joined: []))
+        #expect(r["q_norm"]?.recipe == .bfloat16)
         #expect(!d.groups[0].weights.contains { if case .target = $0.recipe { true } else { false } })
         _ = try Block.flowing(Self.declaration(.plain(.bf16)), files: [Self.file(codes: false)])
     }
@@ -289,6 +289,17 @@ import Testing
         #expect(d.residents.map(\.name) == ["in", "out"] && d.residents.allSatisfy { $0.recipe == .bfloatTransposed })
     }
 
+    /// **A stream's factor turns with it, whoever wrote the pass**: the GPU alone writes `x` and no factor, the ANE both,
+    /// each once; what is no stream turns alone.
+    @Test func aMixedStreamsFactorTurnsWithIt() throws {
+        let d = try Block.flowing(Self.declaration(.plain(.bf16)), files: try Self.files())
+        #expect(Block.turned(["x"], d) == ["x", "x_factor"])
+        #expect(Block.turned(["x", "x_factor"], d) == ["x", "x_factor"])
+        #expect(Block.turned([], d).isEmpty)
+        let guarded = try Block.flowing(Self.declaration(.guarded(neural: false)), files: try Self.files())
+        #expect(Block.turned(["x", "x_factor"], guarded) == ["x", "x_factor"])
+    }
+
     /// **Beside the ANE, a low-rank path keeps its side** (`Declaration.neuralFactors`): the factors of the group's `o`,
     /// bf16 on the GPU, which the ANE reads from its copy in f16.
     @Test func besideTheANEALowRankPathsFactorsAreItsCopys() throws {
@@ -296,6 +307,34 @@ import Testing
         d.tensors += ["L.o_down", "L.o_up"].map { Stage.Tensor($0, bytes: Self.w * 32 * 2) }
         let flowing = try Block.flowing(d, files: try Self.files())
         #expect(flowing.beside && flowing.neuralFactors == ["L.o_down", "L.o_up"])
+    }
+
+    /// **A form no shared pass serves is the GPU's alone**: the ANE's side is told by the forms it calls. `M` (form
+    /// `once`, over a pass of no shareable rows) has a step of either unit that the ANE's side could not follow — a
+    /// biased product, which the file's format lays in bf16 with its bias as its last rows and the guard `[in, out]` in
+    /// f16; or a table of the CPU's in f32 —: the block keeps its side, `M` the GPU's weights and rows alone.
+    @Test(arguments: [false, true]) func aFormNoSharedPassServesLeavesTheAnesSide(table: Bool) throws {
+        let w = Self.w
+        let own: [(String, String, [Int], [UInt8])] = [("E.sq.weight", "BF16", [w, w], [UInt8](repeating: 0, count: w * w * 2)),
+                                                       ("E.sq.bias", "BF16", [w], [UInt8](repeating: 0, count: w * 2))]
+        let files = try Self.files() + [try SafeTensors(safetensors("told-once-\(UUID().uuidString).safetensors", own))]
+        var d = Self.declaration(.plain(.bf16))
+        d.perRow.append(.values("z", width: w))
+        if table { d.perRow.append(Block.Rows("t", width: w, .float32)) }
+        d.groups.append(Block.Group("M", form: "once", weights: [("sq", "E.sq.weight", .used)] + (table ? [] : [("sb", "E.sq.bias", .used)])))
+        d.once = ["M"]
+        d.passes[0].forms = ["block"]
+        d.passes.append(Block.Pass("o", rows: 0..<Self.rows, forms: ["once"]))
+        d.forms.append(Block.Form("once", steps: [.init("embed") { f in
+            let p = f.product(f.rows("x"), "sq", bias: table ? nil : "sb")
+            f.write("z", table ? f.add(p, f.rounded(f.rows("t"))) : p)
+        }]))
+        let flowing = try Block.flowing(d, files: files)
+        #expect(flowing.beside && flowing.shareable == Self.rows)
+        let m = try #require(flowing.groups.first { $0.name == "M" })
+        #expect(m.weights.map(\.name) == ["sq"])
+        #expect(m.weights.first?.recipe == (table ? .bfloatTransposed : .bfloatBiased("E.sq.bias")))
+        #expect(flowing.perRow.first { $0.name == "t" }?.mixed != true)
     }
 
     /// **A product's bias** (`Aicode.Flow.products`' `bias`): `embed` adds `in`'s bias `ib`. In the file's format the

@@ -1,0 +1,295 @@
+{
+  "schema": 1,
+  "family": "z-image",
+  "name": "Z-Image",
+  "models": [
+    {
+      "id": "z-image",
+      "name": "Z-Image Turbo",
+      "blurb": "Fast and photographic.",
+      "pipeline": "Tongyi-MAI/Z-Image-Turbo",
+      "steps": 8,
+      "license": {"text": "Apache 2.0", "commercial": true, "filter": false, "pages": [["Tongyi-MAI/Z-Image-Turbo", "README.md"]]},
+      "civitai": 2442439,
+      "dit": [
+        {
+          "at": "z_image_turbo_bf16.safetensors",
+          "files": [
+            {
+              "repository": "Comfy-Org/Z-Image-Turbo",
+              "path": "split_files/diffusion_models/z_image_turbo_bf16.safetensors",
+              "at": "z_image_turbo_bf16.safetensors",
+              "bytes": 12309866400,
+              "sha256": "2407613050b809ffdff18a4ac99af83ea6b95443ecebdf80e064a79c825574a6"
+            }
+          ]
+        },
+        {
+          "at": "z_image_turbo_int8_convrot.safetensors",
+          "files": [
+            {
+              "repository": "Comfy-Org/Z-Image-Turbo",
+              "path": "split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors",
+              "at": "z_image_turbo_int8_convrot.safetensors",
+              "bytes": 6201001296,
+              "sha256": "be517ebd47c912a5626a588e1aeea43e6be4a43c0cdcd2b48a2a780d9f358635"
+            }
+          ]
+        }
+      ],
+      "stacks": {"float": "z_image_turbo_bf16.safetensors", "int8": "z_image_turbo_int8_convrot.safetensors"}
+    }
+  ],
+  "presentation": {
+    "symbol": "sparkles",
+    "details": {
+      "int8": "8-bit weights published by third parties: the image model from Comfy-Org (int8 convrot), the text encoder from Disty0 (SDNQ int8). Tokenizer and VAE are the publisher’s."
+    }
+  },
+  "writer": {
+    "assistant": {"for": "realistic photographs, fast; the default for a photo or when nothing points elsewhere"},
+    "words": 280,
+    "rewrite": "One paragraph of plain, objective, descriptive sentences: the subject first, with its number, its action and its state, then the composition and the camera angle, the light, the materials and textures, the colours, and what stands near and far. For a poster, a menu, a sign or a screen, each piece of its text is given with its place, its size and its lettering. No metaphors, no emotional rhetoric, no quality tags such as 8K or masterpiece.",
+    "describe": "Write in English, one paragraph of plain, objective sentences: first any visible text, then the subjects, the setting, the composition, the lighting, the colours and the medium. No metaphors, no quality tags. Under 350 words."
+  },
+  "text": {
+    "name": "Qwen3-4B",
+    "tokenizers": [{"name": "qwen", "at": "composants/z-image/tokenizer"}],
+    "graphs": [{"graph": "qwen3.features", "file": "text", "inputs": {"input_ids": "qwen"}}]
+  },
+  "vae": {
+    "decoder": "zimage.vae_decode",
+    "encoder": "zimage.vae_encode",
+    "name": "zimage-vae",
+    "unreadNames": {
+      "decoder.mid.block_1.conv1.weight": [512, 512, 3, 3],
+      "decoder.conv_in.weight": [512, 16, 3, 3]
+    },
+    "space": {
+      "name": "VAE Flux",
+      "channels": 16,
+      "factor": 8,
+      "preview": {
+        "weights": [
+          -0.021722, 0.030442, 0.068579,
+          0.030569, 0.058863, 0.091297,
+          0.041753, -0.022963, -0.033362,
+          -0.030951, 0.006380, 0.043529,
+          0.065386, 0.048983, 0.024495,
+          -0.026616, 0.007646, 0.006444,
+          0.074529, 0.090695, 0.088466,
+          -0.036164, -0.041829, -0.052455,
+          -0.027163, 0.023047, 0.092066,
+          0.095936, 0.062281, -0.015840,
+          -0.000569, 0.033053, 0.028758,
+          0.059258, 0.033929, 0.028479,
+          0.051728, 0.045209, 0.047121,
+          -0.105407, -0.058613, -0.082295,
+          -0.017352, -0.054230, -0.040466,
+          -0.089239, -0.060557, -0.039597
+        ],
+        "bias": [0.040078, -0.005639, -0.042384]
+      }
+    }
+  },
+  "dit": {
+    "graph": "zimage.dit",
+    "name": "Z-Image's DiT",
+    "codes": "layers.0.attention.qkv.weight",
+    "paliers": {"caption": {"steps": [512]}}
+  },
+  "repositories": {
+    "Comfy-Org/Z-Image-Turbo": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+    "Disty0/Z-Image-Turbo-SDNQ-int8": "43d0947f91c14b93da75704be27565ee30694f21",
+    "Tongyi-MAI/Z-Image-Turbo": "f332072aa78be7aecdf3ee76d5c247082da564a6"
+  },
+  "components": {
+    "text": [
+      {
+        "at": "composants/z-image/text_encoder/model.safetensors.index.json",
+        "files": [
+          {
+            "repository": "Tongyi-MAI/Z-Image-Turbo",
+            "path": "text_encoder/model.safetensors.index.json",
+            "at": "composants/z-image/text_encoder/model.safetensors.index.json",
+            "bytes": 32819,
+            "git": "95c0a0059df040d75dc6c396b174382cf61d2f91"
+          },
+          {
+            "repository": "Tongyi-MAI/Z-Image-Turbo",
+            "path": "text_encoder/model-00001-of-00003.safetensors",
+            "at": "composants/z-image/text_encoder/model-00001-of-00003.safetensors",
+            "bytes": 3957900840,
+            "sha256": "328a91d3122359d5547f9d79521205bc0a46e1f79a792dfe650e99fc2d651223"
+          },
+          {
+            "repository": "Tongyi-MAI/Z-Image-Turbo",
+            "path": "text_encoder/model-00002-of-00003.safetensors",
+            "at": "composants/z-image/text_encoder/model-00002-of-00003.safetensors",
+            "bytes": 3987450520,
+            "sha256": "6cd087b316306a68c562436b5492edbcf6e16c6dba3a1308279caa5a58e21ca5"
+          },
+          {
+            "repository": "Tongyi-MAI/Z-Image-Turbo",
+            "path": "text_encoder/model-00003-of-00003.safetensors",
+            "at": "composants/z-image/text_encoder/model-00003-of-00003.safetensors",
+            "bytes": 99630640,
+            "sha256": "7ca841ee75b9c61267c0c6148fd8d096d3d21b6d3e161256a9b878154f91fc52"
+          }
+        ]
+      },
+      {
+        "at": "composants/z-image/text_encoder-sdnq-int8/model.safetensors",
+        "files": [
+          {
+            "repository": "Disty0/Z-Image-Turbo-SDNQ-int8",
+            "path": "text_encoder/model.safetensors",
+            "at": "composants/z-image/text_encoder-sdnq-int8/model.safetensors",
+            "bytes": 4413905040,
+            "sha256": "21a5e09e4d05ddb2900dc5c51db5e2bc7bc8b3fa08ba10b372798fba3c594677"
+          }
+        ]
+      }
+    ],
+    "vae": [
+      {
+        "at": "composants/z-image/vae.safetensors",
+        "files": [
+          {
+            "repository": "Tongyi-MAI/Z-Image-Turbo",
+            "path": "vae/diffusion_pytorch_model.safetensors",
+            "at": "composants/z-image/vae.safetensors",
+            "bytes": 167666902,
+            "sha256": "f5b59a26851551b67ae1fe58d32e76486e1e812def4696a4bea97f16604d40a3"
+          }
+        ]
+      }
+    ]
+  },
+  "common": [
+    {
+      "repository": "Tongyi-MAI/Z-Image-Turbo",
+      "path": "tokenizer/tokenizer.json",
+      "at": "composants/z-image/tokenizer/tokenizer.json",
+      "bytes": 11422654,
+      "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+    }
+  ],
+  "stacks": {
+    "float": {"text": "composants/z-image/text_encoder/model.safetensors.index.json", "vae": "composants/z-image/vae.safetensors"},
+    "int8": {"text": "composants/z-image/text_encoder-sdnq-int8/model.safetensors", "vae": "composants/z-image/vae.safetensors"}
+  },
+  "interface": {
+    "maximumSide": 8192,
+    "startStrength": 0.75,
+    "everySolver": true
+  },
+  "bases": [
+    {"source": "Comfy-Org/Z-Image@94d47a46 z_image_bf16", "bytes": 12309866400, "sha256": "996a67d3ff666946b1c25cbc16d1b1918b6cc0ac166309e23fe3b3d830263dee"},
+    {
+      "source": "Comfy-Org/Z-Image@94d47a46 z_image_int8_convrot",
+      "bytes": 6201001296,
+      "sha256": "eb2b470694fbd9778f15efd309000ea0091312c018c10a352c120b1da9bf4279"
+    }
+  ],
+  "checks": {
+    "text": {
+      "oracle": "tools/oracle/z-image.py text; text-bf16; with --stack int8, text and text-bf16 with --stack int8",
+      "reference": "goldens-text",
+      "half": {"file": "witness-bf16-text.safetensors", "oracle": "tools/oracle/z-image.py text-bf16"},
+      "stacks": {
+        "int8": {
+          "reference": "goldens-text-compact",
+          "half": {"file": "witness-bf16-text-compact.safetensors", "oracle": "tools/oracle/z-image.py text-bf16 --stack int8"},
+          "inputs": "goldens-text"
+        }
+      },
+      "prompt": {"file": "goldens-text", "key": "prompt"},
+      "tokens": {"qwen": "input_ids"},
+      "masks": {"input_ids": "attention_mask"},
+      "graphs": [{"inputs": {"input_ids": "input_ids"}, "output": "cap_feats"}]
+    },
+    "dit": {
+      "sizes": ["1024", "832x1216"],
+      "oracle": "tools/oracle/z-image.py dit --size {size}; witness --size {size}; bf16 --size {size}; with --stack int8, dit, witness and w8a8 with --stack int8 --size {size}",
+      "stacks": {
+        "float": {
+          "reference": "goldens-dit-{size}",
+          "half": {"file": "witness-bf16-dit-{size}.safetensors", "oracle": "tools/oracle/z-image.py bf16 --size {size}"},
+          "witness": ["witness-dit-f64-{size}.safetensors"]
+        },
+        "int8": {
+          "reference": "goldens-dit-compact-{size}",
+          "half": {
+            "file": "witness-w8a8-dit-compact-{size}.safetensors",
+            "oracle": "tools/oracle/z-image.py w8a8 --size {size} --stack int8",
+            "int8": true
+          },
+          "witness": ["witness-dit-f64-compact-{size}.safetensors"]
+        }
+      },
+      "inputs": {"latent": "in_latent", "text": "in_caps", "time": "in_sigma"},
+      "told": true,
+      "output": "model_out",
+      "boundaries": [
+        ["t_embedder_out", "noise_refiner.in0"],
+        ["noise_refiner_in", "noise_refiner.in1"],
+        ["noise_refiner_out", "noise_refiner.1"],
+        ["layers_0_out", "layers.0"],
+        ["layers_1_out", "layers.1"],
+        ["layers_15_out", "layers.15"],
+        ["layers_29_out", "layers.29"]
+      ],
+      "lora": {"sizes": ["1024"], "change": {}}
+    },
+    "vae": {
+      "sizes": ["1024", "832x1216"],
+      "oracle": "tools/oracle/z-image.py vae --size {size}; vae-witness --size {size}; vae-bf16 --size {size}",
+      "reference": "goldens-vae-{size}",
+      "latent": "latent",
+      "image": "image",
+      "witness": "witness-vae-f64-{size}.safetensors",
+      "half": {"file": "witness-bf16-vae-{size}.safetensors", "oracle": "tools/oracle/z-image.py vae-bf16 --size {size}"}
+    },
+    "img2img": {
+      "sizes": ["1024"],
+      "oracle": "tools/oracle/z-image.py text; img2img --size {size}; img2img-bf16 --size {size}",
+      "reference": "goldens-img2img-{size}",
+      "half": {"file": "witness-bf16-img2img-{size}.safetensors", "oracle": "tools/oracle/z-image.py img2img-bf16 --size {size}"},
+      "prompt": {"file": "goldens-text", "key": "prompt"}
+    },
+    "render": {
+      "sizes": ["1024"],
+      "stacks": ["float", "int8"],
+      "steps": 8,
+      "oracle": "tools/oracle/z-image.py trajectory --size {size}",
+      "picture": {"file": "goldens-trajectory-{size}.safetensors", "tensor": "image_raw"},
+      "prompt": {"file": "goldens-text", "key": "prompt"},
+      "seed": {"file": "goldens-trajectory-{size}", "key": "seed"},
+      "bar": 25
+    },
+    "trajectory": {
+      "sizes": ["1024"],
+      "stack": "float",
+      "oracle": "tools/oracle/z-image.py trajectory --size {size}; trajectory-bf16 --size {size}; trajectory-witness --size {size} --step N for a step at its threshold",
+      "reference": "goldens-trajectory-{size}",
+      "velocity": "v_{step}",
+      "prompt": {"file": "goldens-text", "key": "prompt"},
+      "seed": {"file": "goldens-trajectory-{size}", "key": "seed"},
+      "text": {"file": "goldens-text.safetensors", "tensor": "cap_feats"},
+      "half": {"file": "witness-bf16-trajectory-{size}.safetensors", "oracle": "tools/oracle/z-image.py trajectory-bf16 --size {size}"},
+      "witness": {"file": "witness-f64-trajectory-{size}-v{step}.safetensors", "tensor": "v_{step}"}
+    }
+  },
+  "why": {
+    "text": "Qwen3-4B's second-to-last state (`hidden_states[-2]`) over the chat template, every token kept: the caption the DiT reads. Its rows are the DiT's caption, whose graph reads at most 512: past them the prompt is refused, never cut.",
+    "vae": "Flux's `AutoencoderKL` (Tongyi's `vae/`), bf16 in its file, its stages of bands in f16 under the guard; its latent's two factors are the pipeline's (`latents / scaling + shift`, traced). Its preview's projection, the latent before `/ scaling + shift` to RGB, fitted by least squares on the (latent, decoded image) pairs of the golden tensors, the image averaged over 8×8 blocks (`PreviewProjection`): 26.1 to 30.8 dB on a pair held out, against 25.3 to 28.7 for ComfyUI's `Flux` coefficients on the same pairs, not copied.",
+    "checks": "The DiT judged from the reference's caption features (`in_caps`), told the time the reference hands it (`in_sigma`, the inverted time, `told`); the stream's rows the image's first, as the reference writes them. No reference under a LoRA: the int8 stack's change against the float one's, at the rounding floor of both runs.",
+    "writer": "Z-Image's prompt enhancer, which its fine-tuning data went through (paper §4.8): https://github.com/Tongyi-MAI/Z-Image · https://arxiv.org/abs/2511.22699 · https://huggingface.co/spaces/Tongyi-MAI/Z-Image-Turbo (`pe.py`: fix the unchangeable elements, add composition, light, material, colour and depth, quote the text, no metaphor, no emotional rhetoric, no « 8K » or « masterpiece »). The rule against absences, in second place: the greedy writer turned « irish redhead on an old green bike » into a list of « no … » clauses (« no visible wear on bike pedals, … ») up to the loop guard, and Z-Image, distilled without a negative prompt, draws what a « no » names (« no lettering » wrote names on the boats). The description: Z-Captioner's long captions (paper §3), plain, objective, observable facts only, text read first. Not « in the style of an image caption »: with « first any visible text » it made the writer open on a double quote and wrap the whole answer in a pair (two images of two, once behind a « Z-Image: » too); without it, none of three, and the text read on a wetsuit still comes first.",
+    "dit": "The caption's palier, 512: the longest caption the graph reads, past it the prompt refused; a multiple of 64, so that a call over the sequence never passes the keys.",
+    "stacks": "The DiT as published, read where it lies: Comfy-Org's bf16 and int8 files (`split_files/diffusion_models`). The text encoder as Tongyi publishes it: `text_encoder/`, three bf16 shards behind their index; the int8 one is Disty0's SDNQ int8 of the same encoder, one file, a generic name so a folder of its own.",
+    "license": "Z-Image publishes no license file: its model card declares Apache 2.0.",
+    "maximumSide": "The published RoPE table holds 512 positions on each spatial axis (`axes_lens`), one per 16 px: past 8192 px it clamps without a word.",
+    "bases": "Sizes and digests read on the Hub: the undistilled models of this architecture."
+  }
+}

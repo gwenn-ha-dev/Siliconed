@@ -1,5 +1,6 @@
 import Foundation
-import Siliconed
+import SiliconedKit
+import SiliCore
 
 // **What a check prints, and how it ends** — the same for every stage, so that a figure reads alike
 // from one model to the next and a script can rely on the exit code alone:
@@ -47,7 +48,7 @@ package final class Report {
     package private(set) var measures: [Measure] = []
     private var tensorHeaderPrinted = false
 
-    /// What the half-precision reference of this run is, as its lines say it: `bf16`, or `W8A8` for a Compact.
+    /// What the half-precision reference of this run is, as its lines say it: `bf16`, or `W8A8` for an int8 stack.
     package let half: String
 
     /// `title`: what the verdict line names — `z-image dit 1024`.
@@ -85,29 +86,13 @@ package final class Report {
         return v != 0 && (abs(v) < 1e-2 || abs(v) >= 1e5) ? String(format: "%.2e", v) : String(format: "%.2f", v)
     }
 
-    package func add(_ ms: [Measure]) { ms.forEach(add) }
-
     /// A boundary against `goldens[name ?? label]` by `Judge.boundary`: absent from the golden, it is not a
     /// boundary the oracle records (nothing added); recorded there but not produced, it fails.
-    package func add(_ goldens: Safetensors, _ label: String, _ engine: [Float]?, name: String? = nil,
+    package func add(_ goldens: SafeTensors, _ label: String, _ engine: [Float]?, name: String? = nil,
                      witness: UnsafeBufferPointer<Float>? = nil, half: [Float]? = nil, columns: Int) {
         guard let expected = goldens.float32(name ?? label) else { return }
         guard let engine else { add(Judge.missing(label)); return }
         add(Judge.boundary(label, engine: engine, oracle: expected, witness: witness, half: half, halfName: self.half, columns: columns))
-    }
-
-    /// **A trajectory's steps, each from the reference's own latent** (`latent_init`, then `latent_<step>`; a step whose
-    /// latent the reference lacks passed): the velocity `velocity` gives for it (the step, its latent), against the
-    /// reference's `name(step)` — the line's `label(step)` —, the bf16 run's beside and the fp64 witness's where `witness`
-    /// gives one, a plane `columns` wide (`add`).
-    package func trajectory(_ reference: Safetensors, steps: Int, half: Safetensors, columns: Int, name: (Int) -> String,
-                            label: ((Int) -> String)? = nil, witness: (Int) -> UnsafeBufferPointer<Float>? = { _ in nil },
-                            velocity: (Int, [Float]) async throws -> [Float]) async rethrows {
-        for step in 0..<steps {
-            guard let latent = reference.float32(step == 0 ? "latent_init" : "latent_\(step)") else { continue }
-            let v = try await velocity(step, Array(latent)), key = name(step)
-            add(reference, label?(step) ?? key, v, name: key, witness: witness(step), half: half.float32(key).map(Array.init), columns: columns)
-        }
     }
 
     /// **What a `render` stage says of the app's render** before judging it: its seconds since `started` (an edit's
@@ -121,11 +106,11 @@ package final class Report {
         if let png = invocation.extras["--png"] { try render.png().write(to: URL(fileURLWithPath: png)) }
     }
 
-    /// **A `render` stage's picture against the reference's fp32 one** (`expected`): a Compact's finite, its PSNR said and
-    /// not judged (`Judge.compactRender`); a Standard's by its family's bar — past `bar` dB, or, where diffusers' own bf16
+    /// **A `render` stage's picture against the reference's fp32 one** (`expected`): an int8 stack's finite, its PSNR said and
+    /// not judged (`Judge.int8Render`); a float stack's by its family's bar — past `bar` dB, or, where diffusers' own bf16
     /// render is given (`half`), no more than 3 dB under that render's.
-    package func judgePicture(_ pixels: [Float], _ expected: UnsafeBufferPointer<Float>, compact: Bool, bar: Double = 25, half: [Float]? = nil) {
-        if compact { add(Judge.compactRender(pixels, expected)); return }
+    package func judgePicture(_ pixels: [Float], _ expected: UnsafeBufferPointer<Float>, int8: Bool, bar: Double = 25, half: [Float]? = nil) {
+        if int8 { add(Judge.int8Render(pixels, expected)); return }
         let (psnr, _, _, notFinite) = imageError(pixels, expected)
         let finite = notFinite > 0 ? "\(notFinite) non-finite values" : ""
         guard let half else { add(Judge.bound("image PSNR", psnr, bar, unit: "dB", above: true, note: finite)); return }

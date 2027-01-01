@@ -11,12 +11,17 @@
 // `SilicontrolHelp`, the same pages and the same routing the app answers on its socket. Any other
 // command launches the app when it is not running, then waits for its socket (30 s at most).
 //
+// An app that is open and does not take the connection is said so after 10 s (`ControlSocket.isTaken`).
+//
 // Exit codes: 0 the last line says `"ok": true` · 1 it says `"ok": false` · 2 usage ·
 // 3 the app cannot be reached.
 
 import Foundation
 import Measurement
 import SilicontrolHelp
+
+// A line goes out as it is said, through a pipe too: kept until the end, the lines of `follow` or `ceilings` told nothing.
+setvbuf(stdout, nil, _IOLBF, 0)
 
 let environment = ProcessInfo.processInfo.environment
 
@@ -43,6 +48,9 @@ func fail(_ code: String, _ message: String, hint: String? = nil, exit status: I
 
 func connect() -> Int32? {
     guard let fd = ControlSocket.connect(socketPath) else { return nil }
+    guard ControlSocket.isTaken(fd) else {
+        fail("app_not_answering", "Siliconed is open but takes no command (\(socketPath))", hint: "quit Siliconed and open it again")
+    }
     var yes: Int32 = 1
     setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &yes, socklen_t(MemoryLayout<Int32>.size))
     return fd
@@ -179,7 +187,6 @@ if argv.first == "measure" {
     } catch { fail("render", "\(error)", exit: 1) }
 }
 ensureRunning()
-guard let last = send(argv) else {
-    fail("app_not_running", "the app closed the connection without an answer (\(socketPath))")
-}
-if last["ok"] as? Bool != true { exit(last["error"] as? String == "usage" ? 2 : 1) }
+let status = ControlSocket.exitCode(send(argv))
+if status == 3 { fail("app_not_running", "the app closed the connection without a verdict (\(socketPath))") }
+exit(status)

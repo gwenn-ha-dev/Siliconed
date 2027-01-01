@@ -1,5 +1,5 @@
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **The XY grid** — its cells, its refusals, its sheet's geometry, pure: what the app and
 /// `silicontrol grid` queue, one render per cell, before any weight is read.
@@ -43,6 +43,18 @@ final class RenderGridTests: XCTestCase {
         XCTAssertEqual(lora.cells.map(\.seed), [42, 42, 42, 43, 43, 43])
         XCTAssertEqual(lora.values(of: lora.y!), [.seed(42), .seed(43)])
         XCTAssertEqual(Set(lora.cells.map(\.prompt)), ["woman posing in a library"])
+    }
+
+    func testACellSaysItsValueOfEachAxis() throws {
+        let g = try RenderGrid(.init(prompt: "a quay", seed: 42, steps: 8, loraStrengths: [1]), x: .loraStrength(slot: 0, values: [0, 0.4]),
+                               y: .consecutiveSeeds(count: 2))
+        XCTAssertEqual(g.values(ofCell: 1), [.strength(0.4), .seed(42)])
+        XCTAssertEqual(g.values(ofCell: 2), [.strength(0), .seed(43)])
+        XCTAssertEqual(g.values(ofCell: 4), [])
+        XCTAssertFalse(g.variesSeedsAlone)
+        XCTAssertEqual(try RenderGrid(.init(prompt: "a quay", seed: 42, steps: 8), x: .steps([4, 8])).values(ofCell: 1), [.steps(8)])
+        XCTAssertFalse(try RenderGrid(.init(prompt: "a quay", seed: 42, steps: 8), x: .seeds([3, 9])).variesSeedsAlone, "seeds listed are compared")
+        XCTAssertTrue(try RenderGrid(.init(prompt: "a quay", seed: 42, steps: 8), x: .consecutiveSeeds(count: 3)).variesSeedsAlone)
     }
 
     /// Two groups, one per axis; escapes stay characters.
@@ -179,6 +191,32 @@ final class RenderGridTests: XCTestCase {
     /// The start axis as typed; Detail, retired, is no axis.
     func testTheStartAxisReadsAndDetailIsNoAxis() throws {
         XCTAssertEqual(try RenderGrid.axis("start=0.45,0.6"), .startStrength([0.45, 0.6]))
+        XCTAssertEqual(try RenderGrid.axis("guidance=2, 3.5"), .guidances([2, 3.5]))
+    }
+
+    /// The DiT's files as an axis: one model's, each once.
+    func testAWeightsAxis() throws {
+        let base = RenderGrid.Base(prompt: "a fox", seed: 7, steps: 8)
+        XCTAssertEqual(try RenderGrid.axis("dit=int8, a b.safetensors"), .weights(["int8", "a b.safetensors"]))
+        let g = try RenderGrid(base, x: .weights(["a", "b"]), y: .consecutiveSeeds(count: 2))
+        XCTAssertEqual(g.cells.map(\.dit), ["a", "b", "a", "b"])
+        XCTAssertEqual(g.values(of: g.x), [.weights("a"), .weights("b")])
+        XCTAssertEqual(refusal(base, x: .weights([])), .gridRefused(reason: .emptyAxis))
+        XCTAssertEqual(refusal(base, x: .weights(["a", "a"])), .gridRefused(reason: .invalidValue))
+        XCTAssertEqual(refusal(base, x: .weights(["a"]), y: .models(["m"])), .gridRefused(reason: .invalidValue))
+    }
+
+    /// The guidance as an axis: each cell its own, the others' `nil`; the bounds a render takes, and one axis at most.
+    func testAGuidanceAxis() throws {
+        let base = RenderGrid.Base(prompt: "a fox", seed: 7, steps: 8)
+        let g = try RenderGrid(base, x: .guidances([2, 3, 4]), y: .solvers([.euler, .unipc]))
+        XCTAssertEqual(g.cells.map(\.guidance), [2, 3, 4, 2, 3, 4])
+        XCTAssertEqual(g.values(of: g.x), [.guidance(2), .guidance(3), .guidance(4)])
+        XCTAssertEqual(Set(try RenderGrid(base, x: .consecutiveSeeds(count: 2)).cells.map(\.guidance)), [nil])
+        XCTAssertEqual(refusal(base, x: .guidances([])), .gridRefused(reason: .emptyAxis))
+        XCTAssertEqual(refusal(base, x: .guidances([0.5, 2])), .gridRefused(reason: .invalidValue))
+        XCTAssertEqual(refusal(base, x: .guidances([2, 11])), .gridRefused(reason: .invalidValue))
+        XCTAssertEqual(refusal(base, x: .guidances([2]), y: .guidances([3])), .gridRefused(reason: .sameAxisTwice))
         for bad in ["detail=more", "start=", "start=a", "start:2=0.5"] {
             XCTAssertThrowsError(try RenderGrid.axis(bad), bad) {
                 XCTAssertEqual($0 as? EngineError, .gridRefused(reason: .unreadableAxis), bad)

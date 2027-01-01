@@ -1,12 +1,12 @@
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
-/// **0.30's preferences, carried once** (`RetiredPreferences`): its « Exact » turns the Neural Engine off, its « Neural
-/// Engine » leaves the default; a switch set since stands; the old keys go.
+/// **What earlier versions kept, deleted** (`RetiredPreferences`): no choice of arithmetic survives, and what is still read
+/// is left alone.
 final class RetiredPreferencesTests: XCTestCase {
     private var defaults: UserDefaults!
-    private let suite = "siliconed.tests.retired-preferences"
-    private let key = "neuralEngine"
+    /// A domain a test: `swift test --parallel` runs them in several processes at once.
+    private var suite: String { "siliconed.tests.retired-preferences." + name.filter(\.isLetter) }
 
     override func setUp() {
         UserDefaults().removePersistentDomain(forName: suite)
@@ -15,36 +15,21 @@ final class RetiredPreferencesTests: XCTestCase {
 
     override func tearDown() { UserDefaults().removePersistentDomain(forName: suite) }
 
-    func testExactTurnsTheNeuralEngineOff() {
+    func testTheNeuralEngineSwitchedOffIsForgotten() {
+        defaults.set(false, forKey: "neuralEngine")
         defaults.set("exact", forKey: "precision")
+        RetiredPreferences.migrate(defaults)
+        XCTAssertNil(defaults.object(forKey: "neuralEngine"))
+        XCTAssertNil(defaults.object(forKey: "precision"))
+    }
+
+    func testWhatIsGoneGoesAndTheRestStays() {
         defaults.set(240.0, forKey: "labImagesBoxHeight")
-        RetiredPreferences.migrate(defaults, neuralEngineKey: key)
-        XCTAssertEqual(defaults.object(forKey: key) as? Bool, false)
-        XCTAssertNil(defaults.object(forKey: "precision"))
+        defaults.set(false, forKey: "glass")
+        defaults.set("kept", forKey: "exportFormat")
+        RetiredPreferences.migrate(defaults)
         XCTAssertNil(defaults.object(forKey: "labImagesBoxHeight"))
-        // Once: the key gone, a second launch changes nothing — the switch turned on since stays on.
-        defaults.set(true, forKey: key)
-        RetiredPreferences.migrate(defaults, neuralEngineKey: key)
-        XCTAssertEqual(defaults.object(forKey: key) as? Bool, true)
-    }
-
-    func testTheNeuralEngineChoiceKeepsTheDefault() {
-        defaults.set("ane", forKey: "precision")
-        RetiredPreferences.migrate(defaults, neuralEngineKey: key)
-        XCTAssertNil(defaults.object(forKey: key))
-        XCTAssertNil(defaults.object(forKey: "precision"))
-    }
-
-    func testASwitchSetSinceStands() {
-        defaults.set("exact", forKey: "precision")
-        defaults.set(true, forKey: key)
-        RetiredPreferences.migrate(defaults, neuralEngineKey: key)
-        XCTAssertEqual(defaults.object(forKey: key) as? Bool, true)
-        XCTAssertNil(defaults.object(forKey: "precision"))
-    }
-
-    func testNothingToCarry() {
-        RetiredPreferences.migrate(defaults, neuralEngineKey: key)
-        XCTAssertNil(defaults.object(forKey: key))
+        XCTAssertNil(defaults.object(forKey: "glass"))
+        XCTAssertEqual(defaults.string(forKey: "exportFormat"), "kept")
     }
 }

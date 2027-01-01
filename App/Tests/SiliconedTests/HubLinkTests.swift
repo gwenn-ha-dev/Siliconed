@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **« Use this model »**: the link read as the web hands it (nothing trusted), the Hub's answer read as it is
 /// written, and what an examination fetches of a file before its download. No network.
@@ -8,11 +8,10 @@ final class HubLinkTests: XCTestCase {
     func testTheLinkIsReadAndNothingElse() throws {
         let l = try XCTUnwrap(HubLink(URL(string: "siliconed://hf?repo_id=nokolora/ffxiv-sphene&file=ff14-sphene-original_ANI.safetensors")!))
         XCTAssertEqual(l, HubLink(repository: "nokolora/ffxiv-sphene", file: "ff14-sphene-original_ANI.safetensors"))
-        XCTAssertEqual(HubLink(l.url), l, "written as read")
         XCTAssertEqual(HubLink(URL(string: "SILICONED://HF?repo_id=unsloth/Z-Image-Turbo-GGUF&file=")!)?.file, nil)
-        // A GGUF repository opens — and offers nothing: an import takes a .safetensors.
+        // A GGUF is a file an import takes, its path read likewise.
         XCTAssertEqual(HubLink(URL(string: "siliconed://hf?repo_id=a/b&file=sub%20dir/x.gguf")!)?.file, "sub dir/x.gguf")
-        XCTAssertFalse(HubLink.isFile("sub dir/x.gguf"))
+        XCTAssertTrue(HubLink.isFile("sub dir/x.gguf"))
         XCTAssertTrue(HubLink.isFile("sub dir/x.safetensors"))
         for bad in ["https://hf?repo_id=a/b", "siliconed://other?repo_id=a/b", "siliconed://hf", "siliconed://hf?repo_id=a",
                     "siliconed://hf?repo_id=a/b/c", "siliconed://hf?repo_id=a--x/b", "siliconed://hf?repo_id=-a/b",
@@ -49,8 +48,8 @@ final class HubLinkTests: XCTestCase {
         XCTAssertTrue(r.gated)
         XCTAssertEqual(r.license, "other", "the card first, the tag failing it")
         XCTAssertNil(r.installs)
-        XCTAssertEqual(r.files.count, 5, "\(r.files.map(\.path))")
-        XCTAssertEqual(r.candidates().map(\.path), ["a-epoch9.safetensors", "a-epoch10.safetensors", "b-epoch2.safetensors"])
+        XCTAssertEqual(r.files.count, 6, "\(r.files.map(\.path))")
+        XCTAssertEqual(r.candidates().map(\.path), ["a-epoch9.safetensors", "a-epoch10.safetensors", "b-epoch2.safetensors", "q4.gguf"])
         XCTAssertEqual(r.candidates(preferring: "b-epoch2.safetensors").first, .init(path: "b-epoch2.safetensors", size: 1000, sha256: sha))
         let published = r.published(r.files[0])
         XCTAssertEqual(published.repository.url(published.path).absoluteString,
@@ -65,15 +64,15 @@ final class HubLinkTests: XCTestCase {
     /// repository that holds the very DiT a version installs; from no other.
     func testAFamilysOwnRepositoryOpensItsInstallation() throws {
         let commit = String(repeating: "0", count: 40)
-        for family in Family.allCases {
-            let page = try XCTUnwrap(family.traits.card.license.urls.first)
+        for model in ModelCard.allCards {
+            let page = try XCTUnwrap(model.license.urls.first)
             let id = page.pathComponents[1...2].joined(separator: "/")
-            XCTAssertEqual(try HubRepository(json: Data(#"{"id": "\#(id)", "sha": "\#(commit)"}"#.utf8)).installs, family, id)
-            for variant in family.variants {
-                let dit = try XCTUnwrap(family.files(variant).first { $0.place == family.ditMap(variant) }, "\(family) \(variant)")
+            XCTAssertEqual(try HubRepository(json: Data(#"{"id": "\#(id)", "sha": "\#(commit)"}"#.utf8)).installs, model, id)
+            for stack in model.stacks {
+                let dit = try XCTUnwrap(model.files(stack).first { $0.place == model.places(stack)[.dit] }, "\(model.id) \(stack)")
                 guard case .sha256(let sha) = dit.digest else { return XCTFail("\(dit.label): a DiT is an LFS object") }
                 let json = #"{"id": "mirror/of-it", "sha": "\#(commit)", "siblings": [{"rfilename": "dit.safetensors", "lfs": {"sha256": "\#(sha)", "size": \#(dit.bytes)}}]}"#
-                XCTAssertEqual(try HubRepository(json: Data(json.utf8)).installs, family, dit.label)
+                XCTAssertEqual(try HubRepository(json: Data(json.utf8)).installs, model, dit.label)
             }
         }
         XCTAssertNil(try HubRepository(json: Data(#"{"id": "someone/else", "sha": "\#(commit)"}"#.utf8)).installs)
@@ -95,6 +94,7 @@ final class HubLinkTests: XCTestCase {
         XCTAssertNil(HubImport.contentRanges(header: head, size: size, bytes: 100))
         XCTAssertEqual(HubImport.contentRanges(header: try header([("a.weight", 0, 1000)]), size: size), [])
         XCTAssertEqual(HubImport.contentRanges(header: Data([1, 2, 3]), size: size), [])
+        XCTAssertEqual(HubImport.contentRanges(header: try header([("a.comfy_quant", 0, Int.max)]), size: size), [], "an offset past every integer")
 
         let path = FileManager.default.temporaryDirectory.appendingPathComponent("siliconed-hub-\(UUID()).safetensors").path
         defer { try? FileManager.default.removeItem(atPath: path) }

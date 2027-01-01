@@ -4,14 +4,14 @@ import Metal
 import SiliCore
 import Testing
 
-/// A product whose parts are joined along `out` (`Recipe.product`), its weights across two shards, int8 codes with
-/// SDNQ's and ComfyUI's scales (int8 × int8, against the exact int8 product), or bf16 `[out, in]`; a chain of calls put on the stream unwaited. The bars as `FunctionsRun`'s, written before the run: the f16 path's rounding, ~1e-3 relative;
+/// Products whose weights lie across two shards, int8 codes with SDNQ's and ComfyUI's scales (int8 × int8, against
+/// the exact int8 product), or bf16 `[out, in]`; a chain of calls put on the stream unwaited. The bars as `FunctionsRun`'s, written before the run: the f16 path's rounding, ~1e-3 relative;
 /// bf16 throughout, its rounding of the result, ~4e-3; a wrong layout, part or scale gives errors of order 1.
 extension Runs {
     @Test(.enabled(if: metalEnabled))
-    func aJoinedProductAcrossShardsIsTheCPUs() async throws {
+    func productsAcrossShardsAreTheCPUs() async throws {
         let bench = try await Bench()
-        let (rows, k, n1, n2) = (32, 128, 64, 96), n = n1 + n2
+        let (rows, k, n1, n2) = (32, 128, 64, 96)
         var rng = Seeded(state: 5)
         let c1 = (0..<n1 * k).map { _ in Int8(Int(rng.next() * 255) - 127) }, c2 = (0..<n2 * k).map { _ in Int8(Int(rng.next() * 255) - 127) }
         // SDNQ's scales in bf16 on one part, ComfyUI's in f32 on the other: both read to f16.
@@ -24,38 +24,48 @@ extension Runs {
             ("b.weight", "I8", [n2, k], c2.withUnsafeBytes { Array($0) }), ("b.weight_scale", "F32", [n2, 1], s2.withUnsafeBytes { Array($0) }),
             ("q.weight", "BF16", [n2, k], w2.withUnsafeBytes { Array($0) })])
         let file = try SafeTensors(shards: [a, b])
-        let entries: [Weights.Entry] = [("w", "a", .product(joined: ["b"])), ("v", "p", .product(joined: ["q"]))]
+        let entries: [Weights.Entry] = [("wa", "a", .codes), ("wb", "b", .codes), ("va", "p.weight", .bfloat16), ("vb", "q.weight", .bfloat16)]
         let x = rng.uniform(rows * k)
-        let arena = try Arena(bench.device, bytes: try Weights.size(entries, in: file) + 3 * Arena.aligned(rows * n * 2) + 2 * Arena.aligned(rows * k * 2))
+        let arena = try Arena(bench.device, bytes: try Weights.size(entries, in: file) + 2 * (Arena.aligned(rows * n1 * 2) + Arena.aligned(rows * n2 * 2) + Arena.aligned(rows * k * 2)))
         let placed = try await Weights.load(entries, from: file, into: arena)
-        let shape = [1, n, k]
-        #expect(placed["w"]!.shape == shape && placed["v"]!.shape == [n, k] && placed["w_scale"]!.shape == [n])
-        let x16 = arena.take(rows * k * 2), x16b = arena.take(rows * k * 2), y = arena.take(rows * n * 2), z = arena.take(rows * n * 2)
+        #expect(placed["wa"]!.shape == [1, n1, k] && placed["wb"]!.shape == [1, n2, k] && placed["wa_scale"]!.shape == [n1] && placed["wb_scale"]!.shape == [n2])
+        #expect(placed["va"]!.shape == [n1, k] && placed["vb"]!.shape == [n2, k])
+        let x16 = arena.take(rows * k * 2), x16b = arena.take(rows * k * 2)
+        let ya = arena.take(rows * n1 * 2), yb = arena.take(rows * n2 * 2), za = arena.take(rows * n1 * 2), zb = arena.take(rows * n2 * 2)
         let xs = arena.write(x, at: x16)
         let xb = arena.pointer(x16b).bindMemory(to: UInt16.self, capacity: rows * k)
         for i in x.indices { xb[i] = BFloat16Bits.rounded(x[i]) }
         func view(_ p: Placed) -> View { View(buffer: arena.buffer(p.offset), type: p.type, shape: p.shape) }
 
-        var m = Aicode.Module(arguments: [("x", Aicode.tensor([rows, k], .f16)), ("w", Aicode.tensor(shape, .si8)), ("w_scale", Aicode.tensor([n], .f16)),
-                                          ("xb", Aicode.tensor([rows, k], .bf16)), ("v", Aicode.tensor([n, k], .bf16))])
+        var m = Aicode.Module(arguments: [("x", Aicode.tensor([rows, k], .f16)), ("wa", Aicode.tensor([1, n1, k], .si8)), ("wa_scale", Aicode.tensor([n1], .f16)),
+                                          ("wb", Aicode.tensor([1, n2, k], .si8)), ("wb_scale", Aicode.tensor([n2], .f16)),
+                                          ("xb", Aicode.tensor([rows, k], .bf16)), ("va", Aicode.tensor([n1, k], .bf16)), ("vb", Aicode.tensor([n2, k], .bf16))])
         var constants = Aicode.ScalingConstants()
-        m.outputs = [("y", m.body.w8a8(m.argument("x"), codes: m.argument("w"), scale: m.argument("w_scale"), constants: &constants)),
-                     ("z", m.body.linear(m.argument("xb"), m.argument("v")))]
-        let f = try await Functions.load(try Functions.asset(m, "run-joined-w8a8"))
-        try await Run.call(f, bench.stream, inputs: ["x": View(buffer: arena.buffer(x16), type: .float16, shape: [rows, k]), "w": view(placed["w"]!),
-                                                     "w_scale": view(placed["w_scale"]!), "xb": View(buffer: arena.buffer(x16b), type: .bfloat16, shape: [rows, k]),
-                                                     "v": view(placed["v"]!)],
-                           outputs: [("y", View(buffer: arena.buffer(y), type: .float16, shape: [rows, n])),
-                                     ("z", View(buffer: arena.buffer(z), type: .bfloat16, shape: [rows, n]))])
+        m.outputs = [("ya", m.body.w8a8(m.argument("x"), codes: m.argument("wa"), scale: m.argument("wa_scale"), constants: &constants)),
+                     ("yb", m.body.w8a8(m.argument("x"), codes: m.argument("wb"), scale: m.argument("wb_scale"), constants: &constants)),
+                     ("za", m.body.linear(m.argument("xb"), m.argument("va"))),
+                     ("zb", m.body.linear(m.argument("xb"), m.argument("vb")))]
+        let f = try await Functions.load(try Functions.asset(m, "run-shards-w8a8"))
+        try await Run.call(f, bench.stream, inputs: ["x": View(buffer: arena.buffer(x16), type: .float16, shape: [rows, k]),
+                                                     "wa": view(placed["wa"]!), "wa_scale": view(placed["wa_scale"]!),
+                                                     "wb": view(placed["wb"]!), "wb_scale": view(placed["wb_scale"]!),
+                                                     "xb": View(buffer: arena.buffer(x16b), type: .bfloat16, shape: [rows, k]),
+                                                     "va": view(placed["va"]!), "vb": view(placed["vb"]!)],
+                           outputs: [("ya", View(buffer: arena.buffer(ya), type: .float16, shape: [rows, n1])),
+                                     ("yb", View(buffer: arena.buffer(yb), type: .float16, shape: [rows, n2])),
+                                     ("za", View(buffer: arena.buffer(za), type: .bfloat16, shape: [rows, n1])),
+                                     ("zb", View(buffer: arena.buffer(zb), type: .bfloat16, shape: [rows, n2]))])
 
-        let scale = s1.map { Double(Float16(BFloat16Bits.widened($0))) } + s2.map { Double(Float16($0)) }
-        let codes = c1 + c2, weights = w1 + w2
-        let wantY = int8Product(xs, rows: rows, k: k, n: n, scales: scale) { o, i in codes[o * k + i] }
-        let wantZ = product(x.map { BFloat16Bits.widened(BFloat16Bits.rounded($0)) }, rows: rows, k: k, n: n) { i, o in Double(BFloat16Bits.widened(weights[o * k + i])) }
-        let zs = arena.pointer(z).bindMemory(to: UInt16.self, capacity: rows * n)
-        let ey = relative(arena.halves(y, rows * n), wantY), ez = relative((0..<rows * n).map { BFloat16Bits.widened(zs[$0]) }, wantZ)
-        #expect(ey < 2e-3, "W8A8 relative error \(ey)")
-        #expect(ez < 4e-3, "bf16 relative error \(ez)")
+        let xr = x.map { BFloat16Bits.widened(BFloat16Bits.rounded($0)) }
+        for (name, y, z, out, codes, scale, weights) in [("a", ya, za, n1, c1, s1.map { Double(Float16(BFloat16Bits.widened($0))) }, w1),
+                                                         ("b", yb, zb, n2, c2, s2.map { Double(Float16($0)) }, w2)] {
+            let wantY = int8Product(xs, rows: rows, k: k, n: out, scales: scale) { o, i in codes[o * k + i] }
+            let wantZ = product(xr, rows: rows, k: k, n: out) { i, o in Double(BFloat16Bits.widened(weights[o * k + i])) }
+            let zs = arena.pointer(z).bindMemory(to: UInt16.self, capacity: rows * out)
+            let ey = relative(arena.halves(y, rows * out), wantY), ez = relative((0..<rows * out).map { BFloat16Bits.widened(zs[$0]) }, wantZ)
+            #expect(ey < 2e-3, "\(name): W8A8 relative error \(ey)")
+            #expect(ez < 4e-3, "\(name): bf16 relative error \(ez)")
+        }
     }
 
     /// **The product int8 × int8 (`w8a8`) is the CPU's exact int8 product by rows**: each row of x brought to int8 codes
@@ -108,27 +118,5 @@ extension Runs {
         #expect(e16 > 2 * e8, "from x's own product \(e16), from the int8 product \(e8)")
         let r = small, row = relative(Array(got[r * n ..< (r + 1) * n]), Array(exact[r * n ..< (r + 1) * n]))
         #expect(row < 2e-3, "the row under the floor: relative error \(row)")
-    }
-
-    /// Calls put on the stream one after the other, unwaited, each reading the value the one before returned: eight
-    /// steps of `x · 2 + 1`, one wait at the end. The bar: exact (small integers in f16).
-    @Test(.enabled(if: metalEnabled))
-    func aChainOfCallsIsOrderedByItsValues() async throws {
-        let bench = try await Bench()
-        let n = 4096
-        let arena = try Arena(bench.device, bytes: 2 * Arena.aligned(n * 2))
-        let x = arena.take(n * 2), y = arena.take(n * 2)
-        arena.write((0..<n).map { Float($0 % 7) }, at: x)
-        var m = Aicode.Module(arguments: [("x", Aicode.tensor([n], .f16))])
-        let b = m.body
-        m.outputs = [("y", b.binary(.add, b.binary(.mul, m.argument("x"), b.scalar(2, .f16)), b.scalar(1, .f16)))]
-        let f = try await Functions.load(try Functions.asset(m, "run-chain"))
-        var value = Run.value(View(buffer: arena.buffer(x), type: .float16, shape: [n]))
-        for _ in 0..<7 { value = try await Run.encode(f, bench.stream, inputs: [:], chained: ["x": value], outputs: [])["y"]! }
-        let left = try await Run.encode(f, bench.stream, inputs: [:], chained: ["x": value], outputs: [("y", View(buffer: arena.buffer(y), type: .float16, shape: [n]))])
-        #expect(left.isEmpty)
-        await Run.finish(bench.stream)
-        let got = arena.halves(y, n), want = (0..<n).map { i -> Float in (0..<8).reduce(Float(i % 7)) { v, _ in 2 * v + 1 } }
-        #expect(got == want, "first difference at \(zip(got, want).enumerated().first { $0.1.0 != $0.1.1 }?.offset ?? -1)")
     }
 }

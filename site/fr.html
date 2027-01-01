@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="images/icon-small.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Siliconed — douze modèles sur Core AI : images, retouche et vidéo en local sur Apple silicon</title>
+<meta name="description" content="App macOS gratuite et open source qui fait tourner Krea 2 Turbo, Z-Image Turbo, Qwen-Image-2.1, Anima Turbo, MOSS-Image, MOSS-Image Base, Kromoss, Ideogram 4.6, FLUX.2 klein 4B et 9B, MiniMax-H3-Image et MiniMax H3 en Swift sur Core AI, le moteur d’Apple, sur leurs fichiers publiés. Texte vers image, retouche et vidéo avec son, hors ligne, contrôlés étage par étage contre la référence, sous une limite de mémoire prévue avant chaque rendu.">
+<link rel="canonical" href="https://gwenn-ha-dev.github.io/Siliconed/fr.html">
+<link rel="alternate" hreflang="en" href="https://gwenn-ha-dev.github.io/Siliconed/">
+<link rel="alternate" hreflang="fr" href="https://gwenn-ha-dev.github.io/Siliconed/fr.html">
+<link rel="alternate" hreflang="x-default" href="https://gwenn-ha-dev.github.io/Siliconed/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Siliconed — leurs poids, le moteur d’Apple">
+<meta property="og:description" content="Krea 2 Turbo, Z-Image Turbo, Qwen-Image-2.1, Anima Turbo, MOSS-Image, MOSS-Image Base, Kromoss, Ideogram 4.6, FLUX.2 klein 4B et 9B, MiniMax-H3-Image et MiniMax H3, en Swift sur Core AI, sur leurs fichiers publiés. Hors ligne, contrôlés contre la référence, sous une limite de mémoire fixe.">
+<meta property="og:url" content="https://gwenn-ha-dev.github.io/Siliconed/fr.html">
+<meta property="og:image" content="https://gwenn-ha-dev.github.io/Siliconed/images/social-preview.jpg">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Siliconed : images générées et retouchées en local sur Apple silicon.">
+<meta property="og:site_name" content="Siliconed">
+<meta name="theme-color" content="#0D1028">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://gwenn-ha-dev.github.io/Siliconed/images/social-preview.jpg">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Siliconed",
+ "operatingSystem":"macOS 27 ou plus récent (Apple silicon)","applicationCategory":"MultimediaApplication",
+ "description":"Images générées et retouchées, vidéo avec son, en local sur les Mac Apple silicon : Krea 2 Turbo, Z-Image Turbo, Qwen-Image-2.1, Anima Turbo, MOSS-Image, MOSS-Image Base, Kromoss, Ideogram 4.6, FLUX.2 klein 4B et 9B, MiniMax-H3-Image et MiniMax H3, en Swift sur Core AI, lus dans leurs fichiers publiés, chaque rendu prévu sous une limite de mémoire fixe.",
+ "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://www.apache.org/licenses/LICENSE-2.0",
+ "downloadUrl":"https://github.com/gwenn-ha-dev/Siliconed/releases/download/v0.40/Siliconed-0.40.dmg",
+ "codeRepository":"https://github.com/gwenn-ha-dev/Siliconed","image":"https://gwenn-ha-dev.github.io/Siliconed/images/window.jpg"}
+</script>
+<link rel="preload" href="fonts/SpaceGrotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div class="wrap bar">
+  <a class="brand" href="#top"><img src="images/icon.svg" width="40" height="40" alt="">Siliconed</a>
+  <span class="right"><a class="lang" href="./" hreflang="en" lang="en">English</a>
+  <a class="pill" href="https://github.com/gwenn-ha-dev/Siliconed/releases/download/v0.40/Siliconed-0.40.dmg">Télécharger</a>
+  </span>
+</div>
+
+<main>
+<header class="wrap hero" id="top">
+  <svg class="tracks" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false">
+    <defs><linearGradient id="tr1" gradientUnits="userSpaceOnUse" x1="200" y1="900" x2="800" y2="200"><stop offset="0" stop-color="#FF5E7A"/><stop offset="0.5" stop-color="#FFB38A"/><stop offset="1" stop-color="#6FF0E0"/></linearGradient></defs>
+    <g fill="none" stroke="url(#tr1)" stroke-width="10" stroke-linecap="round">
+      <path d="M 40 590 L 560 590 A 70 70 0 0 0 560 450 A 70 70 0 0 0 490 520"/>
+      <path d="M 40 650 L 560 650 A 130 130 0 0 0 560 390 A 130 130 0 0 0 430 520"/>
+      <path d="M 40 710 L 560 710 A 190 190 0 0 0 560 330 A 190 190 0 0 0 370 520"/>
+      <path d="M 40 770 L 560 770 A 250 250 0 0 0 560 270 A 250 250 0 0 0 310 520"/>
+      <path d="M 40 830 L 560 830 A 310 310 0 0 0 560 210 A 310 310 0 0 0 250 520"/>
+    </g>
+  </svg>
+  <p class="eyebrow h-fade">v0.40 · l’édition Dossen · gratuit · open source</p>
+    <h1 class="h-fade d1"><span class="grad">Apple fait tourner.<br>Nous, on fait rentrer.</span><span class="sub">Douze gros modèles, dans la mémoire de <em>votre</em> Mac.</span></h1>
+    <p class="lead h-fade d2">Douze modèles écrits en fonctions Core AI, images et films avec leur son, sur leurs fichiers publiés, lus tels quels. Core AI les calcule sur le GPU et le Neural Engine de votre Mac ; Siliconed prévoit chaque octet sous la limite de mémoire de votre Mac et contrôle chaque étage contre le code d’origine. Pas de Python. Pas de serveur. Pas de cloud. Pas d’excuses.</p>
+  <div class="cta h-fade d3">
+    <a class="btn primary" href="https://github.com/gwenn-ha-dev/Siliconed/releases/download/v0.40/Siliconed-0.40.dmg">Télécharger pour macOS</a>
+    <a class="btn" href="https://github.com/gwenn-ha-dev/Siliconed">Le code sur GitHub</a>
+  </div>
+  <p class="req">Apache 2.0 · macOS 27 ou plus récent · Apple silicon · signé et notarisé · aussi <a href="https://huggingface.co/gwenn-ha-dev/Siliconed/resolve/main/Siliconed.dmg?download=true">sur Hugging Face</a></p>
+  <figure class="stage h-fade d3">
+    <div class="glow"><picture><source media="(prefers-reduced-motion: reduce)" srcset="images/curtain-still.jpg"><img src="images/curtain.webp" width="1000" height="667" alt="Sous un rideau qui glisse, la même image quatre fois : une photo de Krea 2 Turbo, une surfeuse bretonne aux longs cheveux roux cuivré en planche à voile sous une voile violette, puis redessinée par Qwen-Image-2.1 en affiche Art déco, en vitrail et en linogravure"></picture></div>
+    <figcaption>Une photo de Krea 2 Turbo. Puis Qwen-Image-2.1, trois fois, une consigne chacune : « Redessine cette photo en affiche Art déco des années 1930… Garde exactement la composition, le cadrage, la pose et la place de chaque élément. » Puis en vitrail. Puis en linogravure. La même vague, quatre mains.</figcaption>
+  </figure>
+  <div class="strip" aria-label="Modèles et principes">
+    <span>Krea 2 Turbo</span><span>Qwen-Image-2.1</span><span>Z-Image Turbo</span><span>Anima Turbo</span><span>MOSS-Image</span><span>MOSS-Image Base</span><span>Kromoss</span><span>Ideogram 4.6</span><span>FLUX.2 klein</span><span>MiniMax-H3-Image</span><span>MiniMax H3</span><span>Core AI</span><span>Neural Engine</span><span>fichiers publiés</span><span>hors ligne</span>
+  </div>
+</header>
+
+<section class="wrap" id="macs" style="padding-bottom:0">
+  <div class="reveal">
+    <p class="kicker">Avant de télécharger</p>
+    <h2>Ça tourne sur<br><span class="grad">mon Mac ?</span></h2>
+  </div>
+  <div class="grid3 macs">
+    <div class="card mac reveal"><b>8 Go</b><p>Commencez par Anima Turbo (4,1 Go sur le disque) ou FLUX.2 klein 4B (8,7 Go), en 1024² ou moins.</p><p class="t">Pas encore chronométré : <a href="https://github.com/gwenn-ha-dev/Siliconed/issues/new?template=times.yml">le vôtre serait le premier</a>.</p></div>
+    <div class="card mac reveal"><b>16 Go</b><p>Commencez par Z-Image Turbo (10,8 Go). Krea 2, Qwen-Image-2.1 et MOSS-Image tournent aussi (de 15 à 19 Go chacun).</p><p class="t">M1 Pro : Anima 36,1 s, MOSS-Image 71,4 s, Z-Image 73,4 s, Qwen-Image-2.1 83,5 s, Krea 2 115,9 s</p></div>
+    <div class="card mac reveal"><b>24 ou 32 Go</b><p>Les mêmes, avec une plus grande part de chaque modèle gardée en mémoire ; et MiniMax-H3-Image en 2048² (50,5 Go), une partie lue du disque au fil du calcul.</p><p class="t">Pas encore chronométré sur un vrai.</p></div>
+    <div class="card mac reveal"><b>64 Go</b><p>Tout : les fichiers flottants des éditeurs, les images 4K, les films avec leur son (53,9 Go).</p><p class="t">M5 Pro : Anima 7,1 s, MOSS-Image 15,5 s, Z-Image 15,7 s, Qwen-Image-2.1 17,9 s, Krea 2 26,4 s</p></div>
+  </div>
+  <p class="times">Apple silicon et macOS 27, quelle que soit la puce. Tailles et temps en int8 ; temps en 1024², 8 pas, le modèle chargé, MOSS-Image sous sa LoRA en 8 pas. <a href="https://github.com/gwenn-ha-dev/Siliconed/blob/main/docs/APP.fr.md#quel-mac-pour-quoi">Quel Mac pour quoi</a> · <a href="https://github.com/gwenn-ha-dev/Siliconed/blob/main/docs/APP.fr.md#quel-modèle-pour-quoi">quel modèle pour quoi</a> · <a href="https://github.com/gwenn-ha-dev/Siliconed/blob/main/docs/ENGINE.fr.md#les-chiffres">tous les chiffres</a>, bf16 compris.</p>
+</section>
+
+<section class="wrap" id="krea2">
+  <div class="split">
+    <div class="text reveal">
+      <p class="kicker">Douze modèles · un gros sur un petit Mac</p>
+      <h2><span class="grad">Krea 2 Turbo.</span><br>Trop gros pour votre Mac. Tourne quand même.</h2>
+      <p class="punch">12,8 milliards de paramètres sur un M1 Pro de 16 Go, en int8, sous une limite de 10 Go : deux minutes environ, et pas un octet de trop.</p>
+      <p>Des images esthétiques, de la photographie à la peinture. Toute la recette en 8 pas, sur des poids publiés, lus tels quels. Ils pèsent plus que la mémoire d’un Mac de 16 Go : le moteur garde ceux qui tiennent et relit les autres du disque, tour à tour, pendant qu’il calcule. Mêmes valeurs, plus de temps.</p>
+      <p>En bf16 ou en int8, depuis des copies ouvertes des fichiers de Krea. Ni compte, ni connexion. Licence Krea 2 Community : usage commercial sous 1 M$ de revenu annuel, un filtre de contenu quand on le déploie.</p>
+    </div>
+    <figure class="shot reveal">
+      <img src="images/krea2.jpg" srcset="images/krea2-800.jpg 800w, images/krea2.jpg 1600w" sizes="(max-width: 800px) calc(100vw - 32px), 580px" width="1600" height="1067" alt="Une photo de Krea 2 Turbo en 1248 × 832, vue à la verticale : sept voiles de planche à voile aux couleurs vives disposées en pétales sur un sable doré ondulé, une femme minuscule aux cheveux roux cuivré allongée au centre, les bras grands ouverts" loading="lazy">
+      <figcaption>Sept voiles et une surfeuse, par Krea 2 Turbo.<details class="recipe"><summary>La recette</summary>Krea 2 Turbo, int8, 1248 × 832, 8 pas, graine 6201 : <span lang="en">“Aerial photograph straight down, an abstract graphic composition, extremely fine detail: rippled golden sand, seven windsurf boards and bright sails laid out like the petals of a flower, a tiny woman with copper-red hair lying at the centre, arms wide open…”</span></details></figcaption>
+    </figure>
+  </div>
+
+  <figure class="shot reveal" style="margin-top:clamp(56px, 8vw, 96px)">
+    <img src="images/window.jpg" srcset="images/window-800.jpg 800w, images/window.jpg 1600w" sizes="(max-width: 1152px) calc(100vw - 32px), 1088px" width="1600" height="904" alt="La fenêtre de Siliconed avec une mer de tempête : une vague qui explose en tour d’écume blanche sur une île basse de granit, une femme aux cheveux roux qui regarde depuis le sable, et la ligne avec son prompt au pied de l’image" loading="lazy">
+    <figcaption>L’image prend la fenêtre. Une ligne porte toute la recette, du prompt à Générer, et c’est toujours celle de l’image que vous regardez. Gardez un réglage en preset, dézoomez jusqu’à la pellicule de la séance, comparez deux images et voyez ce qui a changé.<details class="recipe"><summary>La recette</summary>Real Dream, un fine-tune de Krea 2 importé de Civitai, graine 6301.</details></figcaption>
+  </figure>
+  <figure class="shot trio reveal">
+    <img src="images/glass-1.jpg" srcset="images/glass-1-800.jpg 800w, images/glass-1.jpg 1600w" sizes="(max-width: 800px) calc(100vw - 32px), 370px" width="1600" height="904" alt="Une photo zoomée : le visage d’une surfeuse bretonne aux longs cheveux roux cuivré sous une averse ensoleillée remplit la fenêtre, la ligne en barre de verre par-dessus" loading="lazy">
+    <img src="images/glass-2.jpg" srcset="images/glass-2-800.jpg 800w, images/glass-2.jpg 1600w" sizes="(max-width: 800px) calc(100vw - 32px), 370px" width="1600" height="904" alt="Une photo de MOSS-Image zoomée : une surfeuse bretonne aux longs cheveux roux cuivré dans un épais pull de laine crème, le menton dans les mains, parmi de gros blocs de granit rose" loading="lazy">
+    <img src="images/glass-3.jpg" srcset="images/glass-3-800.jpg 800w, images/glass-3.jpg 1600w" sizes="(max-width: 800px) calc(100vw - 32px), 370px" width="1600" height="904" alt="Une linogravure de Qwen-Image-2.1 zoomée : une surfeuse bretonne aux longs cheveux roux cuivré, qui rit, les deux mains sur le wishbone de sa planche, une voile violette derrière elle" loading="lazy">
+    <figcaption>Zoomez, et l’image garde toute la fenêtre : la ligne est une barre de verre posée dessus. Real Dream sur Krea 2, MOSS-Image, Qwen-Image-2.1 : une fenêtre, rien qui gêne.</figcaption>
+  </figure>
+
+  <div class="reveal" style="margin-top:clamp(56px, 8vw, 96px)">
+    <h2>Douze modèles.<br><span class="grad">Zéro serveur.</span></h2>
+    <div class="tablewrap"><table class="models">
+      <tr><th scope="col">Modèle</th><th scope="col">Ce qu’il fait</th><th scope="col">Licence</th></tr>
+      <tr><td><a href="https://huggingface.co/krea/Krea-2-Turbo">Krea 2 Turbo</a></td><td>texte vers image (des images esthétiques, de la photographie à la peinture), image de départ, LoRA</td><td data-label="Licence">Krea 2 Community (commercial sous 1 M$ de revenu annuel, filtre de contenu exigé quand on le déploie)</td></tr>
+      <tr><td><a href="https://huggingface.co/Tongyi-MAI/Z-Image-Turbo">Z-Image Turbo</a></td><td>texte vers image, image de départ, LoRA</td><td data-label="Licence">Apache 2.0</td></tr>
+      <tr><td><a href="https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo">Qwen-Image-2.1 Turbo</a></td><td>texte vers image, retouche sur instruction avec une image ou plusieurs, LoRA</td><td data-label="Licence">Qwen Research (non commerciale)</td></tr>
+      <tr><td><a href="https://huggingface.co/circlestone-labs/Anima">Anima Turbo</a></td><td>texte vers image (illustration, peinture, anime), image de départ, LoRA</td><td data-label="Licence">CircleStone Labs Non-Commercial (les images peuvent servir commercialement)</td></tr>
+      <tr><td><a href="https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT">MOSS-Image</a></td><td>texte vers image, image de départ, LoRA ; dans les 50 pas de son éditeur, ou 8 sous la LoRA de la communauté</td><td data-label="Licence">Apache 2.0</td></tr>
+      <tr><td><a href="https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base">MOSS-Image Base</a></td><td>le modèle dont MOSS-Image est issu, pour les LoRA et les fine-tunes faits sur lui</td><td data-label="Licence">Apache 2.0</td></tr>
+      <tr><td><a href="https://huggingface.co/lodestones/Kromoss">Kromoss</a></td><td>un fine-tune complet de MOSS-Image Base, par lodestones</td><td data-label="Licence">Apache 2.0</td></tr>
+      <tr><td><a href="https://huggingface.co/ideogram-ai/Ideogram-4.6-dev">Ideogram 4.6</a></td><td>lettrage, affiches et mises en page, image de départ, LoRA ; son modèle d’image se télécharge à part, avec un compte Hugging Face</td><td data-label="Licence">Ideogram Non-Commercial (commercial sous 1 M$ de revenu annuel)</td></tr>
+      <tr><td><a href="https://huggingface.co/black-forest-labs/FLUX.2-klein-4B">FLUX.2 klein 4B</a></td><td>petit et rapide, en 4 pas, image de départ, LoRA</td><td data-label="Licence">Apache 2.0</td></tr>
+      <tr><td><a href="https://huggingface.co/black-forest-labs/FLUX.2-klein-9B">FLUX.2 klein 9B</a></td><td>son grand frère, en 4 pas, image de départ, LoRA</td><td data-label="Licence">FLUX Non-Commercial (les images peuvent servir commercialement ; sa licence impose de les filtrer ou de les relire avant de les diffuser)</td></tr>
+      <tr><td><a href="https://huggingface.co/MiniMaxAI/MiniMax-H3-Image">MiniMax-H3-Image</a></td><td>texte vers image de 2048² au 4K, retouche avec vos propres images, LoRA ; proposé en int8 seulement</td><td data-label="Licence">MiniMax-H3-Image Community (commercial sous 1 M$ ; non accordée dans l’UE, au Royaume-Uni, en Corée du Sud et aux États-Unis, ni pour le modèle ni pour ce qu’il produit)</td></tr>
+      <tr><td><a href="https://huggingface.co/MiniMaxAI/MiniMax-H3">MiniMax H3</a></td><td>texte vers vidéo avec son, depuis une première image, une dernière ou les deux, LoRA ; dans les 49 pas de son éditeur, ou moins sous une LoRA turbo ; proposé en int8 seulement</td><td data-label="Licence">MiniMax H3 Community (commercial sous 20 M$ ; non accordée dans l’UE, au Royaume-Uni, en Corée du Sud et aux États-Unis, ni pour le modèle ni pour ce qu’il produit)</td></tr>
+    </table></div>
+    <p class="times">Vous hésitez ? <a href="https://github.com/gwenn-ha-dev/Siliconed/blob/main/docs/APP.fr.md#quel-modèle-pour-quoi">Quel modèle pour quoi</a>.</p>
+  </div>
+  <div class="reveal" id="posters" style="margin-top:clamp(64px, 9vw, 112px)">
+    <p class="kicker">Ideogram 4.6</p>
+    <h2>Une plage.<br><span class="grad">Toutes les affiches qu’elle n’a jamais eues.</span></h2>
+    <figure class="shot">
+      <img src="images/posters.jpg" srcset="images/posters-800.jpg 800w, images/posters.jpg 1600w" sizes="(max-width: 1152px) calc(100vw - 32px), 1088px" width="1600" height="1578" alt="Six affiches pour une plage, chacune titrée DOSSEN : un coucher de soleil rose en risographie, deux mises en page suisses avec une femme rousse, un tourbillon de cheveux orange des années 1970, une nuit de néon avec une planche à voile, et une planchiste découpée sous une voile rose" loading="lazy">
+      <figcaption>Six affiches par Ideogram 4.6, int8, 832 × 1248, 12 pas. Le lettrage est celui du modèle, dessiné avec l’image : rien n’a été ajouté dessus.</figcaption>
+    </figure>
+  </div>
+  <div id="moss" style="max-width:780px;margin-top:clamp(64px, 9vw, 112px)">
+    <div class="text reveal">
+      <p class="kicker">Depuis la 0.16</p>
+      <h2><span class="grad">MOSS-Image.</span><br>Parti de zéro. Arrivé partout.</h2>
+      <p class="punch">5,1 milliards de paramètres, lus par un modèle de langue de 9 milliards.</p>
+      <p>La recette d’OpenMOSS, c’est 50 pas avec guidage : l’app la suit telle quelle, et c’est son réglage par défaut. En bonus, pour les jours pressés, <a href="https://huggingface.co/lodestones/MOSS-Image-SFT-8-steps-dmd">la LoRA DMD de lodestones</a> s’ajoute en un clic : 8 pas, sans guidage. Contrôlé contre la référence sous cette LoRA, calculée à côté des poids pour que ses petites touches survivent. Vos LoRA par-dessus, celles de ComfyUI et d’ai-toolkit comprises. Apache 2.0.</p>
+      <p>Et comme Z-Image, Anima, Krea 2, Ideogram 4.6 et FLUX.2 klein, il peut partir d’une image au lieu du bruit : Partir de cette image garde la composition, la force dit jusqu’où le rendu s’en éloigne.</p>
+    </div>
+  </div>
+  <div class="split" id="minimax" style="margin-top:clamp(64px, 9vw, 112px)">
+    <div class="text reveal">
+      <p class="kicker">Depuis la 0.34</p>
+      <h2><span class="grad">MiniMax H3, les deux.</span><br>De grandes images. Puis des images qui bougent, avec le son.</h2>
+      <p class="punch">MiniMax-H3-Image, 33 milliards de paramètres, dans le fichier allégé de Comfy-Org, lu par un encodeur de texte de 32 milliards : une image en 2048² en 35,9 s sur un Mac mini M5 Pro.</p>
+      <p>MiniMax-H3-Image est fait pour 4 mégapixels et plus, son éditeur l’a voulu ainsi : ici il commence à 2048² et monte au 4K, 4096² en moins de quatre minutes. Donnez-lui vos images et dites quoi changer. Il dessine mieux d’après une longue description : une fois le rédacteur installé, un prompt court est d’abord écrit en long, comme le fait le service de MiniMax. Les 6 pas de l’éditeur, sur l’int8 de Comfy-Org, chaque étage contrôlé contre diffusers.</p>
+      <p>MiniMax H3 est le même tronc, passé au cinéma : 5, 10 ou 14 secondes à 24 images par seconde et leur bande-son stéréo à partir d’une description, ou d’une première image, d’une dernière, ou des deux, en MP4 ou en ProRes. C’est le modèle de MiniMax lui-même, dans ses 49 pas publiés : un rendu long. L’app propose une LoRA turbo à télécharger, et il en prend 4 : cinq secondes de film en 768 × 1344 en douze minutes environ, sur ce même Mac mini.</p>
+      <p>Les deux sous la limite de mémoire, rien d’envoyé nulle part. Proposés en int8 seulement. Licences MiniMax-H3-Image Community (commercial sous 1 M$, territoires exclus) et MiniMax H3 Community (commercial sous 20 M$, territoires exclus), montrées en entier avant l’installation : lisez-les, elles disent où les modèles, et ce qu’ils produisent, peuvent servir. Aucune image de l’un ni de l’autre ici, exprès.</p>
+    </div>
+    <div class="map reveal" role="img" aria-label="MiniMax-H3-Image sur un Mac mini M5 Pro, en int8 : une image en 2048² en 35,9 s, en 4096² en 224,3 s ; en 0.35, 2048² sous la limite de 16 Go d’un Mac de 24 Go en 36,5 s.">
+      <p class="head">MiniMax-H3-Image · un Mac mini M5 Pro · int8 · 0.40</p>
+      <div class="row"><span>image en 2048²</span><span class="on">35,9 s</span><span class="gain">6 pas</span></div>
+      <div class="row"><span>4096², le 4K</span><span class="on">224,3 s</span><span class="gain">6 pas</span></div>
+      <div class="row"><span>2048², la limite d’un Mac de 24 Go · 0.35</span><span class="on">36,5 s</span><span class="gain">16 Go</span></div>
+      <p class="note">2048² avec le modèle chargé, 36,4 s chargement compris. Sous une limite de 16 Go, le modèle d’image garde 32 des 50 groupes de son DiT et relit les 18 autres tour à tour à chaque pas (compté en 0.34) ; pas encore chronométré sur un vrai Mac de 24 Go. Rien sur le disque d’échange.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="engine">
+  <svg class="tracks" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false">
+    <defs><linearGradient id="tr2" gradientUnits="userSpaceOnUse" x1="200" y1="900" x2="800" y2="200"><stop offset="0" stop-color="#FF5E7A"/><stop offset="0.5" stop-color="#FFB38A"/><stop offset="1" stop-color="#6FF0E0"/></linearGradient></defs>
+    <g fill="none" stroke="url(#tr2)" stroke-width="10" stroke-linecap="round">
+      <path d="M 40 590 L 560 590 A 70 70 0 0 0 560 450 A 70 70 0 0 0 490 520"/>
+      <path d="M 40 650 L 560 650 A 130 130 0 0 0 560 390 A 130 130 0 0 0 430 520"/>
+      <path d="M 40 710 L 560 710 A 190 190 0 0 0 560 330 A 190 190 0 0 0 370 520"/>
+      <path d="M 40 770 L 560 770 A 250 250 0 0 0 560 270 A 250 250 0 0 0 310 520"/>
+      <path d="M 40 830 L 560 830 A 310 310 0 0 0 560 210 A 310 310 0 0 0 250 520"/>
+    </g>
+  </svg>
+  <div class="wrap split rev">
+    <div class="text reveal">
+      <p class="kicker">Le moteur</p>
+      <h2>Apple fait les calculs.<br><span class="grad">Nous tenons les comptes.</span></h2>
+      <p class="punch">Un seul moteur d’exécution, celui d’Apple. Zéro noyau à nous, zéro table de puces, et le Neural Engine enfin mis au travail.</p>
+      <p>Chaque modèle arrive comme le pipeline de son éditeur, tracé en graphe ; le moteur en écrit quelques fonctions Core AI à formes fixes, et Core AI les calcule sur le GPU et le Neural Engine de votre Mac. La part du Neural Engine dans chaque bloc se trouve pendant que l’image se calcule, pas après pas, et va à l’unité qui finit la première ; là où le GPU seul est plus rapide, le Neural Engine reste dehors. Le format que le GPU calcule le plus vite se mesure une fois, sur votre Mac, et ne se lit pas dans une table : un Mac qui n’existe pas encore fait tourner le même code. <a href="https://github.com/gwenn-ha-dev/Siliconed/blob/main/docs/CORE-AI.fr.md">Pourquoi nous parions sur Core AI</a>, facture comprise.</p>
+      <p>Ce qui reste à nous, c’est le plan. Avant chaque étage d’un rendu, le moteur calcule à l’octet près ce qu’il tiendra, sous une limite que vous pouvez régler : ¾ de la mémoire du Mac moins 2 Go par défaut. Un modèle trop gros garde les poids qui tiennent et relit les autres du disque pendant qu’il calcule ; ce que Core AI garde pour ses fonctions se lit en vol, chaque milliseconde ; une grande image se décode par bandes ; une taille jamais rendue se juge d’après celles qui l’ont été ; ce qui ne tient vraiment pas est refusé d’emblée, avec la raison.</p>
+    </div>
+    <div class="map reveal" role="img" aria-label="Le pic de mémoire de l’app en 1024² sur un M1 Pro de 16 Go, en int8, en 0.40, sous sa limite de 10 Gio : Krea 2 Turbo 9,1 Gio, Z-Image Turbo 8,3 Gio, Qwen-Image-2.1 Turbo 9,6 Gio, Anima Turbo 5,0 Gio, MOSS-Image 7,5 Gio.">
+      <p class="head">pic en 1024² · un vrai M1 Pro de 16 Go · int8 · 0.40</p>
+      <div class="row"><span>Krea 2 Turbo</span><span class="on">9,1 Gio</span><span class="gain">sur 10</span></div>
+      <div class="row"><span>Z-Image Turbo</span><span class="on">8,3 Gio</span><span class="gain">sur 10</span></div>
+      <div class="row"><span>Qwen-Image-2.1</span><span class="on">9,6 Gio</span><span class="gain">sur 10</span></div>
+      <div class="row"><span>Anima Turbo</span><span class="on">5,0 Gio</span><span class="gain">sur 10</span></div>
+      <div class="row"><span>MOSS-Image</span><span class="on">7,5 Gio</span><span class="gain">sur 10</span></div>
+      <p class="note">La limite par défaut est ¾ de la mémoire du Mac moins 2 Gio : 10 Gio sur un Mac de 16 Go. Rien sur le disque d’échange.</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="edit">
+  <div class="split">
+    <div class="text reveal">
+      <p class="kicker">Retoucher</p>
+      <h2>Dites-le une fois.<br><span class="grad">Qwen fait le reste.</span></h2>
+      <p class="punch">Une image ou plusieurs, une phrase.</p>
+      <p>« Redessine cette photo en affiche Art déco des années 1930. » « Mets la voile de l’image 2 derrière elle. » L’encodeur de Qwen-Image-2.1 voit les images. Tirez ensuite le rideau entre le résultat et l’original pour voir exactement ce qui a changé, passez de l’un à l’autre avec Alterner, ou mettez-les côte à côte.</p>
+    </div>
+    <figure class="shot reveal">
+      <img src="images/edit.jpg" srcset="images/edit-800.jpg 800w, images/edit.jpg 1600w" sizes="(max-width: 800px) calc(100vw - 32px), 580px" width="1600" height="904" alt="Une retouche de Qwen-Image-2.1 sous le rideau : à gauche, l’original, une photo aérienne de Krea 2 d’une immense triple spirale ratissée dans le sable ; à droite, la même spirale en affiche Art déco bleu nuit, or et crème" loading="lazy">
+      <figcaption>Une photo de Krea 2, et la même en affiche Art déco, par Qwen-Image-2.1.<details class="recipe"><summary>La recette</summary>Qwen-Image-2.1 Turbo, int8 : <span lang="en">“Redraw this photograph as a 1930s Art Deco poster: simplified geometric shapes, flat inks, smooth airbrushed gradients, midnight navy, copper, gold and cream… Keep the composition, the framing, the pose and the position of every element exactly as they are.”</span> Une photo de Krea 2 en image 1, graine 7201.</details></figcaption>
+    </figure>
+  </div>
+  <div class="split rev" style="margin-top:clamp(64px, 9vw, 112px)">
+    <div class="text reveal">
+      <h2>Changez la veste.<br><span class="grad">Gardez tout le reste.</span></h2>
+      <p>« Remplace sa veste et son pantalon par une longue robe du soir fluide en soie rouge corail. » Même visage, mêmes cheveux, mêmes nuages sous ses pieds : la consigne touche ce qu’elle nomme et laisse le reste. Ou changez la main qui l’a dessinée, et gardez l’image.</p>
+    </div>
+    <figure class="shot reveal">
+      <picture><source media="(prefers-reduced-motion: reduce)" srcset="images/outfit-still.jpg"><img src="images/outfit.webp" width="1000" height="667" alt="Des retouches de Qwen-Image-2.1 sous le rideau qui glisse : une surfeuse bretonne aux longs cheveux roux cuivré debout sur un sable mouillé qui reflète les nuages, en coupe-vent bleu marine, puis en robe du soir rouge corail, puis redessinée en affiche Art déco et en vitrail" loading="lazy"></picture>
+      <figcaption>Une photo, une nouvelle robe, puis deux autres mains.<details class="recipe"><summary>La recette</summary>Qwen-Image-2.1 Turbo, int8 : <span lang="en">“Replace her jacket and trousers with a long flowing coral red silk evening dress blowing in the wind, and its reflection too. Keep her face, her hair, her pose, the sky and the wet sand unchanged.”</span> Graine 7301. Puis la même photo en affiche Art déco et en vitrail, graine 7201. La photo est de Real Dream (Krea 2).</details></figcaption>
+    </figure>
+  </div>
+  <div class="split" style="margin-top:clamp(64px, 9vw, 112px)">
+    <div class="text reveal">
+      <h2>Faites cesser la pluie.<br><span class="grad">Ou faites neiger.</span></h2>
+      <p>Une phrase à chaque fois. Le ciel change, le sable suit, elle ne bouge pas.</p>
+    </div>
+    <figure class="shot reveal">
+      <picture><source media="(prefers-reduced-motion: reduce)" srcset="images/weather-still.jpg"><img src="images/weather.webp" width="1000" height="667" alt="Sous un rideau qui glisse, le même portrait d’une surfeuse bretonne aux longs cheveux roux cuivré sur une plage, trois fois : sous une averse ensoleillée, sous un ciel bleu, et sous une forte neige" loading="lazy"></picture>
+      <figcaption>L’averse, le ciel clair, la neige.<details class="recipe"><summary>La recette</summary>Qwen-Image-2.1 Turbo, int8 : <span lang="en">“Make it stop raining: the same woman, face, pose, framing, jacket and beach, now under a clear blue sky in warm sunshine…”</span>, graine 7001 ; <span lang="en">“Turn the shower into heavy snowfall…”</span>, graine 7301. La photo est de Real Dream (Krea 2).</details></figcaption>
+    </figure>
+  </div>
+  <div class="reveal" style="max-width:780px;margin-top:clamp(64px, 9vw, 112px)">
+    <h2>Nommez le pull.<br><span class="grad">Puis mettez-le-lui.</span></h2>
+    <p style="color:var(--muted)">Prenez un pull, une voile et une femme dans vos photos : Nommer… cadre chacun et lui donne un nom. Le texte les cite ensuite, <code>@sweater</code>, <code>@sail</code>, et Qwen-Image-2.1 reçoit le prompt traduit et les images numérotées. Avec une image à éditer, les sujets y entrent ; sans, ils font une nouvelle image.</p>
+  </div>
+  <div class="pair">
+    <figure class="shot reveal">
+      <img src="images/subjects.jpg" srcset="images/subjects-800.jpg 800w, images/subjects.jpg 1600w" sizes="(max-width: 800px) calc(100vw - 32px), 580px" width="1600" height="904" alt="Trois sujets dans la ligne : @enora, une personne, et @sweater, un vêtement, tous deux cadrés dans la photo de Krea 2 ci-dessus, une surfeuse bretonne aux longs cheveux roux cuivré en pull de laine crème parmi des blocs de granit ; @sail, un objet, pris dans une autre photo" loading="lazy">
+      <figcaption>D’abord, cadrez ce que vous voulez emprunter : une femme et son pull dans une photo de Krea 2 (1248 × 832, graine 6501), une voile dans une autre. Sans image à éditer, le texte en fait une nouvelle image.</figcaption>
+    </figure>
+    <figure class="shot reveal">
+      <img src="images/mentions.jpg" srcset="images/mentions-800.jpg 800w, images/mentions.jpg 1600w" sizes="(max-width: 800px) calc(100vw - 32px), 580px" width="1600" height="904" alt="Des sujets cités par leur nom, avant le rendu : le texte « she wears @sweater instead of her windbreaker, and @sail stands on the wet sand behind her » avec ses deux noms en pastilles ; une photo d’une surfeuse bretonne aux longs cheveux roux cuivré en image 1, et @sweater et @sail, chacun cadré dans une autre photo" loading="lazy">
+      <figcaption>Ou faites-les entrer dans une image : <span lang="en">“she wears @sweater instead of her windbreaker, and @sail stands on the wet sand behind her”</span>, avec une photo de Qwen-Image-2.1 en image 1.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="wrap" id="explore">
+  <div class="split">
+    <div class="text reveal">
+      <p class="kicker">Séries</p>
+      <h2>Pourquoi en choisir une ?<br><span class="grad">Rendez-les toutes. Choisissez après.</span></h2>
+      <p class="punch">Tout réglage qui peut varier porte un ± jaune.</p>
+      <p>Un mot écrit en groupe dans le prompt, <code>{fine drizzle|white sea fog|clear sunshine}</code>, la graine, la force d’une LoRA, des LoRA comparées, la force de l’image de départ, le guidage, le solveur, même le fichier que lit le DiT : ouvrez son ±, prenez les valeurs et l’axe, et Générer met en file une image finie par case. Le canevas les range en grille pendant le rendu. Ici, FLUX.2 klein 9B : un portrait, une graine, six météos.</p>
+    </div>
+    <figure class="shot reveal">
+      <img src="images/series.jpg" srcset="images/series-800.jpg 800w, images/series.jpg 1600w" sizes="(max-width: 800px) calc(100vw - 32px), 580px" width="1600" height="904" alt="Une série finie dans la fenêtre : le même portrait d’une surfeuse bretonne aux longs cheveux roux cuivré sur une plage sous six météos, grain, bruine, grêle, brume, arc-en-ciel et grand soleil, chaque image sous ses mots" loading="lazy">
+      <figcaption>Six météos dans un prompt, six images finies.<details class="recipe"><summary>La recette</summary>FLUX.2 klein 9B, int8, 1248 × 832, 4 pas, graine 6101.</details></figcaption>
+    </figure>
+  </div>
+  <figure class="shot reveal" style="margin-top:40px">
+    <img src="images/bracket.jpg" srcset="images/bracket-800.jpg 800w, images/bracket.jpg 1600w" sizes="(max-width: 1152px) calc(100vw - 32px), 1088px" width="1600" height="904" alt="La bulle du bracketing ouverte sur la graine, au-dessus de la série finie : les valeurs 6101, 6102 et 6103 avec chacune sa ✕, un nombre de 3, de quoi en tirer d’autres, l’axe sur Lignes, Annuler et Bracketer" loading="lazy">
+    <figcaption>La bulle d’un réglage, ici la graine : ses valeurs, leur nombre et l’axe qu’elles prennent. Trois graines en lignes, six météos en colonnes : dix-huit images, un seul Générer.</figcaption>
+  </figure>
+</section>
+
+<section class="wrap" id="writer">
+  <div class="reveal" style="max-width:780px">
+    <p class="kicker">Le rédacteur</p>
+    <h2>Prompt paresseux à l’entrée.<br><span class="grad">Vrai brief à la sortie.</span></h2>
+    <p style="color:var(--muted)">Le rédacteur est l’encodeur de texte de Qwen-Image-2.1, mis à écrire : il vient avec ce modèle, ou s’installe seul. <b>Réécrire</b> développe votre ligne dans le texte que chaque modèle aime, <b>Décrire</b> écrit le prompt dont une image viendrait. Un modèle qui ne dessine que d’après une longue description, MiniMax-H3-Image, fait d’abord écrire en long un prompt court, comme premier étage de son rendu ; l’image garde les deux textes. Les deux boutons ont leur commande <code>silicontrol</code>. Il garde chaque élément de votre prompt, ne fait jamais la morale, et s’efface pendant qu’une image se calcule. Ses logits sont contrôlés contre transformers sur les mêmes jetons.</p>
+  </div>
+</section>
+
+<section class="wrap" id="assistant" style="padding-top:0">
+  <div class="text reveal" style="max-width:780px">
+    <p class="kicker">L’assistant · bêta</p>
+    <h2>« La même de nuit. »<br><span class="grad">C’est tout le prompt.</span></h2>
+    <p>⌘K, et dites ce que vous voulez avec vos mots. Il choisit le modèle, écrit le prompt et règle la ligne, ou agit sur les images que vous avez déjà. Éteint tant que vous ne l’allumez pas dans les Réglages, et calculé sur votre Mac par le même rédacteur.</p>
+  </div>
+  <div class="tablewrap reveal"><table>
+    <tr><th scope="col">Vous dites</th><th scope="col">Il fait</th></tr>
+    <tr><td>« la même de nuit »</td><td>ne change que cela dans la recette de l’image à l’écran : même graine, même format</td></tr>
+    <tr><td>« une affiche pour une soirée jazz qui dit JAZZ BY THE HARBOUR »</td><td>prend un modèle qui sait écrire, Ideogram 4.6 si vous l’avez, écrit le prompt, lance le rendu</td></tr>
+    <tr><td>« recadre i3 en carré puis enregistre-la sur le bureau »</td><td>l’un après l’autre</td></tr>
+    <tr><td>« supprime les images sans étoile »</td><td>dit combien partiraient et attend Entrée ; ⌘Z les ramène</td></tr>
+  </table></div>
+  <figure class="shot reveal" style="margin-top:32px">
+    <img src="images/assistant.jpg" srcset="images/assistant-800.jpg 800w, images/assistant.jpg 1600w" sizes="(max-width: 1152px) calc(100vw - 32px), 1088px" width="1600" height="904" alt="Le champ de l’assistant ouvert par-dessus une photo, une surfeuse bretonne aux longs cheveux roux cuivré en planche à voile : sous la demande « delete everything I haven't starred », six vignettes et « Return removes 6 images from the gallery. ⌘Z brings them back. »" loading="lazy">
+    <figcaption>Rien ne part avant Entrée : il montre les six images sans étoile, et attend.</figcaption>
+  </figure>
+  <p class="times">Il lit parfois une phrase de travers : c’est une bêta. <a href="https://github.com/gwenn-ha-dev/Siliconed/blob/main/docs/APP.fr.md#lassistant-par-lexemple">D’autres exemples, et ce qu’il ne fera pas</a>.</p>
+</section>
+
+<section class="wrap">
+  <p class="kicker">Pourquoi Siliconed</p>
+  <h2 class="reveal">Pas de magie.<br><span class="grad">Des mesures.</span></h2>
+  <div class="grid3">
+    <div class="card reveal"><h3>Contrôlé contre l’original, un peu obsessionnellement</h3><p>Chaque étage est comparé canal par canal à diffusers et transformers, dans l’arithmétique des poids, et la pile int8 aux produits int8 de ComfyUI. Les barres sont fixées avant la mesure et ne bougent pas.</p></div>
+        <div class="card reveal"><h3>Plus de modèle que de Mac</h3><p>Ça ressemble à une mauvaise idée ; c’est un plan. ¾ de la mémoire du Mac moins 2 Go par défaut (10 Go sur un Mac de 16) : chaque étage d’un rendu calcule ce qu’il lui faut avant d’allouer, un modèle trop gros relit du disque les poids qui ne tiennent pas pendant qu’il calcule, et ce que Core AI garde se lit en vol.</p></div>
+    <div class="card reveal"><h3>Vos fichiers, tels quels</h3><p>Encodeur de texte, DiT, VAE : chacun dans le format où il arrive (bf16, fp8, int8, GGUF…), lu dans son en-tête, plusieurs côte à côte si vous voulez, et tout mélange se rend. Installer, c’est télécharger : rien n’est converti ni réécrit sur le disque, et une LoRA se calcule à côté du produit qu’elle adapte, jamais fondue dans les poids.</p></div>
+    <div class="card reveal"><h3>Privé par construction</h3><p>Rien de vous ne quitte votre Mac, sauf ce que vous envoyez à un autre de vos Mac, chiffré. L’app sort chercher les modèles que vous avez acceptés et, au lancement, le numéro de la dernière version, ce qui s’éteint. L’app marche hors ligne une fois un modèle installé, et le cache de rendu disparaît quand vous quittez.</p></div>
+    <div class="card reveal"><h3>Scriptable, agents compris</h3><p><code>silicontrol</code> pilote l’app ouverte depuis un terminal, avec des lignes JSON en sortie ; <code>silicontrol help</code> suffit à un script ou à un agent de code.</p></div>
+    <div class="card reveal"><h3>Une graine est une graine de diffusers</h3><p>Le bruit de départ est celui de <code>torch.randn</code>, au bit près, sur tous les modèles. Le reste est l’arithmétique de Core AI : la même image à l’œil, des bits qui peuvent bouger avec macOS.</p></div>
+    <div class="card reveal"><h3>Plus grand, après coup</h3><p>×4 avec la super-résolution de macOS, ou ×1, ×2, ×4 redessinés tuile par tuile par Kandinsky ImageSR 2.0 (MIT), plus lent, ses tuiles montrées à mesure.</p></div>
+    <div class="card wide reveal"><h3>Calculer sur un autre Mac</h3><p>Le MacBook du salon calcule sur le Mac mini d’à côté : Rendu › Calculer sur y déplace toute la fenêtre. Appairé une fois par un code à six chiffres, TLS avec une clé par Mac.</p></div>
+  </div>
+</section>
+
+<section class="wrap" id="community">
+  <div class="card reveal" style="padding:clamp(24px, 4vw, 44px)">
+    <p class="kicker">Communauté</p>
+    <h2>Vos checkpoints. Vos LoRA.<br><span class="grad">Votre Mac.</span></h2>
+    <p class="punch" style="color:var(--text);font:500 clamp(20px, 2.4vw, 24px)/1.35 var(--display);margin:0 0 14px">Personne ne regarde par-dessus votre épaule.</p>
+    <p style="margin:0 0 12px">Déposez sur la fenêtre un checkpoint Civitai d’une famille installée : il est reconnu à ce qu’il contient, importé tel quel, et emprunte l’encodeur et le VAE de sa famille. Les LoRA, les encodeurs de texte et les VAE aussi (<a href="https://github.com/gwenn-ha-dev/Siliconed/blob/main/docs/APP.fr.md#importer-une-lora-ou-un-fine-tune-pas-à-pas">comment</a>). Siliconed ne censure aucun prompt et n’ajoute aucun filtre à lui ; rien ne part vers un serveur. Vos goûts restent entre vous et votre GPU.</p>
+    <p style="margin:0;font-size:14px">La licence de chaque modèle s’applique toujours : la Krea 2 Community, par exemple, demande un filtre de contenu à qui déploie le modèle, et les deux de MiniMax disent où leurs modèles peuvent servir.</p>
+  </div>
+</section>
+
+<section class="wrap" id="install">
+  <div class="split">
+    <div class="text reveal">
+      <p class="kicker">Installer</p>
+      <h2>Choisissez votre régime.</h2>
+      <p class="punch">Deux piles, ou votre mélange.</p>
+      <p>Les flottants de l’éditeur, ou de l’int8 publié : un encodeur de texte, un DiT et le VAE de l’éditeur, choisis pour aller ensemble. La pile int8 est présélectionnée : à peu près la moitié du disque, la moitié de la mémoire pour les poids, et une image légèrement différente. Les deux peuvent vivre côte à côte, vos fichiers avec elles, et chaque composant lit celui que vous choisissez. Les deux MiniMax ne sont proposés qu’en int8, environ 50 Go pour le modèle d’image. Chaque fichier est fixé à une révision et contrôlé par sha256, et un téléchargement reprend où il s’était arrêté. Un seul fichier est à chercher vous-même : le modèle d’image d’Ideogram 4.6, que son éditeur réserve à un compte Hugging Face.</p>
+    </div>
+    <figure class="shot reveal"><img src="images/models.jpg" srcset="images/models-800.jpg 800w, images/models.jpg 1600w" sizes="(max-width: 800px) calc(100vw - 32px), 580px" width="1600" height="904" alt="La fenêtre Modèles : les modèles installés, chacun avec ses pas, sa licence, sa taille sur le disque et Utiliser ; ceux qui ne le sont pas, avec la taille qu’ils prendraient et Installer… ; Importer… et Afficher dans le Finder en haut, le disque pris et libre en bas" loading="lazy"></figure>
+  </div>
+</section>
+
+<section class="wrap" id="gallery">
+  <div class="reveal">
+    <p class="kicker">Galerie</p>
+    <h2>Neuf images, cinq modèles.<br><span class="grad">Toutes faites sur un Mac.</span></h2>
+  </div>
+  <figure class="shot tiles reveal">
+    <img src="images/gallery-1.jpg" srcset="images/gallery-1-800.jpg 800w, images/gallery-1.jpg 1600w" sizes="(max-width: 800px) calc(100vw - 32px), 370px" width="1600" height="1067" alt="Un rai de lumière dorée qui tombe à travers des nuages d’orage sur une plage, une surfeuse minuscule qui marche dessous. MOSS-Image." loading="lazy">
+    <img src="images/gallery-2.jpg" srcset="images/gallery-2-800.jpg 800w, images/gallery-2.jpg 1600w" sizes="(max-width: 800px) calc(100vw - 32px), 370px" width="1600" height="1067" alt="Une femme debout au centre d’une immense triple spirale ratissée dans le sable, vue à la verticale. Krea 2 Turbo." loading="lazy">
+    <img src="images/gallery-3.jpg" srcset="images/gallery-3-800.jpg 800w, images/gallery-3.jpg 1600w" sizes="(max-width: 800px) calc(100vw - 32px), 370px" width="1600" height="1067" alt="Une planchiste Art déco penchée en arrière sous une voile violette, des rayons dorés dans le ciel. Krea 2 Turbo." loading="lazy">
+    <img src="images/gallery-4.jpg" srcset="images/gallery-4-800.jpg 800w, images/gallery-4.jpg 1600w" sizes="(max-width: 800px) calc(100vw - 32px), 370px" width="1600" height="1067" alt="Des blocs fendus de granit rose et gris et de l’écume, vus à la verticale. Ideogram 4.6." loading="lazy">
+    <img src="images/gallery-5.jpg" srcset="images/gallery-5-800.jpg 800w, images/gallery-5.jpg 1600w" sizes="(max-width: 800px) calc(100vw - 32px), 370px" width="1600" height="1067" alt="Une femme en planche à voile qui vient vers l’appareil sous une voile violette. Krea 2 Turbo." loading="lazy">
+    <img src="images/gallery-6.jpg" srcset="images/gallery-6-800.jpg 640w, images/gallery-6.jpg 1067w" sizes="(max-width: 800px) calc(100vw - 32px), 370px" width="1067" height="1600" alt="Le portrait peint d’une surfeuse rousse en coupe-vent bleu marine. Anima Turbo." loading="lazy">
+    <img src="images/gallery-7.jpg" srcset="images/gallery-7-800.jpg 800w, images/gallery-7.jpg 1600w" sizes="(max-width: 800px) calc(100vw - 32px), 370px" width="1600" height="1067" alt="Une planchiste pop art en aplats de couleurs vives. Krea 2 Turbo." loading="lazy">
+    <img src="images/gallery-8.jpg" srcset="images/gallery-8-800.jpg 800w, images/gallery-8.jpg 1600w" sizes="(max-width: 800px) calc(100vw - 32px), 370px" width="1600" height="1067" alt="Un visage derrière des centaines de gouttes de pluie figées par un flash. FLUX.2 klein 9B." loading="lazy">
+    <img src="images/gallery-9.jpg" srcset="images/gallery-9-800.jpg 800w, images/gallery-9.jpg 1600w" sizes="(max-width: 800px) calc(100vw - 32px), 370px" width="1600" height="1067" alt="Une femme dans un vieux van, la porte ouverte sur la pluie. Krea 2 Turbo." loading="lazy">
+    <figcaption>Dans l’ordre de lecture : MOSS-Image, Krea 2 Turbo, Krea 2 Turbo, Ideogram 4.6, Krea 2 Turbo, Anima Turbo, Krea 2 Turbo, FLUX.2 klein 9B, Krea 2 Turbo. Toutes en int8. Comme toutes les images de cette page, générées par IA. Cliquez pour en voir une entière.</figcaption>
+  </figure>
+</section>
+
+<section class="wrap" id="naq">
+  <div class="reveal">
+    <p class="kicker">NAQ</p>
+    <h2>Les questions<br><span class="grad">jamais posées.</span></h2>
+  </div>
+  <div class="grid3 macs">
+    <div class="card reveal"><h3>Pourquoi encore une app d’images ?</h3><p>Personne ne l’a demandée. Voir le titre de cette section.</p></div>
+    <div class="card reveal"><h3>Pourquoi les numéros de version sautent-ils ?</h3><p>Pour des raisons purement surréalistes.</p></div>
+    <div class="card reveal"><h3>Pourquoi pas SDXL ?</h3><p>Parce que le monde a eu sa dose de monstres à l’anatomie douteuse et de <code>1girl</code> au regard vide.</p></div>
+    <div class="card reveal"><h3>Pourquoi Core AI ?</h3><p>Apple connaît ses puces mieux que nous, et continue de travailler les noyaux pendant que nous dormons. <a href="https://github.com/gwenn-ha-dev/Siliconed/blob/main/docs/CORE-AI.fr.md">La réponse longue, facture comprise</a>.</p></div>
+    <div class="card reveal"><h3>Pourquoi macOS 27, et rien de plus ancien ?</h3><p>Core AI arrive avec lui. Pas de Core AI, pas de Siliconed.</p></div>
+    <div class="card reveal"><h3>Pourquoi pas simplement ComfyUI ?</h3><p>Allez-y, il fait bien plus. Ici, pas de Python à installer ni de nœud à relier : une ligne, un bouton, une image.</p></div>
+    <div class="card reveal"><h3>Je peux vendre mes images ?</h3><p>C’est entre vous et l’éditeur du modèle. Z-Image, les MOSS-Image, Kromoss et FLUX.2 klein 4B sont sous Apache 2.0 ; Qwen-Image-2.1 est non commercial ; les autres posent des conditions. <a href="https://github.com/gwenn-ha-dev/Siliconed/blob/main/docs/APP.fr.md#les-modèles">Modèle par modèle</a>.</p></div>
+    <div class="card reveal"><h3>Il y a un filtre ?</h3><p>Aucun ajouté par l’app. Les licences des modèles, elles, ont leur avis : lisez-les.</p></div>
+    <div class="card reveal"><h3>L’app envoie-t-elle quelque chose ?</h3><p>Elle demande à GitHub le numéro de la dernière version au lancement, et ça s’éteint. Vos prompts et vos images ne nous regardent pas.</p></div>
+    <div class="card reveal"><h3>J’ai quitté, et mes images ont disparu ?</h3><p>C’est voulu : la séance vit en mémoire. Exportez celles que vous aimez, ou allumez <b>Enregistrer chaque image dans…</b> dans les Réglages.</p></div>
+    <div class="card reveal"><h3>Pourquoi le tout premier rendu est-il plus lent ?</h3><p>Core AI compile le modèle pour votre Mac. Il commence pendant que vous écrivez votre prompt : écrivez-en un long.</p></div>
+    <div class="card reveal"><h3>Peut-elle entraîner une LoRA ?</h3><p>Non. Elle rend celles que vous apportez.</p></div>
+    <div class="card reveal"><h3>Et sur PC ? Sur un Mac Intel ?</h3><p>Non, et non. Le moteur d’Apple, les puces d’Apple.</p></div>
+    <div class="card reveal"><h3>Pourquoi chaque édition est-elle une plage ?</h3><p>Vous avez vu Dossen à marée basse ?</p></div>
+  </div>
+</section>
+
+<section class="final">
+  <svg class="tracks" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false">
+    <defs><linearGradient id="tr3" gradientUnits="userSpaceOnUse" x1="200" y1="900" x2="800" y2="200"><stop offset="0" stop-color="#FF5E7A"/><stop offset="0.5" stop-color="#FFB38A"/><stop offset="1" stop-color="#6FF0E0"/></linearGradient></defs>
+    <g fill="none" stroke="url(#tr3)" stroke-width="10" stroke-linecap="round">
+      <path d="M 40 590 L 560 590 A 70 70 0 0 0 560 450 A 70 70 0 0 0 490 520"/>
+      <path d="M 40 650 L 560 650 A 130 130 0 0 0 560 390 A 130 130 0 0 0 430 520"/>
+      <path d="M 40 710 L 560 710 A 190 190 0 0 0 560 330 A 190 190 0 0 0 370 520"/>
+      <path d="M 40 770 L 560 770 A 250 250 0 0 0 560 270 A 250 250 0 0 0 310 520"/>
+      <path d="M 40 830 L 560 830 A 310 310 0 0 0 560 210 A 310 310 0 0 0 250 520"/>
+    </g>
+  </svg>
+  <div class="wrap">
+    <h2 class="reveal"><span class="grad">Votre Mac en est capable.</span></h2>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/gwenn-ha-dev/Siliconed/releases/download/v0.40/Siliconed-0.40.dmg">Télécharger le .dmg</a>
+      <a class="btn" href="https://github.com/gwenn-ha-dev/Siliconed/blob/main/README.fr.md">Lire le README</a>
+      <a class="btn" href="./" hreflang="en" lang="en">In English</a>
+    </div>
+    <p class="req">La même image disque <a href="https://huggingface.co/gwenn-ha-dev/Siliconed/resolve/main/Siliconed.dmg?download=true">sur Hugging Face</a>, si GitHub est lent chez vous.</p>
+    <p class="req">Rien n’est préinstallé : choisissez un modèle dans l’app, lisez sa licence, et il se télécharge.</p>
+  </div>
+</section>
+
+</main>
+<footer class="wrap">
+  Siliconed · Apache 2.0 · <a href="https://github.com/gwenn-ha-dev/Siliconed">github.com/gwenn-ha-dev/Siliconed</a> ·
+  <a href="https://github.com/gwenn-ha-dev/Siliconed/blob/main/docs/APP.fr.md">L’app</a> ·
+  <a href="https://github.com/gwenn-ha-dev/Siliconed/blob/main/docs/CORE-AI.fr.md">Pourquoi Core AI</a> ·
+  <a href="https://github.com/gwenn-ha-dev/Siliconed/blob/main/docs/ENGINE.fr.md">Le moteur</a> ·
+  <a href="https://github.com/gwenn-ha-dev/Siliconed/blob/main/docs/RELEASE-NOTES.fr.md">Notes de version</a>
+</footer>
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="Image en taille réelle" hidden>
+  <button type="button" aria-label="Fermer">×</button>
+  <img alt="">
+</div>
+<script src="site.js"></script>
+</body>
+</html>

@@ -1,0 +1,273 @@
+{
+  "schema": 1,
+  "family": "anima",
+  "name": "Anima",
+  "models": [
+    {
+      "id": "anima",
+      "name": "Anima Turbo",
+      "blurb": "Illustration, painting and anime; no photorealism.",
+      "pipeline": "circlestone-labs/Anima-Base-v1.0-Diffusers",
+      "steps": 8,
+      "license": {
+        "text": "CircleStone Labs Non-Commercial",
+        "commercial": false,
+        "filter": false,
+        "pages": [["circlestone-labs/Anima", "LICENSE.md"], ["circlestone-labs/Anima-Base-v1.0-Diffusers", "LICENSE.md"]]
+      },
+      "civitai": 3263843,
+      "dit": [
+        {
+          "at": "anima-turbo-v1.1.safetensors",
+          "files": [
+            {
+              "repository": "circlestone-labs/Anima",
+              "path": "split_files/diffusion_models/anima-turbo-v1.1.safetensors",
+              "at": "anima-turbo-v1.1.safetensors",
+              "bytes": 4182230656,
+              "sha256": "fba11953276b57edf59d1dc4f1857ac05aa079c56f982b4d7c20298d57d3f7eb"
+            }
+          ]
+        },
+        {
+          "at": "anima-turbo-v1.1-int8convrot.safetensors",
+          "files": [
+            {
+              "repository": "Bedovyy/Anima-INT8",
+              "path": "anima-turbo-v1.1-int8convrot.safetensors",
+              "at": "anima-turbo-v1.1-int8convrot.safetensors",
+              "bytes": 2649848838,
+              "sha256": "c462bea054de87ea03000e83f2b60e6d58fbcb6b925d9f607f8a470eeaad52b4"
+            }
+          ]
+        }
+      ],
+      "stacks": {"float": "anima-turbo-v1.1.safetensors", "int8": "anima-turbo-v1.1-int8convrot.safetensors"}
+    }
+  ],
+  "presentation": {
+    "symbol": "paintbrush",
+    "summaries": {"int8": "Smaller on disk: the image model in 8 bits, the publisher’s text encoder; images slightly different."},
+    "details": {"int8": "The image model in 8 bits, published by Bedovyy (int8 convrot). The text encoder (bf16), tokenizers and VAE are the publisher’s."},
+    "licenseNotes": ["Anima derives from NVIDIA’s Cosmos-Predict2, under the NVIDIA Open Model License."],
+    "sources": {
+      "int8": "Siliconed ships no weights. The int8 image model is the publisher’s, republished in 8 bits by Bedovyy and downloaded from there; everything else comes from the publisher. The publisher’s license applies, and Bedovyy’s model card says what it changed."
+    },
+    "licenseName": "CircleStone Labs Non-Commercial"
+  },
+  "writer": {
+    "assistant": {"for": "anime, manga, cartoon, illustrated characters; never photographs", "example": {"user": "una bruja con su gato en la luna, estilo manga", "language": "Spanish", "shape": "portrait", "english": "a witch with her cat on the moon, manga style", "say": "Una bruja y su gato en manga, con Anima."}},
+    "words": 200,
+    "rewrite": "Two parts. First, one line of Danbooru-style tags in English for what the text says, lowercase, separated by commas, with spaces instead of underscores (score tags keep theirs), in this order: the tags the user wrote, as they are written; how many girls and boys, when the text has people; the character, the series and the artist, when the text names them; then the subject, what it does, the place, the time of day, the medium. For example, the text \"two old men fishing at dawn, by Monet\" gives the line: 2boys, @monet, old men, fishing, dawn; \"a woman reading\" gives: 1girl, reading; \"a kite\" gives: kite. Then a blank line, and one paragraph of two to four sentences of natural language that describes the same picture: each character by name and appearance, then the scene.",
+    "describe": "Two parts. First, one line of 5 to 25 Danbooru-style tags in English for what is visible, lowercase, separated by commas, with spaces instead of underscores, from the subject to what it does, the place, the light and the medium. For example, a drawing of two old men fishing at dawn gives the line: 2boys, old men, fishing, river, dawn, ink drawing; a still life of three pears gives: pears, table, still life, oil painting. A character or a series is named when the image makes it unmistakable. Then a blank line, and one paragraph of at least two sentences of natural language that describes the scene. Under 350 words."
+  },
+  "text": {
+    "name": "Qwen3-0.6B + T5",
+    "tokenizers": [{"name": "t5", "at": "composants/anima/t5_tokenizer"}, {"name": "qwen", "at": "composants/anima/tokenizer"}],
+    "graphs": [
+      {"graph": "qwen3.states", "file": "text", "inputs": {"input_ids": "qwen"}},
+      {"graph": "anima.conditioner", "file": "denoiser", "inputs": {"states": "qwen3.states", "ids": "t5"}}
+    ]
+  },
+  "vae": {
+    "decoder": "qwenimage.vae_decode",
+    "encoder": "qwenimage.vae_encode",
+    "name": "qwen-image-vae",
+    "space": {
+      "name": "VAE Qwen-Image",
+      "channels": 16,
+      "factor": 8,
+      "preview": {
+        "weights": [
+          -0.039004, 0.023708, 0.328656,
+          -0.023992, -0.030591, -0.025290,
+          0.216827, 0.160770, 0.109125,
+          0.131991, 0.213204, 0.060481,
+          -0.040015, -0.059801, -0.087307,
+          0.079022, -0.046904, -0.050131,
+          -0.190713, -0.311770, -0.270786,
+          -0.089385, 0.015674, 0.044169,
+          -0.280212, -0.244080, -0.283342,
+          -0.130107, 0.065055, 0.139009,
+          -0.076211, 0.092954, 0.053454,
+          0.038746, 0.077790, 0.087452,
+          -0.083879, 0.081037, 0.157425,
+          -0.009589, -0.044433, -0.026813,
+          0.326472, 0.193572, 0.291136,
+          0.106329, 0.063365, 0.123700
+        ],
+        "bias": [-0.260957, -0.276968, -0.454771]
+      }
+    }
+  },
+  "dit": {
+    "graph": "anima.dit",
+    "name": "Anima's DiT",
+    "codes": "blocks.1.self_attn.q_proj.weight",
+    "rows": 256
+  },
+  "repositories": {
+    "Bedovyy/Anima-INT8": "d7ba6686f161e9a829373106eb4b881327247ba9",
+    "circlestone-labs/Anima": "f973fc41ec7545364ac9776c2440285f43ff2a30",
+    "circlestone-labs/Anima-Base-v1.0-Diffusers": "073c3a9db359c31ad0e8aa268d15775473c2176c"
+  },
+  "components": {
+    "text": [
+      {
+        "at": "qwen_3_06b_base.safetensors",
+        "files": [
+          {
+            "repository": "circlestone-labs/Anima",
+            "path": "split_files/text_encoders/qwen_3_06b_base.safetensors",
+            "at": "qwen_3_06b_base.safetensors",
+            "bytes": 1192135096,
+            "sha256": "cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba"
+          }
+        ]
+      }
+    ],
+    "vae": [
+      {
+        "at": "composants/anima/vae.safetensors",
+        "files": [
+          {
+            "repository": "circlestone-labs/Anima-Base-v1.0-Diffusers",
+            "path": "vae/diffusion_pytorch_model.safetensors",
+            "at": "composants/anima/vae.safetensors",
+            "bytes": 253806966,
+            "sha256": "0c8bc8b758c649abef9ea407b95408389a3b2f610d0d10fcb054fe171d0a8344"
+          }
+        ]
+      }
+    ]
+  },
+  "common": [
+    {
+      "repository": "circlestone-labs/Anima-Base-v1.0-Diffusers",
+      "path": "tokenizer/tokenizer.json",
+      "at": "composants/anima/tokenizer/tokenizer.json",
+      "bytes": 11422924,
+      "sha256": "476870a1f2fb6f6a2759a6ede2383bf9d5d738f17844563b65c91965b722ae09"
+    },
+    {
+      "repository": "circlestone-labs/Anima-Base-v1.0-Diffusers",
+      "path": "t5_tokenizer/tokenizer.json",
+      "at": "composants/anima/t5_tokenizer/tokenizer.json",
+      "bytes": 2424069,
+      "git": "7093f0b3e6e8c7cc8a69b6b72d1cf2824803ae88"
+    }
+  ],
+  "stacks": {
+    "float": {"text": "qwen_3_06b_base.safetensors", "vae": "composants/anima/vae.safetensors"},
+    "int8": {"text": "qwen_3_06b_base.safetensors", "vae": "composants/anima/vae.safetensors"}
+  },
+  "interface": {
+    "maximumSide": 2048,
+    "commercialImages": true,
+    "startStrength": 0.75,
+    "everySolver": true
+  },
+  "bases": [
+    {"source": "circlestone-labs/Anima anima-base-v1.0", "bytes": 4182218328, "sha256": "bd43b7cffe1ed1153d9c41e7beb2f18cb1273eafbaa3af3edd6a173dc90a006e"},
+    {"source": "circlestone-labs/Anima anima-preview3-base", "bytes": 4182218360, "sha256": "14fffe8ad5116cd73b9a4696f6a89d7e5f6efdd24b2e4785603aa891a9b2295b"}
+  ],
+  "checks": {
+    "text": {
+      "oracle": "tools/oracle/anima.py text; text-bf16; tokenizer",
+      "reference": "anima/goldens-anima-text",
+      "half": {"file": "anima/witness-bf16-anima-text.safetensors", "oracle": "tools/oracle/anima.py text-bf16"},
+      "prompt": {"file": "anima/goldens-anima-text", "key": "prompt"},
+      "tokens": {"qwen": "qwen_ids", "t5": "t5_ids"},
+      "corpus": {"t5": {"file": "anima/t5-corpus.json", "cut": 512}},
+      "graphs": [
+        {"inputs": {"input_ids": "qwen_ids"}, "output": "qwen_last_hidden"},
+        {"inputs": {"states": "qwen_last_hidden", "ids": "t5_ids"}, "output": "prompt_embeds"}
+      ]
+    },
+    "dit": {
+      "sizes": ["1024", "832x1216", "1536"],
+      "oracle": "tools/oracle/anima.py dit --size {size}; witness --size {size} --step 0; bf16 --size {size}; with --stack int8, dit and w8a8 with --stack int8 --size {size}",
+      "stacks": {
+        "float": {
+          "reference": "anima/goldens-anima-dit-{size}",
+          "half": {"file": "anima/witness-bf16-anima-dit-{size}.safetensors", "oracle": "tools/oracle/anima.py bf16 --size {size}"},
+          "witness": ["anima/witness-anima-f64-{size}-step0.safetensors"]
+        },
+        "int8": {
+          "reference": "anima/goldens-anima-dit-compact-{size}",
+          "half": {
+            "file": "anima/witness-w8a8-anima-dit-compact-{size}.safetensors",
+            "oracle": "tools/oracle/anima.py w8a8 --size {size} --stack int8",
+            "int8": true
+          }
+        }
+      },
+      "inputs": {"latent": "latent_in", "text": "prompt_embeds", "time": "timestep"},
+      "output": "model_out",
+      "boundaries": [
+        ["temb", "transformer.transformer_blocks.in1"],
+        ["embedded_timestep", "transformer.transformer_blocks.in0"],
+        ["patch_embed_out", "transformer.transformer_blocks.in2"],
+        ["block0_out", "transformer.transformer_blocks.0"],
+        ["block1_out", "transformer.transformer_blocks.1"],
+        ["block13_out", "transformer.transformer_blocks.13"],
+        ["block27_out", "transformer.transformer_blocks.27"]
+      ],
+      "lora": {
+        "sizes": ["1024"],
+        "oracle": "tools/oracle/anima.py lora --size {size} --lora FILE; witness --size {size} --lora FILE; lora-bf16 --size {size} --lora FILE",
+        "reference": "anima/goldens-anima-dit-lora-{size}",
+        "half": {"file": "anima/witness-bf16-anima-dit-lora-{size}.safetensors", "oracle": "tools/oracle/anima.py lora-bf16 --size {size} --lora FILE"},
+        "witness": "anima/witness-anima-f64-lora-{size}-step0.safetensors",
+        "file": {"file": "anima/goldens-anima-dit-lora-{size}", "key": "lora"}
+      }
+    },
+    "vae": {
+      "sizes": ["1024", "832x1216"],
+      "oracle": "tools/oracle/anima.py vae --size {size}; vae-witness --size {size}; vae-bf16 --size {size}",
+      "reference": "anima/goldens-anima-vae-{size}",
+      "latent": "latent_final",
+      "image": "image",
+      "witness": "anima/witness-anima-vae-f64-{size}.safetensors",
+      "half": {"file": "anima/witness-bf16-anima-vae-{size}.safetensors", "oracle": "tools/oracle/anima.py vae-bf16 --size {size}"}
+    },
+    "img2img": {
+      "sizes": ["1024"],
+      "oracle": "tools/oracle/anima.py text; img2img --size {size}; img2img-bf16 --size {size}",
+      "reference": "anima/goldens-anima-img2img-{size}",
+      "half": {"file": "anima/witness-bf16-anima-img2img-{size}.safetensors", "oracle": "tools/oracle/anima.py img2img-bf16 --size {size}"},
+      "prompt": {"file": "anima/goldens-anima-text", "key": "prompt"}
+    },
+    "render": {
+      "sizes": ["1024"],
+      "stacks": ["float", "int8"],
+      "steps": 8,
+      "oracle": "tools/oracle/anima.py trajectory --size {size}; vae --size {size}; render-bf16 --size {size}",
+      "picture": {"file": "anima/goldens-anima-vae-{size}.safetensors", "tensor": "image"},
+      "bf16": {"file": "anima/witness-bf16-anima-render-{size}.safetensors", "tensor": "image", "oracle": "tools/oracle/anima.py render-bf16 --size {size}"},
+      "prompt": {"file": "anima/goldens-anima-text", "key": "prompt"},
+      "seed": {"file": "anima/goldens-anima-trajectory-{size}", "key": "seed"}
+    },
+    "trajectory": {
+      "sizes": ["1024"],
+      "stack": "float",
+      "oracle": "tools/oracle/anima.py trajectory --size {size}; trajectory-bf16 --size {size}; witness --size {size} --step N for a step at its threshold",
+      "reference": "anima/goldens-anima-trajectory-{size}",
+      "velocity": "velocity_{step}",
+      "prompt": {"file": "anima/goldens-anima-text", "key": "prompt"},
+      "seed": {"file": "anima/goldens-anima-trajectory-{size}", "key": "seed"},
+      "text": {"file": "anima/goldens-anima-text.safetensors", "tensor": "prompt_embeds"},
+      "half": {"file": "anima/witness-bf16-anima-trajectory-{size}.safetensors", "oracle": "tools/oracle/anima.py trajectory-bf16 --size {size}"},
+      "witness": {"file": "anima/witness-anima-f64-{size}-step{step}.safetensors", "tensor": "velocity"}
+    }
+  },
+  "why": {
+    "presentation": "Its publisher trained it for illustration and keeps it there: no photorealism, by choice. Both stacks share the publisher's text encoder: only the image model changes, the int8 one Bedovyy's.",
+    "writer": "Anima's model card, « Prompting » (tag order, lowercase, the @ before artists, two sentences at least), and its tags and natural-language captions for an image: https://huggingface.co/circlestone-labs/Anima. Its advice to start with « safe, » is not followed: rating tags are the user's choice. A filled example in place of the names to put in (« 1girl, 1boy, 1other », « @name ») and of the tags to leave out: the writer copied both, ten texts of ten (26/12).",
+    "vae": "Qwen-Image's VAE, one frame of a causal video VAE; its pipeline runs it in bf16, its stages of bands in f16 under the guard. Its preview's projection, the latent before `×std + mean` to RGB, fitted by least squares on the (latent, decoded image) pairs of the golden tensors, the image averaged over 8×8 blocks (`PreviewProjection`): 24.5 to 27.0 dB on a pair held out, against 23.8 to 26.5 for ComfyUI's `Wan21` coefficients on the same pairs, not copied.",
+    "text": "T5 first: its vocabulary is the finer one, a prompt too long is said by its count. The conditioner's weights are the DiT file's (`llm_adapter.`); its graph reads at most 512 T5 identifiers, the pipeline's.",
+    "dit": "The rows by 256, the keys' palier: every call over the image's rows, rounded up to 64, stays within them. The product whose element says the codes is block 1's: the int8 file leaves block 0 in bf16.",
+    "commercialImages": "CircleStone's license grants its « Outputs » any use, commercial included (§ 2.e).",
+    "stacks": "Both stacks read the tokenizers, the VAE and the text encoder: no int8 of Qwen3-0.6B is published."
+  }
+}

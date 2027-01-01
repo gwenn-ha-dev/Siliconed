@@ -1,12 +1,11 @@
 import Foundation
 import XCTest
 import SiliCore
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **A model brought by the user, copied in whole, listed by its library, refused where it is not one.** The files are
 /// written here with names and shapes and no value: a header, then a hole of the data's length — the import reads no
-/// further than the header. What each family's DiT reads is the new engine's to say (`FamilyTraits.ditTensors`, not
-/// ported): until then no model is recognized.
+/// further than the header. What each family's DiT reads is its graph's (`FamilyTraits.ditTensors`).
 final class ModelImportTests: XCTestCase {
     private var root: URL!
 
@@ -46,15 +45,15 @@ final class ModelImportTests: XCTestCase {
         XCTAssertNil(MapWeights.checkpointPrefix(of: other, marker: marker))
     }
 
-    /// A MOSS-Image DiT saved as a whole checkpoint is read as the publisher's: its names found under the prefix, by a
-    /// key of that DiT alone.
+    /// A MOSS-Image DiT saved as a whole checkpoint is read as the publisher's: its names found under the prefix, by the
+    /// product its manifest names (`codes`).
     func testAMossDiTUnderACheckpointsPrefixIsRead() throws {
         let path = try file("moss-checkpoint.safetensors", ["final_norm_video.weight": [4], "layers.0.proj.qkv.weight": [12, 4]],
                             prefix: "model.diffusion_model.")
-        let dit = try MossDiT.file(path)
+        let dit = try Family.mossImage.ditKind.file(path)
         XCTAssertNotNil(dit.tensors["final_norm_video.weight"])
         XCTAssertEqual(dit.tensors["layers.0.proj.qkv.weight"]?.shape, [12, 4])
-        XCTAssertThrowsError(try MossDiT.file(try file("not-moss.safetensors", ["blocks.0.attn.wq.weight": [4, 4]])))
+        XCTAssertThrowsError(try Family.mossImage.ditKind.file(try file("not-moss.safetensors", ["blocks.0.attn.wq.weight": [4, 4]])))
     }
 
     /// An import replaces a file of the same name whole or not at all, and copies the file a link points to — never
@@ -77,6 +76,27 @@ final class ModelImportTests: XCTestCase {
         // A source that does not read leaves the old file as it was.
         XCTAssertThrowsError(try ModelImport.copyIn(root.appendingPathComponent("absent").path, to: target))
         XCTAssertEqual(fm.contents(atPath: target), Data("new bytes".utf8))
+    }
+
+    /// **A file locked in the Finder imports**: the copy takes its name and can be removed; the user's own stays locked. A
+    /// `.partiel` an earlier version left locked does not stop the next import.
+    func testALockedFileIsImportedAndStaysLocked() throws {
+        let fm = FileManager.default
+        let source = root.appendingPathComponent("locked.safetensors").path, target = root.appendingPathComponent("in/locked.safetensors").path
+        let partial = Downloader.partial(target)
+        try fm.createDirectory(atPath: (target as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        defer { for path in [source, target, partial] { chflags(path, 0) } }
+        for path in [source, partial] {
+            try Data("weights".utf8).write(to: URL(fileURLWithPath: path))
+            XCTAssertEqual(chflags(path, UInt32(UF_IMMUTABLE)), 0)
+        }
+        try ModelImport.copyIn(source, to: target)
+        XCTAssertEqual(fm.contents(atPath: target), Data("weights".utf8))
+        XCTAssertFalse(fm.fileExists(atPath: partial))
+        XCTAssertNoThrow(try fm.removeItem(atPath: target))
+        var info = stat()
+        XCTAssertEqual(stat(source, &info), 0)
+        XCTAssertEqual(info.st_flags & UInt32(UF_IMMUTABLE), UInt32(UF_IMMUTABLE))
     }
 
     /// **« Stop » during an import**: the copy throws `cancelled`, the library keeps the file it had under that name — never
@@ -144,6 +164,26 @@ final class ModelImportTests: XCTestCase {
         }
     }
 
+    /// A checkpoint says the text encoder and the VAE it holds beside its DiT, which no render reads; a DiT alone, under a
+    /// checkpoint's prefix or not, holds none, and no family's own names are taken for one.
+    func testACheckpointSaysWhatItHoldsBesideItsDiT() async throws {
+        for f in Family.allCases {
+            let under = ModelImport.besidePrefixes.flatMap(\.under)
+            XCTAssertEqual(ModelImport.tensors(of: f).keys.filter { k in under.contains(where: k.hasPrefix) }, [], f.rawValue)
+        }
+        let dit = ModelImport.tensors(of: .zImage)
+        let text = ["text_encoders.qwen3_4b.transformer.model.norm.weight": [4]], vae = ["vae.decoder.conv_in.weight": [4, 4]]
+        for (n, (more, held)) in [([:], []), (text, [.text]), (vae, [.vae]), (text.merging(vae) { a, _ in a }, [.text, .vae])]
+            .enumerated() as EnumeratedSequence<[([String: [Int]], [Component])]> {
+            let path = try file("whole-\(n).safetensors", dit.merging(more) { a, _ in a })
+            let recognized = try await ModelImport.recognize(path)
+            XCTAssertEqual(recognized.0, .model)
+            XCTAssertEqual(recognized.1, .zImage)
+            XCTAssertEqual(ModelImport.beside(path), held)
+        }
+        XCTAssertEqual(ModelImport.beside(try file("prefixed.safetensors", dit, prefix: "model.diffusion_model.")), [])
+    }
+
     /// A model of a family's width but deeper (Fn-Moment Anima V5: 40 blocks where Anima has 28) is its family's, and its
     /// DiT reads its file's depth; a checkpoint's other tensors (its VAE beside the DiT) are not depth.
     func testADeeperModelIsItsFamilysAtItsFilesDepth() async throws {
@@ -158,7 +198,7 @@ final class ModelImportTests: XCTestCase {
         let whole = try file("whole.safetensors", anima.merging(["vae.decoder.conv_in.weight": [4, 4]]) { a, _ in a })
         let recognized = try await ModelImport.recognize(whole)
         XCTAssertEqual(recognized.1, .anima)
-        XCTAssertEqual(AnimaEvaluation.blocks(try AnimaEvaluation.file(whole)).count, reads)
+        XCTAssertEqual(try Family.anima.ditKind.drawn(latentHeight: 64, latentWidth: 64, textRows: 512, file: Family.anima.ditKind.file(whole)).calls.count, reads)
         var deeper = anima
         for (key, shape) in anima {
             guard let b = block(key), b.n == 0 else { continue }
@@ -168,7 +208,7 @@ final class ModelImportTests: XCTestCase {
         let deep = try await ModelImport.recognize(path)
         XCTAssertEqual(deep.0, .model)
         XCTAssertEqual(deep.1, .anima)
-        XCTAssertEqual(AnimaEvaluation.blocks(try AnimaEvaluation.file(path)), (0..<(reads + 12)).map { "blocks.\($0)" })
+        XCTAssertEqual(try Family.anima.ditKind.drawn(latentHeight: 64, latentWidth: 64, textRows: 512, file: Family.anima.ditKind.file(path)).calls.count, reads + 12)
     }
 
     /// What is neither a model nor a LoRA is refused by name.
@@ -177,6 +217,25 @@ final class ModelImportTests: XCTestCase {
         await XCTAssertThrowsErrorAsync(try await ModelImport.recognize(other)) { error in
             guard case EngineError.importRefused(_, let detail) = error else { return XCTFail("\(error)") }
             XCTAssertEqual(detail, "neither a LoRA nor a model of a family this app renders")
+        }
+    }
+
+    /// A file that ends before its data is said incomplete; a `.gguf` that is none is not spoken of as a safetensors.
+    func testACutFileAndAFalseGGUFAreSaidAsWhatTheyAre() async throws {
+        let cut = try file("cut.safetensors", ["some.weight": [64, 64]])
+        let handle = try XCTUnwrap(FileHandle(forWritingAtPath: cut))
+        try handle.truncate(atOffset: try handle.seekToEnd() - 100)
+        try handle.close()
+        await XCTAssertThrowsErrorAsync(try await ModelImport.recognize(cut)) { error in
+            XCTAssertEqual(error as? EngineError, .importRefused(file: "cut.safetensors", detail: ModelImport.incomplete))
+        }
+        for (name, bytes) in [("noise.gguf", Data(repeating: 0xA7, count: 5000)), ("short.gguf", Data([1, 2]))] {
+            let path = root.appendingPathComponent(name)
+            try bytes.write(to: path)
+            await XCTAssertThrowsErrorAsync(try await ModelImport.recognize(path.path)) { error in
+                guard case EngineError.importRefused(_, let detail) = error else { return XCTFail("\(error)") }
+                XCTAssertTrue(detail.contains("GGUF") && !detail.contains("safetensors"), detail)
+            }
         }
     }
 
@@ -194,7 +253,7 @@ final class ModelImportTests: XCTestCase {
         XCTAssertEqual(try MapWeights(dit: index.path).keys.count, anima.count, "its shards make the whole DiT")
         await XCTAssertThrowsErrorAsync(try await ModelImport.recognize(index.path)) { error in
             XCTAssertEqual(error as? EngineError, .importRefused(file: "dit.safetensors.index.json",
-                                                                 detail: "an import takes one .safetensors file, not a model published in shards"))
+                                                                 detail: "an import takes one .safetensors or .gguf file, not a model published in shards"))
         }
         await XCTAssertThrowsErrorAsync(try await ModelImport.recognize(root.appendingPathComponent(shards[0]).path)) { error in
             guard case EngineError.importRefused(_, let detail) = error else { return XCTFail("\(error)") }
@@ -218,5 +277,15 @@ final class ModelImportTests: XCTestCase {
         XCTAssertThrowsError(try ModelImport.remove(ModelCard.of(.anima), in: library))
         try ModelImport.remove(card, in: library)
         XCTAssertNil(library.card("anima/my_model"))
+    }
+
+    /// A GGUF holds four axes at most: its converter folds a vision tower's kernel, two axes that follow each other in one.
+    func testAKernelFoldedIntoFourAxesIsATextEncodersAlone() {
+        let want = ["k": [1152, 3, 2, 16, 16]]
+        for have in [[3456, 2, 16, 16], [1152, 6, 16, 16]] {
+            XCTAssertEqual(ModelImport.lacking(want, folded: true) { _ in have }, [], "\(have)")
+            XCTAssertEqual(ModelImport.lacking(want) { _ in have }, ["k"], "\(have)")
+        }
+        XCTAssertEqual(ModelImport.lacking(want, folded: true) { _ in [1152, 2, 3, 256] }, ["k"])
     }
 }

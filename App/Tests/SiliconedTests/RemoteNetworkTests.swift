@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import Network
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **The remote Mac's channel, on the loopback**: the two listeners and the session as they run between
 /// two Macs, without Bonjour (the port is read from the listener) — paired, an intruder turned away, a
@@ -35,7 +35,7 @@ final class RemoteNetworkTests: XCTestCase {
     }
 
     private func host(_ version: String = "0.17 (170)") -> (RemoteHost, Events<RemoteHost.Event>) {
-        let h = RemoteHost(hello: hello("Mac mini", version: version), service: nil, loopbackOnly: true)
+        let h = RemoteHost(hello: hello("Mac mini", version: version), service: nil, loopback: LoopbackPorts.next)
         let events = Events<RemoteHost.Event>()
         h.start { events.add($0) }
         addTeardownBlock { h.stop() }
@@ -64,23 +64,39 @@ final class RemoteNetworkTests: XCTestCase {
 
     func testTwoMacsPairOverTheNetwork() throws {
         let (h, hostEvents) = host()
-        let (_, neo) = attempt(try pairingPort(h, hostEvents))
+        let (a, neo) = attempt(try pairingPort(h, hostEvents))
         let code = try XCTUnwrap(neo.next { if case .compare(let c) = $0 { c } else { nil } })
         let shown = try XCTUnwrap(hostEvents.next { if case .pairing(.compare(let n, let c)) = $0 { (n, c) } else { nil } })
         XCTAssertEqual(shown.0, "Neo")
         XCTAssertEqual(shown.1, code)
+        a.agree()
         h.acceptPairing()
         let key = try XCTUnwrap(neo.next { if case .paired(let k) = $0 { k } else { nil } })
         let filed = try XCTUnwrap(hostEvents.next { if case .pairing(.paired(let k, _, _)) = $0 { k } else { nil } })
         XCTAssertEqual(key, filed)
     }
 
+    /// **An acceptance files nothing before this side's user said the codes agree**: a false lender accepts at once. Said,
+    /// the acceptance that waited is read, and both hold one key.
+    func testAnAcceptanceWaitsForThisSidesWord() throws {
+        let (h, hostEvents) = host()
+        let (a, neo) = attempt(try pairingPort(h, hostEvents))
+        XCTAssertNotNil(neo.next { if case .compare(let c) = $0 { c } else { nil } })
+        XCTAssertNotNil(hostEvents.next { if case .pairing(.compare(_, let c)) = $0 { c } else { nil } })
+        h.acceptPairing()
+        XCTAssertNil(neo.next(0.5) { if case .paired(let k) = $0 { k } else { nil } })
+        a.agree()
+        let key = try XCTUnwrap(neo.next { if case .paired(let k) = $0 { k } else { nil } })
+        XCTAssertEqual(key, try XCTUnwrap(hostEvents.next { if case .pairing(.paired(let k, _, _)) = $0 { k } else { nil } }))
+    }
+
     /// The window lets one Mac in: the second finds it closed, and the first's pairing goes on.
     func testASecondMacDuringAPairingIsTurnedAway() throws {
         let (h, hostEvents) = host()
         let port = try pairingPort(h, hostEvents)
-        let (_, first) = attempt(port)
+        let (a, first) = attempt(port)
         XCTAssertNotNil(first.next { if case .compare(let c) = $0 { c } else { nil } })
+        a.agree()
         let (_, intruder) = attempt(port)
         XCTAssertNotNil(intruder.next { e -> Bool? in if case .ended(.unreachable) = e { true } else { nil } })
         h.acceptPairing()
@@ -186,6 +202,43 @@ final class RemoteNetworkTests: XCTestCase {
         XCTAssertNil(neo.next(1.5) { e -> Bool? in if case .connecting = e { true } else { nil } }, "a refusal is not retried")
     }
 
+    /// **What is too long for a message is never sent**: the session lives, whoever asked is answered, and what follows goes.
+    func testAMessageTooLargeIsNotSentAndTheSessionLives() throws {
+        let (h, hostEvents) = host()
+        let key = randomKey(), port = Port()
+        try lending(h, hostEvents, [key], into: port)
+        let l = RemoteLink(key: key, hello: hello("Neo")) { port.value.map { [Self.loopback($0)] } ?? [] }
+        let received = Events<SessionMessage>(), states = Events<RemoteLink.State>()
+        l.listen(messages: { received.add($0) }, blobs: { _, _ in })
+        l.connect { states.add($0) }
+        addTeardownBlock { l.disconnect() }
+        XCTAssertNotNil(states.next { if case .connected = $0 { true } else { nil } })
+        let long = String(repeating: "x", count: Frame.maximumPayload)
+        h.send(.refused(.text(long)))
+        XCTAssertEqual(received.next { $0 }, .refused(.app(.tooLarge)))
+        l.send(.render(RemoteJob(ordinal: 7, model: "z-image", modelName: "Z-Image", prompt: long, width: 512, height: 512, steps: 8,
+                                 defaultSteps: 8, loras: [], seeds: [1], solver: .euler, previews: false)))
+        XCTAssertEqual(received.next { $0 }, .answer(request: 7, .refused(.app(.tooLarge))))
+        l.send(.cancel)
+        XCTAssertNotNil(hostEvents.next { if case .message(_, .cancel) = $0 { true } else { nil } }, "the same session")
+        XCTAssertNil(states.next(0.3) { $0 })
+    }
+
+    /// **A message too large for this side is refused, not retried**: the lender would send the same at each join, and
+    /// the loop would say nothing of why.
+    func testAMessageTooLargeIsRefusedAndNotRetried() throws {
+        let (h, hostEvents) = host()
+        let key = randomKey(), port = Port()
+        try lending(h, hostEvents, [key], into: port)
+        let (l, states) = link(key, port)
+        defer { l.disconnect() }
+        XCTAssertNotNil(states.next { e -> Bool? in if case .connected = e { true } else { nil } })
+        h.send(message: Data(count: Frame.maximumPayload + 1))
+        let after = try XCTUnwrap(states.next { $0 })
+        guard case .refused(.tooLong) = after else { return XCTFail("\(after)") }
+        XCTAssertNil(states.next(1.5) { $0 })
+    }
+
     /// The server stops (its app quits) and comes back on another port: the session is found again.
     func testASessionIsFoundAgainAfterACut() throws {
         let (h, hostEvents) = host()
@@ -256,7 +309,7 @@ final class RemoteNetworkTests: XCTestCase {
         q.current = job; q.fraction = 0.5; q.stage = "denoising"; q.remaining = 41.5
         var t = Engine.Timings(); t.total = 83.1
         let messages: [SessionMessage] = [
-            .render(job), .render(edit), .quote(quote), .quoted(RemoteQuoteAnswer(quote: quote, width: 896, height: 1184, need: 3 << 30)),
+            .render(job), .render(edit), .quote(quote), .quoted(RemoteQuoteAnswer(quote: quote, width: 896, height: 1184)),
             .enlarge(7, download: true), .crop(7, Crop.Box(x: 64, y: 0, width: 768, height: 1024)), .enlargeNeedsDownload(7),
             .grid(RemoteGridRequest(spec: RemoteGridSpec(grid), job: edit)), .series(series),
             .answer(request: 3, .queued(ordinal: 12, estimate: 41.5, width: 896, height: 1184)), .answer(request: 4, .refused("No.")),
@@ -265,9 +318,9 @@ final class RemoteNetworkTests: XCTestCase {
             .entry(RemoteEntry(ordinal: 7, job: job, width: 1024, height: 1024, seed: 42, timings: t,
                                footprints: Engine.Footprints(), evaluations: 8, metadata: ["parameters": "x"], png: 9)),
             .catalog(MirrorCatalog(ready: ["z-image"], traits: ["z-image": RemoteTraits(
-                maxReferences: 0, readsImages: false, startsFromImage: true, editingSurface: 2304 * 2048,
+                readsReferences: false, readsImages: false, startsFromImage: true, editingSurface: 2304 * 2048,
                 steps: Array(1...50),
-                text: "Qwen3", encoding: nil, decoding: "Flux VAE", weights: WeightFormats())], loras: [:], loraNames: [:],
+                weights: WeightChoices())], loras: ["z-image": ["/loras/z-image/ink.safetensors"]],
                 ceiling: 10 << 30)),
         ]
         for m in messages {
@@ -340,7 +393,7 @@ final class RemoteNetworkTests: XCTestCase {
         }
         // A job and an entry from before these fields: absent, not an error.
         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(job)) as? [String: Any])
-        object["modelPrompt"] = nil; object["subjectImages"] = nil
+        object["sharedModelPrompt"] = nil; object["subjectImages"] = nil
         let old = try JSONDecoder().decode(RemoteJob.self, from: JSONSerialization.data(withJSONObject: object))
         XCTAssertNil(old.modelPrompt)
         XCTAssertNil(old.subjectImages)

@@ -1,7 +1,7 @@
 import Accelerate
 import Foundation
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **Variations** (`Variation`): strength 0 is the original noise to the bit, the mix keeps a
 /// standard normal, a pair of seeds always gives the same bits, and the PNG carries it back.
@@ -12,7 +12,7 @@ final class VariationTests: XCTestCase {
     /// Strength 0 — alone, or among others — and no variation at all: the seed's noise, to the bit,
     /// on two spaces (16 channels at 8 pixels per cell, and FLUX.2's 128 at 16).
     func testStrengthZeroIsTheOriginalNoiseToTheBit() {
-        for space in [LatentSpace.flux, .flux2] {
+        for space in [Family.zImage.traits.manifest.latentSpace, Family.mossImage.traits.manifest.latentSpace] {
             let plain = Latent.noise(space, height: 16, width: 24, seed: 42)
             XCTAssertEqual(bits(Latent.noise(space, height: 16, width: 24, seed: 42, variations: [])), bits(plain))
             XCTAssertEqual(bits(Latent.noise(space, height: 16, width: 24, seed: 42,
@@ -37,20 +37,20 @@ final class VariationTests: XCTestCase {
     /// of a chain matters.
     func testAPairOfSeedsIsDeterministic() {
         let v = [Variation(seed: 1001, strength: Variation.Amount.subtle.strength(for: .zImage))]
-        let a = Latent.noise(.flux2, height: 16, width: 16, seed: 42, variations: v)
-        let b = Latent.noise(.flux2, height: 16, width: 16, seed: 42, variations: v)
+        let a = Latent.noise(Family.mossImage.traits.manifest.latentSpace, height: 16, width: 16, seed: 42, variations: v)
+        let b = Latent.noise(Family.mossImage.traits.manifest.latentSpace, height: 16, width: 16, seed: 42, variations: v)
         XCTAssertEqual(bits(a), bits(b))
-        let c = Latent.noise(.flux2, height: 16, width: 16, seed: 42,
+        let c = Latent.noise(Family.mossImage.traits.manifest.latentSpace, height: 16, width: 16, seed: 42,
                              variations: [Variation(seed: 1002, strength: Variation.Amount.subtle.strength(for: .zImage))])
         XCTAssertNotEqual(bits(a), bits(c))
-        let chain1 = Latent.noise(.flux, height: 16, width: 16, seed: 42,
+        let chain1 = Latent.noise(Family.zImage.traits.manifest.latentSpace, height: 16, width: 16, seed: 42,
                                   variations: [Variation(seed: 1, strength: 0.3), Variation(seed: 2, strength: 0.6)])
-        let chain2 = Latent.noise(.flux, height: 16, width: 16, seed: 42,
+        let chain2 = Latent.noise(Family.zImage.traits.manifest.latentSpace, height: 16, width: 16, seed: 42,
                                   variations: [Variation(seed: 2, strength: 0.6), Variation(seed: 1, strength: 0.3)])
         XCTAssertNotEqual(bits(chain1), bits(chain2))
         // A chain is the first step's result turned again.
-        var step = Latent.noise(.flux, height: 16, width: 16, seed: 42, variations: [Variation(seed: 1, strength: 0.3)]).values
-        Variation.mix(&step, Latent.noise(.flux, height: 16, width: 16, seed: 2).values, strength: 0.6)
+        var step = Latent.noise(Family.zImage.traits.manifest.latentSpace, height: 16, width: 16, seed: 42, variations: [Variation(seed: 1, strength: 0.3)]).values
+        Variation.mix(&step, Latent.noise(Family.zImage.traits.manifest.latentSpace, height: 16, width: 16, seed: 2).values, strength: 0.6)
         XCTAssertEqual(step.map(\.bitPattern), bits(chain1))
     }
 
@@ -60,10 +60,10 @@ final class VariationTests: XCTestCase {
         let n = 1 << 18
         // Widened and summed in fp64 by vDSP: the element loops cost ~0.15 s in a debug build.
         func wide(_ x: [Float]) -> [Double] { vDSP.floatToDouble(x) }
-        let a = wide(Latent.noise(.flux, height: 128, width: 128, seed: 42).values)
+        let a = wide(Latent.noise(Family.zImage.traits.manifest.latentSpace, height: 128, width: 128, seed: 42).values)
         XCTAssertEqual(a.count, n)
         for s in [0.1, Variation.Amount.subtle.strength(for: .zImage), Variation.Amount.strong.strength(for: .zImage), 0.9] {
-            let m = wide(Latent.noise(.flux, height: 128, width: 128, seed: 42, variations: [Variation(seed: 99, strength: s)]).values)
+            let m = wide(Latent.noise(Family.zImage.traits.manifest.latentSpace, height: 128, width: 128, seed: 42, variations: [Variation(seed: 99, strength: s)]).values)
             var sum = 0.0, squares = 0.0, cross = 0.0
             vDSP_sveD(m, 1, &sum, vDSP_Length(n))
             vDSP_svesqD(m, 1, &squares, vDSP_Length(n))
@@ -103,15 +103,12 @@ final class VariationTests: XCTestCase {
         XCTAssertNotEqual(a, b)
     }
 
-    /// Each family's two amounts: subtle below strong, and a strength read back from a PNG named again
-    /// whatever the family (Qwen's subtle is its own).
-    func testTheAmountsArePerFamilyAndNamedBack() {
+    /// Each family's two amounts: subtle below strong.
+    func testTheAmountsArePerFamily() {
         for f in Family.allCases {
             XCTAssertLessThan(Variation.Amount.subtle.strength(for: f), Variation.Amount.strong.strength(for: f))
-            for a in Variation.Amount.allCases { XCTAssertEqual(Variation.Amount.named(a.strength(for: f)), a) }
         }
         XCTAssertEqual(Variation.Amount.subtle.strength(for: .krea2), 0.05)
-        XCTAssertNil(Variation.Amount.named(0.3))
     }
 }
 

@@ -9,19 +9,19 @@ import Testing
 /// the CPU in f64. Each bar was written before it ran: the f16 path's rounding, ~1e-3 relative, nothing that would
 /// hide a wrong layout or a wrong axis (those give errors of order 1).
 extension Runs {
-    /// **The Compact's product on either unit's codes**: the file's codes `[out, in]` read by the `codes` recipe by pieces
+    /// **The product on int8 codes, on either unit's layout**: the file's codes `[out, in]` read by the `codes` recipe by pieces
     /// of k (k = 8192: two pieces of 4096), the GPU's int8 × int8 on them (`w8a8`), the ANE's q64 on their copy `[1, in,
     /// out]` (`Weights.transposedPieces`), both called on the GPU. The bars, written before the run: each within 2e-3 of
     /// the CPU's — the exact int8 product by rows for the first, x's own product by the codes (W8A16) for the second;
     /// a wrong piece, layout or scale gives errors of order 1.
     @Test(.enabled(if: metalEnabled))
-    func theCompactsProductIsTheCPUsOnEitherUnitsCodes() async throws {
+    func theProductOnCodesIsTheCPUsOnEitherUnitsCodes() async throws {
         let bench = try await Bench()
         let (rows, k, n) = (64, 8192, 192)
         var rng = Seeded(state: 3)
         let codes = (0..<n * k).map { _ in Int8(Int(rng.next() * 255) - 127) }
         let scales = rng.uniform(n, 0.001...0.01)
-        let file = try SafeTensors(try weightsFile("compact.safetensors", [
+        let file = try SafeTensors(try weightsFile("codes.safetensors", [
             ("w.weight", "I8", [n, k], codes.withUnsafeBytes { Array($0) }),
             ("w.weight_scale", "F32", [n, 1], scales.withUnsafeBytes { Array($0) }),
         ]))
@@ -40,7 +40,7 @@ extension Runs {
         var constants = Aicode.ScalingConstants()
         m.outputs = [("y8", m.body.w8a8(m.argument("x"), codes: m.argument("w"), scale: m.argument("w_scale"), constants: &constants)),
                      ("y16", m.body.q64(m.argument("x"), codes: m.argument("c"), scale: m.argument("w_scale"), constants: &constants))]
-        let f = try await Functions.load(try Functions.asset(m, "run-compact-\(rows)x\(k)x\(n)"))
+        let f = try await Functions.load(try Functions.asset(m, "run-codes-\(rows)x\(k)x\(n)"))
         try await Run.call(f, bench.stream, inputs: ["x": View(buffer: arena.buffer(x), type: .float16, shape: [1, rows, k]),
                                                      "w": View(buffer: arena.buffer(w["w"]!.offset), type: .int8, shape: [count, n, piece]),
                                                      "c": View(buffer: arena.buffer(copy), type: .int8, shape: [1, k, n]),
@@ -52,7 +52,7 @@ extension Runs {
         let exact = int8Product(xs, rows: rows, k: k, n: n, scales: s16) { o, i in codes[o * k + i] }
         let own = product(xs, rows: rows, k: k, n: n) { i, o in Double(codes[o * k + i]) * s16[o] }
         let (e8, e16) = (relative(arena.halves(y8, rows * n), exact), relative(arena.halves(y16, rows * n), own))
-        print(String(format: "compact %d × %d → %d: int8 × int8 by pieces %.2e, q64 on the copy %.2e", rows, k, n, e8, e16))
+        print(String(format: "codes %d × %d → %d: int8 × int8 by pieces %.2e, q64 on the copy %.2e", rows, k, n, e8, e16))
         #expect(e8 < 2e-3, "W8A8 relative error \(e8)")
         #expect(e16 < 2e-3, "W8A16 relative error \(e16)")
     }
@@ -180,7 +180,7 @@ extension Runs {
     /// **This process's specializations erased by their folder** (`Functions.eraseSpecializations(of:)`), nothing loaded:
     /// a function loaded and let go leaves its entry under the process's folder (`Functions.specializations`); erased,
     /// the folder is gone, and the same asset loads again, specialized anew, and computes. Not `AIModelCache.deleteAll`:
-    /// on 20/11 it emptied every process's folder of the user's cache, other apps' included.
+    /// it emptied every process's folder of the user's cache, other apps' included.
     @Test(.enabled(if: metalEnabled))
     func theProcesssSpecializationsAreErasedByTheirFolder() async throws {
         let bench = try await Bench()
@@ -245,7 +245,7 @@ extension Runs {
     /// **A GPU function prepared is called by its preparation** (`Functions.specialize`, `firstCall`): Metal compiles
     /// its pipelines at its very first call. A function of bytes never seen (a constant drawn now), prepared under a B
     /// that holds its call, then loaded from Core AI's cache: its first call within 5 × its second (1.8 × measured on
-    /// 04/12/2026 for a function another process called, 25 × for one never called); prepared under a B of 0, its call
+    /// for a function another process called, 25 × for one never called); prepared under a B of 0, its call
     /// not made, its first call past 5 × its second — the bar separates the two cases.
     @Test(.enabled(if: metalEnabled))
     func aPreparedFunctionsFirstCallIsMade() async throws {

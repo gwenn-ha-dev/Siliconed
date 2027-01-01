@@ -22,8 +22,8 @@ package enum Runner {
     /// **One render of the series, as `add` reads it**: the series' flags, then the passthrough's, then a lone `--` and the
     /// prompt, the size and the seed — a prompt given to `--prompt` may begin with `--` (`--ar 16:9 a cat`), and before the
     /// `--` `add` would take it for a flag and refuse it.
-    package static func addLine(prompt: String, size: String, seed: Int, model: String, extra: [String], out: String) -> [String] {
-        ["add", "--wait", "--out", out, "--model", model] + extra + ["--", prompt, size, String(seed)]
+    package static func addLine(prompt: String, size: String, seed: Int, model: String, references: [String] = [], extra: [String], out: String) -> [String] {
+        ["add", "--wait", "--out", out, "--model", model] + references.flatMap { ["--ref", $0] } + extra + ["--", prompt, size, String(seed)]
     }
 
     package static func run(_ o: MeasureOptions, send: Send, log: (String) -> Void,
@@ -55,7 +55,7 @@ package enum Runner {
         guard entry["ready"] as? Bool == true else {
             throw Failure(code: "model", message: "\(model) is not installed (silicontrol install \(model))")
         }
-        let variant = entry["variant"] as? String ?? "-"
+        let stack = entry["stack"] as? String ?? "-"
         let host = Probes.Host.read()
         let bundle = Probes.bundle(of: pid)
         let formatter = DateFormatter()
@@ -63,7 +63,7 @@ package enum Runner {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         let context = Context(date: formatter.string(from: Date()), tag: o.tag, app: bundle?.version ?? "?",
                               chip: host.chip, memoryGiB: host.memoryGiB, macOS: host.macOS)
-        log("measure: \(model) (\(variant)) \(o.size), seed \(o.seed), \(o.renders) renders + load + 2 witnesses, "
+        log("measure: \(model) (\(stack)) \(o.size), seed \(o.seed), \(o.renders) renders + load + 2 witnesses, "
             + "app \(context.app), \(host.chip) \(host.memoryGiB) GiB, \(Probes.powerSource()), "
             + "Neural Engine \(TSV.switchText(first.neuralEngine)), B \(gib(first.budget)) GiB")
         if Probes.powerSource() == "battery" { log("measure: on the battery — plug the adapter in for a time comparable to ours") }
@@ -71,7 +71,7 @@ package enum Runner {
         append(TSV.header.joined(separator: "\t"))
         let outDirectory: URL
         if let out = o.out { outDirectory = URL(fileURLWithPath: out, isDirectory: true) }
-        else { outDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("siliconed-measure-\(getpid())", isDirectory: true) }
+        else { outDirectory = Scratch.folder.appendingPathComponent("measure", isDirectory: true) }
         try? FileManager.default.createDirectory(at: outDirectory, withIntermediateDirectories: true)
         defer { if o.out == nil { try? FileManager.default.removeItem(at: outDirectory) } }
 
@@ -96,15 +96,16 @@ package enum Runner {
             let before = Probes.usageWithChildren(of: pid)
             let sampler = Probes.PeakSampler(pid: pid)
             let swap0 = Probes.swapouts()
-            var imageAt: Double?, engine: Double?, steps: Int?, path: String?
+            var imageAt: Double?, engine: Double?, steps: Int?, path: String?, waited = false
             let t0 = now()
-            let (last, _) = send(Self.addLine(prompt: prompt, size: o.size, seed: seed, model: model, extra: o.extra,
+            let (last, _) = send(Self.addLine(prompt: prompt, size: o.size, seed: seed, model: model, references: o.references, extra: o.extra,
                                               out: outDirectory.path)) { line in
                 if line["type"] as? String == "image", imageAt == nil {
                     imageAt = now()
                     engine = (line["seconds"] as? NSNumber)?.doubleValue
                     steps = (line["steps"] as? NSNumber)?.intValue
                     path = line["path"] as? String
+                    waited = line["waited_for_machine"] as? Bool == true
                 }
             }
             let (peak, disk) = sampler.stop()
@@ -113,11 +114,15 @@ package enum Runner {
                 throw Failure(code: last?["error"] as? String ?? "render",
                               message: last?["message"] as? String ?? "the render did not end")
             }
+            // The app's queue waits for another program's render: that wait is not this render's time.
+            guard !waited else {
+                throw Failure(code: "render_already_running", message: "another program rendered on this Mac during the series: its times mean nothing")
+            }
             guard let path, let md5 = Probes.pixelDigest(png: URL(fileURLWithPath: path)) else {
                 throw Failure(code: "write", message: "no PNG to read the pixels from (\(path ?? "no path"))")
             }
             if o.out == nil { try? FileManager.default.removeItem(atPath: path) }
-            let row = Row(n: n, role: role, model: model, variant: variant, size: o.size, steps: steps, seed: seed,
+            let row = Row(n: n, role: role, model: model, stack: stack, size: o.size, steps: steps, seed: seed,
                           prompt: prompt, wallSeconds: imageAt - t0,
                           engineSeconds: engine, startFootprint: before?.footprint ?? 0, peakSampled: peak,
                           swapouts: swaps, diskRead: disk, md5: md5, neuralEngine: state.neuralEngine, budget: state.budget)
@@ -136,7 +141,7 @@ package enum Runner {
         let s = Summary(rows, power: powers, gpuAlone: gpuAlone)
         func f(_ x: Double?, _ digits: Int = 1) -> String { x.map { String(format: "%.\(digits)f", $0) } ?? "-" }
         log("")
-        log("summary  \(model) (\(variant)) \(o.size)  \(s.renders) renders   Neural Engine \(TSV.switchText(s.neuralEngine))   B \(gib(s.budget)) GiB")
+        log("summary  \(model) (\(stack)) \(o.size)  \(s.renders) renders   Neural Engine \(TSV.switchText(s.neuralEngine))   B \(gib(s.budget)) GiB")
         log("  median \(f(s.median)) s   fastest \(f(s.fastest)) s   slowest \(f(s.slowest)) s   (the load render: \(f(s.load)) s)")
         log("  witness \(f(s.witnessHead)) s -> \(f(s.witnessTail)) s   drift \(s.drift.map { String(format: "%+.1f %%", $0 * 100) } ?? "-")")
         log(String(format: "  peak %.2f GiB   swapouts %d   disk read %.1f GB   pixels %@", Double(s.peak) / 1_073_741_824, s.swapouts,

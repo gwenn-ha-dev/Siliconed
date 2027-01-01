@@ -2,6 +2,105 @@ English · [Français](RELEASE-NOTES.fr.md)
 
 # Siliconed — release notes
 
+## 0.40 · Dossen
+
+The columns are gone. The window is now your image, edge to edge, with one line laid over its foot saying how it was made. Five more models, files taken in whatever format they come in, a second way to enlarge, longer videos and, if you ask for it, an assistant.
+
+Rhossili had its turn. Dossen is a beach at Santec, in Brittany, where the sand runs out far when the sea is low.
+
+### Coming from 0.35
+
+- **Your library is read as it is.** Two files of 0.35 are no longer read, and are offered for removal: MiniMax H3's old DiT, and MOSS-Image's DMD LoRA. That LoRA is an ordinary one now, which the app downloads again (1.2 GB) if you want your 8 steps back.
+- **MOSS-Image takes 50 steps** until you add that LoRA: about ten times longer (207 s against 22 s, in bf16 on the M5 Pro).
+- **A LoRA an earlier version took may be refused**, when it cannot be applied whole: the Models window lists it, with the reason.
+- The first render of each model compiles and measures again.
+- **Still on 0.30?** On some Macs it quits at launch once a newer version is out: download this one and put it in its place.
+
+### The image in the middle
+
+- **One line asks for a render.** The prompt, **+** for images, then the settings as words (model, LoRAs, steps, size, seed), what the render will cost, how many images, and **Generate**. A click on a word opens that setting alone; **All Settings…** (⌥⌘R) lays them all out in a panel you can put beside the image or on another screen.
+- **The line holds the recipe of what you are looking at.** Open an image and its prompt, model, settings and seed are there. Change anything and it is a new image: the line says so, and ⌘Z or **Back to Its Recipe** gives it up.
+- **The gallery, as in Photos.** Zoom out of the image and the whole session is there, oldest first, the renders waiting included. A **star** (the **.** key) keeps images aside: show them alone, and clearing the gallery spares them. Two to four images compare, with what changed from one to the other written under them. ([#24](https://github.com/gwenn-ha-dev/Siliconed/issues/24), thanks to caleb-reyes-op)
+- **Presets.** The line as it is set, under a name: model, files, LoRAs, steps, guidance, solver, size, never the prompt, the seed or an image. Export one as a file, drop it back.
+- **Bracketing goes further.** Beside seeds, prompt words, LoRAs and the starting image, the yellow ± now varies the guidance and the DiT file, so the same image can come out in int8 and in bf16, side by side.
+- **Information** (⌘I) lays over the image what it cost: a row per stage with its time, its memory, its file, and whether the GPU, the Neural Engine or both computed it.
+
+### Five new models
+
+- **Ideogram 4.6**, for lettering, posters and layouts, from a plain prompt or a JSON caption that places each element; 12 steps. Its publisher hands the image model only to an account that accepted its license: you download that one file yourself and import it, the app fetches the rest. Ideogram Non-Commercial license (commercial use under $1M annual revenue). ([#26](https://github.com/gwenn-ha-dev/Siliconed/issues/26), thanks to switchpants)
+- **FLUX.2 klein 4B and 9B**, 4 steps. The 4B is Apache 2.0; the 9B is under the FLUX Non-Commercial license.
+- **MOSS-Image Base** and **Kromoss** (lodestones' fine-tune of it), both Apache 2.0, 50 steps with guidance.
+- Ideogram 4.6 and FLUX.2 klein render from text or from a starting image; their editing is not offered yet.
+
+### Not only turbo
+
+- **MOSS-Image renders as its publisher does**: 50 steps at a guidance of 3, two evaluations a step. As a bonus, 8 steps under lodestones' DMD LoRA, which the app now offers to download in one click. MiniMax H3 does the same with its publisher's 49 steps, or 4 under a turbo LoRA.
+- **Guidance** is in the line for the models that guide (the MOSS-Image models and Kromoss), from 1 to 10. There is no negative prompt box.
+- **A distilled LoRA brings its steps** when its file name states them, with its strength and, on a model that guides, a guidance of 1. Steps and solvers (Euler a, DPM++ 2M, UniPC, on the models that take them) are no longer Beta options.
+
+### Your files, component by component
+
+- **A text encoder, a DiT and a VAE are three files, each in its own format**, read from its header and never from its name. Pick them one by one and any mix renders. Our two stacks, `float` and `int8`, are the ones we check against the reference; your mixes are yours to judge.
+- **More formats read**: GGUF (q5 and above computed in bf16; mostly q4 and below requantized to int8 as it is read, and the menu says so), NVFP4, ComfyUI's int4 and grouped 3 to 6 bits, DiTs that keep q, k and v apart. Text encoders and VAEs import too, not only DiTs and LoRAs; an encoder published without its vision part borrows that of the one installed.
+- **fp8 is computed in int8.** A DiT or a text encoder in fp8 at one scale a matrix is quantized to int8 as it is read, in memory, the file unchanged, as NVFP4 is; beside layers in floats it unfolds to bf16. A VAE in fp8 is still computed in bf16.
+- **Fine-tunes** import for Ideogram 4.6, FLUX.2 klein and MiniMax H3 as well.
+
+### Enlarge, redrawn
+
+- **Enlarge › Detailed ×1, ×2, ×4** with Kandinsky ImageSR 2.0 (MIT), a model of its own, installed from the Models window. It redraws the detail tile by tile, with a **Creativity** from 0 to 8, waits in the queue and stops like a render. It takes your own photos too. Apple's Fast ×4 stays. A 1024 × 1024 image ×4 takes about 1 min 12 on an M5 Pro.
+
+### MiniMax H3 and H3-Image
+
+- **Videos of 5, 10 or 14 seconds**, with their sound. Export one in HEVC, H.264 or ProRes whatever it was rendered in, and its sound alone as a WAV or an M4A. The player no longer covers the picture: a click plays or pauses.
+- **The publisher's own DiT** replaces the 8-step distillation of 0.34: 49 steps by default, which is long, or 4 with the turbo LoRA the app offers. That is a new file to download (21 GB); the old one is offered for removal.
+- **No more three-image limit.** An edit, with MiniMax-H3-Image as with Qwen-Image-2.1, takes as many images as its text encoder reads; past that it is refused before it is queued, with its figures. ([#29](https://github.com/gwenn-ha-dev/Siliconed/issues/29), thanks to phrozen)
+- **A short instruction** given to H3-Image is now written out by the writer, with the pictures in view.
+- Both licenses still exclude territories: they are granted outside the European Union, the United Kingdom, the Republic of Korea and the United States. Read them before installing.
+- Neither is in beta anymore.
+
+### The writer, and an assistant if you want one
+
+- **Rewrite** sits beside the prompt, its text appearing as it is written, and it now sees the line's starting image. About 24 tokens a second on an M5 Pro, once it has read the request.
+- **The assistant**, in beta and off until you turn it on in Settings (it needs the writer): ⌘K, say what you want in your own words. It picks the model, LoRAs and size among what is installed, writes the prompt and sets the line. It works from the image on the screen (“the same at night”), acts on images (crop, enlarge, star, save, undo) and chains several steps after you press Return; for the rest, it says where to do it. Its instructions are yours to rewrite, up to making it a plain conversation. It runs on your Mac, like the rest.
+- **Settings › Writer** shows what the writer and the assistant are told, to change or restore.
+
+### silicontrol
+
+- `ask`, `line`, `preset`, `star`, `information` and `compare` are new, and so are `lora note` (what a LoRA does, told to the assistant), `gesture` (clicks and keys, for scripts that try the window), `ceilings` (the least each operation of the last render can take on this Mac) and `witness` (whether the Mac has slowed since); `add` takes `--guidance` and `--seconds`. `set` now sets the whole line (model, steps, size, seed, LoRAs, each component's file), and `enlarge --detailed` redraws from a terminal. `silicontrol help all` lists every command.
+
+### Under the hood
+
+- **A model is now data**: a manifest and its publisher's pipeline traced to a graph, from which the engine draws every computation. The hand-written code of each model is gone.
+- **The VAE in 16 bits** is computed in bf16 or in f16, whichever this Mac does faster.
+- **Times** on the Mac mini M5 Pro, 1024², 8 steps, the model loaded, 0.35 → 0.40: in bf16, Z-Image 22.8 → 22.0 s, Anima 7.9 → 7.4, Krea 2 46.5 → 42.6, MOSS-Image under its 8-step LoRA 23.4 → 21.6, Qwen-Image-2.1 29.3 → 29.0; in int8, 16.9 → 15.7 s, 7.4 → 7.1, 26.5 → 26.4, 19.4 → 15.5, 19.4 → 17.9. The 16 GB M1 Pro and the newcomers: [Numbers](ENGINE.md#numbers).
+- **The Machine window** reads at a glance: one color per role, three figures at the top. Increase Contrast is honored throughout.
+
+### Render on another Mac
+
+- **What the window does here, it does there**: Rewrite and Describe by that Mac's writer, your presets, rendering next or right now, changing a render that waits, Enlarge › Detailed, installing the writer and the enlarger. Two things stay out: the assistant (and `silicontrol ask`), and what that Mac alone does with its own disk (opening, moving or showing its library, freeing the files it no longer reads, erasing what Core AI compiled). Your renders never jump ahead of another Mac's.
+- **`silicontrol` follows**: `install`, `import`, `uninstall`, `trace`, `ceilings` and `witness` act on the Mac you follow. A removal still waits for a click there.
+- Both Macs on 0.40.
+
+### Removed
+
+- **The rack, its cables, the history column, the Prompt Lab and the Chain inspector.** The line, the gallery and Information take their place; `silicontrol rack` goes with them, and ⌥⌘R now opens All Settings.
+- **The Neural Engine and Glass switches.** The engine alone decides what the Neural Engine takes (`silicontrol set neural-engine off` still forbids it, for a diagnosis, until the app quits).
+- **The Write Out Short Prompts switch**: short prompts are still written out; turning it off is now `silicontrol set short-prompts off`.
+- **Standard and Compact** as names, and as whole versions: files now, `float` and `int8`. In your scripts, `--standard`, `--compact` and `--variant` become `--float`, `--int8` and `--stack`, `variant` becomes `stack` in `silicontrol`'s answers, and `set glass` is gone.
+- The `siliconed` command of a source build: `silicheck` for the checks, `silicontrol measure` for times.
+
+### Fixed
+
+- **A long text with no space** no longer freezes the window.
+- **A broken computation is reported**, not saved as an image: a text encoding or a decoder that comes out non-finite fails the render.
+- **A compiled function Core AI refuses to load** is erased and compiled again, and the render starts over, once.
+- **A render waits** for another program's render instead of failing.
+- **Imports** read each file whole or refuse it, two files of the same name are both kept, and a Finder-locked file imports.
+- **Your files are safer**: moving the library removes only what was copied, and uninstalling a model whose folder is a link never deletes what is behind it.
+- **Between two Macs**, restarting the lending Mac no longer loses the images your window holds.
+- **Undoing a removal** puts each image back in its place, even when a render finished meanwhile.
+- A busy download server (429) is asked again after the delay it gives; an image dragged to the Finder counts as saved.
+
 ## 0.35.1 · Rhossili
 
 Two fixes.

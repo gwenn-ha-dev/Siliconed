@@ -8,7 +8,7 @@ import Testing
 /// once.
 extension Runs {
     /// One call put on the stream, then four waits for it at once, 20 000 times: Core AI's stream alone, its waits on
-    /// the cooperative pool, died at `ComputeStream.swift:421` within 10 000 in 4 runs of 4 (25/11 on the M1 Pro, 7 s
+    /// the cooperative pool, died at `ComputeStream.swift:421` within 10 000 in 4 runs of 4 (on the M1 Pro, 7 s
     /// for 20 000); through `SerialStream`, every wait returns.
     @Test(.enabled(if: metalEnabled))
     func aStreamsWaitsSideBySide() async throws {

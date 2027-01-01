@@ -1,7 +1,7 @@
 import Foundation
 import SiliCore
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **The render every family runs** (`RenderLoop`), on the CPU alone: a family's part whose text, DiT and decoder are
 /// fakes — the DiT's derivative zero, or NaN for the evaluations a test says, the decoder's picture zero or NaN. What is
@@ -17,7 +17,7 @@ final class RenderLoopTests: XCTestCase {
         var nonFinite: Set<Int> = []
         /// The evaluation whose call raises the cancellation.
         var cancelAt: Int?
-        /// The decoder's pictures NaN.
+        /// The decoder's pictures lost.
         var decodesNaN = false
         var cancellation: Cancellation?
         var evaluations = 0
@@ -31,11 +31,20 @@ final class RenderLoopTests: XCTestCase {
         /// How long the decoder takes to open.
         var decoderPause = 0.0
         var decoded = 0
+        /// The decoder hands a movie with each picture; those not let go yet, and the most there were.
+        var decodesMovies = false
+        var alive = 0, mostAlive = 0
         var tokenized = 0
         /// The DiT's judgment refuses (`admitDenoiser`); what the text encoded, and what the DiT opened was judged.
         var refusesDiT = false
         var encoded = 0
         var opened: [Int] = []
+        /// The latent's streams where not the one by default; the derivative of each, the latents and each stream's σ the
+        /// DiT was given, an evaluation each.
+        var streams: [LatentStream]?
+        var derivatives: [Float] = []
+        var latents: [[Float]] = []
+        var sigmas: [[Float]] = []
         /// The shapes each preparation was asked at, the part's then the decoder's.
         var prepared: [String] = []
     }
@@ -45,9 +54,10 @@ final class RenderLoopTests: XCTestCase {
     fileprivate static let pause = 0.02
 
     override func setUp() { Self.script = Script() }
+    override func tearDown() { RenderLoop.keeping = nil }
 
     private func model() throws -> Model {
-        Model(card: .zImage, chain: try Chain(text: LoopText(), denoising: LoopDenoising(), decoding: LoopDecoding()))
+        Model(card: .of(.zImage), chain: try Chain(text: LoopText(), denoising: LoopDenoising(), decoding: LoopDecoding()))
     }
 
     private func run(seeds: [UInt64]) async throws -> (renders: [Engine.Render], events: [Engine.Event]) {
@@ -58,9 +68,9 @@ final class RenderLoopTests: XCTestCase {
         let model = try model(), request = Request("a prompt", width: 64, height: 64, steps: 2)
         let admitted = try cells.map { try Admission.judge(request.rendering($0), chain: model.chain) }
         var events: [Engine.Event] = []
-        let renders = try await RenderLoop.run(LoopParts.self, request, admitted, cells: cells, model: model,
-                                         cancellation: Self.script.cancellation) { events.append($0) }
-        return (renders, events)
+        try await RenderLoop.run(LoopParts.self, request, admitted, cells: cells, model: model,
+                                 cancellation: Self.script.cancellation) { events.append($0) }
+        return (events.compactMap { if case .image(_, let render) = $0 { render } else { nil } }, events)
     }
 
     /// Two evaluations an image: the second image's DiT gives NaN, the first's and the third's zero.
@@ -92,6 +102,16 @@ final class RenderLoopTests: XCTestCase {
         XCTAssertEqual(Self.script.told, [6, 5, 4, 3, 2, 1])
     }
 
+    /// **Two streams under two schedulers** (a video and its sound): one evaluation a step for both, each at the σ of its own
+    /// schedule, each stepped by it over its own values.
+    func testEachStreamWalksItsOwnSchedule() async throws {
+        Self.script.streams = [LatentStream("", count: 3, schedule: [1, 0.5, 0]), LatentStream("sound", count: 2, schedule: [1, 0.25, 0])]
+        Self.script.derivatives = [1, -2]
+        _ = try await run(seeds: [1])
+        XCTAssertEqual(Self.script.sigmas, [[1, 1], [0.5, 0.25]])
+        XCTAssertEqual(Self.script.latents, [[0, 0, 0, 0, 0], [-0.5, -0.5, -0.5, 1.5, 1.5]])
+    }
+
     /// **A train of cells**: one DiT, one decoder, each image walked by its own cell's solver and handed over with it, in
     /// the cells' order — a seed repeated under another solver is another image.
     func testATrainWalksEachCellsSolver() async throws {
@@ -107,17 +127,25 @@ final class RenderLoopTests: XCTestCase {
     }
 
     /// **A cell the render would refuse never enters the queue**: a train is one call, refused whole on any of its cells,
-    /// so the door judges each cell's strength as the render does — a series whose strengths reach 0 is refused at once.
+    /// so the door judges each cell's strength and the job's guidance as the render does — a series whose strengths reach 0
+    /// is refused at once.
     func testTheDoorRefusesASeriesWithARefusedCell() throws {
-        let model = Model(card: .mossImage, chain: try Chain(
-            text: MossImageTextModule(map: "", tokenizer: ""), denoising: MossImageDenoisingModule(map: "", turbo: ""),
-            decoding: Flux2DecodingModule(path: ""), encoding: Flux2EncodingModule(path: "")))
+        let manifest = Family.mossImage.traits.manifest
+        let model = Model(card: .of(.mossImage), chain: try Chain(
+            text: Family.mossImage.drawnText, denoising: Family.mossImage.drawnDenoiser,
+            decoding: GraphDecodingModule(manifest, path: ""), encoding: GraphEncodingModule(manifest, path: "")))
         let outline = RequestOutline("p", width: 512, height: 512, start: .init(width: 512, height: 512))
         let strengths = [0.8, 0.4].map { Request.Cell(seed: 1, strength: $0) }
-        XCTAssertNoThrow(try Admission.cells(strengths, of: outline, steps: 8, model: model))
+        XCTAssertNoThrow(try Admission.cells(strengths, of: outline, steps: 8, guidance: nil, model: model))
         XCTAssertThrowsError(try Admission.cells(strengths + [Request.Cell(seed: 1, strength: 0)], of: outline, steps: 8,
-                                                 model: model)) {
+                                                 guidance: nil, model: model)) {
             XCTAssertEqual($0 as? EngineError, .strengthOutOfRange(strength: 0))
+        }
+        // The job's guidance, judged as the render judges it: any scale of the rack on a model that guides, no infinite one.
+        XCTAssertNoThrow(try Admission.cells(strengths, of: outline, steps: 8, guidance: 1, model: model))
+        XCTAssertNoThrow(try Admission.cells(strengths, of: outline, steps: 8, guidance: 7.5, model: model))
+        XCTAssertThrowsError(try Admission.cells(strengths, of: outline, steps: 8, guidance: .infinity, model: model)) {
+            XCTAssertEqual($0 as? EngineError, .guidanceUnsupported(guidance: .infinity, model: "moss-image"))
         }
     }
 
@@ -179,7 +207,7 @@ final class RenderLoopTests: XCTestCase {
         Self.script.cancellation = cancellation
         Self.script.openingPause = 60
         let start = Date()
-        Task { try await Task.sleep(for: .seconds(0.3)); cancellation.cancel() }
+        _ = Task { try await Task.sleep(for: .seconds(0.3)); cancellation.cancel() }
         await XCTAssertThrowsErrorAsync(try await run(seeds: [1])) { XCTAssertEqual($0 as? EngineError, .cancelled) }
         XCTAssertLessThan(Date().timeIntervalSince(start), 10, "the opening's minute not waited for")
         XCTAssertEqual(Self.script.opened, [])
@@ -217,6 +245,97 @@ final class RenderLoopTests: XCTestCase {
         }) { XCTAssertEqual($0 as? EngineError, .nonFiniteImage(stage: .decoding)) }
         XCTAssertEqual(unusable.map(\.0), [0, 1])
         XCTAssertEqual(unusable.map(\.1), [.decoding, .decoding])
+    }
+
+    /// **What a decoder computed is judged before it is clamped** (`GraphVAEDecoder.finish`), a picture's or a frame's, in
+    /// every pipeline's step: an infinity clamped passed for a white, a NaN brought to 8 bits stopped the worker.
+    func testAPlaneThatIsNotFiniteIsRefusedBeforeItIsClamped() throws {
+        let latents = try Family.allCases.map { ($0, try XCTUnwrap($0.drawnPipeline.latent)) }
+        XCTAssertGreaterThan(Set(latents.map { $0.1.picture?.rawValue ?? "none" }).count, 2)
+        for (family, latent) in latents {
+            for value in [Float.nan, .infinity, -.infinity] {
+                for truncated in [true, false] {
+                    var plane = [Float](repeating: 0.25, count: 12)
+                    plane[7] = value
+                    XCTAssertThrowsError(try GraphVAEDecoder.finish(&plane, latent, truncated: truncated), "\(family), \(value)") { XCTAssertTrue($0 is FiniteImage.Lost) }
+                }
+            }
+            var plane = [Float](repeating: 0.25, count: 12)
+            XCTAssertNoThrow(try GraphVAEDecoder.finish(&plane, latent, truncated: true))
+        }
+    }
+
+    /// **A batch holds one image at a time**: each is let go once its event is handled, before the next is decoded.
+    func testABatchHoldsOneImageAtATime() async throws {
+        Self.script.decodesMovies = true
+        let cells = (1...4).map { Request.Cell(seed: $0) }
+        let model = try model(), request = Request("a prompt", width: 64, height: 64, steps: 2)
+        let admitted = try cells.map { try Admission.judge(request.rendering($0), chain: model.chain) }
+        var images = 0
+        try await RenderLoop.run(LoopParts.self, request, admitted, cells: cells, model: model, cancellation: nil) {
+            if case .image(_, let render) = $0 { images += render.movie == nil ? 0 : 1 }
+        }
+        XCTAssertEqual(images, 4)
+        XCTAssertEqual(Self.script.mostAlive, 1)
+        XCTAssertEqual(Self.script.alive, 0)
+    }
+
+    /// **Latents that cannot be kept** (a full disk, a folder gone) cost the net they are, not the render.
+    func testARenderOutlivesItsKeptLatents() async throws {
+        RenderLoop.keeping = FileManager.default.temporaryDirectory.appendingPathComponent("no-folder-\(UUID().uuidString)/1.latents")
+        let (renders, _) = try await run(seeds: [1, 2])
+        XCTAssertEqual(renders.map(\.seed), [1, 2])
+    }
+
+    /// **A render taken again at its decoding writes nothing** (`Engine.written`): the prompt its latents are of is the one
+    /// the first pass wrote, or the one typed where it wrote none; the writer is not asked, no stage announced.
+    func testAResumedRenderDoesNotWriteAgain() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).latents")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try KeptLatents(tokens: 3, images: [KeptLatents.Image(index: 0, latent: [0.25], timings: Engine.Timings(), elapsed: 60)]).write(to: url)
+        RenderLoop.keeping = url
+        let family = try XCTUnwrap(Family.allCases.first { $0.traits.shortPrompt != nil })
+        let model = Model(card: .of(family), library: Library(root: FileManager.default.temporaryDirectory), chain: try model().chain)
+        var request = Request("a cat", width: 64, height: 64), said = 0
+        request.rewrite = "Write it out."
+        let typed = try await Engine().written(request, model: model, cancellation: nil) { _ in said += 1 }
+        XCTAssertEqual(typed.0, request)
+        XCTAssertNil(typed.typed)
+        request.written = "a cat asleep on a windowsill, the evening sun behind it"
+        let written = try await Engine().written(request, model: model, cancellation: nil) { _ in said += 1 }
+        XCTAssertEqual(written.0.prompt, request.written)
+        XCTAssertEqual(written.typed, "a cat")
+        XCTAssertEqual(said, 0)
+    }
+
+    /// **A seed's noise drawn with its conditions is taken once, by that seed's draw**: a variation's seed gets none of it.
+    func testTheNoiseDrawnWithTheConditionsIsTakenOnce() {
+        let handed = HandedNoise()
+        XCTAssertNil(handed.take(1))
+        handed.give([0.5, -1], seed: 1)
+        XCTAssertNil(handed.take(2))
+        XCTAssertEqual(handed.take(1), [0.5, -1])
+        XCTAssertNil(handed.take(1))
+    }
+
+    /// **A text that is not finite fails before the DiT and is not kept** (`RenderCache.conditioning`): the next render of
+    /// the prompt encodes it again, and keeps what is finite.
+    func testAConditioningThatIsNotFiniteIsNotKept() async throws {
+        let model = Model(card: .of(.zImage), library: Library(root: FileManager.default.temporaryDirectory), chain: try model().chain)
+        let stage = "a test's encoder \(UUID().uuidString)"
+        var encoded = 0
+        func conditioning(_ value: Float) async throws -> (values: FloatTensor, cached: Bool) {
+            try await RenderCache.conditioning(RenderCache.Key(stage), of: model) { encoded += 1; return FloatTensor([1, 2], floats: [0.5, value]) }
+        }
+        for value in [Float.nan, .infinity] {
+            await XCTAssertThrowsErrorAsync(try await conditioning(value)) { XCTAssertEqual($0 as? EngineError, .nonFiniteImage(stage: .text)) }
+        }
+        let first = try await conditioning(1), again = try await conditioning(2)
+        XCTAssertEqual(first.values.floats, [0.5, 1])
+        XCTAssertFalse(first.cached)
+        XCTAssertEqual(again.values.floats, [0.5, 1])
+        XCTAssertTrue(again.cached)
+        XCTAssertEqual(encoded, 3)
     }
 
     /// **A DiT refused under B is refused before the text computes** (`RenderParts.admitDenoiser`): after the tokens, which
@@ -282,15 +401,14 @@ private struct LoopText: TextModule {
 private struct LoopDenoising: DenoisingModule {
     var model: String { "loop" }
     var entry: TextFormat { TextFormat("loop") }
-    var space: LatentSpace { .flux }
+    var space: LatentSpace { Family.zImage.traits.manifest.latentSpace }
     var defaultSteps: Int { 2 }
-    func sigmas(steps: Int) -> [Float] { [1, 0.5, 0] }
-    func plan(height: Int, width: Int, steps: Int, start: Int) -> DenoisingPlan { DenoisingPlan(startStep: 0, startSigma: 1, evaluations: 2) }
+    var pipeline: PublishedPipeline { .fixed([1, 0.5, 0]) }
     var solvers: [Solver] { Solver.allCases }
 }
 
 private struct LoopDecoding: DecodingModule {
-    var space: LatentSpace { .flux }
+    var space: LatentSpace { Family.zImage.traits.manifest.latentSpace }
 }
 
 private struct LoopParts: RenderParts {
@@ -321,12 +439,27 @@ private struct LoopParts: RenderParts {
         return LoopDiT()
     }
     func give(_ dit: any RenderDenoiser) async throws {}
+    func streams(_ space: LatentSpace, height: Int, width: Int, schedule: [Float]) -> [LatentStream] {
+        RenderLoopTests.script.streams ?? [LatentStream("", count: space.channels * height * width, schedule: schedule)]
+    }
+    func noise(_ space: LatentSpace, height: Int, width: Int, seed: UInt64) -> [Float] {
+        if let streams = RenderLoopTests.script.streams { return [Float](repeating: 0, count: streams.reduce(0) { $0 + $1.count }) }
+        return Latent.noise(space, height: height, width: width, seed: seed).values
+    }
     func prepare(height: Int, width: Int) throws -> [Preparation] {
         XCTAssertEqual(RenderLoopTests.script.tokenized, 1, "prepared after its tokens")
         RenderLoopTests.script.prepared.append("part \(height)×\(width)")
         return [.specialization(Functions.Specialization(URL(fileURLWithPath: "/part"), unit: .gpu, budget: 0))]
     }
-    var decoderPath: String { "" }
+    /// What the decoder's judgment gives: the pixels it will give.
+    func admitDecoder(height: Int, width: Int, budget: Int) throws -> Int {
+        let factor = Family.zImage.traits.manifest.latentSpace.factor
+        return 3 * factor * height * factor * width
+    }
+    func prepareDecoder(height: Int, width: Int, budget: Int) throws -> [Preparation] {
+        RenderLoopTests.script.prepared.append("decoder \(height)×\(width)")
+        return [.specialization(Functions.Specialization(URL(fileURLWithPath: "/decoder"), unit: .gpu, budget: 0))]
+    }
 }
 
 /// What the fake DiT's judgment throws in place of the engine's `OverBudget`.
@@ -335,33 +468,35 @@ private struct DiTRefused: Error {}
 private final class LoopDiT: RenderDenoiser {
     func expect(evaluations: Int) { RenderLoopTests.script.told.append(evaluations) }
     func close() async {}
-    func derivative(_ latent: [Float], sigma: Float, solver: Solver, first: Bool) async throws -> [Float] {
+    func derivative(_ latent: [Float], streams: [LatentStream], step: Int, solver: Solver, first: Bool) async throws -> [Float] {
         let n = RenderLoopTests.script.evaluations
         RenderLoopTests.script.evaluations += 1
         if RenderLoopTests.script.cancelAt == n { RenderLoopTests.script.cancellation?.cancel() }
+        if !RenderLoopTests.script.derivatives.isEmpty {
+            RenderLoopTests.script.latents.append(latent)
+            RenderLoopTests.script.sigmas.append(streams.map { $0.schedule[step] })
+            return zip(streams, RenderLoopTests.script.derivatives).flatMap { [Float](repeating: $1, count: $0.count) }
+        }
         return [Float](repeating: RenderLoopTests.script.nonFinite.contains(n) ? .nan : 0, count: latent.count)
     }
 }
 
-private struct LoopDecoder: LatentDecoder {
+private struct LoopDecoder: RenderDecoder {
     let pixels: Int
     static func open(_ admitted: Int) async throws -> LoopDecoder {
         try await Task.sleep(for: .seconds(RenderLoopTests.script.decoderPause))
         RenderLoopTests.script.decoderOpened += 1
         return LoopDecoder(pixels: admitted)
     }
-    /// What it judged: the pixels it will give.
-    static func admit(path: String, latentHeight: Int, latentWidth: Int, budget: Int) throws -> Int {
-        let factor = LatentSpace.flux.factor
-        return 3 * factor * latentHeight * factor * latentWidth
-    }
-    static func prepare(path: String, latentHeight: Int, latentWidth: Int, budget: Int) throws -> [Preparation] {
-        RenderLoopTests.script.prepared.append("decoder \(latentHeight)×\(latentWidth)")
-        return [.specialization(Functions.Specialization(URL(fileURLWithPath: "/decoder"), unit: .gpu, budget: 0))]
-    }
-    func pixels(_ latent: [Float]) async throws -> [Float] {
+    func decoded(_ latent: [Float], cancellation: Cancellation?) async throws -> Decoded {
         RenderLoopTests.script.decoded += 1
-        return [Float](repeating: RenderLoopTests.script.decodesNaN ? .nan : 0, count: pixels)
+        if RenderLoopTests.script.decodesNaN { throw FiniteImage.Lost() }
+        guard RenderLoopTests.script.decodesMovies else { return Decoded(pixels: [Float](repeating: 0, count: pixels)) }
+        RenderLoopTests.script.alive += 1
+        RenderLoopTests.script.mostAlive = max(RenderLoopTests.script.mostAlive, RenderLoopTests.script.alive)
+        let bytes = UnsafeMutableRawPointer.allocate(byteCount: 1 << 16, alignment: 16)
+        let data = Data(bytesNoCopy: bytes, count: 1 << 16, deallocator: .custom { p, _ in p.deallocate(); RenderLoopTests.script.alive -= 1 })
+        return Decoded(pixels: [Float](repeating: 0, count: pixels), movie: Movie.File(data: data, frames: 1, framesPerSecond: 1, format: .hevc, sound: nil))
     }
 }
 

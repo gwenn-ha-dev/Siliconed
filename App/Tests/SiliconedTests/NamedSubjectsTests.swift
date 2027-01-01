@@ -1,5 +1,5 @@
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **Named subjects** (`NamedSubjects`): `@alice` in a prompt → the model's prompt and its references.
 /// Pure: the subjects live in the app's memory, nothing on disk.
@@ -61,16 +61,16 @@ final class NamedSubjectsTests: XCTestCase {
 
     func testAPromptWithoutMentionIsUnchanged() throws {
         for p in ["woman posing in a library", "", "me@home", "  spaces  "] {
-            let r = try N.rewrite(p, subjects: library, capacity: 3)
+            let r = try N.rewrite(p, subjects: library, reads: true)
             XCTAssertEqual(r.prompt, p)
             XCTAssertEqual(r.placed, [])
         }
         // Even for a model that reads no image.
-        XCTAssertEqual(try N.rewrite("woman posing in a library", subjects: [], capacity: 0).prompt, "woman posing in a library")
+        XCTAssertEqual(try N.rewrite("woman posing in a library", subjects: [], reads: false).prompt, "woman posing in a library")
     }
 
     func testTheNameNeverReachesTheModelAndTheLegendNumbersByFirstAppearance() throws {
-        let r = try N.rewrite("@alice in @red-coat on @the-beach", subjects: library, capacity: 3)
+        let r = try N.rewrite("@alice in @red-coat on @the-beach", subjects: library, reads: true)
         XCTAssertEqual(r.placed.map(\.number), [1, 2, 3])
         XCTAssertEqual(r.placed.map(\.subject.name), ["alice", "red-coat", "the-beach"])
         XCTAssertEqual(r.cited.map(\.name), ["alice", "red-coat", "the-beach"])
@@ -89,15 +89,15 @@ final class NamedSubjectsTests: XCTestCase {
     /// The user's own case: an article before a mention is not doubled.
     func testAnArticleTheUserWroteIsNotDoubled() throws {
         let lib = [subject("alice", .person), subject("chambre", .place)]
-        let r = try N.rewrite("redraw @alice in the @chambre, she is alone", subjects: lib, capacity: 3)
+        let r = try N.rewrite("redraw @alice in the @chambre, she is alone", subjects: lib, reads: true)
         let (i1, i2) = (N.Phrasing.reference(1), N.Phrasing.reference(2))
         XCTAssertTrue(r.prompt.hasPrefix("redraw the person in \(i1) in the place in \(i2), she is alone\n\n"), r.prompt)
-        XCTAssertTrue(try N.rewrite("a photo of a @lamp", subjects: library, capacity: 3).prompt
+        XCTAssertTrue(try N.rewrite("a photo of a @lamp", subjects: library, reads: true).prompt
             .hasPrefix("a photo of a object in \(i1)"))
     }
 
     func testASubjectCitedTwiceIsPlacedOnce() throws {
-        let r = try N.rewrite("@lamp on a desk, light from @LAMP", subjects: library, capacity: 3)
+        let r = try N.rewrite("@lamp on a desk, light from @LAMP", subjects: library, reads: true)
         XCTAssertEqual(r.placed.count, 1)
         let i1 = N.Phrasing.reference(1)
         XCTAssertTrue(r.prompt.hasPrefix("the object in \(i1) on a desk, light from the object in \(i1)\n\n"), r.prompt)
@@ -106,16 +106,16 @@ final class NamedSubjectsTests: XCTestCase {
     func testAccentsCaseAndAddressesInARewrite() throws {
         let lib = [subject("Élodie", .person), subject("café-noir", .place)]
         // Any case, precomposed or not: the mention is found; an address is not a mention.
-        let r = try N.rewrite("@élodie at @CAFÉ-NOIR, mail elodie@cafe.fr", subjects: lib, capacity: 3)
+        let r = try N.rewrite("@élodie at @CAFÉ-NOIR, mail elodie@cafe.fr", subjects: lib, reads: true)
         XCTAssertEqual(r.placed.map(\.subject.name), ["Élodie", "café-noir"])
         let (i1, i2) = (N.Phrasing.reference(1), N.Phrasing.reference(2))
         XCTAssertTrue(r.prompt.hasPrefix("the person in \(i1) at the place in \(i2), mail elodie@cafe.fr\n\n"), r.prompt)
         let decomposed = "@E\u{301}lodie"
-        XCTAssertEqual(try N.rewrite(decomposed, subjects: lib, capacity: 3).placed.map(\.subject.name), ["Élodie"])
+        XCTAssertEqual(try N.rewrite(decomposed, subjects: lib, reads: true).placed.map(\.subject.name), ["Élodie"])
     }
 
     func testTwoPicturesOfOneSubjectTakeTwoPlaces() throws {
-        let r = try N.rewrite("@Bob with @lamp", subjects: library, capacity: 3)
+        let r = try N.rewrite("@Bob with @lamp", subjects: library, reads: true)
         XCTAssertEqual(r.placed.map(\.number), [1, 2, 3])
         XCTAssertEqual(r.placed.map(\.picture.file), ["1.jpg", "2.jpg", "1.jpg"])
         let both = N.Phrasing.references([1, 2])
@@ -124,27 +124,25 @@ final class NamedSubjectsTests: XCTestCase {
     }
 
     func testAnEditsImagesComeFirst() throws {
-        let r = try N.rewrite("put @alice in image 1", subjects: library, capacity: 3, first: 2)
+        let r = try N.rewrite("put @alice in image 1", subjects: library, reads: true, first: 2)
         XCTAssertEqual(r.placed.map(\.number), [2])
         XCTAssertTrue(r.prompt.hasPrefix("put the person in \(N.Phrasing.reference(2)) in image 1"), r.prompt)
-        XCTAssertThrowsError(try N.rewrite("@alice @lamp", subjects: library, capacity: 3, first: 3)) {
-            XCTAssertEqual($0 as? N.Failure, .tooManyImages(count: 4, max: 3))
-        }
+        // No count: two images of an edit and three of subjects are placed after them.
+        XCTAssertEqual(try N.rewrite("@alice @Bob", subjects: library, reads: true, first: 3).placed.map(\.number), [3, 4, 5])
     }
 
     func testTheRefusals() {
-        func refusal(_ p: String, capacity: Int = 3) -> N.Failure? {
-            do { _ = try N.rewrite(p, subjects: library, capacity: capacity); return nil } catch { return error }
+        func refusal(_ p: String, reads: Bool = true) -> N.Failure? {
+            do { _ = try N.rewrite(p, subjects: library, reads: reads); return nil } catch { return error }
         }
         XCTAssertEqual(refusal("@alice and @carol"), .unknownSubject(name: "carol"))
-        // Three subjects, four pictures; the cap is ours even when the model reads four.
-        XCTAssertEqual(refusal("@Bob @alice @lamp", capacity: 4), .tooManyImages(count: 4, max: 3))
-        XCTAssertEqual(refusal("@alice @lamp", capacity: 1), .tooManyImages(count: 2, max: 1))
-        XCTAssertEqual(refusal("@alice", capacity: 0), .modelReadsNoImages)
+        // Three subjects, four pictures: no count refuses them.
+        XCTAssertNil(refusal("@Bob @alice @lamp"))
+        XCTAssertEqual(refusal("@alice", reads: false), .modelReadsNoImages)
         // An unknown name is said before the model's limits: it is the user's typo to fix first.
-        XCTAssertEqual(refusal("@nobody", capacity: 0), .unknownSubject(name: "nobody"))
+        XCTAssertEqual(refusal("@nobody", reads: false), .unknownSubject(name: "nobody"))
         let bare = N.Subject(name: "ghost", kind: .object, pictures: [])
-        XCTAssertThrowsError(try N.rewrite("@ghost", subjects: [bare], capacity: 3)) {
+        XCTAssertThrowsError(try N.rewrite("@ghost", subjects: [bare], reads: true)) {
             XCTAssertEqual($0 as? N.Failure, .noPicture(name: "ghost"))
         }
     }
@@ -157,9 +155,9 @@ final class NamedSubjectsTests: XCTestCase {
             let t = N.Phrasing.retention(kind, from: i1)
             XCTAssertTrue(t.contains(i1) && t.hasSuffix("."), t)
         }
-        XCTAssertTrue(try N.rewrite("in the manner of @ink", subjects: library, capacity: 3).prompt
+        XCTAssertTrue(try N.rewrite("in the manner of @ink", subjects: library, reads: true).prompt
             .hasPrefix("in the manner of the style of \(i1)\n\n"))
-        XCTAssertTrue(try N.rewrite("in the style of @ink", subjects: library, capacity: 3).prompt
+        XCTAssertTrue(try N.rewrite("in the style of @ink", subjects: library, reads: true).prompt
             .hasPrefix("in the style of \(i1)\n\n"))
     }
 
@@ -174,8 +172,8 @@ final class NamedSubjectsTests: XCTestCase {
         XCTAssertEqual(N.metadata(engine, typed: "@alice in a library", modelPrompt: nil), engine)
         let m = N.metadata(engine, typed: "@alice in a library", modelPrompt: engine["prompt"])
         XCTAssertEqual(m["prompt"], "@alice in a library")
-        XCTAssertEqual(m[N.modelPromptKey], engine["prompt"])
-        XCTAssertEqual(Set(m.keys), Set(engine.keys).union([N.modelPromptKey]))
+        XCTAssertEqual(m[Engine.Render.modelPromptKey], engine["prompt"])
+        XCTAssertEqual(Set(m.keys), Set(engine.keys).union([Engine.Render.modelPromptKey]))
         let recipe = try XCTUnwrap(Engine.Render.Recipe(metadata: m))
         XCTAssertEqual(recipe.prompt, "@alice in a library")
         XCTAssertEqual(recipe.unreadable, [])
@@ -183,7 +181,7 @@ final class NamedSubjectsTests: XCTestCase {
         let image = ImageRGB(pixels: [Float](repeating: 0, count: 3 * 2 * 2), height: 2, width: 2)
         let png = try image.png(metadata: m)
         XCTAssertEqual(PNG.text(png)["prompt"], "@alice in a library")
-        XCTAssertEqual(PNG.text(png)[N.modelPromptKey], engine["prompt"])
+        XCTAssertEqual(PNG.text(png)[Engine.Render.modelPromptKey], engine["prompt"])
     }
 
     // ── frames ──

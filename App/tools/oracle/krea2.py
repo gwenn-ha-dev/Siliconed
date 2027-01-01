@@ -1,35 +1,39 @@
 #!/usr/bin/env python3
-"""Krea 2 Turbo's goldens: what `siliconed check krea2 <stage>` judges the engine against.
+"""Krea 2 Turbo's goldens: what `silicheck krea2 <stage>` judges the engine against.
 
     krea2.py text [--long]                     template, tokenizer, Qwen3-VL; the 12 taps    -> goldens-krea2-text[-long]
     krea2.py dit --size 1024 [832x1216]      one DiT evaluation at the first sigma         -> goldens-krea2-dit-<size>
     krea2.py bf16 --size 1024 [832x1216]     the same evaluation in bfloat16               -> witness-bf16-krea2-dit-<size>
-    krea2.py dit|bf16|witness|witness-step --size 512 --variant compact   the same, for the Compact's published DiT
+    krea2.py dit|bf16|witness|witness-step --size 512 --stack int8   the same, for the int8 stack's published DiT
                                                (Comfy-Org int8 convrot)                      -> goldens-krea2-dit-compact-<size>
-    krea2.py w8a8 --size 512 --variant compact   `bf16 --variant compact` with ComfyUI's default int8 products in the
+    krea2.py w8a8 --size 512 --stack int8   `bf16 --stack int8` with ComfyUI's default int8 products in the
                                                int8 layers (the W8A8 bar)    -> witness-w8a8-krea2-dit-compact-<size>
     krea2.py trajectory --size 512 [1024]      the 8-step Euler loop                         -> goldens-krea2-trajectory-<size>
     krea2.py trajectory --size 512 --permute 0 N [N...] [--permute-kind group|full]   the free 8-step loop under each
                                                drawn summation order (0: the identity, same calls) -> draw-krea2-<size>-trajectory-perm<kind>N
     krea2.py text-bf16                         the text in bfloat16, the same prompt         -> witness-bf16-krea2-text
+    krea2.py text --stack int8                 the text on the int8 stack's published encoder (Comfy-Org int8 convrot),
+                                               dequantized, in float32               -> goldens-krea2-text-compact
+    krea2.py text-w8a8 --stack int8            the same in bfloat16, every int8 layer by ComfyUI's default int8 product
+                                               (the int8 stack's bar)                -> witness-w8a8-krea2-text-compact
     krea2.py trajectory-bf16 --size 512        each step's velocity in bfloat16              -> witness-bf16-krea2-trajectory-<size>
     krea2.py render-bf16 --size 1024           the whole render in bfloat16, the pipeline's own call -> witness-bf16-krea2-render-<size>
     krea2.py vae --size 1024 [832x1216]      the decoder on the final latent               -> goldens-krea2-vae-<size>
     krea2.py witness --size 512                time, img_in, blocks 0-1 in float64           -> witness-krea2-f64-<size>
     krea2.py witness-step --size 512 --step 1  a WHOLE evaluation in float64, at step i      -> witness-krea2-f64-<size>-step<i>
     krea2.py draw --size 512 --step 1 --jitter N   another fp32 draw of step i               -> draw-krea2-<size>-step<i>-jitterN
-                                               (--variant compact: step 0 only              -> draw-krea2-compact-<size>-step0-jitterN)
+                                               (--stack int8: step 0 only                   -> draw-krea2-compact-<size>-step0-jitterN)
     krea2.py draw --size 512 --step 0 --permute N [N...] [--permute-kind group|full]   fp32 draws whose summation
                                                order is drawn (the residual stream permuted) -> draw-krea2-<size>-step<i>-perm<kind>N
     krea2.py vae-witness --size 512            the decoder in float64                        -> witness-krea2-vae-f64-<size>
     krea2.py vae-bf16 --size 512               the decoder in bfloat16, as the pipeline runs it -> witness-bf16-krea2-vae-<size>
-    krea2.py img2img --size 512 [--variant compact]   img2img at strength 0.6: the picture encoded, the start, the
-                                               truncated loop (steps 3-7)                    -> goldens-krea2-img2img[-<variant>]-<size>
+    krea2.py img2img --size 512 [--stack int8]   img2img at strength 0.6: the picture encoded, the start, the
+                                               truncated loop (steps 3-7)                    -> goldens-krea2-img2img[-compact]-<size>
     krea2.py img2img-bf16 --size 512        that picture encoded in bfloat16                  -> witness-bf16-krea2-img2img-<size>
-    krea2.py img2img-witness --size 512 --step 3 4 5 6 7 [--variant compact]   an img2img step in float64
-                                               -> witness-krea2-f64-img2img[-<variant>]-<size>-step<i>
-    krea2.py img2img-draw --size 512 --step 3 --permute N [N...] [--variant compact]   the same step's summation
-                                               orders drawn, like draw --permute -> draw-krea2-img2img[-<variant>]-<size>-step<i>-permgroupN
+    krea2.py img2img-witness --size 512 --step 3 4 5 6 7 [--stack int8]   an img2img step in float64
+                                               -> witness-krea2-f64-img2img[-compact]-<size>-step<i>
+    krea2.py img2img-draw --size 512 --step 3 --permute N [N...] [--stack int8]   the same step's summation
+                                               orders drawn, like draw --permute -> draw-krea2-img2img[-compact]-<size>-step<i>-permgroupN
     krea2.py all [--size 1024 832x1216] [--draws N]   all of the above (see below), dependencies in order
 
 Goldens go in `<goldens>/krea2/`; `--goldens DIR`, else `SILICONED_GOLDENS`, else `./goldens`. Each stage
@@ -40,10 +44,10 @@ fp32) just before its forward pass and dropped just after. Expect minutes per ev
 
 `bf16` is the bar of a half-precision path (the ANE's fp16 products): the `dit` evaluation with the
 reference in bfloat16, on the `dit` golden's inputs. It is not part of `all` (costly, and only that path reads it).
-`w8a8` is the bar of the Compact's DiT (`check krea2 dit --variant compact`): the same bf16
+`w8a8` is the bar of the int8 stack's DiT (`check krea2 dit --stack int8`): the same bf16
 evaluation with every int8 layer computed as ComfyUI does by default (`quantized.Int8Products`); not part of `all` either.
 
-`all` writes what `siliconed check krea2` reads at the sizes asked (default 512): the text, the DiT
+`all` writes what `silicheck krea2` reads at the sizes asked (default 512): the text, the DiT
 evaluation and its head witness, the trajectory and the float64 witness of every one of its eight steps
 (`--witness-steps` restricts them), the decoder and its witness. About 25 minutes at 512 on an M1 Pro. The
 draws are read only when a verdict fails at the witness, and cost a minute each (eight steps times
@@ -95,15 +99,15 @@ OUT: Path
 _SNAP: Path | None = None
 
 
-VARIANT: str | None = None      # --variant: the Compact's published DiT, for the stages that take it
+STACK: str | None = None        # --stack: the int8 stack's published DiT, for the stages that take it
 
 
 def dit_checkpoint():
-    """The DiT's weights: the Standard's shards, or the variant's published file dequantized (`quantized.py`)."""
-    return quantized.Variant("krea2", VARIANT) if VARIANT else Checkpoint(snap() / "transformer", DIT_INDEX)
+    """The DiT's weights: the float stack's shards, or the stack's published file dequantized (`quantized.py`)."""
+    return quantized.Int8File("krea2", STACK) if STACK else Checkpoint(snap() / "transformer", DIT_INDEX)
 
 
-CONFIG_ONLY = False     # --variant: the weights come from the variant's file, the repository gives configurations
+CONFIG_ONLY = False     # --stack: the weights come from the stack's file, the repository gives configurations
 
 
 def snap() -> Path:
@@ -111,7 +115,7 @@ def snap() -> Path:
     if _SNAP is None:
         if CONFIG_ONLY:
             _SNAP = common.snapshot(REPOSITORY, ["tokenizer", "scheduler"],
-                                    files=["model_index.json", "transformer/config.json"])
+                                    files=["model_index.json", "transformer/config.json", "text_encoder/config.json"])
         else:
             _SNAP = common.snapshot(REPOSITORY, ["text_encoder", "tokenizer", "transformer", "scheduler", "vae"],
                                     files=["model_index.json"])
@@ -130,10 +134,11 @@ def read(stem: str, producer: str) -> dict:
 
 # ------------------------------------------------------------------ the text encoder
 
-def load_text_encoder(dtype: torch.dtype = torch.float32):
+def load_text_encoder(dtype: torch.dtype = torch.float32, checkpoint=None):
     """`Qwen3VLModel` on `meta`, the embedding table and the norm resident, the layers streamed. The vision
     part stays on `meta`: a prompt alone never enters it (and if it were called, the computation would raise
-    instead of returning a wrong number)."""
+    instead of returning a wrong number). `checkpoint`: the float stack's by default; the int8 stack's published file
+    (`quantized.Int8File`, dequantized in float32 and rounded once to `dtype`)."""
     from transformers import AutoConfig, Qwen3VLModel
     from transformers.models.qwen3_vl.modeling_qwen3_vl import Qwen3VLTextRotaryEmbedding
     config = AutoConfig.from_pretrained(snap() / "text_encoder")
@@ -141,7 +146,7 @@ def load_text_encoder(dtype: torch.dtype = torch.float32):
         model = Qwen3VLModel(config)
     model.eval()
     lm = model.language_model
-    checkpoint = Checkpoint(snap() / "text_encoder", "model.safetensors")
+    checkpoint = checkpoint or Checkpoint(snap() / "text_encoder", "model.safetensors")
     module_keys, published = set(model.state_dict()), set(checkpoint.keys)
     if published != module_keys:
         missing, extra = sorted(module_keys - published), sorted(published - module_keys)
@@ -173,9 +178,10 @@ def make_pipeline(**modules):
     return pipe
 
 
-def stage_text(prompt: str = PROMPT, length: int = MAX_SEQUENCE_LENGTH, stem: str = "goldens-krea2-text"):
-    """`--long`: `common.LONG_PROMPT`, the pipeline's `max_sequence_length` raised to keep all of it."""
-    encoder = load_text_encoder()
+def stage_text(prompt: str = PROMPT, length: int = MAX_SEQUENCE_LENGTH, stem: str = "goldens-krea2-text", published=None):
+    """`--long`: `common.LONG_PROMPT`, the pipeline's `max_sequence_length` raised to keep all of it. `published`: the
+    int8 stack's published encoder, dequantized."""
+    encoder = load_text_encoder(checkpoint=published)
     layers = encoder.language_model.layers
     inputs_of = {}
 
@@ -224,21 +230,21 @@ def stage_text(prompt: str = PROMPT, length: int = MAX_SEQUENCE_LENGTH, stem: st
     assert real < ids.shape[0], f"{real} tokens: the prompt was cut at {length}"
     write(stem, payload, {
         "prompt": prompt, "max_sequence_length": length, "prefix_tokens": prefix_idx, "real_tokens": real, "valid_after_prefix": int(valid.numel()),
-        "select_layers": list(select)})
+        "select_layers": list(select), **({"weights": published.describe()} if published else {})})
 
 
 # ------------------------------------------------------------------ the DiT
 
-def load_transformer(dtype: torch.dtype = torch.float32, variant: str | None = None, streamed: bool = True):
-    """The DiT, its blocks streamed. With a `variant`, from the Compact's published file,
-    as `quantized.Variant` reads it (the two tensors Krea hid in its checkpoint left out).
+def load_transformer(dtype: torch.dtype = torch.float32, stack: str | None = None, streamed: bool = True):
+    """The DiT, its blocks streamed. With a `stack`, from the int8 stack's published file,
+    as `quantized.Int8File` reads it (the two tensors Krea hid in its checkpoint left out).
     `streamed=False`: the blocks stay on `meta`, for a caller that loads them itself (`model.published`)."""
     from diffusers import Krea2Transformer2DModel
     config = Krea2Transformer2DModel.load_config(snap() / "transformer")
     with torch.device("meta"):
         model = Krea2Transformer2DModel.from_config(config)
     model.eval()
-    checkpoint = quantized.Variant("krea2", variant) if variant else Checkpoint(snap() / "transformer", DIT_INDEX)
+    checkpoint = quantized.Int8File("krea2", stack) if stack else Checkpoint(snap() / "transformer", DIT_INDEX)
     model.published = checkpoint
     module_keys = set(model.state_dict())
     if set(checkpoint.keys) != module_keys:
@@ -323,33 +329,33 @@ def stage_dit(size: str):
     write(f"goldens-krea2-dit-{name}", payload, {"sigma": float(scheduler.sigmas[0])})
 
 
-def stage_dit_variant(size: str, variant: str):
-    """`dit` on the Compact's published weights, from the Standard's golden inputs (same latent,
-    same text, same timestep): writes `goldens-krea2-dit-<variant>-<size>`."""
+def stage_dit_int8(size: str, stack: str):
+    """`dit` on the int8 stack's published weights, from the float stack's golden inputs (same latent,
+    same text, same timestep): writes `goldens-krea2-dit-compact-<size>`."""
     height, width, name = common.parse_size(size)
-    standard = read(f"goldens-krea2-dit-{name}", f"krea2.py dit --size {name}")
+    float_golden = read(f"goldens-krea2-dit-{name}", f"krea2.py dit --size {name}")
     embeds, mask = text_inputs()
-    model = load_transformer(variant=variant)
+    model = load_transformer(stack=stack)
     pipe = make_pipeline(transformer=model)
-    packed = pipe._pack_latents(standard["latent_in"][None], 1, 16, height // 8, width // 8)
+    packed = pipe._pack_latents(float_golden["latent_in"][None], 1, 16, height // 8, width // 8)
     positions = pipe.prepare_position_ids(embeds.shape[1], height // 16, width // 16, torch.device("cpu"))
     taps = probe_dit(model, mask)
-    out = model(hidden_states=packed, encoder_hidden_states=embeds, timestep=standard["timestep"],
+    out = model(hidden_states=packed, encoder_hidden_states=embeds, timestep=float_golden["timestep"],
                 position_ids=positions, encoder_attention_mask=mask, return_dict=False)[0]
-    payload = {"latent_in": standard["latent_in"], "timestep": standard["timestep"],
+    payload = {"latent_in": float_golden["latent_in"], "timestep": float_golden["timestep"],
                "model_out": unpack(pipe, out, height, width), "model_out_packed": out[0], **taps}
-    write(quantized.stem(f"goldens-krea2-dit-{name}", variant), payload,
+    write(quantized.stem(f"goldens-krea2-dit-{name}", stack), payload,
           {"inputs": f"goldens-krea2-dit-{name}", "weights": model.published.describe()})
 
 
-def stage_bf16(size: str, variant: str | None = None):
+def stage_bf16(size: str, stack: str | None = None):
     """`dit` with diffusers in bfloat16, as `from_pretrained(torch_dtype=torch.bfloat16)` runs it: weights,
     latent, text and timestep in bf16. The inputs are the dit golden's own, so only the arithmetic differs;
     the boundaries are widened to float32 (exact) under the golden's keys, minus its inputs."""
     height, width, name = common.parse_size(size)
     golden = read(f"goldens-krea2-dit-{name}", f"krea2.py dit --size {name}")
     embeds, mask = text_inputs()
-    model = load_transformer(torch.bfloat16, variant)
+    model = load_transformer(torch.bfloat16, stack)
     pipe = make_pipeline(transformer=model)
     positions = pipe.prepare_position_ids(embeds.shape[1], height // 16, width // 16, torch.device("cpu"))
     packed = pipe._pack_latents(golden["latent_in"][None], 1, 16, height // 8, width // 8)
@@ -360,25 +366,25 @@ def stage_bf16(size: str, variant: str | None = None):
                 return_dict=False)[0].float()
     payload = {"model_out": unpack(pipe, out, height, width), "model_out_packed": out[0],
                **{k: v.float() for k, v in taps.items()}}
-    write(quantized.stem(f"witness-bf16-krea2-dit-{name}", variant), payload,
+    write(quantized.stem(f"witness-bf16-krea2-dit-{name}", stack), payload,
           {"dtype": "bfloat16", "inputs": f"goldens-krea2-dit-{name}",
-           **({"weights": model.published.describe()} if variant else {})})
+           **({"weights": model.published.describe()} if stack else {})})
 
 
-def stage_w8a8(size: str, variant: str):
-    """`bf16 --variant compact` with every linear the Compact publishes in int8 convrot computed by comfy_kitchen's own
+def stage_w8a8(size: str, stack: str):
+    """`bf16 --stack int8` with every linear the int8 stack publishes in int8 convrot computed by comfy_kitchen's own
     `int8_linear` on the published integers (`quantized.Int8Products`, the recipe cited there): the bar of the
-    Compact's DiT. ComfyUI's Krea 2 (comfy/ldm/krea2/model.py at the frozen commit of `quantized.COMFY`) calls its
+    int8 stack's DiT. ComfyUI's Krea 2 (comfy/ldm/krea2/model.py at the frozen commit of `quantized.COMFY`) calls its
     linears plainly: the attention's `wq`, `wk`, `wv` and `gate` one `Linear` each on the same x (the same integers four
     times), `wo(out * sigmoid(gate))`, the MLP `down(silu(gate(x)) * up(x))`, no input activation or residual folded into a
-    product. Inputs: the Standard's dit golden, as `bf16` reads them. Writes `witness-w8a8-krea2-dit-compact-<size>`, the
+    product. Inputs: the float stack's dit golden, as `bf16` reads them. Writes `witness-w8a8-krea2-dit-compact-<size>`, the
     bf16 bar's keys."""
-    if variant != "compact":
-        raise SystemExit("w8a8: the Compact only (--variant compact): its int8 convrot is what ComfyUI computes in W8A8")
+    if stack != "int8":
+        raise SystemExit("w8a8: the int8 stack only (--stack int8): its convrot is what ComfyUI computes in W8A8")
     height, width, name = common.parse_size(size)
     golden = read(f"goldens-krea2-dit-{name}", f"krea2.py dit --size {name}")
     embeds, mask = text_inputs()
-    model = load_transformer(torch.bfloat16, variant)
+    model = load_transformer(torch.bfloat16, stack)
     products = quantized.Int8Products(model, model.published)
     pipe = make_pipeline(transformer=model)
     positions = pipe.prepare_position_ids(embeds.shape[1], height // 16, width // 16, torch.device("cpu"))
@@ -391,7 +397,7 @@ def stage_w8a8(size: str, variant: str):
     assert products.calls == len(products.layers), (products.calls, len(products.layers))
     payload = {"model_out": unpack(pipe, out, height, width), "model_out_packed": out[0],
                **{k: v.float() for k, v in taps.items()}}
-    write(quantized.stem(f"witness-w8a8-krea2-dit-{name}", variant), payload,
+    write(quantized.stem(f"witness-w8a8-krea2-dit-{name}", stack), payload,
           {"dtype": "bfloat16", "inputs": f"goldens-krea2-dit-{name}", "int8": products.describe(),
            "weights": model.published.describe()})
 
@@ -418,12 +424,15 @@ def stage_trajectory(size: str):
     write(f"goldens-krea2-trajectory-{name}", payload)
 
 
-def stage_text_bf16():
+def stage_text_bf16(published=None):
     """**`text` in bfloat16**, the encoder as `from_pretrained(torch_dtype=torch.bfloat16)` loads it, through the pipeline's own
-    `get_text_hidden_states` on the same prompt: the bar of `siliconed check krea2 text`. Writes `witness-bf16-krea2-text`,
-    the golden's float keys widened to float32 (exact)."""
-    golden = read("goldens-krea2-text", "krea2.py text")
-    encoder = load_text_encoder(torch.bfloat16)
+    `get_text_hidden_states` on the same prompt: the bar of `silicheck krea2 text`. Writes `witness-bf16-krea2-text`,
+    the golden's float keys widened to float32 (exact). `published` (`text-w8a8`): the int8 stack's published encoder in bfloat16,
+    every int8 layer by ComfyUI's default int8 product (`quantized.Int8Products`), the bar of `check krea2 text --stack
+    int8` -> `witness-w8a8-krea2-text-compact`."""
+    golden = read("goldens-krea2-text" + ("-compact" if published else ""), "krea2.py text" + (" --stack int8" if published else ""))
+    encoder = load_text_encoder(torch.bfloat16, checkpoint=published)
+    products = quantized.Int8Products(encoder, published) if published else None
     layers = encoder.language_model.layers
     inputs_of = {}
 
@@ -443,15 +452,19 @@ def stage_text_bf16():
            "layer2_in_valid": inputs_of[2][mask][prefix_idx:].float(), "layer35_in_valid": inputs_of[35][mask][prefix_idx:].float()}
     for k, v in out.items():
         worst, median = channel_error(v.reshape(-1, v.shape[-1]), golden[k].reshape(-1, v.shape[-1]))
-        print(f"  {k}: bf16 vs float32 - worst channel {worst:.3e}, median {median:.3e}")
-    write("witness-bf16-krea2-text", out, {"dtype": "bfloat16", "inputs": "goldens-krea2-text"})
+        print(f"  {k}: {'W8A8' if published else 'bf16'} vs float32 - worst channel {worst:.3e}, median {median:.3e}")
+    if published:
+        write("witness-w8a8-krea2-text-compact", out, {"inputs": "goldens-krea2-text-compact", "weights": published.describe(),
+                                                        **products.describe()})
+    else:
+        write("witness-bf16-krea2-text", out, {"dtype": "bfloat16", "inputs": "goldens-krea2-text"})
 
 
 def stage_trajectory_bf16(size: str):
     """**Each step's velocity in bfloat16, from the trajectory's own latent at that step**: the DiT as
     `from_pretrained(torch_dtype=torch.bfloat16)` runs it, told the pipeline's timestep (`(t / 1000).to(latents.dtype)`:
     a float32 quotient rounded to bf16, `Krea2Pipeline.__call__`), the latent and the text brought to bf16, the output
-    widened. The bar of each step of `siliconed check krea2 trajectory`. Writes `witness-bf16-krea2-trajectory-<size>`:
+    widened. The bar of each step of `silicheck krea2 trajectory`. Writes `witness-bf16-krea2-trajectory-<size>`:
     `velocity_0` … `velocity_{N-1}`."""
     resolution = int(size)
     reference = read(f"goldens-krea2-trajectory-{resolution}", f"krea2.py trajectory --size {resolution}")
@@ -515,16 +528,16 @@ def stage_img2img(size: str):
         then the trajectory's loop from x_s, steps t_start ... N - 1
 
     The noise is the txt2img one (`prepare_latents`), so that strength 1 is txt2img bit for bit, as in the engine.
-    With `--variant`, the Standard's start (the same picture, z0, noise and x_s) through the variant's DiT."""
+    With `--stack`, the float stack's start (the same picture, z0, noise and x_s) through the stack's DiT."""
     import types
     from diffusers.modular_pipelines.anima.encoders import encode_vae_image
     from diffusers.pipelines.qwenimage.pipeline_qwenimage_img2img import QwenImageImg2ImgPipeline
     resolution = int(size)
     grid = resolution // 16
     embeds, mask = text_inputs()
-    standard = f"goldens-krea2-img2img-{resolution}"
-    if VARIANT:
-        start = read(standard, f"krea2.py img2img --size {resolution}")
+    float_stem = f"goldens-krea2-img2img-{resolution}"
+    if STACK:
+        start = read(float_stem, f"krea2.py img2img --size {resolution}")
         picture, z0, eps = start["image"], start["z0"], start["eps"]
     else:
         from diffusers import AutoencoderKLQwenImage
@@ -532,18 +545,18 @@ def stage_img2img(size: str):
         vae = AutoencoderKLQwenImage.from_pretrained(snap() / "vae", torch_dtype=torch.float32).eval()
         z0 = encode_vae_image(picture[None], vae, None, torch.device("cpu"), torch.float32, sample_mode="argmax")[0, :, 0]
         del vae
-    model = load_transformer(variant=VARIANT)
+    model = load_transformer(stack=STACK)
     pipe = make_pipeline(transformer=model)
     scheduler = scheduler_for(pipe)
     timesteps, t_start, sigma_s = common.img2img_truncation(
         lambda s, n, strength: QwenImageImg2ImgPipeline.get_timesteps(types.SimpleNamespace(scheduler=s), n, strength, "cpu"),
         scheduler, STEPS, common.IMG2IMG_STRENGTH)
-    if not VARIANT:
+    if not STACK:
         _, eps = initial(pipe, resolution, resolution)
     packed_noise = pipe._pack_latents(eps[None], 1, 16, resolution // 8, resolution // 8)
     packed = scheduler.scale_noise(pipe._pack_latents(z0[None], 1, 16, resolution // 8, resolution // 8), timesteps[:1], packed_noise)
-    if VARIANT:
-        assert torch.equal(unpack(pipe, packed, resolution), start["x_s"]), "the Standard's x_s is not recomputed bit for bit"
+    if STACK:
+        assert torch.equal(unpack(pipe, packed, resolution), start["x_s"]), "the float stack's x_s is not recomputed bit for bit"
     positions = pipe.prepare_position_ids(embeds.shape[1], grid, grid, torch.device("cpu"))
     payload = {"image": picture, "z0": z0.clone(), "eps": eps.clone(), "x_s": unpack(pipe, packed, resolution).clone(),
                "sigmas": scheduler.sigmas.float(), "t_start": torch.tensor([float(t_start)]), "sigma_s": torch.tensor([sigma_s])}
@@ -558,25 +571,25 @@ def stage_img2img(size: str):
         payload[f"latent_{i + 1}"] = unpack(pipe, packed, resolution).clone()
         print(f"  step {i}: sigma = {float(scheduler.sigmas[i]):.4f}", flush=True)
     payload["latent_final"] = unpack(pipe, packed, resolution).clone()
-    write(quantized.stem(standard, VARIANT), payload, {
+    write(quantized.stem(float_stem, STACK), payload, {
         "strength": common.IMG2IMG_STRENGTH, "t_start": t_start, "sigma_s": sigma_s, "evaluations": len(timesteps),
         "picture": f"inputs/{common.START_PICTURE}, covered and center-cropped, LANCZOS",
         "recipe": "QwenImageImg2ImgPipeline.get_timesteps, scale_noise; Anima's encode_vae_image (argmax)",
-        **({"inputs": standard, "weights": model.published.describe()} if VARIANT else {})})
+        **({"inputs": float_stem, "weights": model.published.describe()} if STACK else {})})
 
 
 def img2img_step_inputs(resolution: int, step: int):
     """The inputs of step `step` of the img2img (`step_inputs`' for the img2img golden): its latent at that step (`x_s`
     at `t_start`), the timestep as the reference receives it, the version's fused text — `txt_in` is a DiT layer, the
-    variant's own."""
-    golden = read(quantized.stem(f"goldens-krea2-img2img-{resolution}", VARIANT),
-                  f"krea2.py img2img --size {resolution}{' --variant ' + VARIANT if VARIANT else ''}")
+    stack's own."""
+    golden = read(quantized.stem(f"goldens-krea2-img2img-{resolution}", STACK),
+                  f"krea2.py img2img --size {resolution}{' --stack ' + STACK if STACK else ''}")
     t_start = int(golden["t_start"][0])
     if not t_start <= step < STEPS:
         raise SystemExit(f"img2img --step {step}: the img2img runs steps {t_start} to {STEPS - 1}")
     latent = golden["x_s" if step == t_start else f"latent_{step}"]
     timestep = ((golden["sigmas"][step] * 1000).float() / 1000).reshape(1)
-    text = read(quantized.stem(f"goldens-krea2-dit-{resolution}", VARIANT), f"krea2.py dit --size {resolution}")["txt_in_out"]
+    text = read(quantized.stem(f"goldens-krea2-dit-{resolution}", STACK), f"krea2.py dit --size {resolution}")["txt_in_out"]
     return latent, timestep, text
 
 
@@ -602,11 +615,11 @@ def stage_img2img_bf16(size: str):
 def stage_img2img_witness(size: str, step: int):
     """**The float64 reference of an img2img step**: the whole evaluation in double (`evaluate64`) on the img2img
     golden's latent at step `step` (its `x_s` at `t_start`), the timestep as the reference receives it, the fp32
-    `txt_in` output. With `--variant`, the variant's weights on the variant's golden latents."""
+    `txt_in` output. With `--stack`, the stack's weights on the stack's golden latents."""
     resolution = int(size)
     latent, timestep, text = img2img_step_inputs(resolution, step)
     velocity, _ = evaluate64(latent, timestep, text, resolution, resolution)
-    path = OUT / f"{quantized.stem(f'witness-krea2-f64-img2img-{resolution}', VARIANT)}-step{step}.safetensors"
+    path = OUT / f"{quantized.stem(f'witness-krea2-f64-img2img-{resolution}', STACK)}-step{step}.safetensors"
     save_file({"velocity": velocity}, str(path))
     print(f"-> {path}")
 
@@ -697,7 +710,7 @@ def step_inputs(resolution: int, step: int):
     reference receives it (`t = sigma * 1000` in fp32, then `t / 1000` in fp32), the fp32 output of `txt_in`
     (valid rows): what the engine's pass receives."""
     trajectory = read(f"goldens-krea2-trajectory-{resolution}", f"krea2.py trajectory --size {resolution}")
-    dit = read(quantized.stem(f"goldens-krea2-dit-{resolution}", VARIANT), f"krea2.py dit --size {resolution}")
+    dit = read(quantized.stem(f"goldens-krea2-dit-{resolution}", STACK), f"krea2.py dit --size {resolution}")
     latent = trajectory["latent_init" if step == 0 else f"latent_{step}"]
     timestep = ((trajectory["sigmas"][step] * 1000).float() / 1000).reshape(1)
     return latent, timestep, dit["txt_in_out"]
@@ -709,11 +722,11 @@ def stage_witness_step(size: str, step: int):
     if not size.isdigit():
         raise SystemExit(f"witness-step --size {size}: squares only, the starting latents are the trajectory's")
     resolution = int(size)
-    if VARIANT and step != 0:
-        raise SystemExit("witness-step --variant: step 0 only (the later latents belong to the Standard's trajectory)")
+    if STACK and step != 0:
+        raise SystemExit("witness-step --stack: step 0 only (the later latents belong to the float stack's trajectory)")
     latent, timestep, text = step_inputs(resolution, step)
     velocity, probes = evaluate64(latent, timestep, text, resolution, resolution)
-    path = OUT / f"{quantized.stem(f'witness-krea2-f64-{resolution}', VARIANT)}-step{step}.safetensors"
+    path = OUT / f"{quantized.stem(f'witness-krea2-f64-{resolution}', STACK)}-step{step}.safetensors"
     save_file({"velocity": velocity, "model_out": velocity.clone(), **probes}, str(path))
     print(f"-> {path}")
 
@@ -733,12 +746,12 @@ def stage_draw(size: str, step: int, jitter: int):
     ulp under `--jitter N`. Its `model_out` against `witness-step`'s is the oracle's error on that draw: several
     draws say whether the single one of `dit` was typical. The check reads them as the oracle's cloud."""
     resolution = int(size)
-    if VARIANT and step != 0:
-        raise SystemExit("draw --variant: step 0 only (the later latents belong to the Standard's trajectory)")
+    if STACK and step != 0:
+        raise SystemExit("draw --stack: step 0 only (the later latents belong to the float stack's trajectory)")
     latent, timestep, text = step_inputs(resolution, step)
     if jitter:
         latent = moved_by_one_ulp(latent, jitter)
-    model = load_transformer(variant=VARIANT)
+    model = load_transformer(stack=STACK)
     pipe = make_pipeline(transformer=model)
     packed = pipe._pack_latents(latent[None], 1, 16, resolution // 8, resolution // 8)
     text = text[None]
@@ -754,7 +767,7 @@ def stage_draw(size: str, step: int, jitter: int):
             payload[f"block{i}_out"] = x[0].clone()
         print(f"  block {i}", end="\r", flush=True)
     payload["model_out"] = unpack(pipe, model.final_layer(x[:, t:], temb), resolution)
-    path = OUT / f"{quantized.stem(f'draw-krea2-{resolution}', VARIANT)}-step{step}{f'-jitter{jitter}' if jitter else ''}.safetensors"
+    path = OUT / f"{quantized.stem(f'draw-krea2-{resolution}', STACK)}-step{step}{f'-jitter{jitter}' if jitter else ''}.safetensors"
     save_file({k: v.contiguous() for k, v in payload.items()}, str(path))
     print(f"-> {path}")
 
@@ -851,14 +864,14 @@ def stage_permuted_draws(size: str, step: int, seeds: list[int], kind: str, img2
     """**fp32 draws of step `step` with the summation order drawn** (the residual permutation of each seed, see
     above), on `step_inputs` like `stage_draw`, which they otherwise follow call for call. The model is read once:
     each block is loaded, then run under every seed's permutation, so N draws cost one load. Writes, per seed,
-    `draw-krea2[-<variant>]-<size>-step<i>-perm<kind><seed>` with `stage_draw`'s boundaries and those of `dit`'s
+    `draw-krea2[-compact]-<size>-step<i>-perm<kind><seed>` with `stage_draw`'s boundaries and those of `dit`'s
     head (temb, temb_mod, img_in_out, block 0's attention and feed-forward), in the reference's channel order."""
     resolution = int(size)
-    if VARIANT and step != 0 and not img2img:
-        raise SystemExit("draw --variant: step 0 only (the later latents belong to the Standard's trajectory)")
+    if STACK and step != 0 and not img2img:
+        raise SystemExit("draw --stack: step 0 only (the later latents belong to the float stack's trajectory)")
     # `img2img-draw`: the img2img golden's step, whose latents are the version's own.
     latent, timestep, text = (img2img_step_inputs if img2img else step_inputs)(resolution, step)
-    model = load_transformer(variant=VARIANT, streamed=False)
+    model = load_transformer(stack=STACK, streamed=False)
     pipe = make_pipeline(transformer=model)
     d = model.hidden_size
     perms = {s: residual_permutation(d, kind, s) for s in seeds}
@@ -900,7 +913,7 @@ def stage_permuted_draws(size: str, step: int, seeds: list[int], kind: str, img2
         model.load_state_dict(permuted_state(top, perms[s]), strict=False, assign=True)
         payload[s]["model_out"] = unpack(pipe, model.final_layer(x[s][:, t:], temb[s]), resolution)
         name = f"draw-krea2-{'img2img-' if img2img else ''}{resolution}"
-        path = OUT / f"{quantized.stem(name, VARIANT)}-step{step}-perm{kind}{s}.safetensors"
+        path = OUT / f"{quantized.stem(name, STACK)}-step{step}-perm{kind}{s}.safetensors"
         save_file({k: v.contiguous() for k, v in payload[s].items()}, str(path))
         print(f"-> {path}")
 
@@ -961,7 +974,7 @@ def stage_witness(size: str):
     output: fp32, valid rows, no padding), then time, `img_in` and the first two blocks in double."""
     height, width, name = common.parse_size(size)
     k2, f64 = patch64()
-    dit = read(quantized.stem(f"goldens-krea2-dit-{name}", VARIANT), f"krea2.py dit --size {name}")
+    dit = read(quantized.stem(f"goldens-krea2-dit-{name}", STACK), f"krea2.py dit --size {name}")
     config = k2.Krea2Transformer2DModel.load_config(snap() / "transformer")
     with torch.device("meta"):
         model = k2.Krea2Transformer2DModel.from_config(config)
@@ -999,7 +1012,7 @@ def stage_witness(size: str):
     taps["block1_out"] = x[0].float().clone()
     payload = {"temb": temb[0, 0].float(), "temb_mod": temb_mod[0, 0].float(), "img_in_out": img[0].float(), **taps}
     # The outputs are stored in fp32 (the golden tensor format), computed in double.
-    path = OUT / f"{quantized.stem(f'witness-krea2-f64-{name}', VARIANT)}.safetensors"
+    path = OUT / f"{quantized.stem(f'witness-krea2-f64-{name}', STACK)}.safetensors"
     save_file({k: v.contiguous() for k, v in payload.items()}, str(path))
     print(f"-> {path} ({len(payload)} tensors)")
 
@@ -1059,7 +1072,7 @@ def stage_render_bf16(size: str):
     it (`--cfg 0.0`, 8 steps, the reference seed): the text from `witness-bf16-krea2-text`'s embeddings, the noise drawn in
     bf16 by `prepare_latents`, the free loop with its latent in bf16 between steps, then the pipeline's own decoding in bf16
     (convolutions with fp32 sums, `common.bf16_convolutions_in_fp32`, as `vae-bf16`). How far diffusers in bf16 lands from the
-    float32 picture of `goldens-krea2-vae-<size>`: said beside `siliconed check krea2 render`. Writes
+    float32 picture of `goldens-krea2-vae-<size>`: said beside `silicheck krea2 render`. Writes
     `witness-bf16-krea2-render-<size>`: `latent_final`, `image`."""
     from diffusers import AutoencoderKLQwenImage, FlowMatchEulerDiscreteScheduler
     resolution = int(size)
@@ -1113,7 +1126,7 @@ def main() -> None:
     common.unbuffered()
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("stage", choices=["text", "dit", "bf16", "w8a8", "trajectory", "vae", "witness", "witness-step", "draw",
-                                     "vae-witness", "vae-bf16", "img2img", "img2img-bf16", "img2img-witness", "img2img-draw", "text-bf16", "trajectory-bf16", "render-bf16", "all"])
+                                     "vae-witness", "vae-bf16", "img2img", "img2img-bf16", "img2img-witness", "img2img-draw", "text-bf16", "text-w8a8", "trajectory-bf16", "render-bf16", "all"])
     p.add_argument("--size", nargs="+", default=None,
                    help="512, 1024 or WIDTHxHEIGHT (dit, witness, vae: a rectangle too; default 1024, all: 1024 832x1216)")
     p.add_argument("--step", type=int, nargs="+", default=[0],
@@ -1128,17 +1141,19 @@ def main() -> None:
                    help="all only: the steps whose whole evaluation is taken in float64 (default: all eight)")
     p.add_argument("--draws", type=int, default=0, help="all only: jitters 1..N of every step's draw (default 0: none)")
     p.add_argument("--long", action="store_true", help="text only: the long prompt, past 512 tokens -> goldens-krea2-text-long")
-    p.add_argument("--variant", choices=quantized.VARIANTS,
-                   help="dit and bf16: the Compact's published DiT instead of the Standard's; w8a8: compact, required")
+    p.add_argument("--stack", choices=quantized.STACKS,
+                   help="dit and bf16: the int8 stack's published DiT instead of the float stack's; w8a8: int8, required")
     p.add_argument("--goldens", help="output folder (default: $SILICONED_GOLDENS, else ./goldens)")
     args = p.parse_args()
-    if args.stage == "w8a8" and args.variant != "compact":
-        p.error("w8a8 takes --variant compact: the Compact's int8 convrot is what ComfyUI computes in W8A8")
-    if args.variant and args.stage not in ("dit", "bf16", "w8a8", "witness", "witness-step", "draw", "img2img", "img2img-witness",
-                                           "img2img-draw"):
-        p.error("--variant goes with dit, bf16, w8a8, witness, witness-step, draw, img2img, img2img-witness or img2img-draw")
-    global CONFIG_ONLY, VARIANT
-    CONFIG_ONLY, VARIANT = bool(args.variant), args.variant
+    if args.stage in ("w8a8", "text-w8a8") and args.stack != "int8":
+        p.error(f"{args.stage} takes --stack int8: the int8 stack's convrot is what ComfyUI computes in W8A8")
+    if args.stack and args.stage not in ("text", "text-w8a8", "dit", "bf16", "w8a8", "witness", "witness-step", "draw", "img2img",
+                                           "img2img-witness", "img2img-draw"):
+        p.error("--stack goes with text, text-w8a8, dit, bf16, w8a8, witness, witness-step, draw, img2img, img2img-witness or img2img-draw")
+    if args.stack and args.long:
+        p.error("--long is the float stack's: no --stack")
+    global CONFIG_ONLY, STACK
+    CONFIG_ONLY, STACK = bool(args.stack), args.stack
     OUT = common.goldens_directory(args.goldens) / "krea2"
     OUT.mkdir(parents=True, exist_ok=True)
     if args.stage == "all":
@@ -1146,8 +1161,14 @@ def main() -> None:
     elif args.stage == "text-bf16":
         stage_text_bf16()
         return
+    elif args.stage == "text-w8a8":
+        stage_text_bf16(quantized.Int8File("krea2-text", args.stack))
+        return
     elif args.stage == "text":
-        stage_text(common.LONG_PROMPT, common.LONG_SEQUENCE_LENGTH, "goldens-krea2-text-long") if args.long else stage_text()
+        if args.stack:
+            stage_text(stem="goldens-krea2-text-compact", published=quantized.Int8File("krea2-text", args.stack))
+        else:
+            stage_text(common.LONG_PROMPT, common.LONG_SEQUENCE_LENGTH, "goldens-krea2-text-long") if args.long else stage_text()
         return
     sizes = args.size or ["1024"]
     if args.stage == "img2img-draw" and args.permute is None:
@@ -1166,7 +1187,7 @@ def main() -> None:
     if args.stage in ("witness-step", "img2img-witness", "draw") and len(args.step) * len(jitters) > 1:
         common.run_stages(__file__, common.goldens_directory(args.goldens),
                           [[args.stage, "--size", s, "--step", str(i)] + (["--jitter", str(j)] if args.stage == "draw" else [])
-                          + (["--variant", args.variant] if args.variant else [])
+                          + (["--stack", args.stack] if args.stack else [])
                            for s in sizes for i in args.step for j in jitters])
         return
     for size in sizes:
@@ -1176,8 +1197,8 @@ def main() -> None:
             stage_img2img_witness(size, args.step[0])
         elif args.stage == "draw":
             stage_draw(size, args.step[0], args.jitter[0])
-        elif args.variant and args.stage in ("dit", "bf16", "w8a8"):
-            {"dit": stage_dit_variant, "bf16": stage_bf16, "w8a8": stage_w8a8}[args.stage](size, args.variant)
+        elif args.stack and args.stage in ("dit", "bf16", "w8a8"):
+            {"dit": stage_dit_int8, "bf16": stage_bf16, "w8a8": stage_w8a8}[args.stage](size, args.stack)
         else:
             {"dit": stage_dit, "bf16": stage_bf16, "trajectory": stage_trajectory, "vae": stage_vae, "witness": stage_witness,
              "vae-witness": stage_vae_witness, "vae-bf16": stage_vae_bf16, "img2img": stage_img2img, "img2img-bf16": stage_img2img_bf16,

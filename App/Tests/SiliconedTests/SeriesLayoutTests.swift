@@ -1,5 +1,5 @@
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **A series' axes and the words it varies** — where each thing that varies goes, what a new axis replaces, and the
 /// groups of a prompt rewritten where they are typed. Pure: what « Generate » and « Vary This Word… » rest on.

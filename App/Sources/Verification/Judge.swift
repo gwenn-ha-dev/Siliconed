@@ -1,5 +1,5 @@
 import Foundation
-import Siliconed
+import SiliconedKit
 
 // **The judge — one rule for every boundary of every model.**
 //
@@ -56,7 +56,7 @@ package enum Judge {
 
     /// `engine` against `oracle`, channels on the last axis (`columns` wide). `witness` is the fp64
     /// computation of the same boundary, `half` the reference in bf16 when the engine runs a
-    /// half-precision path (`halfName` says it on the line: a Compact's is the W8A8 run); either may be
+    /// half-precision path (`halfName` says it on the line: an int8 stack's is the W8A8 run); either may be
     /// absent. A shape mismatch fails, said.
     package static func boundary(_ name: String, engine: [Float], oracle: UnsafeBufferPointer<Float>,
                                  witness: UnsafeBufferPointer<Float>? = nil, half: [Float]? = nil, halfName: String = "bf16",

@@ -1,5 +1,5 @@
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// The loop guard on identifiers alone: what it cuts, and what it must leave whole.
 final class PromptWriterLoopTests: XCTestCase {

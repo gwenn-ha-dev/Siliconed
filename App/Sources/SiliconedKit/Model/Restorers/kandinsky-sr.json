@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "kandinsky-sr",
+  "name": "Kandinsky ImageSR 2.0",
+  "license": {"text": "MIT", "commercial": true, "filter": false, "pages": [["kandinskylab/Kandinsky-ImageSR-2.0", "README.md"], ["kandinskylab/Kandinsky-ImageSR-2.0-INT8-ConvRot", "LICENSE"]]},
+  "graph": "kandinsky_sr.dit",
+  "codes": "visual_transformer_blocks.0.feed_forward.in_layer.weight",
+  "side": 128,
+  "baked": [0.005, 0.01, 0.015, 0.02, 0.025, 0.035, 0.05, 0.07, 0.086, 0.1, 0.118, 0.134, 0.15, 0.17, 0.18, 0.1885, 0.207, 0.21, 0.2255, 0.244, 0.27, 0.278, 0.3, 0.312, 0.346, 0.38],
+  "times": {
+    "1": [0.005, 0.015, 0.025, 0.035, 0.05, 0.07, 0.086, 0.1, 0.118],
+    "2": [0.07, 0.086, 0.118, 0.134, 0.15, 0.18, 0.21, 0.27, 0.3],
+    "4": [0.17, 0.1885, 0.207, 0.2255, 0.244, 0.278, 0.312, 0.346, 0.38]
+  },
+  "strength": 4,
+  "scaling": 0.3611,
+  "vae": "z-image",
+  "dit": {
+    "float": {
+      "repository": "kandinskylab/Kandinsky-ImageSR-2.0",
+      "path": "transformer/diffusion_pytorch_model.safetensors",
+      "at": "kandinsky_imagesr_2.0_bf16.safetensors",
+      "bytes": 7929931224,
+      "sha256": "ec04f8d456b197bb0281d0ea7bb263f096d4ba3899233fa5c2ff8aceea8796af"
+    },
+    "int8": {
+      "repository": "kandinskylab/Kandinsky-ImageSR-2.0-INT8-ConvRot",
+      "path": "Kandinsky-ImageSR-2.0-INT8-ConvRot.safetensors",
+      "at": "Kandinsky-ImageSR-2.0-INT8-ConvRot.safetensors",
+      "bytes": 4002479920,
+      "sha256": "0235bdb16fa3c6c1169975b247f70f52127ceecae76b58399955a2172ddaf084"
+    }
+  },
+  "repositories": {
+    "kandinskylab/Kandinsky-ImageSR-2.0": "8282a763d733ca85c05ec239f0b8056b8248c0bd",
+    "kandinskylab/Kandinsky-ImageSR-2.0-INT8-ConvRot": "5e70a96166b13154cad9f773d1fc3d66a27f3946"
+  },
+  "why": {
+    "vae": "Its VAE is the very file Z-Image's manifest pins (sha256 f5b59a26…), so its graphs and its place are that family's. Its latent is not: scaled by `scaling`, never shifted.",
+    "baked": "The configuration's `baked_timesteps`: the lines of the file's tables, in their order.",
+    "times": "The pipeline's `CREATIVITY_TIMESTEPS`, weakest first."
+  }
+}

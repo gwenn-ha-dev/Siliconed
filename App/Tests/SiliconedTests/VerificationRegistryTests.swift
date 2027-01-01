@@ -1,8 +1,8 @@
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 @testable import Verification
 
-/// **The registry of verified stages, and the judge's rule, without a weight.** `siliconed check list`,
+/// **The registry of verified stages, and the judge's rule, without a weight.** `silicheck list`,
 /// the verification guide's table and the closing run are all read from the registry: a stage that
 /// names no oracle, a size the parser refuses or an option it does not know would show up only when
 /// someone runs that stage. And the rule decides every verdict: its edges are checked here on numbers
@@ -12,14 +12,23 @@ final class VerificationRegistryTests: XCTestCase {
     /// The list is exact both ways, so it shrinks as each model comes back with its stages.
     private let awaitingTheEngine: Set<String> = []
 
+    /// A stage's model is a model of the catalog, or a family the catalog does not list yet (no version with its DiT),
+    /// whose checks run all the same.
     func testEveryStageIsNamedOnceAfterAModelOfTheApp() {
-        let models = Set(ModelCard.allCards.map(\.id))
+        // The restorers are models of the app too, declared apart: each has its stages.
+        let models = Set(ModelCard.allCards.map(\.id) + Restorer.all.map(\.id))
         var seen: Set<String> = []
         for stage in Registry.stages {
-            XCTAssert(models.contains(stage.model), "\(stage.command): '\(stage.model)' is not a model of the app")
+            XCTAssert(models.contains(stage.model) || Family(rawValue: stage.model) != nil, "\(stage.command): '\(stage.model)' is not a model of the app")
             XCTAssert(seen.insert("\(stage.model) \(stage.name)").inserted, "\(stage.command) registered twice")
         }
-        XCTAssertEqual(Set(Registry.stages.map(\.model)), models.subtracting(awaitingTheEngine), "a model of the app has no stage")
+        XCTAssertEqual(Set(Registry.stages.map(\.model)).intersection(models), models.subtracting(awaitingTheEngine), "a model of the app has no stage")
+    }
+
+    /// A video's stages past its DiT: its frames, its sound and its movie, each checked alone; none of the last two for a picture.
+    func testAVideosSoundAndMovieAreChecked() {
+        for name in ["vae", "audio", "movie"] { XCTAssertTrue(Registry.stages.contains { $0.model == "h3" && $0.name == name }, name) }
+        for name in ["audio", "movie"] { XCTAssertEqual(Registry.stages.filter { $0.name == name }.map(\.model), ["h3"], name) }
     }
 
     func testEveryStageSaysWhatItProvesAndHowItIsJudged() {
@@ -132,26 +141,26 @@ final class VerificationRegistryTests: XCTestCase {
 
     func testAFailureIsNotHiddenByASkipAfterIt() async {
         struct Broken: Error {}
-        func stage(_ name: String, _ run: @escaping @Sendable (Invocation) throws -> Report) -> Stage {
-            Stage(model: "m", name: name, proves: "-", oracle: nil, weights: [], rule: "-", run: run)
+        func stage(_ name: String, _ run: @escaping @Sendable (Invocation) throws -> Report) -> CheckedStage {
+            CheckedStage(model: "m", name: name, proves: "-", oracle: nil, weights: [], rule: "-", run: run)
         }
         let fails = stage("fails") { _ in throw Broken() }
         let skips = stage("skips") { _ in throw Skip("no input") }
         // `check <model>` walks the model's stages in turn; a stage named runs alone.
         var codes: [Int32] = []
-        codes.append(await Command.run(["check", "m"], stages: [fails, skips]))
-        codes.append(await Command.run(["check", "m"], stages: [skips, fails]))
-        codes.append(await Command.run(["check", "m"], stages: [skips]))
-        codes.append(await Command.run(["check", "m", "skips"], stages: [fails, skips]))
-        codes.append(await Command.run(["check", "m", "fails"], stages: [fails, skips]))
+        codes.append(await CheckCommand.run(["m"], stages: [fails, skips]))
+        codes.append(await CheckCommand.run(["m"], stages: [skips, fails]))
+        codes.append(await CheckCommand.run(["m"], stages: [skips]))
+        codes.append(await CheckCommand.run(["m", "skips"], stages: [fails, skips]))
+        codes.append(await CheckCommand.run(["m", "fails"], stages: [fails, skips]))
         XCTAssertEqual(codes, [1, 1, 2, 2, 1])
     }
 
     /// `check <model>` runs every stage at every size it has goldens for, each variant at each size; `--size`
     /// keeps the stages that have it, and a stage of one size is never given `--size`.
     func testAModelAloneRunsEveryStageAtEverySize() {
-        func stage(_ name: String, sizes: [String] = ["512"], variants: [[String]] = [[]]) -> Stage {
-            Stage(model: "m", name: name, proves: "-", sizes: sizes, variants: variants, oracle: nil, weights: [], rule: "-") { _ in
+        func stage(_ name: String, sizes: [String] = ["512"], variants: [[String]] = [[]]) -> CheckedStage {
+            CheckedStage(model: "m", name: name, proves: "-", sizes: sizes, variants: variants, oracle: nil, weights: [], rule: "-") { _ in
                 Report(title: name)
             }
         }
@@ -166,5 +175,19 @@ final class VerificationRegistryTests: XCTestCase {
         let at1024 = CheckCommand.everyStage(stages, ["--size", "1024"])
         XCTAssertEqual(at1024.map(\.0), ["m dit 1024", "m vae 1024"])
         XCTAssertEqual(at1024[0].2, ["--size", "1024"])
+    }
+
+    /// **A stage is judged on the process's footprint, never on the Mac's swap**: pages swapped out while it lived leave it
+    /// green and are said; a footprint past its B less the margin fails, nothing swapped.
+    func testAStageIsJudgedOnItsFootprintNotOnTheMacsSwap() throws {
+        func entry(peak: Int, swapouts: UInt64) -> StageWatch.Entry {
+            var e = StageWatch.Entry(name: "dit", p: 0, floor: 0, budget: 1 << 34, ring: 0)
+            (e.peak, e.swapouts) = (peak, swapouts)
+            return e
+        }
+        let swapped = [entry(peak: 1 << 33, swapouts: 100), entry(peak: 1 << 32, swapouts: 56)]
+        XCTAssertEqual(MemoryStages.rule(swapped).map(\.passed), [true])
+        XCTAssertTrue(MemoryStages.swap(swapped).contains("156 pages"))
+        XCTAssertEqual(MemoryStages.rule([entry(peak: 1 << 34, swapouts: 0)]).map(\.passed), [false])
     }
 }

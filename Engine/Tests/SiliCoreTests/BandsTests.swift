@@ -8,7 +8,7 @@ import Testing
     static func plan(rows: Int, width: Int = 64, positions: Int = 1 << 11) -> (Bands, Bands.Plane, Bands.Plane, Bands.Plane) {
         var planes: (Bands.Plane, Bands.Plane, Bands.Plane)!
         let f = Bands.Function("conv") { _ in Aicode.Module(arguments: []) }, up = Bands.Function("up") { _ in Aicode.Module(arguments: []) }
-        let plan = Bands.surveyed(positions: positions, element: .float16, factors: true) { p in
+        let plan = Bands.surveyed(positions: positions, emission: .guarded(neural: false)) { p in
             let x = p.plane(8, rows: rows, width: width, carry: [3, 4])
             let h = p.plane(8, rows: rows, width: width, carry: [3, 4])
             p.layer(f, reads: [Bands.Read("x", x, before: true, after: true, carry: "x_stats")], writes: [Bands.Write("y", h)], weights: ["kernel": "k"])
@@ -19,13 +19,18 @@ import Testing
         return (plan, planes.0, planes.1, planes.2)
     }
 
-    /// A band is the tallest power of two whose output holds the positions, whatever the plane's rows.
+    /// A band is the tallest power of two whose output holds the positions, no taller than the power of two that covers
+    /// the plane, at least `least`.
     @Test func theHeightIsAPowerOfTwo() {
-        #expect(Bands.height(width: 128, positions: 1 << 14) == 128)
-        #expect(Bands.height(width: 104, positions: 1 << 14) == 128)
-        #expect(Bands.height(width: 1024, positions: 1 << 14) == 16)
-        #expect(Bands.height(width: 64, positions: 1 << 14) == 256)
-        #expect(Bands.height(width: 1 << 15, positions: 1 << 14, least: 2) == 2)
+        #expect(Bands.height(width: 128, positions: 1 << 14, rows: 1024) == 128)
+        #expect(Bands.height(width: 104, positions: 1 << 14, rows: 1024) == 128)
+        #expect(Bands.height(width: 1024, positions: 1 << 14, rows: 1024) == 16)
+        #expect(Bands.height(width: 64, positions: 1 << 14, rows: 1024) == 256)
+        #expect(Bands.height(width: 1 << 15, positions: 1 << 14, rows: 1024, least: 2) == 2)
+        // A plane shorter than its band: one band, at most the power of two that covers it.
+        #expect(Bands.height(width: 64, positions: 1 << 14, rows: 64) == 64)
+        #expect(Bands.height(width: 64, positions: 1 << 14, rows: 40) == 64)
+        #expect(Bands.height(width: 64, positions: 1 << 14, rows: 1, least: 2) == 2)
     }
 
     /// **One function a layer whatever the plane's rows**: a taller plane is more calls of the same functions, its last
@@ -41,10 +46,10 @@ import Testing
     /// **A plan's extent names its calls the same at any size and height** (`Bands.extent`): the planes taller, wider or
     /// in taller bands, the same kin and arguments, their elements those of the calls.
     @Test func theExtentIsTheSameNetworkAtAnySize() throws {
-        let small = try Self.plan(rows: 100).0.extent("p", inFlight: 2), wide = try Self.plan(rows: 200, width: 96).0.extent("p", inFlight: 2)
-        let tall = try Self.plan(rows: 100, positions: 1 << 12).0.extent("p", inFlight: 2), other = try Self.plan(rows: 100).0.extent("q", inFlight: 2)
+        let small = try Self.plan(rows: 100).0.extent("p"), wide = try Self.plan(rows: 200, width: 96).0.extent("p")
+        let tall = try Self.plan(rows: 100, positions: 1 << 12).0.extent("p"), other = try Self.plan(rows: 100).0.extent("q")
         #expect(small.lines == wide.lines && small.lines == tall.lines && small.lines != other.lines)
-        let names = ["conv#0 x", "conv#0 y out", "up#0 x", "up#0 y out"]
+        let names = ["conv x", "conv y out", "up x", "up y out"]
         #expect(small.kin == Stage.Extent(lines: [], elements: Dictionary(uniqueKeysWithValues: names.map { ($0, 0) })).kin)
         // 2¹¹ positions over 64 columns: bands of 32 rows, the window's one row each side (the values in the names' order).
         #expect(small.values[0] == 34 * 64 * 8 && small.values[1] == 32 * 64 * 8)
@@ -64,7 +69,7 @@ import Testing
                 return m
             }
             let f = Bands.Function("conv") { _ in Aicode.Module(arguments: []) }
-            return Bands.surveyed(positions: positions, element: .float16, factors: false) { p in
+            return Bands.surveyed(positions: positions, emission: .plain(.f16)) { p in
                 let latent = p.plane(8, rows: 64, width: 64), y = p.plane(8, rows: 64, width: 64), z = p.plane(8, rows: 64, width: 64)
                 p.layer(head, reads: [Bands.Read("latent", latent)], writes: [Bands.Write("y", y)], whole: true)
                 p.layer(f, reads: [Bands.Read("x", y, before: true, after: true)], writes: [Bands.Write("y", z)])
@@ -72,7 +77,28 @@ import Testing
         }
         let (coarse, fine) = (plan(1 << 12), plan(1 << 9))
         #expect(coarse.calls.count < fine.calls.count)
-        #expect(try coarse.extent("p", inFlight: 2).lines == fine.extent("p", inFlight: 2).lines)
+        #expect(try coarse.extent("p").lines == fine.extent("p").lines)
+    }
+
+    /// **A function rewritten to the same ops with larger intermediates is not its predecessor's kin** (`Bands.extent`):
+    /// its results count with its windows and outputs, so a reading of the smaller bounds the larger by 2, not 1 (the
+    /// windows and outputs alone gave 1).
+    @Test func theExtentCountsTheIntermediates() throws {
+        func plan(_ hidden: Int) -> Bands {
+            let f = Bands.Function("conv") { _ in
+                var m = Aicode.Module(arguments: [("x", Aicode.tensor([16, 8], .f16)), ("w", Aicode.tensor([8, hidden], .f16))])
+                let product = m.body.matmul(0, 1, result: Aicode.tensor([16, hidden], .f16))
+                m.outputs = [("y", m.body.silu(product))]
+                return m
+            }
+            return Bands.surveyed(positions: 1 << 11, emission: .plain(.f16)) { p in
+                let x = p.plane(8, rows: 64, width: 64), y = p.plane(8, rows: 64, width: 64)
+                p.layer(f, reads: [Bands.Read("x", x)], writes: [Bands.Write("y", y)])
+            }
+        }
+        let small = try plan(16).extent("p"), large = try plan(32).extent("p")
+        #expect(small.lines == large.lines && small.kin == large.kin)
+        #expect(large.ratio(over: small) == 2 && small.ratio(over: large) == 1)
     }
 
     /// A band's window is masked past either end of the plane, and an output's rows past its end are given as not valid.
@@ -158,4 +184,9 @@ import Testing
         #expect(Functions.weight(folder, specializationsOf: ["worker", "gone"], under: root) == 0)
         #expect(fm.fileExists(atPath: root.appendingPathComponent("coreai-cache/26B2/another/h3/s0/model").path))
     }
+}
+
+extension Bands {
+    /// Its extent at two calls in flight, its functions built for it.
+    fileprivate func extent(_ prefix: String) throws -> Stage.Extent { try extent(prefix, inFlight: 2, modules: try modules()) }
 }

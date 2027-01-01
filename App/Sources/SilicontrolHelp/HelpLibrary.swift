@@ -6,8 +6,9 @@ extension RemoteControlHelp {
         silicontrol models
 
         The models the app shows, installed or not: Z-Image Turbo, Anima Turbo, Krea 2 Turbo,
-        MOSS-Image, Qwen-Image-2.1 Turbo and MiniMax-H3-Image (« add » refuses a model the app does
-        not show). Read it before « add »: the ids and the formats come from here.
+        MOSS-Image, Qwen-Image-2.1 Turbo, Ideogram 4.6, FLUX.2 klein 4B, FLUX.2 klein 9B and MiniMax-H3-Image;
+        beside MOSS-Image, its Base and Kromoss; for videos, MiniMax H3
+        (« add » refuses a model the app does not show). Read it before « add »: the ids and the formats come from here.
 
         Answer:
           {"ok": true, "models": [
@@ -15,38 +16,53 @@ extension RemoteControlHelp {
              "formats": ["1024x1024", "832x1216", …], "commercial_license": true,
              "license": "Apache 2.0", "license_accepted": true,
              "license_urls": ["https://huggingface.co/Tongyi-MAI/Z-Image-Turbo/blob/<sha>/README.md"],
-             "edit": false, "max_references": 0, "variant": "compact",
-             "variants": [{"variant": "standard", "disk_bytes": 20357263360, "installed": false},
-                          {"variant": "compact", "disk_bytes": 11749122176, "installed": true}],
+             "edit": false, "stack": "int8",
+             "stacks": [{"stack": "float", "disk_bytes": 20357263360, "installed": false},
+                          {"stack": "int8", "disk_bytes": 11749122176, "installed": true}],
              "loras": []},
-            {"id": "krea2", "ready": false, "default": false, "edit": null, "max_references": null,
-             "variant": null, "missing": "<the absent file>", "install": "silicontrol install krea2", …}, …]}
+            {"id": "krea2", "ready": false, "default": false, "edit": null,
+             "stack": null, "missing": "<the absent file>", "install": "silicontrol install krea2", …}, …]}
 
         id          → --model of « add »; "default": true = the one taken without --model
-        variants    → the versions a model installs in, each with its space on disk and whether
-                      it is whole there ("installed"): "standard" (the publisher's weights, bf16)
-                      and "compact" (the default; 8-bit weights as published, by the publisher's
+        stacks      → the stacks a model installs in, each with its space on disk and whether
+                      it is whole there ("installed"): "float" (the publisher's weights, bf16)
+                      and "int8" (the default; 8-bit weights as published, by the publisher's
                       distributor or by third parties: smaller on disk, an image slightly
                       different). Both can be installed side by side; they share the small files
                       (tokenizer, VAE, and Anima's text encoder, which has no 8-bit publication)
-        variant     → the version the model renders with (install --standard|--compact switches
-                      between two installed versions); null while the model is not installed
+        stack       → the stack the model renders with (install --float|--int8 switches
+                      between two installed ones); null while the model is not installed, or
+                      renders a mix of files
+        components  → per component ("text_encoder", "dit", "vae"), the file "read" and the "files" there are, each
+                      with its "format" and its "place": --text-encoder, --dit, --vae of « add » and « install »,
+                      and « set » (absent while the model is not installed)
         loras.lora  → --lora of « add » (only the LoRAs of THIS model)
         loras.triggers → the words that call the LoRA, to put in the prompt; only when its file
                       states them (many state none: see their publisher's page)
+        loras.note  → the user's own phrase on what it does, told to the assistant (help lora); only when written
+        loras.steps → the steps a distilled LoRA is made for, when its file's name states them
+                      ("…-8-steps…", "…_4step_…"): « add » takes them without --steps, and a
+                      guidance of 1 (or its name's "cfg") without --guidance
+        turbo       → the LoRA the app offers to render the model in fewer steps (absent for a model already
+                      distilled): {"lora": "MOSS-Image-SFT-8-steps-dmd", "steps": 8, "disk_bytes": 1189176800,
+                      "installed": false, "authors": "…", "license_urls": […]}; « install ID --turbo » offers it.
+                      Once installed it is in "loras", and « add --lora » takes it
         edit        → the model accepts --ref (editing an image with a prompt); null while it is
                       not installed
-        max_references → how many --ref it reads at most (0: no model here edits yet);
-                      null while it is not installed
+        default_guidance → the guidance scale it renders at without --guidance (MOSS-Image: 3);
+                      null when it does not guide, or is not installed
         start_image → "start_image": true when the model starts from an image (img2img: add --image,
-                      start-image) — Z-Image, Anima, Krea 2, MOSS-Image; absent while it is not installed
+                      start-image) — Z-Image, Anima, Krea 2, MOSS-Image, Ideogram 4.6, FLUX.2 klein 4B, FLUX.2 klein 9B; absent
+                      while it is not installed
         last_image  → "last_image": true when the model ends on an image too (a video's last frame:
                       add --last-image, lab role N end) — MiniMax H3
+        video_seconds → the lengths its videos come in (add --seconds), the first by default; absent
+                      for a model of pictures
         workaround  → "workaround": true when the model offers a workaround (add --workaround, the
                       button beside Generate) — MiniMax-H3-Image
         formats     → the suggested formats; any valid WxH is accepted (help add)
         license_urls → the license file(s) on Hugging Face, at the revision the installation takes:
-                      the model's, then each component under a license of its own (a Compact: the
+                      the model's, then each component under a license of its own (int8 files: the
                       publisher's, then each third party's model card). Z-Image has none: its model card, which
                       declares Apache 2.0.
         commercial_license → false: the model is for non-commercial use (Anima: CircleStone Labs
@@ -57,14 +73,29 @@ extension RemoteControlHelp {
         license_accepted → false: the first render of this model waits until the user accepts its
                       license in the app (a sheet shows it); declined, the job ends in "error"
                       with "code": "license_not_accepted"
+        not_read    → an imported model: what its file holds that no render reads, "text" (a text encoder), "vae",
+                      or nothing; it renders with its family's own, and may differ from its author's images
+        "enlargers", beside "models": what « Enlarge › Detailed » works with (help enlarge), each
+          {"id", "name", "ready", "stack", "stacks", "license", "license_urls", "license_accepted",
+                      "factors", "creativities"}
+        "weights", beside "models": the text encoders and the VAEs imported (help import), each
+          {"id": "krea2/text/my_encoder", "component": "text", "format": "int4", "disk_bytes": 2814694400, "models": ["krea2"], "vision_borrowed": []}
+                      — format: int8, int4 (rendered as int8, its values unchanged), bf16, fp16,
+                      fp32, fp8 (a text encoder's quantized to int8 as it is read, the file unchanged,
+                      or bf16 beside layers in floats; a VAE's computed in bf16), or a GGUF's q8, q6,
+                      q5 (computed in bf16), q4, q3, q2 (quantized again to int8 as they are read, the
+                      file unchanged), or nvfp4 (computed in int8 or bf16); models: those that read it; id: what « uninstall » takes;
+                      vision_borrowed: those of them that read pictures with the vision part of their installed
+                      encoder, a text encoder's file having none: not its author's
         A model with "ready": false cannot render; its "install" field is the command that offers
         it in the app (help install) — the user reads the license and the size, and accepts there.
         """, fr: """
         silicontrol models
 
         Les modèles que l'app montre, installés ou non : Z-Image Turbo, Anima Turbo, Krea 2 Turbo,
-        MOSS-Image, Qwen-Image-2.1 Turbo et MiniMax-H3-Image (« add » refuse un modèle que l'app ne
-        montre pas). À lire avant « add » : les ids et les formats viennent d'ici.
+        MOSS-Image, Qwen-Image-2.1 Turbo, Ideogram 4.6, FLUX.2 klein 4B, FLUX.2 klein 9B et MiniMax-H3-Image ;
+        à côté de MOSS-Image, sa Base et Kromoss ; pour les vidéos, MiniMax H3
+        (« add » refuse un modèle que l'app ne montre pas). À lire avant « add » : les ids et les formats viennent d'ici.
 
         Réponse :
           {"ok": true, "models": [
@@ -72,41 +103,55 @@ extension RemoteControlHelp {
              "formats": ["1024x1024", "832x1216", …], "commercial_license": true,
              "license": "Apache 2.0", "license_accepted": true,
              "license_urls": ["https://huggingface.co/Tongyi-MAI/Z-Image-Turbo/blob/<sha>/README.md"],
-             "edit": false, "max_references": 0, "variant": "compact",
-             "variants": [{"variant": "standard", "disk_bytes": 20357263360, "installed": false},
-                          {"variant": "compact", "disk_bytes": 11749122176, "installed": true}],
+             "edit": false, "stack": "int8",
+             "stacks": [{"stack": "float", "disk_bytes": 20357263360, "installed": false},
+                          {"stack": "int8", "disk_bytes": 11749122176, "installed": true}],
              "loras": []},
-            {"id": "krea2", "ready": false, "default": false, "edit": null, "max_references": null,
-             "variant": null, "missing": "<le fichier absent>", "install": "silicontrol install krea2", …}, …]}
+            {"id": "krea2", "ready": false, "default": false, "edit": null,
+             "stack": null, "missing": "<le fichier absent>", "install": "silicontrol install krea2", …}, …]}
 
         id          → --model de « add » ; "default": true = celui pris sans --model
-        variants    → les versions dans lesquelles s'installe un modèle, chacune avec sa place sur
-                      le disque et si elle y est entière ("installed") : "standard" (les poids de
-                      l'éditeur, bf16) et "compact" (le défaut ; poids 8 bits tels que publiés, par
+        stacks      → les piles dans lesquelles s'installe un modèle, chacune avec sa place sur
+                      le disque et si elle y est entière ("installed") : "float" (les poids de
+                      l'éditeur, bf16) et "int8" (le défaut ; poids 8 bits tels que publiés, par
                       le distributeur de l'éditeur ou par des tiers : plus léger sur le disque, une
                       image légèrement différente). Les deux s'installent côte à côte ; elles
                       partagent les petits fichiers (tokenizer, VAE, et l'encodeur de texte d'Anima,
                       qui n'a pas de publication 8 bits)
-        variant     → la version avec laquelle le modèle rend (install --standard|--compact passe de
-                      l'une à l'autre de deux versions installées) ; null tant que le modèle n'est
+        stack       → la pile avec laquelle le modèle rend (install --float|--int8 passe de
+                      l'une à l'autre de deux piles installées) ; null pour un mélange, et tant que le modèle n'est
                       pas installé
+        components  → par composant ("text_encoder", "dit", "vae"), le fichier lu ("read") et ceux qu'il y a ("files"),
+                      chacun avec son "format" et sa "place" : --text-encoder, --dit, --vae de « add » et
+                      « install », et « set » (absent tant que le modèle n'est pas installé)
         loras.lora  → --lora de « add » (seulement les LoRA de CE modèle)
         loras.triggers → les mots qui appellent le LoRA, à mettre dans le prompt ; seulement quand
                       son fichier les donne (beaucoup n'en donnent pas : voir la page de l'auteur)
+        loras.note  → la phrase de l'utilisateur sur ce qu'elle fait, dite à l'assistant (help lora) ; seulement si elle est écrite
+        loras.steps → les pas pour lesquels un LoRA distillé est fait, quand le nom de son fichier
+                      les dit (« …-8-steps… », « …_4step_… ») : « add » les prend sans --steps, et un
+                      guidage de 1 (ou le « cfg » de son nom) sans --guidance
+        turbo       → la LoRA que l'app propose pour rendre le modèle en moins de pas (absent pour un modèle déjà
+                      distillé) : {"lora": "MOSS-Image-SFT-8-steps-dmd", "steps": 8, "disk_bytes": 1189176800,
+                      "installed": false, "authors": "…", "license_urls": […]} ; « install ID --turbo » la propose.
+                      Installée, elle est dans "loras", et « add --lora » la prend
         edit        → le modèle accepte --ref (édition d'une image par un prompt) ; null tant
                       qu'il n'est pas installé
-        max_references → combien de --ref il lit au plus (0 : aucun modèle n'édite encore ici) ;
-                      null tant qu'il n'est pas installé
+        default_guidance → l'échelle du guidage qu'il prend sans --guidance (MOSS-Image : 3) ;
+                      null s'il ne guide pas, ou n'est pas installé
         start_image → "start_image": true quand le modèle part d'une image (img2img : add --image,
-                      start-image) — Z-Image, Anima, Krea 2, MOSS-Image ; absent tant qu'il n'est pas installé
+                      start-image) — Z-Image, Anima, Krea 2, MOSS-Image, Ideogram 4.6, FLUX.2 klein 4B, FLUX.2 klein 9B ; absent
+                      tant qu'il n'est pas installé
         last_image  → "last_image": true quand le modèle finit aussi sur une image (la dernière image
                       d'une vidéo : add --last-image, lab role N end) — MiniMax H3
+        video_seconds → les durées de ses vidéos (add --seconds), la première par défaut ; absent
+                      pour un modèle d'images
         workaround  → "workaround": true quand le modèle propose un contournement (add --workaround,
                       le bouton à côté de Générer) — MiniMax-H3-Image
         formats     → les formats conseillés ; tout WxH valide est accepté (help add)
         license_urls → le(s) fichier(s) de licence sur Hugging Face, à la révision que l'installation
                       prend : celui du modèle, puis chaque composant sous une licence propre
-                      (une Compact : celui de l'éditeur, puis la fiche de chaque tiers). Z-Image n'en a pas : sa
+                      (des fichiers int8 : celui de l'éditeur, puis la fiche de chaque tiers). Z-Image n'en a pas : sa
                       fiche, qui déclare Apache 2.0.
         commercial_license → false : le modèle est d'usage non commercial (Anima : CircleStone Labs
                       Non-Commercial — ses images restent utilisables commercialement, la licence
@@ -116,131 +161,196 @@ extension RemoteControlHelp {
         license_accepted → false : le premier rendu de ce modèle attend que l'utilisateur accepte
                       sa licence dans l'app (une feuille la montre) ; refusée, le travail finit en
                       "error" avec "code": "license_not_accepted"
+        not_read    → un modèle importé : ce que son fichier porte et qu'aucun rendu ne lit, "text" (un encodeur
+                      de texte), "vae", ou rien ; il rend avec ceux de sa famille, et peut différer des images de son auteur
+        "enlargers", à côté de "models" : ce avec quoi travaille « Agrandir › Détaillé » (help enlarge), chacun
+          {"id", "name", "ready", "stack", "stacks", "license", "license_urls", "license_accepted",
+                      "factors", "creativities"}
+        "weights", à côté de "models" : les encodeurs de texte et les VAE importés (help import), chacun
+          {"id": "krea2/text/mon_encodeur", "component": "text", "format": "int4", "disk_bytes": 2814694400, "models": ["krea2"], "vision_borrowed": []}
+                      — format : int8, int4 (rendu comme de l'int8, ses valeurs inchangées), bf16,
+                      fp16, fp32, fp8 (celui d'un encodeur de texte quantifié en int8 à la lecture, le fichier
+                      inchangé, ou bf16 à côté de couches en flottants ; celui d'un VAE calculé en bf16),
+                      ou d'un GGUF q8, q6, q5 (calculés en bf16), q4, q3, q2 (quantifiés de nouveau,
+                      en int8, à la lecture, le fichier inchangé), ou nvfp4 (calculé en int8 ou bf16) ; models : ceux qui le lisent ; id : ce que prend « uninstall » ;
+                      vision_borrowed : ceux d'entre eux qui lisent les images avec la partie vision de leur
+                      encodeur installé, le fichier n'en ayant pas : ce n'est pas celle de son auteur
         Un modèle "ready": false ne peut pas rendre ; son champ "install" est la commande qui le
         propose dans l'app (help install) — l'utilisateur y lit la licence et la place, et accepte.
         """),
 
         "install": Page(en: """
-        silicontrol install ID [--standard|--compact]
-        silicontrol install writer [--standard|--compact]
+        silicontrol install ID [--turbo] [--float|--int8] [--text-encoder FILE] [--dit FILE] [--vae FILE]
+        silicontrol install writer [--float|--int8]
+        silicontrol install kandinsky-sr [--float|--int8]
         silicontrol install stop
 
         Opens the app's Models sheet on the model ID (an "id" of « models »), with its license and
         what is left to download. NOTHING is downloaded by the command: the user reads, then
         clicks « Accept and Install » in the app (tens of GB, several minutes). The answer comes at
         once:
-          {"ok": true, "model": "krea2", "installed": false, "variant": "compact", "message": "…"}
-          {"ok": true, "model": "z-image", "installed": true, "variant": "standard", "message": "already installed"}
+          {"ok": true, "model": "krea2", "installed": false, "stack": "int8", "message": "…"}
+          {"ok": true, "model": "z-image", "installed": true, "stack": "float", "message": "already installed"}
         Then « silicontrol models » says "ready": true once the installation is done, and « status »
         follows it ("installing": the file, the bytes received and the total).
 
-        Without a flag, the version the model renders with is kept (none installed: the Compact,
-        preselected — the user sees both): a command that names no version never switches it.
-        --standard  the Standard version (the publisher's weights);
-        --compact   the Compact version (the "variants" of « models »).
-                    Both versions of a model can be installed side by side. Naming one that is whole
+        A model may take a file no installation downloads: the user fetches it from its publisher,
+        then imports it. While the library lacks it, the answer lists it under "awaited":
+        [{"file": "…", "page": "https://…"}]; when nothing else is left, "message" says so and
+        « import » is the next step.
+
+        Without a flag, the files the model renders with are kept (none installed: the int8 stack,
+        preselected — the user sees both): a command that names no stack never switches them.
+        --float     the float stack (the publisher's weights);
+        --int8      the int8 stack (the "stacks" of « models »).
+                    Both stacks of a model can be installed side by side. Naming one that is whole
                     on disk beside the one rendered switches to it at once, with no download and no
                     sheet ("installed": true). Naming one that is not offers its installation; when
                     the disk can take it only in place of the other, the sheet says so and the user
                     accepts the removal there — the model cannot render until the new one is whole.
 
-        install writer offers the Prompt Lab's writer alone (Qwen3-VL-8B: Rewrite, Describe, the writing out of short
-        prompts) without the image model its encoder comes with, the same way: its license, what is left to download, and the
-        user accepts in the app. Installing that model afterwards downloads none of its files again, and removing one keeps
-        what the other reads. "installed": true when it already writes (alone, or with its model) and no other version is
-        named. On this Mac only: following another Mac, the writer is that Mac's (remote).
+        --text-encoder, --dit, --vae
+                    a file already in the library for that component (help set), read in place of the stack's: at once on
+                    a model installed, once the installation is done on another.
+        --turbo     the model's turbo LoRA (the "turbo" of « models »): with the model, its box ticked in the sheet, or
+                    alone when the model is installed and no stack nor file is named. The user accepts there; it is then
+                    put in the model's stack with its steps and its guidance. "installed": true when it is already there.
 
-        install stop is « Stop » in the Models sheet and the sidebar: the installation in progress stops; what was downloaded is kept,
+        install writer offers the writer's language model alone (Qwen3-VL-8B) without the image model its encoder comes
+        with, the same way: its license, what is left to download, and the user accepts in the app. Installing that model
+        afterwards downloads none of its files again, and removing one keeps what the other reads. "installed": true when it
+        is already there (alone, or with its model) and no other stack is named. On a Mac followed, its
+        writer, installed there.
+
+        install kandinsky-sr offers the model « Enlarge › Detailed » works with (help enlarge), the same way;
+        « models » says where it is, under "enlargers".
+
+        On a Mac followed (Compute On), install asks that Mac: the user accepts the license in this window, and that Mac downloads.
+        A version that replaces another waits for a click on its screen.
+
+        install stop is « Stop » in the Models sheet: the installation in progress stops; what was downloaded is kept,
         the file in progress included, and the next installation resumes from it. It works on a Mac followed too (this Mac's
         own upload of a file to import there, deleted on both sides; else the lender's installation). Answer: {"ok": true, "stopped": true | false}.
 
-        FAILURES: usage (also: two version flags together, a version the model does not have), model
-        (unknown), busy (a render or an installation is running: wait, then retry), remote (the window computes on
-        another Mac: install acts on this one; install stop works there).
+        FAILURES: usage (also: two stack flags together, a stack or a turbo LoRA the model does not have), model
+        (unknown), busy (a render or an installation is running: wait, then retry), link (the session with the
+        other Mac is down).
         """, fr: """
-        silicontrol install ID [--standard|--compact]
-        silicontrol install writer [--standard|--compact]
+        silicontrol install ID [--turbo] [--float|--int8] [--text-encoder FICHIER] [--dit FICHIER] [--vae FICHIER]
+        silicontrol install writer [--float|--int8]
+        silicontrol install kandinsky-sr [--float|--int8]
         silicontrol install stop
 
         Ouvre la feuille Modèles de l'app sur le modèle ID (un "id" de « models »), avec sa licence
         et ce qui reste à télécharger. La commande ne télécharge RIEN : l'utilisateur lit, puis
         clique « Accepter et installer » dans l'app (des dizaines de Go, plusieurs minutes). La
         réponse vient tout de suite :
-          {"ok": true, "model": "krea2", "installed": false, "variant": "compact", "message": "…"}
-          {"ok": true, "model": "z-image", "installed": true, "variant": "standard", "message": "already installed"}
+          {"ok": true, "model": "krea2", "installed": false, "stack": "int8", "message": "…"}
+          {"ok": true, "model": "z-image", "installed": true, "stack": "float", "message": "already installed"}
         Ensuite « silicontrol models » dit "ready": true quand l'installation est finie, et « status »
         la suit ("installing" : le fichier, les octets reçus et le total).
 
-        Sans drapeau, la version avec laquelle le modèle rend est gardée (aucune installée : la
-        Compact, présélectionnée — l'utilisateur voit les deux) : une commande qui ne nomme pas de
-        version n'en change jamais.
-        --standard  la version Standard (les poids de l'éditeur) ;
-        --compact   la version Compact (les "variants" de « models »).
-                    Les deux versions d'un modèle s'installent côte à côte. En nommer une qui est
+        Un modèle peut demander un fichier qu'aucune installation ne télécharge : l'utilisateur le
+        prend chez son éditeur, puis l'importe. Tant que la bibliothèque ne l'a pas, la réponse le
+        liste sous "awaited" : [{"file": "…", "page": "https://…"}] ; quand il ne reste rien
+        d'autre, "message" le dit et « import » est la suite.
+
+        Sans drapeau, les fichiers avec lesquels le modèle rend sont gardés (aucun installé : la
+        pile int8, présélectionnée — l'utilisateur voit les deux) : une commande qui ne nomme pas de
+        pile n'en change jamais.
+        --float     la pile flottante (les poids de l'éditeur) ;
+        --int8      la pile int8 (les "stacks" de « models »).
+                    Les deux piles d'un modèle s'installent côte à côte. En nommer une qui est
                     entière sur le disque à côté de celle qui rend y passe aussitôt, sans
                     téléchargement ni feuille ("installed": true). En nommer une qui n'y est pas
                     propose son installation ; quand le disque ne peut la prendre qu'à la place de
                     l'autre, la feuille le dit et l'utilisateur y accepte le retrait — le modèle ne
                     peut plus rendre tant que la nouvelle n'est pas entière.
 
-        install writer propose le rédacteur de l'Atelier de prompts seul (Qwen3-VL-8B : Réécrire, Décrire, l'écriture des
-        prompts courts) sans le modèle d'image dont son encodeur vient, de la même façon : sa licence, ce qui reste à télécharger,
-        et l'utilisateur accepte dans l'app. Installer ce modèle ensuite ne retélécharge aucun de ses fichiers, et supprimer l'un
-        garde ce que l'autre lit. "installed": true quand il écrit déjà (seul, ou avec son modèle) et qu'aucune autre version
-        n'est nommée. Sur ce Mac seulement : en suivant un autre Mac, le rédacteur est celui de ce Mac (remote).
+        --text-encoder, --dit, --vae
+                    un fichier déjà dans la bibliothèque pour ce composant (help set), lu à la place de celui de la pile :
+                    aussitôt pour un modèle installé, une fois l'installation finie pour un autre.
+        --turbo     la LoRA turbo du modèle (le "turbo" de « models ») : avec le modèle, sa case cochée dans la feuille,
+                    ou seule quand le modèle est installé et qu'aucune pile ni aucun fichier n'est nommé. L'utilisateur y
+                    accepte ; elle se met alors dans la pile du modèle avec ses pas et son guidage. "installed": true
+                    quand elle est déjà là.
 
-        install stop est « Arrêter » dans la feuille Modèles et la barre latérale : l'installation en cours s'arrête ; ce qui a été
+        install writer propose le modèle de langue du rédacteur seul (Qwen3-VL-8B) sans le modèle d'image dont son encodeur
+        vient, de la même façon : sa licence, ce qui reste à télécharger, et l'utilisateur accepte dans l'app. Installer ce
+        modèle ensuite ne retélécharge aucun de ses fichiers, et supprimer l'un garde ce que l'autre lit. "installed": true
+        quand il est déjà là (seul, ou avec son modèle) et qu'aucune autre pile n'est nommée. Sur un Mac suivi, c'est
+        son rédacteur, installé là-bas.
+
+        install kandinsky-sr propose le modèle de « Agrandir › Détaillé » (help enlarge), de la même façon ;
+        « models » dit où il en est, sous "enlargers".
+
+        Sur un Mac suivi (Calculer sur), install demande à ce Mac : l'utilisateur accepte la licence dans cette fenêtre, et ce
+        Mac télécharge. Une version qui en remplace une autre attend un clic sur son écran.
+
+        install stop est « Arrêter » dans la feuille Modèles : l'installation en cours s'arrête ; ce qui a été
         téléchargé est gardé, le fichier en cours compris, et la prochaine installation reprend de là. Il marche aussi sur un Mac suivi
         (l'envoi par ce Mac d'un fichier à y importer, supprimé des deux côtés ; sinon l'installation du prêteur). Réponse : {"ok": true, "stopped": true | false}.
 
-        ÉCHECS : usage (aussi : deux drapeaux de version ensemble, une version que le modèle n'a pas), model
-        (inconnu), busy (un rendu ou une installation tourne : attendre, puis réessayer), remote (la fenêtre calcule sur
-        un autre Mac : install agit sur celui-ci ; install stop marche là-bas).
+        ÉCHECS : usage (aussi : deux drapeaux de pile ensemble, une pile ou une LoRA turbo que le modèle n'a pas), model
+        (inconnu), busy (un rendu ou une installation tourne : attendre, puis réessayer), link (la session avec
+        l'autre Mac est coupée).
         """),
 
         "import": Page(en: """
-        silicontrol import FILE.safetensors [FILE.safetensors…]
+        silicontrol import FILE [FILE…]   (.safetensors, or .gguf for a model, a text encoder or a VAE)
 
         Brings files into the library, as the app's « Import a Model or LoRA… » does: each is
-        recognized by its tensors (their names and shapes, not what its metadata say) as a LoRA or
-        as the image model of one family, then copied as it is. Nothing is converted, nothing is
+        recognized by its tensors (their names and shapes, not what its metadata say) as a LoRA, as
+        the image model of one family, or as a text encoder or a VAE, then copied as it is. Nothing is converted, nothing is
         downloaded. Every file is recognized before any is copied: one refusal imports nothing.
         The answer comes at once, the copy goes on in the app:
           {"ok": true, "importing": [{"file": "inCase.safetensors", "kind": "lora", "model": "anima"},
-                                     {"file": "myFineTune.safetensors", "kind": "model", "model": "z-image"}]}
-        Then « silicontrol models » lists them: a LoRA under its model's "loras" (« add --lora NAME »),
-        an imported model as a model of its own, with its family's license, steps and formats.
+                                     {"file": "myFineTune.safetensors", "kind": "model", "model": "z-image", "not_read": []},
+                                     {"file": "myVAE.safetensors", "kind": "vae", "model": "anima"}]}
+        "kind" is lora, model, text (a text encoder) or vae. A model's "not_read" says what else its file holds and no render reads, a text encoder's "vision_borrowed" the models that read pictures with their installed encoder's vision part (help models). Then « silicontrol models » lists them: a LoRA under its model's "loras" (« add --lora NAME »),
+        an imported model as a model of its own, with its family's license, steps and formats; a text
+        encoder or a VAE in "weights", with its format and every model that reads it. A file of a name
+        already there in another format is kept beside it, its format added to its name.
 
-        A path is relative to the directory the command is run from.
+        A path is relative to the directory the command is run from. On a Mac followed, the file is sent there and imported there.
 
-        FAILURES: usage (no file, a file that is not a .safetensors), busy (a render or an
-        installation is running: wait, then retry), remote (the window computes on another Mac),
-        file_missing, import_refused (neither a LoRA nor a model of a supported family: the message
-        says what is missing), import_needs_family (a model whose family is not installed: « install »
-        it first), import_base_model (a publisher's base model, not distilled: it would not render in
+        FAILURES: usage (no file, a file that is neither a .safetensors nor a .gguf), busy (a render or an
+        installation is running: wait, then retry), link (the session with the other Mac is down),
+        file_missing, import_refused (neither a LoRA nor a component of a supported family: the
+        message says what is missing), import_needs_family (a model whose family is not installed: « install »
+        it first), import_needs_tower (a text encoder whose vision part is in a second file, and no encoder installed
+        to take one from: « install » the model named), import_base_model (a publisher's base model, not distilled: it would not render in
         8 steps), unsupported_lora (LoKr, LoHa, DoRA, a text encoder's LoRA…).
         """, fr: """
-        silicontrol import FICHIER.safetensors [FICHIER.safetensors…]
+        silicontrol import FICHIER [FICHIER…]   (.safetensors, ou .gguf pour un modèle, un encodeur de texte ou un VAE)
 
         Fait entrer des fichiers dans la bibliothèque, comme « Importer un modèle ou une LoRA… » dans
         l'app : chacun est reconnu à ses tenseurs (leurs noms et leurs formes, pas ce que disent ses
-        métadonnées) comme un LoRA ou comme le modèle d'image d'une famille, puis copié tel quel.
+        métadonnées) comme un LoRA, comme le modèle d'image d'une famille, ou comme un encodeur de
+        texte ou un VAE, puis copié tel quel.
         Rien n'est converti, rien n'est téléchargé. Tous les fichiers sont reconnus avant qu'aucun
         soit copié : un seul refus n'importe rien. La réponse vient tout de suite, la copie se
         poursuit dans l'app :
           {"ok": true, "importing": [{"file": "inCase.safetensors", "kind": "lora", "model": "anima"},
-                                     {"file": "myFineTune.safetensors", "kind": "model", "model": "z-image"}]}
+                                     {"file": "myFineTune.safetensors", "kind": "model", "model": "z-image", "not_read": []},
+                                     {"file": "monVAE.safetensors", "kind": "vae", "model": "anima"}]}
+        "kind" vaut lora, model, text (un encodeur de texte) ou vae. Le "not_read" d'un modèle dit ce que son fichier
+        porte en plus et qu'aucun rendu ne lit, le "vision_borrowed" d'un encodeur de texte les modèles qui lisent
+        les images avec la partie vision de leur encodeur installé (help models).
         Ensuite « silicontrol models » les liste : un LoRA sous les "loras" de son modèle
         (« add --lora NOM »), un modèle importé comme un modèle à part entière, avec la licence, les
-        pas et les formats de sa famille.
+        pas et les formats de sa famille ; un encodeur de texte ou un VAE dans "weights", avec son
+        format et tous les modèles qui le lisent. Un fichier dont le nom est déjà pris dans un autre
+        format est gardé à côté, son format ajouté à son nom.
 
-        Un chemin est relatif au dossier d'où la commande est lancée.
+        Un chemin est relatif au dossier d'où la commande est lancée. Sur un Mac suivi, le fichier y est envoyé et importé.
 
-        ÉCHECS : usage (aucun fichier, un fichier qui n'est pas un .safetensors), busy (un rendu ou
-        une installation tourne : attendre, puis réessayer), remote (la fenêtre calcule sur un autre
-        Mac), file_missing, import_refused (ni un LoRA ni un modèle d'une famille connue : le message
+        ÉCHECS : usage (aucun fichier, un fichier qui n'est ni un .safetensors ni un .gguf), busy (un rendu ou
+        une installation tourne : attendre, puis réessayer), link (la session avec l'autre Mac
+        est coupée), file_missing, import_refused (ni un LoRA ni un composant d'une famille connue : le message
         dit ce qui manque), import_needs_family (un modèle dont la famille n'est pas installée :
-        « install » d'abord), import_base_model (un modèle de base d'éditeur, non distillé : il ne
+        « install » d'abord), import_needs_tower (un encodeur de texte dont la partie vision est dans un second
+        fichier, sans encodeur installé où la prendre : « install » du modèle nommé), import_base_model (un modèle de base d'éditeur, non distillé : il ne
         rendrait pas en 8 pas), unsupported_lora (LoKr, LoHa, DoRA, LoRA d'encodeur de texte…).
         """),
 
@@ -274,47 +384,75 @@ extension RemoteControlHelp {
         s'est arrêté avant la fin).
         """),
 
+        "lora": Page(en: """
+        silicontrol lora note "<name>" "<phrase>"
+
+        What a LoRA does, in your own words, told to the assistant beside its name: an obscure name says nothing to it.
+        <name> is a "loras.lora" of « models » (or its "name"). The phrase is one line of 120 characters at most; "" erases it.
+        The same line is under each LoRA in the Models sheet, while the assistant is offered. It goes with the LoRA when it is removed.
+        When many LoRAs leave the assistant no room, phrases are left out before names.
+          {"ok": true, "lora": "zimage-flat-color-v2-1", "name": "zimage flat color v2 1", "note": "flat colours, no shading"}
+        This Mac's library, as its writer is: allowed in another Mac's window.
+        FAILURES: usage (a phrase too long too), lora (no such LoRA).
+        """, fr: """
+        silicontrol lora note "<nom>" "<phrase>"
+
+        Ce que fait une LoRA, avec vos mots, dit à l'assistant à côté de son nom : un nom obscur ne lui dit rien.
+        <nom> est un "loras.lora" de « models » (ou son "name"). La phrase tient en une ligne de 120 caractères au plus ; "" l'efface.
+        La même ligne est sous chaque LoRA dans la fenêtre Modèles, tant que l'assistant est offert. Elle part avec la LoRA quand on la retire.
+        Quand beaucoup de LoRA ne laissent pas de place à l'assistant, les phrases sont omises avant les noms.
+          {"ok": true, "lora": "zimage-flat-color-v2-1", "name": "zimage flat color v2 1", "note": "aplats de couleur, sans ombres"}
+        La bibliothèque de ce Mac, comme son rédacteur : permis dans la fenêtre d'un autre Mac.
+        ÉCHECS : usage (aussi une phrase trop longue), lora (pas de telle LoRA).
+        """),
+
         "uninstall": Page(en: """
-        silicontrol uninstall ID [--variant standard|compact] [--yes]
+        silicontrol uninstall ID [--stack float|int8] [--yes]
         silicontrol uninstall downloads|legacy [--yes]
 
-        The Models sheet's removals. ID is a model of « models »: alone, « Uninstall… » — every file of the model goes, both versions;
-        with --variant, « Remove the … Version… » — the files that version alone reads go, what the other version reads stays, and the
-        model renders with the other one (refused when that version is not installed, or is the only one: uninstall the model).
+        The Models sheet's removals. ID is a model of « models »: alone, « Uninstall… » — every file of the model goes, both stacks;
+        with --stack, « Remove the … Version… » — the files that stack alone names go, what the other one names stays, and the
+        model renders with the other one (refused when that stack is not installed, or is the only one: uninstall the model).
         An imported model's ID (« z-image/my-model ») is its « Remove »: its file alone goes, its family stays ("kind": "imported";
-        no --variant). downloads is « Discard » on the interrupted downloads. legacy is « Free… » on the files of version 0.21, which
-        this version no longer reads: the converted maps and their companions, and the old cache ("kind": "legacy", with
-        "files"). Reinstalling downloads again.
+        no --stack). So does the "id" of one of the "weights" of « models », a text encoder or a VAE imported ("kind": "weights"). downloads is « Discard » on the interrupted downloads. legacy is « Free… » on the files no longer read: what
+        version 0.21 converted and its old cache, and a file a model no longer publishes ("kind": "legacy", with "files"). Reinstalling downloads again.
         **Without --yes nothing is removed**: the answer says what would go and the room it frees.
           {"ok": true, "dry_run": true, "target": "z-image", "kind": "family", "frees_bytes": 11749122176,
            "message": "nothing was removed: add --yes to remove it"}
-          {"ok": true, "dry_run": true, "target": "z-image", "kind": "version", "variant": "standard", "frees_bytes": 20350000000, …}
+          {"ok": true, "dry_run": true, "target": "z-image", "kind": "stack", "stack": "float", "frees_bytes": 20350000000, …}
         With --yes: the same answer with "removed": true instead of "dry_run".
+        A model's folder that is a link loses the link, never the files behind it, and they free nothing: "staying" lists where they
+        are. The link itself stays while another model reads a file behind it. "stranded" lists the imported models that read the
+        files going and will no longer render.
         Refused as the sheet greys it out: a render running or waiting, or an installation under way (busy); the library's
-        disk absent (library_absent). On a Mac followed, the sheet asks the other Mac and waits for a click on its screen: refused here
-        (remote) — the removal belongs to whoever sits at the Mac whose models they are.
-        FAILURES: usage, model (unknown, or nothing of it installed, or no interrupted download, or nothing of version 0.21 left),
-        busy, library_absent, remote.
+        disk absent (library_absent). On a Mac followed, --yes asks that Mac, and the removal waits for a click on its
+        screen: "removed": false, "asked_of": its name. It belongs to whoever sits at the Mac whose models they are; legacy is refused there (remote).
+        FAILURES: usage, model (unknown, or nothing of it installed, or no interrupted download, or no file left that is no longer read),
+        busy, library_absent, link, remote.
         """, fr: """
-        silicontrol uninstall ID [--variant standard|compact] [--yes]
+        silicontrol uninstall ID [--stack float|int8] [--yes]
         silicontrol uninstall downloads|legacy [--yes]
 
         Les retraits de la feuille Modèles. ID est un modèle de « models » : seul, « Désinstaller… » — tous les fichiers du modèle partent,
-        les deux versions ; avec --variant, « Retirer la version … » — les fichiers que seule cette version lit partent, ce que l'autre lit
-        reste, et le modèle rend avec l'autre (refusé quand cette version n'est pas installée, ou qu'elle est la seule : désinstaller le
+        les deux piles ; avec --stack, « Retirer la version … » — les fichiers que seule cette pile nomme partent, ce que l'autre nomme
+        reste, et le modèle rend avec l'autre (refusé quand cette pile n'est pas installée, ou qu'elle est la seule : désinstaller le
         modèle). L'ID d'un modèle importé (« z-image/mon-modele ») est son « Retirer » : son fichier seul part, sa famille reste
-        ("kind": "imported" ; pas de --variant). downloads est « Jeter » sur les téléchargements interrompus. legacy est « Libérer… »
-        sur les fichiers de la version 0.21, que cette version ne lit plus : les cartes converties et leurs compagnons, et l'ancien
-        cache ("kind": "legacy", avec "files"). Réinstaller télécharge de nouveau.
+        ("kind": "imported" ; pas de --stack). De même l'"id" d'un des "weights" de « models », un encodeur de texte ou un VAE importé
+        ("kind": "weights"). downloads est « Jeter » sur les téléchargements interrompus. legacy est « Libérer… »
+        sur les fichiers qui ne servent plus : ce que la version 0.21 a converti et son ancien cache, et un fichier qu'un modèle ne
+        publie plus ("kind": "legacy", avec "files"). Réinstaller télécharge de nouveau.
         **Sans --yes rien n'est retiré** : la réponse dit ce qui partirait et la place libérée.
           {"ok": true, "dry_run": true, "target": "z-image", "kind": "family", "frees_bytes": 11749122176,
            "message": "nothing was removed: add --yes to remove it"}
-          {"ok": true, "dry_run": true, "target": "z-image", "kind": "version", "variant": "standard", "frees_bytes": 20350000000, …}
+          {"ok": true, "dry_run": true, "target": "z-image", "kind": "stack", "stack": "float", "frees_bytes": 20350000000, …}
         Avec --yes : la même réponse avec "removed": true au lieu de "dry_run".
+        Un dossier de modèle qui est un lien perd le lien, jamais les fichiers derrière, qui ne libèrent rien : "staying" dit où ils
+        sont. Le lien reste tant qu'un autre modèle lit un fichier derrière lui. "stranded" dit les modèles importés qui lisent les
+        fichiers retirés et ne rendront plus.
         Refusé comme la feuille le grise : un rendu en cours ou en attente, ou une installation en route (busy) ; le disque de la
-        bibliothèque absent (library_absent). Sur un Mac suivi, la feuille interroge l'autre Mac et attend un clic sur son écran : refusé ici
-        (remote) — le retrait revient à qui est assis devant le Mac dont ce sont les modèles.
-        ÉCHECS : usage, model (inconnu, ou rien d'installé, ou aucun téléchargement interrompu, ou plus rien de la version 0.21),
+        bibliothèque absent (library_absent). Sur un Mac suivi, --yes demande à ce Mac, et le retrait attend un clic sur son
+        écran : "removed": false, "asked_of" : son nom. Il revient à qui est assis devant le Mac dont ce sont les modèles ; legacy y est refusé (remote).
+        ÉCHECS : usage, model (inconnu, ou rien d'installé, ou aucun téléchargement interrompu, ou plus aucun fichier qui ne sert plus),
         busy, library_absent, remote.
         """),
 
@@ -334,7 +472,8 @@ extension RemoteControlHelp {
                         "macs": [{"name": "Mac mini", "id": "…", "state": "connected", "computing": false, "machine": "M4, 16 GB…"}],
                         "lending": false, "lent_to": [{"name": "MacBook", "connected": false}]}
           state: connected, connecting, lost (trying again), on_the_network, not_on_the_network, refused_forgotten (that Mac forgot this
-          one: pair again, in the window), refused_version (the two must run the same version of Siliconed).
+          one: pair again, in the window), refused_version (the two must run the same version of Siliconed), refused_too_large
+          (what that Mac sends is too large for one message).
           "pairings_read" false: the app has not read the Keychain yet (it does at launch if a Mac was paired, never without the user): the
           list is empty until Settings › Macs › Other Macs has been opened.
         Answer (macs connect|disconnect): {"ok": true, "mac": {"name": "Mac mini", "id": "…", "state": "connecting", …}}
@@ -356,7 +495,8 @@ extension RemoteControlHelp {
                           "macs": [{"name": "Mac mini", "id": "…", "state": "connected", "computing": false, "machine": "M4, 16 GB…"}],
                           "lending": false, "lent_to": [{"name": "MacBook", "connected": false}]}
           state : connected, connecting, lost (nouvel essai), on_the_network, not_on_the_network, refused_forgotten (ce Mac a oublié celui-ci :
-          appairer de nouveau, dans la fenêtre), refused_version (les deux doivent faire tourner la même version de Siliconed).
+          appairer de nouveau, dans la fenêtre), refused_version (les deux doivent faire tourner la même version de Siliconed), refused_too_large
+          (ce que ce Mac envoie est trop gros pour un seul message).
           "pairings_read" false : l'app n'a pas encore lu le Trousseau (elle le fait au lancement si un Mac a été appairé, jamais sans
           l'utilisateur) : la liste est vide tant que Réglages › Mac › Autres Mac n'a pas été ouvert.
         Réponse (macs connect|disconnect) : {"ok": true, "mac": {"name": "Mac mini", "id": "…", "state": "connecting", …}}
@@ -381,8 +521,9 @@ extension RemoteControlHelp {
         With --yes: {"type": "started", …}, then {"type": "progress", "percent": 37} lines, then the verdict with "library".
         A move stopped in the app leaves the library where it was ("stopped").
         open is « Open Library… » (a folder that already holds a library: nothing is moved), local « Use This Mac’s Library » (nothing is moved).
+        All of them are this Mac's library, whatever Mac the window follows.
         Refused as Settings greys them out: a render or an installation under way (busy), the disk absent (library_absent), and for
-        move and home a Mac followed (remote: the library shown is the other Mac's).
+        move and home a Mac followed (remote).
         Answer: {"ok": true, "library": {"path": "…", "elsewhere": true, "reachable": true, "volume": "X", "free_bytes": …, "used_bytes": …,
                  "this_mac": "…"}}
         FAILURES: usage, busy, library_absent, remote, library (already on this Mac; or the engine refused the destination — the library
@@ -405,8 +546,9 @@ extension RemoteControlHelp {
         Un déplacement arrêté dans l'app laisse la bibliothèque où elle était ("stopped").
         open est « Ouvrir une bibliothèque… » (un dossier qui contient déjà une bibliothèque : rien n'est déplacé), local « Utiliser la
         bibliothèque de ce Mac » (rien n'est déplacé).
+        Il s'agit toujours de la bibliothèque de ce Mac-ci, quel que soit le Mac que la fenêtre suit.
         Refusés comme Réglages les grise : un rendu ou une installation en route (busy), le disque absent (library_absent), et pour
-        move et home un Mac suivi (remote : la bibliothèque montrée est celle de l'autre Mac).
+        move et home un Mac suivi (remote).
         Réponse : {"ok": true, "library": {"path": "…", "elsewhere": true, "reachable": true, "volume": "X", "free_bytes": …, "used_bytes": …,
                    "this_mac": "…"}}
         ÉCHECS : usage, busy, library_absent, remote, library (déjà sur ce Mac ; ou le moteur a refusé la destination — la bibliothèque

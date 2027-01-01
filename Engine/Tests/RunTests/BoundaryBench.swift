@@ -14,7 +14,7 @@ import Testing
 //
 // The regime is a block's in a render: `layers` layers chained, each its own weights (sets cycled past the system
 // cache), the stream swapped between two buffers from layer to layer, every function waiting for its own call before
-// it is called again (`BlockRun`), Core AI's values of the views made once (`Block.values`).
+// it is called again (`BlockRun`).
 
 let benchEnabled = metalEnabled && ProcessInfo.processInfo.environment["SILICORE_BENCH"] != nil
 
@@ -31,8 +31,8 @@ extension Runs {
         for n in ["x", "y", "p", "t", "q", "k", "v"] { t[n] = .rows(width: d, element: .bf16, count: rows, whole: false, factor: nil) }
         for n in ["K", "V"] { t[n] = .rows(width: d, element: .bf16, count: rows, whole: true, factor: nil) }
         for n in ["cos", "sin"] { t[n] = .rows(width: hd / 2, element: .f32, count: rows, whole: false, factor: nil) }
-        for w in ["w", "w2", "wq", "wk", "wv"] { t[w] = .weight(shape: [d, d], element: .bf16, transposed: false) }
-        t["g"] = .weight(shape: [hd], element: .bf16, transposed: false)
+        for w in ["w", "w2", "wq", "wk", "wv"] { t[w] = .weight(shape: [d, d], element: .bf16) }
+        t["g"] = .weight(shape: [hd], element: .bf16)
         t["gate"] = .tensor(bytes: d * 2)
         t["hg"] = .tensor(bytes: hd * 2)
         return t
@@ -44,9 +44,8 @@ extension Runs {
         let functions: [InferenceFunction]
         let names: [String]
         let flops: Int
-        /// Per weights' set, layer parity and function, Core AI's values of the inputs; per parity and function, the
-        /// outputs' views.
-        var valuesBySet: [[[[String: InferenceFunction.AsyncValue]]]] = []
+        /// Per weights' set, layer parity and function, the inputs' views; per parity and function, the outputs'.
+        var inputs: [[[[String: View]]]] = []
         var outputs: [[[(String, View)]]] = [[], []]
         let arena: Arena, arenaBytes: Int
         let layers: Int, sets: Int
@@ -109,17 +108,16 @@ extension Runs {
                 return View(buffer: arena.buffer(key), type: Runs.scalar(s.element), shape: s.shape)
             }
             outputs = [Array(repeating: [], count: modules.count), Array(repeating: [], count: modules.count)]
-            // The values made once per weights' set and parity.
             for set in 0..<sets {
-                var bySet: [[[String: InferenceFunction.AsyncValue]]] = [[], []]
+                var bySet: [[[String: View]]] = [[], []]
                 for parity in 0..<2 {
                     for m in modules {
-                        var ins: [String: InferenceFunction.AsyncValue] = [:]
-                        for n in m.argumentNames { ins[n] = Run.value(view(n, parity: parity, set: set)) }
+                        var ins: [String: View] = [:]
+                        for n in m.argumentNames { ins[n] = view(n, parity: parity, set: set) }
                         bySet[parity].append(ins)
                     }
                 }
-                valuesBySet.append(bySet)
+                inputs.append(bySet)
             }
             for parity in 0..<2 {
                 for (i, m) in modules.enumerated() { outputs[parity][i] = m.outputs.map { ($0.name, view($0.name, parity: parity, set: 0)) } }
@@ -137,7 +135,7 @@ extension Runs {
                 let (parity, set) = (layer % 2, (layer / 2) % sets)
                 for i in functions.indices {
                     if let m = marks[i] { _ = await m.value }
-                    _ = try await Run.encode(functions[i], stream, inputs: [:], chained: valuesBySet[set][parity][i], outputs: outputs[parity][i])
+                    _ = try await Run.encode(functions[i], stream, inputs: inputs[set][parity][i], outputs: outputs[parity][i])
                     marks[i] = stream.done()
                 }
             }
@@ -145,22 +143,8 @@ extension Runs {
         }
     }
 
-    /// **A language model's pass** (`Layers.through`): one function over every layer, its stream `x` → `y` handed from
-    /// call to call as Core AI's values, nothing waited for until the end.
-    static func through(_ bench: Bench, _ c: Chain) async throws -> Double {
-        try await median(5) {
-            var x: InferenceFunction.AsyncValue?
-            for layer in 0..<c.layers {
-                var ins = c.valuesBySet[layer % c.sets][0][0]
-                if let x { ins["x"] = x }
-                x = try await Run.encode(c.functions[0], bench.stream, inputs: [:], chained: ins, outputs: [])["y"]
-            }
-            await Run.finish(bench.stream)
-        } / Double(c.layers)
-    }
-
     /// **A warm-up** before a bench's first shape: the first chains of a process ran up to 40 % slow (the same shape
-    /// fused, 0.88 ms first against 0.63 ms later, 01/12 on the M5 Pro). Products at 4096 × 3840 for ≈ 3 s.
+    /// fused, 0.88 ms first against 0.63 ms later, on the M5 Pro). Products at 4096 × 3840 for ≈ 3 s.
     static func warm(_ bench: Bench) async throws {
         let c = try await Chain(bench, rows: 4096, args: synthetic(rows: 4096, d: 3840), layers: 28, sets: 4, label: "warm") { f in
             f.write("y", f.product(f.rows("x"), "w"))
@@ -313,9 +297,9 @@ extension Runs {
         var t = synthetic(rows: rows, d: d)
         for n in ["a", "a2", "o", "x1", "q0", "k0"] { t[n] = .rows(width: d, element: .bf16, count: rows, whole: false, factor: nil) }
         t["h"] = .rows(width: 3 * d, element: .bf16, count: rows, whole: false, factor: nil)
-        t["wo"] = .weight(shape: [d, d], element: .bf16, transposed: false)
-        t["up"] = .weight(shape: [d, 3 * d], element: .bf16, transposed: false)
-        t["down"] = .weight(shape: [3 * d, d], element: .bf16, transposed: false)
+        t["wo"] = .weight(shape: [d, d], element: .bf16)
+        t["up"] = .weight(shape: [d, 3 * d], element: .bf16)
+        t["down"] = .weight(shape: [3 * d, d], element: .bf16)
         for n in ["sc", "sh"] { t[n] = .tensor(bytes: d * 2) }
         return t
     }
@@ -464,23 +448,15 @@ extension Runs {
                     for _ in 0..<ops { v = f.rmsNorm(v, eps: 1e-6) }
                     f.write("y", v)
                 }
-                Self.report(["bench": "call-and-op", "d": d, "rows": rows, "ops": ops, "per_call_us": try await Self.perLayer(bench, c) * 1e6,
-                             "through_us": try await Self.through(bench, c) * 1e6])
+                Self.report(["bench": "call-and-op", "d": d, "rows": rows, "ops": ops, "per_call_us": try await Self.perLayer(bench, c) * 1e6])
             }
             if rows <= 256 {
-                // The weights `[in, out]` (x · W, as the engine lays a float product today) and `[out, in]` (x · Wᵀ, as the
-                // file lays it). Bar set before: a layout is the rule at few rows where it is ≥ 10 % faster at 1 and 16 rows.
-                for transposed in [false, true] {
-                    var a = args
-                    a["w"] = .weight(shape: [d, d], element: .bf16, transposed: transposed)
-                    let c = try await Chain(bench, rows: rows, args: a, layers: 36, sets: 36, label: "row-product-\(transposed)") { f in
-                        f.write("y", f.product(f.rows("x"), "w"))
-                    }
-                    let (s, t) = (try await Self.perLayer(bench, c), try await Self.through(bench, c))
-                    Self.report(["bench": "row-product", "d": d, "rows": rows, "layout": transposed ? "out-in" : "in-out",
-                                 "per_call_us": s * 1e6, "weights_gb_per_s": Double(d * d * 2) / s / 1e9,
-                                 "through_us": t * 1e6, "through_gb_per_s": Double(d * d * 2) / t / 1e9])
+                // The weights `[in, out]` (x · W, as the engine lays a float product).
+                let c = try await Chain(bench, rows: rows, args: args, layers: 36, sets: 36, label: "row-product") { f in
+                    f.write("y", f.product(f.rows("x"), "w"))
                 }
+                let s = try await Self.perLayer(bench, c)
+                Self.report(["bench": "row-product", "d": d, "rows": rows, "per_call_us": s * 1e6, "weights_gb_per_s": Double(d * d * 2) / s / 1e9])
             }
         }
     }

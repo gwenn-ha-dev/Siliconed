@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" role="img" aria-labelledby="t d">
+<title id="t">The ring: weights read ahead of the GPU</title>
+<desc id="d">Eight groups of weights. Four are kept in memory, four pass through two slots in turn. While the GPU computes on one group, the reader fills the other slot with the next one, step after step.</desc>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14183A"/><stop offset="1" stop-color="#2B1438"/></linearGradient>
+<linearGradient id="rule" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF5E7A"/><stop offset=".5" stop-color="#FFB38A"/><stop offset="1" stop-color="#6FF0E0"/></linearGradient>
+<marker id="a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1 9 5 0 9z" fill="#F3F1F8"/></marker>
+</defs>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;fill:#F3F1F8}
+.h{font-size:23px;font-weight:700} .b{font-weight:600} .m{fill:#BDB8D3} .k{fill:#14121F;font-weight:600}
+</style>
+<rect width="900" height="540" rx="18" fill="url(#bg)"/>
+<rect x=".5" y=".5" width="899" height="539" rx="17.5" fill="none" stroke="#fff" stroke-opacity=".14"/>
+<rect x="32" y="26" width="44" height="4" rx="2" fill="url(#rule)"/>
+<text x="32" y="58" class="h">The ring: weights read ahead of the GPU</text>
+<text x="32" y="83" class="m">A model larger than the limit: some groups of weights stay in memory, the others take turns in two slots.</text>
+<text x="32" y="126" class="b">The DiT’s weights, by groups (one group per block)</text>
+<rect x="32" y="140" width="97" height="42" rx="6" fill="#75C4FA"/>
+<text x="80.5" y="166" class="k" text-anchor="middle">1 · kept</text>
+<rect x="137" y="140" width="97" height="42" rx="6" fill="#75C4FA"/>
+<text x="185.5" y="166" class="k" text-anchor="middle">2 · kept</text>
+<rect x="242" y="140" width="97" height="42" rx="6" fill="#75C4FA"/>
+<text x="290.5" y="166" class="k" text-anchor="middle">3 · kept</text>
+<rect x="347" y="140" width="97" height="42" rx="6" fill="#75C4FA"/>
+<text x="395.5" y="166" class="k" text-anchor="middle">4 · kept</text>
+<rect x="452" y="140" width="97" height="42" rx="6" fill="#FBA451"/>
+<text x="500.5" y="166" class="k" text-anchor="middle">5 · ring</text>
+<rect x="557" y="140" width="97" height="42" rx="6" fill="#FBA451"/>
+<text x="605.5" y="166" class="k" text-anchor="middle">6 · ring</text>
+<rect x="662" y="140" width="97" height="42" rx="6" fill="#FBA451"/>
+<text x="710.5" y="166" class="k" text-anchor="middle">7 · ring</text>
+<rect x="767" y="140" width="97" height="42" rx="6" fill="#FBA451"/>
+<text x="815.5" y="166" class="k" text-anchor="middle">8 · ring</text>
+<text x="32" y="222" class="b">One step of the loop</text>
+<text x="868" y="222" class="m" text-anchor="end">then the next step</text>
+<text x="32" y="268" class="b">Reader</text>
+<text x="32" y="288" class="m" style="font-size:14px">disk, CPU</text>
+<text x="32" y="343" class="b">Slot A</text>
+<text x="32" y="399" class="b">Slot B</text>
+<text x="32" y="460" class="b">GPU</text>
+<text x="32" y="480" class="m" style="font-size:14px">computes</text>
+<rect x="150" y="246" width="713.8" height="44" rx="6" fill="#fff" fill-opacity="0.04"/>
+<rect x="150" y="316" width="713.8" height="44" rx="6" fill="#fff" fill-opacity="0.04"/>
+<rect x="150" y="372" width="713.8" height="44" rx="6" fill="#fff" fill-opacity="0.04"/>
+<rect x="150" y="442" width="713.8" height="44" rx="6" fill="#fff" fill-opacity="0.04"/>
+<path d="M 838 232V492" fill="none" stroke="#fff" stroke-width="1.5" stroke-dasharray="4 5" stroke-opacity="0.4"/>
+<rect x="152" y="249" width="64.8" height="38" rx="6" fill="#FBA451"/>
+<text x="184.4" y="273" class="k" text-anchor="middle">read 5</text>
+<rect x="238" y="249" width="64.8" height="38" rx="6" fill="#FBA451"/>
+<text x="270.4" y="273" class="k" text-anchor="middle">read 6</text>
+<rect x="582" y="249" width="64.8" height="38" rx="6" fill="#FBA451"/>
+<text x="614.4" y="273" class="k" text-anchor="middle">read 7</text>
+<rect x="668" y="249" width="64.8" height="38" rx="6" fill="#FBA451"/>
+<text x="700.4" y="273" class="k" text-anchor="middle">read 8</text>
+<rect x="754" y="249" width="64.8" height="38" rx="6" fill="#FBA451"/>
+<text x="786.4" y="273" class="k" text-anchor="middle">read 5</text>
+<rect x="220.8" y="319" width="357.2" height="38" rx="6" fill="#75C4FA"/>
+<text x="399.4" y="343" class="k" text-anchor="middle">group 5, ready then used</text>
+<rect x="650.8" y="319" width="99.2" height="38" rx="6" fill="#75C4FA"/>
+<text x="700.4" y="343" class="k" text-anchor="middle">group 7</text>
+<rect x="822.8" y="319" width="39" height="38" rx="6" fill="#75C4FA"/>
+<text x="842.3" y="343" class="k" text-anchor="middle">5</text>
+<rect x="306.8" y="375" width="357.2" height="38" rx="6" fill="#75C4FA"/>
+<text x="485.4" y="399" class="k" text-anchor="middle">group 6, ready then used</text>
+<rect x="736.8" y="375" width="99.2" height="38" rx="6" fill="#75C4FA"/>
+<text x="786.4" y="399" class="k" text-anchor="middle">group 8</text>
+<rect x="152" y="445" width="82" height="38" rx="6" fill="#A79CF9"/>
+<text x="193" y="469" class="k" text-anchor="middle">1</text>
+<rect x="238" y="445" width="82" height="38" rx="6" fill="#A79CF9"/>
+<text x="279" y="469" class="k" text-anchor="middle">2</text>
+<rect x="324" y="445" width="82" height="38" rx="6" fill="#A79CF9"/>
+<text x="365" y="469" class="k" text-anchor="middle">3</text>
+<rect x="410" y="445" width="82" height="38" rx="6" fill="#A79CF9"/>
+<text x="451" y="469" class="k" text-anchor="middle">4</text>
+<rect x="496" y="445" width="82" height="38" rx="6" fill="#A79CF9"/>
+<text x="537" y="469" class="k" text-anchor="middle">5</text>
+<rect x="582" y="445" width="82" height="38" rx="6" fill="#A79CF9"/>
+<text x="623" y="469" class="k" text-anchor="middle">6</text>
+<rect x="668" y="445" width="82" height="38" rx="6" fill="#A79CF9"/>
+<text x="709" y="469" class="k" text-anchor="middle">7</text>
+<rect x="754" y="445" width="82" height="38" rx="6" fill="#A79CF9"/>
+<text x="795" y="469" class="k" text-anchor="middle">8</text>
+<text x="32" y="518" class="m">Group 7 takes slot A as soon as the GPU is done with group 5. If a read is late, the GPU waits for it.</text>
+</svg>

@@ -1,7 +1,7 @@
 import Foundation
 import SiliCore
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **What a DiT written in Flow computes in** (`Arithmetic.planned`): the format the engine fixes, whatever the switch,
 /// which gives the ANE its share alone.

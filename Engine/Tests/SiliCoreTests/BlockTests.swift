@@ -8,13 +8,13 @@ import Testing
 @Suite struct Blocks {
     static var declaration: Block.Declaration {
         var d = Block.Declaration("a block", rows: 16)
-        d.perRow = [.init("x", width: 4, .float16, next: "y", factor: "x_factor"), .init("x_factor", width: 1, .float16, next: "y_factor"),
+        d.perRow = [.init("x", width: 4, .float16, next: "y", factor: "x_factor"), .init("x_factor", width: 32, .float16, next: "y_factor"),
                     .init("q", width: 4, .float16), .init("t", width: 4, .float16, rows: 8)]
         d.tensors = [Stage.Tensor("g", bytes: 8), Stage.Tensor("mask-a", bytes: 32), Stage.Tensor("mask-b", bytes: 32), Stage.Tensor("L.w_down", bytes: 32)]
         d.groups = [Block.Group("L", form: "s", weights: [])]
         d.cycle = ["L"]
-        d.forms = [Block.Form("s", steps: [.init("pre"), .init("heads", on: .gpu, bind: ["qkv": .rows("q")]), .init("attention", on: .gpu, whole: ["q"])],
-                              bind: ["mask": .tensor("mask-a")]) { _, b in module(rows: b.rows) }]
+        d.forms = [Block.Form("s", steps: [.init("pre", body), .init("heads", on: .gpu, bind: ["qkv": .rows("q")], body), .init("attention", on: .gpu, whole: ["q"], body)],
+                              bind: ["mask": .tensor("mask-a")])]
         d.passes = [Block.Pass("p", rows: 0..<16, shareable: 0..<16), Block.Pass("other", rows: 0..<16, bind: ["mask": .tensor("mask-b")])]
         return d
     }
@@ -23,10 +23,18 @@ import Testing
         return Block.Resolver(d, forms: ["s": d.forms[0]], weights: ["L": ["w", "qkv"], "": ["emb"]])
     }
 
-    /// The ANE's step: the stream and its factors in, the next out; `g` and the weight `w` read.
-    /// Each form a function a step (`Block.Fusion.apart`).
-    static func apart(_ forms: [Block.Form]) -> [String: Block.Fusion] { Dictionary(uniqueKeysWithValues: forms.map { ($0.name, .apart($0)) }) }
+    /// The steps' body, never emitted: what these tests read is where a step's names lie, not what it computes.
+    static let body: @Sendable (Aicode.Flow) throws -> Void = { $0.write("y", $0.rows("x")) }
 
+    /// Each form cut at every step, none fused with the next.
+    static func apart(_ forms: [Block.Form]) -> [String: Block.Fusion] {
+        Dictionary(uniqueKeysWithValues: forms.map { f in
+            let one = f.steps.indices.map { $0..<$0 + 1 }
+            return (f.name, Block.Fusion(alone: one, beside: one, fused: [:], emission: nil))
+        })
+    }
+
+    /// The ANE's step: the stream and its factors in, the next out; `g` and the weight `w` read.
     static func module(rows: Int) -> Aicode.Module {
         var m = Aicode.Module(arguments: [("x", Aicode.tensor([1, rows, 4], .f16)), ("x_factor", Aicode.tensor([1, rows, 1], .f16)),
                                           ("g", Aicode.tensor([1, 1, 4], .f16)), ("w", Aicode.tensor([4, 4], .si8)), ("w_down", Aicode.tensor([4, 2], .f16))])
@@ -37,15 +45,14 @@ import Testing
 
     /// **The GPU's format for a render** (`Block.Format`): f16 under the guard where this Mac's GPU runs it faster than the
     /// file's format, the file's elsewhere and where nothing was measured; a ratio by the file's format. In the file's
-    /// format the ANE shares no row of the Flow forms, whatever the switch; in f16, the pass's. A block of steps written by
-    /// hand: the file's, whatever this Mac measured.
-    @Test func aFormatIsTheFasterOnThisMac() async throws {
-        var mac = ThisMac()
-        mac.keep(ratio: 1.8, under: "any")
-        #expect(try await Block.Format.measured(file: Self.declaration, f16: Self.declaration, files: [], budget: 0, mac: mac) == .file)
+    /// format the ANE shares no row, whatever the switch; in f16, the pass's.
+    @Test func aFormatIsTheFasterOnThisMac() {
         #expect(Block.Format.chosen(ratio: nil) == .file)
         #expect(Block.Format.chosen(ratio: 0.95) == .file && Block.Format.chosen(ratio: 1) == .file)
         #expect(Block.Format.chosen(ratio: 1.8) == .f16)
+        // A transformer of 13 billion weights in floats on the M5 Pro, the ANE beside: one form's two readings, one format. Nothing measured, or f16 slower: the file's.
+        for ratio in [0.997, 1.063] { #expect(Block.Format.chosen(ratio: ratio, neural: true) == .f16) }
+        #expect(Block.Format.chosen(ratio: 0.95, neural: true) == .file && Block.Format.chosen(ratio: nil, neural: true) == .file)
         var d = Self.declaration
         d.emission = Block.Format.file.emission
         #expect(d.shareable == 0)
@@ -78,6 +85,29 @@ import Testing
         m.outputs = [("y", body.binary(.mul, y, y)), ("z", z), ("c", c)]
         #expect(m.flops == 2 * 64 * 256 * 128 + 2 * 2 * 64 * 48 * 32 + 2 * (4 * 16 * 16) * (2 * 3 * 3))
         #expect(m.trimmed().flops == m.flops)
+    }
+
+    /// **What a function computes, op by op** (`Aicode.Module.work`): a product on codes, its rotation, its low-rank path,
+    /// an attention under a mask — each its elements, its shape, what the arithmetic added —, their FLOP the function's.
+    @Test func aFunctionTellsItsWork() {
+        var m = Aicode.Module(arguments: [("x", Aicode.tensor([1, 64, 512], .bf16)), ("w", Aicode.tensor([1, 128, 512], .si8)), ("s", Aicode.tensor([128], .f16)),
+                                          ("f", Aicode.tensor([64, 512], .bf16)), ("down", Aicode.tensor([512, 32], .bf16)), ("up", Aicode.tensor([32, 128], .bf16)),
+                                          ("q", Aicode.tensor([1, 4, 64, 32], .bf16)), ("k", Aicode.tensor([1, 4, 80, 32], .bf16)),
+                                          ("v", Aicode.tensor([1, 4, 80, 32], .bf16)), ("m", Aicode.tensor([64, 80], .bf16))])
+        let b = m.body
+        var constants = Aicode.ScalingConstants()
+        let y = b.w8a8(b.rotation(m.argument("x")), codes: m.argument("w"), scale: m.argument("s"), constants: &constants)
+        let l = b.lowRankChange(m.argument("f"), down: m.argument("down"), up: m.argument("up"))
+        let a = b.attention(["q", "k", "v", "m"].map(m.argument), scale: 0.5, symbol: "attention")
+        m.outputs = [("y", y), ("l", l), ("a", a)]
+        let work = m.work
+        #expect(work.map(\.kind) == [.product, .product, .product, .product, .attention])
+        #expect(work.map(\.added) == [.rotation, nil, .lowRank, .lowRank, nil])
+        #expect(work.map(\.elements) == [[.bf16, .bf16], [.si8, .si8], [.bf16, .bf16], [.bf16, .bf16], [.bf16, .bf16, .bf16]])
+        #expect(work.map(\.shape) == [[64, 2, 256, 256], [1, 64, 512, 128], [1, 64, 512, 32], [1, 64, 32, 128], [1, 4, 64, 32, 1, 4, 80, 32, 32]])
+        #expect(work.map(\.masked) == [false, false, false, false, true])
+        #expect(work.map(\.flops) == [2 * 64 * 512 * 256, 2 * 64 * 512 * 128, 2 * 64 * 512 * 32, 2 * 64 * 32 * 128, 2 * 2 * 4 * 64 * 80 * 32])
+        #expect(m.trimmed().work == work && m.flops == work.reduce(0) { $0 + $1.flops })
     }
 
     /// **The ANE's unit, by arithmetic**: 512 on the codes, 1024 on f16, 512 for both under two units of 1024.
@@ -126,8 +156,8 @@ import Testing
     /// rows, the factor is its own; one bound by its own name stays so bound.
     @Test func aFactorFollowsItsRowsWhereAPassBindsThem() {
         var d = Self.declaration
-        d.perRow += [.init("m", width: 4, .float16, factor: "m_factor"), .init("m_factor", width: 1, .float16),
-                     .init("m2", width: 4, .float16, factor: "m2_factor"), .init("m2_factor", width: 1, .float16)]
+        d.perRow += [.init("m", width: 4, .float16, factor: "m_factor"), .init("m_factor", width: 32, .float16),
+                     .init("m2", width: 4, .float16, factor: "m2_factor"), .init("m2_factor", width: 32, .float16)]
         d.passes[1].bind["m"] = .rows("m2")
         let r = Block.Resolver(d, forms: ["s": d.forms[0]], weights: ["L": ["w", "qkv"], "": ["emb"]])
         func factor(_ pass: Block.Pass, call: [String: Block.Bind] = [:]) -> Block.Target {
@@ -156,8 +186,9 @@ import Testing
         let signatures = [Block.neural("s", "pre", 8): Block.Signature(Self.module(rows: 8))]
         let beside = Dictionary(uniqueKeysWithValues: Block.places(d, forms: forms, signatures: signatures, resolver: Self.resolver, unit: 8).map { ($0.name, $0) })
         #expect(beside["x#0"]?.place == .units(width: 4, height: 8, element: 2) && beside["x#1"]?.place == .units(width: 4, height: 8, element: 2))
-        #expect(beside["x_factor#1"]?.place == .units(width: 8, height: 1, element: 2))
+        #expect(beside["x_factor#1"]?.place == .units(width: 32, height: 8, element: 2))
         #expect(beside["x#0"]?.bytes == 16 * 4 * 2)
+        #expect(beside["x_factor#0"]?.bytes == 16 * 32 * 2)
         #expect(beside["q"]?.place == .heap && beside["mask-a"]?.place == .heap)
         #expect(beside["t"]?.bytes == 8 * 4 * 2)
         #expect(beside["g"]?.place == .surface(shape: [1, 1, 4], element: 2))
@@ -165,6 +196,14 @@ import Testing
         let alone = Block.places(d, forms: forms, signatures: signatures, resolver: Self.resolver, unit: nil)
         #expect(alone.allSatisfy { $0.place == .heap })
         #expect(Set(alone.map(\.name)) == ["x#0", "x#1", "x_factor#0", "x_factor#1", "q", "t", "g", "mask-a", "mask-b", "L.w_down"])
+    }
+
+    /// Every unit the ANE takes begins a page of every factor: no call beside it, nor one of the GPU's over the rows it
+    /// leaves, reads a factor from inside a page.
+    @Test func aUnitOfAFactorIsWholePages() {
+        for unit in [256, 512, 1024] {
+            #expect(unit * Aicode.Flow.factorColumns * 2 % Arena.page == 0, "\(unit) rows")
+        }
     }
 
     /// A copy reads and writes rows of one width and type, within each tensor's rows (a short one's, the block's).
@@ -218,7 +257,7 @@ import Testing
     }
 
     /// **The best share is on its unit's grid**: the cycle ran at 3072 rows; 1024's grid has 3.0 s at best, 512's 2.5 s
-    /// at 2560 rows — a share the taller unit cannot take (measured on the M1 Pro, 25/11/2026: 8.55 s a step at 2560
+    /// at 2560 rows — a share the taller unit cannot take (measured on the M1 Pro: 8.55 s a step at 2560
     /// against 9.15 at 3072).
     @Test func theBestShareIsOnItsUnitsGrid() {
         typealias C = Block.Timed
@@ -239,14 +278,14 @@ import Testing
     }
 
 
-    /// **A share kept at another height is judged again**, the share of none measured whatever predicted; a share of
-    /// none kept is not (calls of another height cost the GPU alone more where they are shorter), nor a share kept at
+    /// **A share kept at another height is judged again**, the share of none measured whatever predicted; a block
+    /// opened at none is not (calls of another height cost the GPU alone more where they are shorter), nor a share kept at
     /// the height the block opens at, nor a block the ANE is not part of.
     @Test func aShareKeptAtAnotherHeightIsJudgedAgain() {
-        #expect(Block.rejudges(ThisMac.Flight(rows: 1024, cut: 1024), units: 1, cut: nil))
-        #expect(Block.rejudges(ThisMac.Flight(rows: 2048, cut: nil), units: 2, cut: 2048))
-        #expect(!Block.rejudges(ThisMac.Flight(rows: 1024, cut: nil), units: 1, cut: nil))
-        #expect(!Block.rejudges(ThisMac.Flight(rows: 0, cut: 1024), units: 0, cut: nil))
+        #expect(Block.rejudges(curve(1024, cut: 1024), units: 1, cut: nil))
+        #expect(Block.rejudges(curve(2048), units: 2, cut: 2048))
+        #expect(!Block.rejudges(curve(1024), units: 1, cut: nil))
+        #expect(!Block.rejudges(curve(1024, cut: 1024), units: 0, cut: nil))
         #expect(!Block.rejudges(nil, units: 2, cut: nil))
     }
 
@@ -264,7 +303,7 @@ import Testing
     /// **A cycle is weighed by its calls' span** (`Begun.seconds`): what its start did — the forms of every share built,
     /// the share judged — left out, whether or not it moved or climbed.
     @Test func aCycleIsWeighedByItsCalls() {
-        // The M1 Pro's fourth cycle (04/12/2026): 1.20 s of its start building forms, 4.11 of calls.
+        // The M1 Pro's fourth cycle: 1.20 s of its start building forms, 4.11 of calls.
         let b = Block.Begun(at: 1_000_000_000, calls: 2_200_000_000, rows: 2048, unit: 512, trying: false, moved: nil, climbed: nil,
                             first: false, refused: false, compiled: false)
         #expect(abs(b.seconds(until: 6_310_000_000) - 4.11) < 1e-9)
@@ -283,7 +322,7 @@ import Testing
             return o.cost
         }
         typealias O = Block.Observed
-        // The M1 Pro (04/12/2026): a first cycle at the opening's height, the calls climbed at the second, the third warm.
+        // The M1 Pro: a first cycle at the opening's height, the calls climbed at the second, the third warm.
         let climbed = cost([O(seconds: 24.16, warm: false, compiled: false), O(seconds: 22.47, warm: false, compiled: false),
                             O(seconds: 21.96, warm: true, compiled: false)])
         #expect(abs((climbed ?? 0) - 0.51) < 1e-9)
@@ -362,7 +401,7 @@ import Testing
         typealias C = Block.Timed
         typealias T = Block.Tile
         var d = Self.declaration
-        d.forms[0].steps.append(.init("out"))
+        d.forms[0].steps.append(.init("out", Self.body))
         let f = d.forms[0], p = d.passes[0]
         #expect(Block.calls(d, f, 2..<3, p, neural: 8, unit: 8, cut: nil) == [T(start: 0, rows: 8), T(start: 8, rows: 8)])
         // The `gpu` steps in a row called alike: a row's value lies as its writer's call lays it.
@@ -389,7 +428,7 @@ import Testing
 
     /// **The share of none, predicted from a cycle at a share and κ** (`ThisMac.Capacity.alone`): the GPU's past rows over
     /// every row, κ times faster alone, its `gpu` steps as they were; and κ read back from the cycle at 0 it predicts.
-    /// A block on int8 codes, 4156 rows, on the M1 Pro (25/11/2026): the GPU beside the ANE at 2048 rows 6.60 s for 2108 rows a layer,
+    /// A block on int8 codes, 4156 rows, on the M1 Pro: the GPU beside the ANE at 2048 rows 6.60 s for 2108 rows a layer,
     /// its `gpu` steps 3.15 s; at 0, 16.14 s: κ 1.00.
     @Test func theShareOfNoneIsPredictedByKappa() {
         typealias C = Block.Timed
@@ -410,7 +449,7 @@ import Testing
     }
 
     /// **The GPU beside the ANE at its seconds a row measured, at every share but none**: κ predicts none alone, where the
-    /// GPU's steps are grouped otherwise. A block on codes on the M5 Pro (01/12/2026), its cycle's calls summed by step at
+    /// GPU's steps are grouped otherwise. A block on codes on the M5 Pro, its cycle's calls summed by step at
     /// 1024 ANE rows of 4096, the ANE past the GPU in every phase: 512 rows ran 5.9 % slower a cycle, its GPU at the same
     /// seconds a row; a line from none to 1024 put 512 faster from κ 1.2 on, and the share went there and back.
     @Test func theGPUBesideRunsAsMeasuredAtEveryShareButNone() {
@@ -436,7 +475,7 @@ import Testing
 
     /// **κ not known yet, at its bound** (`Block.aloneAtMost`): the share of none visited only where it could win with it.
     /// The block on codes on the M1 Pro (ρ 1.69): none 9.66 s at best against 8.15 at 2560 rows, never visited (the
-    /// visit cost its first run 16 s); the f16 block on the M5 Pro (ρ ≈ 0.3, 25/11/2026) at the share it went to from
+    /// visit cost its first run 16 s); the f16 block on the M5 Pro (ρ ≈ 0.3) at the share it went to from
     /// 2048 rows, 1024, the GPU beside at 1.20 ms a row: none 3.46 at best against 4.69, visited, and once κ is measured
     /// (1.12, none 5.40) left.
     @Test func theShareOfNoneIsVisitedWhereItCouldWin() {
@@ -502,16 +541,6 @@ import Testing
         #expect(Block.Build(rows: 16).tapped == false)
     }
 
-    /// An edge of the ANE's that reads codes is refused at the opening, a declaration's error (the ANE reads codes only
-    /// from a shared form's copy); the same edge the GPU's is built.
-    @Test func anEdgeOfTheANEsReadsNoCodes() throws {
-        var d = Self.declaration
-        d.edges = ["head": { _ in Self.module(rows: 1) }]
-        #expect(try Block.edges(d)[Block.edge("head")]?.unit == .gpu)
-        d.neuralEdges = ["head"]
-        #expect(throws: Failure.self) { try Block.edges(d) }
-    }
-
     @Test func aSignatureIsTheModulesShapes() {
         let s = Block.Signature(Self.module(rows: 8))
         #expect(s.inputs.map(\.0) == ["x", "x_factor", "g", "w", "w_down"])
@@ -520,7 +549,7 @@ import Testing
     }
 
     /// A per-row tensor of each group, of its own rows: `<group>.<name>`, named or bound by its name, off the ANE's surfaces; a pass's calls stop at its
-    /// limit; a run's functions stop at `until`.
+    /// limit.
     @Test func aTensorOfEachGroupAndAPassOfItsOwnLimit() {
         var d = Self.declaration
         d.groups.append(Block.Group("M", form: "s", weights: []))
@@ -537,8 +566,6 @@ import Testing
         let called = Block.steps(d, [d.forms[0]], fusions: Self.apart([d.forms[0]]), neural: 0, unit: 64, cut: nil)
         #expect(called[Block.gpu("s", ["heads"], 16)] != nil && called[Block.gpu("s", ["heads"], 12)] != nil)
         #expect(Block.calls(0..<10, cut: nil, limit: 12) == [Block.Tile(start: 0, rows: 12)] && Block.calls(0..<10, cut: nil, limit: 10) == [Block.Tile(start: 0, rows: 10)])
-        let apart = Block.Fusion.apart(d.forms[0]).alone
-        #expect(Block.segments(apart, of: d.forms[0], until: "heads") == [0..<1, 1..<2] && Block.segments(apart, of: d.forms[0], until: nil).count == 3)
     }
 }
 
@@ -601,4 +628,25 @@ import Testing
     #expect(Block.startRows(ratio: nil, shareable: 4096) == 2048)
     #expect(Block.startRows(ratio: 1.0 / 3, shareable: 4096) == 1024)
     #expect(Block.startRows(ratio: 0.37, shareable: 4096) == 1106)
+}
+
+/// A pass swaps a stream's buffers, so the two hold what two passes left: a pass sharing 512 rows, one sharing 1024, a
+/// pass sharing none (the CPU's or an edge's). Each buffer is converted from what it holds, not from what the other does;
+/// a conversion tracked on the current buffer alone left the other in f16 over rows the next pass read as the GPU's.
+@Test func eachBufferOfAStreamHoldsWhatItsLastPassLeft() {
+    var held = Block.Held()
+    #expect(!held.any)
+    // First pass, 512 shared: both buffers converted (the one read, the one the pass writes over rows it may leave).
+    #expect(held.plan(to: 512, streams: ["x"]).map { [$0.buffer, $0.from, $0.to] } == [[0, 0, 512], [1, 0, 512]])
+    #expect(held.any)
+    // The same share again: nothing to convert.
+    #expect(held.plan(to: 512, streams: ["x"]).isEmpty)
+    // A pass on other rows, 1024 shared: each buffer from 512.
+    #expect(held.plan(to: 1024, streams: ["x"]).map { [$0.buffer, $0.from, $0.to] } == [[0, 512, 1024], [1, 512, 1024]])
+    // One buffer held apart (a pass wrote only it): the other still converts from its own count.
+    held.rows["x"] = [1024, 512]
+    #expect(held.plan(to: 0, streams: ["x"]).map { [$0.buffer, $0.from, $0.to] } == [[0, 1024, 0], [1, 512, 0]])
+    #expect(!held.any)
+    // Streams apart.
+    #expect(held.plan(to: 512, streams: ["x", "x2"]).count == 4)
 }

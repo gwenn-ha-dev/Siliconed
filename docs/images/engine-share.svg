@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-labelledby="t d">
+<title id="t">The Neural Engine’s share, followed as it renders</title>
+<desc id="d">Left, a schematic curve: the more rows the Neural Engine takes, the less time the GPU needs and the more the Neural Engine needs; a step lasts as long as the slower one, so the best share is where they meet. Right, eight steps: the share moves towards that point, then stays.</desc>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14183A"/><stop offset="1" stop-color="#2B1438"/></linearGradient>
+<linearGradient id="rule" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF5E7A"/><stop offset=".5" stop-color="#FFB38A"/><stop offset="1" stop-color="#6FF0E0"/></linearGradient>
+<marker id="a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1 9 5 0 9z" fill="#F3F1F8"/></marker>
+</defs>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;fill:#F3F1F8}
+.h{font-size:23px;font-weight:700} .b{font-weight:600} .m{fill:#BDB8D3} .k{fill:#14121F;font-weight:600}
+</style>
+<rect width="900" height="520" rx="18" fill="url(#bg)"/>
+<rect x=".5" y=".5" width="899" height="519" rx="17.5" fill="none" stroke="#fff" stroke-opacity=".14"/>
+<rect x="32" y="26" width="44" height="4" rx="2" fill="url(#rule)"/>
+<text x="32" y="58" class="h">The Neural Engine’s share, followed as it renders</text>
+<text x="32" y="83" class="m">Every step is timed. The split moves when the gain is larger than the noise and pays for the move.</text>
+<rect x="32" y="106" width="408" height="336" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#fff" stroke-opacity="0.16" stroke-width="1.5"/>
+<text x="50" y="134" class="b">A step lasts as long as its slower unit</text>
+<path d="M 84 158V382H420" fill="none" stroke="#BDB8D3" stroke-width="1.5"/>
+<text x="72" y="270" class="m" text-anchor="middle" transform="rotate(-90 72 270)">time</text>
+<text x="252" y="424" class="m" text-anchor="middle">rows given to the Neural Engine</text>
+<text x="84" y="403" class="m" text-anchor="middle">0</text>
+<path d="M 98 203.28L400 360.32" fill="none" stroke="#A79CF9" stroke-width="3" stroke-opacity="0.45"/>
+<path d="M 98 363.32L400 176.08" fill="none" stroke="#3BDCC7" stroke-width="3" stroke-opacity="0.45"/>
+<path d="M 98 203.28L238.386 276.281L400 176.08" fill="none" stroke="#F3F1F8" stroke-width="3.5"/>
+<circle cx="238.386" cy="276.281" r="8" fill="#FBA451" stroke="#14121F" stroke-width="2"/>
+<text x="238.386" y="348.281" class="b" text-anchor="middle">both finish together</text>
+<text x="106" y="190" class="b" style="fill:#A79CF9;">the GPU</text>
+<text x="416" y="170" class="b" text-anchor="end" style="fill:#3BDCC7;">the Neural Engine</text>
+<circle cx="84" cy="232" r="7" fill="#FB92D5" stroke="#14121F" stroke-width="2"/>
+<text x="96" y="262" class="m" style="font-size:14px">GPU alone</text>
+<rect x="460" y="106" width="408" height="336" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#fff" stroke-opacity="0.16" stroke-width="1.5"/>
+<text x="478" y="134" class="b">A render, step by step</text>
+<rect x="482" y="156" width="39" height="67.5" rx="4" fill="#3BDCC7"/>
+<rect x="482" y="226.5" width="39" height="159.5" rx="4" fill="#A79CF9"/>
+<text x="501.5" y="408" class="m" text-anchor="middle">1</text>
+<rect x="529" y="156" width="39" height="67.5" rx="4" fill="#3BDCC7"/>
+<rect x="529" y="226.5" width="39" height="159.5" rx="4" fill="#A79CF9"/>
+<text x="548.5" y="408" class="m" text-anchor="middle">2</text>
+<rect x="576" y="156" width="39" height="99.7" rx="4" fill="#3BDCC7"/>
+<rect x="576" y="258.7" width="39" height="127.3" rx="4" fill="#A79CF9"/>
+<text x="595.5" y="408" class="m" text-anchor="middle">3</text>
+<rect x="623" y="156" width="39" height="99.7" rx="4" fill="#3BDCC7"/>
+<rect x="623" y="258.7" width="39" height="127.3" rx="4" fill="#A79CF9"/>
+<text x="642.5" y="408" class="m" text-anchor="middle">4</text>
+<rect x="670" y="156" width="39" height="113.5" rx="4" fill="#3BDCC7"/>
+<rect x="670" y="272.5" width="39" height="113.5" rx="4" fill="#A79CF9"/>
+<text x="689.5" y="408" class="m" text-anchor="middle">5</text>
+<rect x="717" y="156" width="39" height="113.5" rx="4" fill="#3BDCC7"/>
+<rect x="717" y="272.5" width="39" height="113.5" rx="4" fill="#A79CF9"/>
+<text x="736.5" y="408" class="m" text-anchor="middle">6</text>
+<rect x="764" y="156" width="39" height="113.5" rx="4" fill="#3BDCC7"/>
+<rect x="764" y="272.5" width="39" height="113.5" rx="4" fill="#A79CF9"/>
+<text x="783.5" y="408" class="m" text-anchor="middle">7</text>
+<rect x="811" y="156" width="39" height="113.5" rx="4" fill="#3BDCC7"/>
+<rect x="811" y="272.5" width="39" height="113.5" rx="4" fill="#A79CF9"/>
+<text x="830.5" y="408" class="m" text-anchor="middle">8</text>
+<text x="664" y="428" class="m" text-anchor="middle">step</text>
+<rect x="32" y="459" width="13" height="13" rx="3" fill="#3BDCC7"/>
+<text x="52" y="470" class="m">Neural Engine</text>
+<rect x="174.2" y="459" width="13" height="13" rx="3" fill="#A79CF9"/>
+<text x="194.2" y="470" class="m">GPU</text>
+<rect x="242.4" y="459" width="13" height="13" rx="3" fill="#FBA451"/>
+<text x="262.4" y="470" class="m">the best split</text>
+<rect x="392" y="459" width="13" height="13" rx="3" fill="#FB92D5"/>
+<text x="412" y="470" class="m">no Neural Engine, one point among the others</text>
+<text x="32" y="498" class="m">A drawing of the rule, not a measurement: each Mac and each model has its own curve.</text>
+</svg>

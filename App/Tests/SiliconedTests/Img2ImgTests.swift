@@ -1,5 +1,5 @@
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **img2img, without a byte of weights**: the strength (`t_start`), each denoiser's plan, the
 /// refusal of a strength with no evaluation, the noise blending, the cropping and the encoder wiring.
@@ -47,9 +47,9 @@ final class Img2ImgTests: XCTestCase {
     /// 0.833 · 0.833 · 0.840).
     func testEachModelsPlanAtStrength60() {
         let start = Strength.startStep(steps: 8, strength: 0.6)
-        let z = ZImageDenoisingModule(map: "").plan(height: 64, width: 64, steps: 8, start: start)
-        let a = AnimaDenoisingModule(map: "").plan(height: 64, width: 64, steps: 8, start: start)
-        let k = Krea2DenoisingModule(map: "").plan(height: 64, width: 64, steps: 8, start: start)
+        let z = Family.zImage.drawnDenoiser.plan(height: 64, width: 64, steps: 8, start: start)
+        let a = Family.anima.drawnDenoiser.plan(height: 64, width: 64, steps: 8, start: start)
+        let k = Family.krea2.drawnDenoiser.plan(height: 64, width: 64, steps: 8, start: start)
         XCTAssertEqual([z.evaluations, a.evaluations, k.evaluations], [5, 5, 5])
         XCTAssertEqual(z.startSigma, 0.8333333, accuracy: 1e-6)
         XCTAssertEqual(a.startSigma, 0.8333, accuracy: 1e-4)
@@ -59,9 +59,9 @@ final class Img2ImgTests: XCTestCase {
 
     /// txt2img is start 0: nothing has changed (8 evaluations, σ = 1).
     func testStartZeroIsTxt2img() {
-        let z = ZImageDenoisingModule(map: "").plan(height: 64, width: 64, steps: 8, start: 0)
+        let z = Family.zImage.drawnDenoiser.plan(height: 64, width: 64, steps: 8, start: 0)
         XCTAssertEqual(z.evaluations, 8); XCTAssertEqual(z.startSigma, 1)
-        XCTAssertEqual(AnimaDenoisingModule(map: "").plan(height: 64, width: 64, steps: 8, start: 0).evaluations, 8)
+        XCTAssertEqual(Family.anima.drawnDenoiser.plan(height: 64, width: 64, steps: 8, start: 0).evaluations, 8)
     }
 
     /// **Every strength above 0 keeps an evaluation**: Z-Image's last step moves since 0.8.2 (it
@@ -70,31 +70,31 @@ final class Img2ImgTests: XCTestCase {
     /// if the engine touched a file, the error would be different.
     func testAStrengthWithoutEvaluationIsRefused() async throws {
         let image = ImageRGB(pixels: [Float](repeating: 0, count: 3 * 512 * 512), height: 512, width: 512)
-        let zImage = try Chain(text: ZImageTextModule(map: "", tokenizer: ""), denoising: ZImageDenoisingModule(map: ""),
-                                decoding: FluxDecodingModule(path: ""), encoding: FluxEncodingModule(path: ""))
+        let zImage = try Chain(text: Family.zImage.drawnText, denoising: Family.zImage.drawnDenoiser,
+                                decoding: GraphDecodingModule(Family.zImage.traits.manifest, path: ""), encoding: GraphEncodingModule(Family.zImage.traits.manifest, path: ""))
         for strength in [0.01, 0.1] {
             let start = Strength.startStep(steps: 8, strength: strength)
             XCTAssertEqual(start, 7)
-            XCTAssertEqual(ZImageDenoisingModule(map: "").plan(height: 64, width: 64, steps: 8, start: start).evaluations, 1)
-            XCTAssertEqual(AnimaDenoisingModule(map: "").plan(height: 64, width: 64, steps: 8, start: start).evaluations, 1)
+            XCTAssertEqual(Family.zImage.drawnDenoiser.plan(height: 64, width: 64, steps: 8, start: start).evaluations, 1)
+            XCTAssertEqual(Family.anima.drawnDenoiser.plan(height: 64, width: 64, steps: 8, start: start).evaluations, 1)
         }
         // Out of bounds, and a chain without an encoder: refused too.
         await XCTAssertThrowsErrorAsync(try await Engine().render(Request("une femme dans une bibliothèque", resolution: 512, image: image, strength: 1.5),
-                                                 model: Model(card: .zImage, chain: zImage))) {
+                                                 model: Model(card: .of(.zImage), chain: zImage))) {
             XCTAssertEqual($0 as? EngineError, .strengthOutOfRange(strength: 1.5))
         }
-        let withoutEncoder = try Chain(text: ZImageTextModule(map: "", tokenizer: ""),
-                                      denoising: ZImageDenoisingModule(map: ""), decoding: FluxDecodingModule(path: ""))
+        let withoutEncoder = try Chain(text: Family.zImage.drawnText,
+                                      denoising: Family.zImage.drawnDenoiser, decoding: GraphDecodingModule(Family.zImage.traits.manifest, path: ""))
         await XCTAssertThrowsErrorAsync(try await Engine().render(Request("une femme dans une bibliothèque", resolution: 512, image: image),
-                                                 model: Model(card: .zImage, chain: withoutEncoder))) {
+                                                 model: Model(card: .of(.zImage), chain: withoutEncoder))) {
             XCTAssertEqual($0 as? EngineError, .imageToImageUnsupported(model: "z-image"))
         }
     }
 
     /// `σ·ε + (1 − σ)·z₀`: at σ = 1 it is the noise BIT FOR BIT (txt2img), at σ = 0 the image.
     func testTheNoiseMix() {
-        let z₀ = Latent(space: .flux, height: 1, width: 2, values: [Float](repeating: 0.25, count: 32))
-        let ε = Latent.noise(.flux, height: 1, width: 2, seed: 42)
+        let z₀ = Latent(space: Family.zImage.traits.manifest.latentSpace, height: 1, width: 2, values: [Float](repeating: 0.25, count: 32))
+        let ε = Latent.noise(Family.zImage.traits.manifest.latentSpace, height: 1, width: 2, seed: 42)
         XCTAssertEqual(Latent.start(image: z₀, noise: ε, sigma: 1).values, ε.values)
         XCTAssertEqual(Latent.start(image: z₀, noise: ε, sigma: 0).values, z₀.values)
         let milieu = Latent.start(image: z₀, noise: ε, sigma: 0.5).values
@@ -141,16 +141,16 @@ final class Img2ImgTests: XCTestCase {
 
     /// An encoder from a different space than the denoiser does not wire up; the three models do.
     func testTheEncoderWiringIsChecked() throws {
-        XCTAssertThrowsError(try Chain(text: ZImageTextModule(map: "", tokenizer: ""),
-                                        denoising: ZImageDenoisingModule(map: ""), decoding: FluxDecodingModule(path: ""),
-                                        encoding: QwenImageEncodingModule(path: ""))) {
+        XCTAssertThrowsError(try Chain(text: Family.zImage.drawnText,
+                                        denoising: Family.zImage.drawnDenoiser, decoding: GraphDecodingModule(Family.zImage.traits.manifest, path: ""),
+                                        encoding: GraphEncodingModule(Family.anima.traits.manifest, path: ""))) {
             guard case EngineError.incompatibleChain = $0 else { return XCTFail("\($0)") }
         }
-        _ = try Chain(text: AnimaTextModule(map: "", tokenizerQwen: "", tokenizerT5: "", adapter: ""),
-                       denoising: AnimaDenoisingModule(map: ""), decoding: QwenImageDecodingModule(path: ""),
-                       encoding: QwenImageEncodingModule(path: ""))
-        _ = try Chain(text: Krea2TextModule(map: "", tokenizer: "", sockets: []),
-                       denoising: Krea2DenoisingModule(map: ""), decoding: QwenImageDecodingModule(path: ""),
-                       encoding: QwenImageEncodingModule(path: ""))
+        _ = try Chain(text: Family.anima.drawnText,
+                       denoising: Family.anima.drawnDenoiser, decoding: GraphDecodingModule(Family.anima.traits.manifest, path: ""),
+                       encoding: GraphEncodingModule(Family.anima.traits.manifest, path: ""))
+        _ = try Chain(text: Family.krea2.drawnText,
+                       denoising: Family.krea2.drawnDenoiser, decoding: GraphDecodingModule(Family.krea2.traits.manifest, path: ""),
+                       encoding: GraphEncodingModule(Family.krea2.traits.manifest, path: ""))
     }
 }

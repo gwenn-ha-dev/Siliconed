@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560" role="img" aria-labelledby="t d">
+<title id="t">The app, and the engine beside it</title>
+<desc id="d">Two processes. The app holds the window, the queue, the library and silicontrol’s socket. The worker, silicore-worker, holds the engine, the weights, Core AI and the memory limit. Calls go one way, events and pictures come back. Below, what happens when the worker stops.</desc>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14183A"/><stop offset="1" stop-color="#2B1438"/></linearGradient>
+<linearGradient id="rule" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF5E7A"/><stop offset=".5" stop-color="#FFB38A"/><stop offset="1" stop-color="#6FF0E0"/></linearGradient>
+<marker id="a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1 9 5 0 9z" fill="#F3F1F8"/></marker>
+</defs>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;fill:#F3F1F8}
+.h{font-size:23px;font-weight:700} .b{font-weight:600} .m{fill:#BDB8D3} .k{fill:#14121F;font-weight:600}
+</style>
+<rect width="900" height="560" rx="18" fill="url(#bg)"/>
+<rect x=".5" y=".5" width="899" height="559" rx="17.5" fill="none" stroke="#fff" stroke-opacity=".14"/>
+<rect x="32" y="26" width="44" height="4" rx="2" fill="url(#rule)"/>
+<text x="32" y="58" class="h">The app, and the engine beside it</text>
+<text x="32" y="83" class="m">The engine runs in a process of its own. If it stops, the window, the queue and the library stay.</text>
+<rect x="32" y="108" width="306" height="196" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#FB92D5" stroke-opacity="0.8" stroke-width="1.5"/>
+<text x="52" y="138" class="b" style="font-size:17px">Siliconed, the app</text>
+<text x="52" y="168" class="m">the window and its queue</text>
+<text x="52" y="196" class="m">the library, the gallery</text>
+<text x="52" y="224" class="m">silicontrol and its socket</text>
+<text x="52" y="252" class="m">the models’ files and licences</text>
+<text x="52" y="280" class="m">none of the weights in memory</text>
+<rect x="562" y="108" width="306" height="196" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#3BDCC7" stroke-opacity="0.8" stroke-width="1.5"/>
+<text x="582" y="138" class="b" style="font-size:17px">silicore-worker</text>
+<text x="582" y="168" class="m">one piece of work at a time</text>
+<text x="582" y="196" class="m">the weights, Core AI</text>
+<text x="582" y="224" class="m">the GPU and the Neural Engine</text>
+<text x="582" y="252" class="m">the memory limit and its fuse</text>
+<text x="582" y="280" class="m">between two calls: compiles ahead</text>
+<path d="M 346 176H554" fill="none" stroke="#F3F1F8" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="450" y="164" text-anchor="middle">a render, a rewrite</text>
+<text x="450" y="200" text-anchor="middle">an enlargement</text>
+<path d="M 554 262H346" fill="none" stroke="#F3F1F8" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="450" y="250" text-anchor="middle">progress, previews</text>
+<text x="450" y="286" text-anchor="middle">the finished picture</text>
+<text x="32" y="366" class="b" style="font-size:18px">When the worker stops</text>
+<rect x="32" y="384" width="836" height="33" rx="7" fill="#fff" fill-opacity="0.05"/>
+<text x="46" y="406" class="b">It crashes, or passes the limit</text>
+<text x="292" y="406" class="m">the render fails and says why; the next one starts a new worker</text>
+<rect x="32" y="423" width="836" height="33" rx="7" fill="#fff" fill-opacity="0.05"/>
+<text x="46" y="445" class="b">Past the limit while decoding</text>
+<text x="292" y="445" class="m">the latent was kept: a new worker decodes it, without running the DiT again</text>
+<rect x="32" y="462" width="836" height="33" rx="7" fill="#fff" fill-opacity="0.05"/>
+<text x="46" y="484" class="b">Silent for ten minutes</text>
+<text x="292" y="484" class="m">it is ended, and the next call starts another</text>
+<rect x="32" y="501" width="836" height="33" rx="7" fill="#fff" fill-opacity="0.05"/>
+<text x="46" y="523" class="b">You change the memory limit</text>
+<text x="292" y="523" class="m">a new worker starts under the new limit, once the calls in hand are done</text>
+</svg>

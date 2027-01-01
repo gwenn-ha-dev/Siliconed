@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Anima Turbo v1.1's goldens: what `siliconed check anima <stage>` judges the engine against.
+"""Anima Turbo v1.1's goldens: what `silicheck anima <stage>` judges the engine against.
 
     anima.py tokenizer                      the T5 tokenizer on a corpus of edge cases -> anima/t5-corpus.json
     anima.py text [--long]                  both tokenizers, Qwen3-0.6B, the conditioner -> goldens-anima-text[-long]
@@ -8,9 +8,9 @@
     anima.py text-bf16                      both stages of the text in bfloat16, on the text golden's identifiers -> witness-bf16-anima-text
     anima.py block-bf16 --size 512          block 0 alone in bfloat16, on the dit golden's inputs -> witness-bf16-anima-block-<size>
     anima.py trajectory-bf16 --size 512     each step's velocity in bfloat16, from the trajectory's own latent -> witness-bf16-anima-trajectory-<size>
-    anima.py render-bf16 --size 512 [--variant compact]  the whole render in bfloat16 as the modular pipeline runs it (free loop, then the decoder) -> witness-bf16-anima-render-<size>
-    anima.py dit|bf16 --size 512 --variant compact   the same, for the Compact's published DiT -> goldens-anima-dit-compact-<size>
-    anima.py w8a8 --size 512 --variant compact   `bf16 --variant compact` with ComfyUI's default int8 products in the
+    anima.py render-bf16 --size 512 [--stack int8]  the whole render in bfloat16 as the modular pipeline runs it (free loop, then the decoder) -> witness-bf16-anima-render-<size>
+    anima.py dit|bf16 --size 512 --stack int8   the same, for the int8 stack's published DiT -> goldens-anima-dit-compact-<size>
+    anima.py w8a8 --size 512 --stack int8   `bf16 --stack int8` with ComfyUI's default int8 products in the
                                             int8 layers (the W8A8 bar)      -> witness-w8a8-anima-dit-compact-<size>
     anima.py lora --size 512 --lora FILE    `dit` with a kohya LoRA merged into the fp32 weights as ComfyUI merges it
                                                                             -> goldens-anima-dit-lora-<size>
@@ -30,14 +30,14 @@
 
 `bf16` is the bar of a half-precision path (the ANE's fp16 products): the `dit` evaluation with the
 reference in bfloat16, on the `dit` golden's inputs. It is not part of `all` (costly, and only that path reads it).
-`w8a8` is the bar of the Compact's DiT (`check anima dit --variant compact`): the same bf16
+`w8a8` is the bar of the int8 stack's DiT (`check anima dit --stack int8`): the same bf16
 evaluation with every int8 layer computed as ComfyUI does by default (`quantized.Int8Products`); not part of `all` either.
 
 Goldens go in `<goldens>/anima/`; `--goldens DIR`, else `SILICONED_GOLDENS`, else `./goldens`. Each stage
 rereads what an earlier one wrote (`dit` the text, `trajectory` the text, `vae` the trajectory of its own size), so run them in the order above. `all` without `--size` writes 1024 and
 832x1216. 1536 is asked for by name
 (`--size 1536`, alone or with the others): only the DiT's evaluation, trajectory and witness exist there (the
-decoder's goldens stop at 1024), and its fp32 trajectory is long; without its goldens, `siliconed check anima`
+decoder's goldens stop at 1024), and its fp32 trajectory is long; without its goldens, `silicheck anima`
 skips the 1536 stages. The witness of the DiT is the first step's (the only one the check reads) and exists
 for the squares.
 
@@ -162,19 +162,19 @@ def turbo_state_dicts() -> tuple[dict, dict]:
     return dit, adapter
 
 
-def load_transformer(variant: str | None = None):
-    """The fp32 DiT. With a `variant`, the weights are the Compact's published file (`quantized.Variant`); only
+def load_transformer(stack: str | None = None):
+    """The fp32 DiT. With a `stack`, the weights are the int8 stack's published file (`quantized.Int8File`); only
     `transformer/config.json` is read from the base repository, and the text adapter the file also holds is left out."""
     from diffusers import CosmosTransformer3DModel
-    if variant:
+    if stack:
         root = common.snapshot(BASE_REPOSITORY, [], files=["transformer/config.json"])
         config = CosmosTransformer3DModel.load_config(root / "transformer")
     else:
         config = CosmosTransformer3DModel.load_config(base() / "transformer")
     with torch.device("meta"):
         model = CosmosTransformer3DModel.from_config(config)
-    if variant:
-        published = quantized.Variant("anima", variant)
+    if stack:
+        published = quantized.Int8File("anima", stack)
         dit = {k: published.tensor(k, torch.float32) for k in published.keys}
         model.published = published
     else:
@@ -316,20 +316,20 @@ def probe_dit(model) -> dict:
     return taps
 
 
-def stage_dit_variant(size: str, variant: str):
-    """`dit` on the Compact's published weights: the Standard's golden inputs (same latent, same
-    text, same timestep), the same probes. Writes `goldens-anima-dit-<variant>-<size>`."""
+def stage_dit_int8(size: str, stack: str):
+    """`dit` on the int8 stack's published weights: the float stack's golden inputs (same latent, same
+    text, same timestep), the same probes. Writes `goldens-anima-dit-compact-<size>`."""
     height, width, name = common.parse_size(size)
-    standard = read(f"goldens-anima-dit-{name}", f"anima.py dit --size {name}")
-    model = load_transformer(variant)
+    float_golden = read(f"goldens-anima-dit-{name}", f"anima.py dit --size {name}")
+    model = load_transformer(stack)
     taps = probe_dit(model)
-    timestep = standard["timestep"]
-    out = model(hidden_states=standard["latent_in"][None, :, None], timestep=timestep,
-                encoder_hidden_states=standard["prompt_embeds"][None], padding_mask=torch.zeros(1, 1, height, width),
+    timestep = float_golden["timestep"]
+    out = model(hidden_states=float_golden["latent_in"][None, :, None], timestep=timestep,
+                encoder_hidden_states=float_golden["prompt_embeds"][None], padding_mask=torch.zeros(1, 1, height, width),
                 return_dict=False)[0]
-    payload = {"latent_in": standard["latent_in"], "timestep": timestep, "prompt_embeds": standard["prompt_embeds"],
+    payload = {"latent_in": float_golden["latent_in"], "timestep": timestep, "prompt_embeds": float_golden["prompt_embeds"],
                "model_out": out[0, :, 0], **taps}
-    write(quantized.stem(f"goldens-anima-dit-{name}", variant), payload,
+    write(quantized.stem(f"goldens-anima-dit-{name}", stack), payload,
           {"inputs": f"goldens-anima-dit-{name}", "weights": model.published.describe()})
 
 
@@ -352,7 +352,7 @@ def stage_dit(size: str):
     write(f"goldens-anima-dit-{name}", payload, {"sigma": float(scheduler.sigmas[0])})
 
 
-def stage_bf16(size: str, variant: str | None = None):
+def stage_bf16(size: str, stack: str | None = None):
     """`dit` with diffusers in bfloat16, as `from_pretrained(torch_dtype=torch.bfloat16)` runs it: weights,
     latent, text and timestep in bf16 (the published weights are bf16, so the cast is exact). The inputs are
     the dit golden's own; the boundaries are widened to float32 (exact) under the golden's keys, minus its
@@ -360,15 +360,15 @@ def stage_bf16(size: str, variant: str | None = None):
     height, width, name = common.parse_size(size)
     golden = read(f"goldens-anima-dit-{name}", f"anima.py dit --size {name}")
     half = torch.bfloat16
-    model = load_transformer(variant).to(half)
+    model = load_transformer(stack).to(half)
     taps = probe_dit(model)
     out = model(hidden_states=golden["latent_in"][:, None][None].to(half), timestep=golden["timestep"].to(half),
                 encoder_hidden_states=golden["prompt_embeds"][None].to(half),
                 padding_mask=torch.zeros(1, 1, height, width, dtype=half), return_dict=False)[0]
     taps["model_out"] = out[0, :, 0]
-    write(quantized.stem(f"witness-bf16-anima-dit-{name}", variant), {k: v.float() for k, v in taps.items()},
+    write(quantized.stem(f"witness-bf16-anima-dit-{name}", stack), {k: v.float() for k, v in taps.items()},
           {"dtype": "bfloat16", "inputs": f"goldens-anima-dit-{name}",
-           **({"weights": model.published.describe()} if variant else {})})
+           **({"weights": model.published.describe()} if stack else {})})
 
 
 def lora_factors(path: Path) -> dict[str, tuple[torch.Tensor, torch.Tensor, float]]:
@@ -480,7 +480,7 @@ def stage_text_bf16():
     """**The text in bfloat16**, as `from_pretrained(torch_dtype=torch.bfloat16)` runs it, on `goldens-anima-text`'s own
     identifiers: Qwen3-0.6B (`last_hidden_state`, final norm included) then the conditioner, both bf16 (the rotary
     tables keep their f32 `inv_freq`, as `from_pretrained` leaves a non-persistent buffer). The bar of a bf16 text path
-    (`siliconed check anima text`). Writes `witness-bf16-anima-text` under the golden's keys, widened to float32 (exact)."""
+    (`silicheck anima text`). Writes `witness-bf16-anima-text` under the golden's keys, widened to float32 (exact)."""
     from diffusers.models.condition_embedders.condition_embedder_anima import AnimaRotaryEmbedding
     from transformers import Qwen3Model
     half = torch.bfloat16
@@ -516,7 +516,7 @@ def stage_text_bf16():
 
 def stage_block_bf16(size: str):
     """**Block 0 alone in bfloat16**, on `goldens-anima-dit-<size>`'s own inputs (`patch_embed_out`, `embedded_timestep`,
-    `temb`, `prompt_embeds`; the rotary table from `model.rope`): the bar of a bf16 block (`siliconed check anima block`).
+    `temb`, `prompt_embeds`; the rotary table from `model.rope`): the bar of a bf16 block (`silicheck anima block`).
     The whole evaluation's bf16 run (`bf16`) cannot be it: its block 0 reads its own bf16 patch embedding. Writes
     `witness-bf16-anima-block-<size>`: block 0's output and its three branches under the golden's keys, widened to float32."""
     height, width, name = common.parse_size(size)
@@ -541,7 +541,7 @@ def stage_trajectory_bf16(size: str):
     """**Each step's velocity in bfloat16, from the trajectory's own latent at that step**: the DiT as
     `from_pretrained(torch_dtype=torch.bfloat16)` runs it, told the modular pipeline's timestep (`t.to(bf16) / 1000`, in bf16:
     `AnimaDenoiserInputStep`), the latent and the context brought to bf16 (`latents.to(dtype)`), the output widened. The bar of each
-    guided step of `siliconed check anima trajectory`. Writes `witness-bf16-anima-trajectory-<size>`: `velocity_0` … `velocity_{N-1}`."""
+    guided step of `silicheck anima trajectory`. Writes `witness-bf16-anima-trajectory-<size>`: `velocity_0` … `velocity_{N-1}`."""
     resolution = int(size)
     reference = read(f"goldens-anima-trajectory-{resolution}", f"anima.py trajectory --size {resolution}")
     half = torch.bfloat16
@@ -563,19 +563,19 @@ def stage_trajectory_bf16(size: str):
           {"inputs": f"goldens-anima-trajectory-{resolution}", "dtype": "bfloat16", "device": "cpu"})
 
 
-def stage_render_bf16(size: str, variant: str | None = None):
+def stage_render_bf16(size: str, stack: str | None = None):
     """**The whole render in bfloat16**, as `AnimaModularPipeline` runs it with `torch_dtype=torch.bfloat16` from the same prompt
     and seed as the goldens: the text (`witness-bf16-anima-text`'s embeddings), the free 8-step Euler loop (the latent kept in
     float32 between steps, the DiT told `t.to(bf16) / 1000`), then the decoder in bf16 on the final latent
-    (`AnimaVaeDecoderStep`; convolutions with fp32 sums, `common.bf16_convolutions_in_fp32`). The bar of `siliconed check anima render`:
+    (`AnimaVaeDecoderStep`; convolutions with fp32 sums, `common.bf16_convolutions_in_fp32`). The bar of `silicheck anima render`:
     a bf16 render is no nearer the float32 picture than this. Writes `witness-bf16-anima-render-<size>`: `latent_final`, `image`; with
-    `--variant compact`, the Compact's published DiT (the text is the same: the adapter files are the same bytes) and
+    `--stack int8`, the int8 stack's published DiT (the text is the same: the adapter files are the same bytes) and
     `witness-bf16-anima-render-compact-<size>`."""
     from diffusers import AutoencoderKLQwenImage
     resolution = int(size)
     half = torch.bfloat16
     embeds = read("witness-bf16-anima-text", "anima.py text-bf16")["prompt_embeds"][None].to(half)
-    model = load_transformer(variant).to(half)
+    model = load_transformer(stack).to(half)
     scheduler = schedule()
     scheduler.set_begin_index(0)
     latent = initial_latent(resolution, resolution)
@@ -596,26 +596,26 @@ def stage_render_bf16(size: str, variant: str | None = None):
     exact = read(f"goldens-anima-vae-{resolution}", f"anima.py vae --size {resolution}")["image"]
     mse = float((image.double() - exact.double()).pow(2).mean())
     print(f"  bf16 render vs float32 render: PSNR {10 * np.log10(4 / mse):.2f} dB")
-    write(quantized.stem(f"witness-bf16-anima-render-{resolution}", variant), {"latent_final": latent[0, :, 0].float(), "image": image},
+    write(quantized.stem(f"witness-bf16-anima-render-{resolution}", stack), {"latent_final": latent[0, :, 0].float(), "image": image},
           {"inputs": ["witness-bf16-anima-text", f"goldens-anima-vae-{resolution}"], "dtype": "bfloat16", "device": "cpu"})
 
 
-def stage_w8a8(size: str, variant: str):
-    """`bf16 --variant compact` with every linear the Compact publishes in int8 convrot computed by comfy_kitchen's own
+def stage_w8a8(size: str, stack: str):
+    """`bf16 --stack int8` with every linear the int8 stack publishes in int8 convrot computed by comfy_kitchen's own
     `int8_linear` on the published integers (`quantized.Int8Products`, the recipe cited there): the bar of the
-    Compact's DiT. ComfyUI's Anima (comfy/ldm/anima/model.py over comfy/ldm/cosmos/predict2.py, at the frozen commit of
+    int8 stack's DiT. ComfyUI's Anima (comfy/ldm/anima/model.py over comfy/ldm/cosmos/predict2.py, at the frozen commit of
     `quantized.COMFY`) calls its linears plainly: `GPT2FeedForward` is `layer2(GELU(layer1(x)))`, the attention's
     q, k, v and output projections and the adaLN-LoRA pairs one `Linear` each, no input activation or residual folded
     into a product. Bedovyy quantizes 254 of them: the eight attention projections of blocks 1 to 26 and the MLP of
     blocks 4 to 26. Blocks 0 and 27 whole, the MLPs of blocks 1 to 3, every adaLN, the embedders and the head are BF16 in
-    the file, and run in bf16 here as there: block 0's boundaries are the bf16 bar's to the bit. Inputs: the Standard's
+    the file, and run in bf16 here as there: block 0's boundaries are the bf16 bar's to the bit. Inputs: the float stack's
     dit golden, as `bf16` reads them. Writes `witness-w8a8-anima-dit-compact-<size>`, the bf16 bar's keys."""
-    if variant != "compact":
-        raise SystemExit("w8a8: the Compact only (--variant compact): its int8 convrot is what ComfyUI computes in W8A8")
+    if stack != "int8":
+        raise SystemExit("w8a8: the int8 stack only (--stack int8): its convrot is what ComfyUI computes in W8A8")
     height, width, name = common.parse_size(size)
     golden = read(f"goldens-anima-dit-{name}", f"anima.py dit --size {name}")
     half = torch.bfloat16
-    model = load_transformer(variant).to(half)
+    model = load_transformer(stack).to(half)
     products = quantized.Int8Products(model, model.published)
     taps = probe_dit(model)
     out = model(hidden_states=golden["latent_in"][:, None][None].to(half), timestep=golden["timestep"].to(half),
@@ -623,7 +623,7 @@ def stage_w8a8(size: str, variant: str):
                 padding_mask=torch.zeros(1, 1, height, width, dtype=half), return_dict=False)[0]
     taps["model_out"] = out[0, :, 0]
     assert products.calls == len(products.layers), (products.calls, len(products.layers))
-    write(quantized.stem(f"witness-w8a8-anima-dit-{name}", variant), {k: v.float() for k, v in taps.items()},
+    write(quantized.stem(f"witness-w8a8-anima-dit-{name}", stack), {k: v.float() for k, v in taps.items()},
           {"dtype": "bfloat16", "inputs": f"goldens-anima-dit-{name}", "int8": products.describe(),
            "weights": model.published.describe()})
 
@@ -918,15 +918,15 @@ def main() -> None:
                    help="512, 1024 or WIDTHxHEIGHT (dit, vae: a rectangle too; default 1024, all: 1024 832x1216)")
     p.add_argument("--step", type=int, default=0, help="witness only: the step of the trajectory (default 0, the one the check reads)")
     p.add_argument("--long", action="store_true", help="text only: the long prompt, past 512 tokens -> goldens-anima-text-long")
-    p.add_argument("--variant", choices=quantized.VARIANTS,
-                   help="dit and bf16: the Compact's published DiT instead of the Standard's; w8a8: compact, required")
+    p.add_argument("--stack", choices=quantized.STACKS,
+                   help="dit and bf16: the int8 stack's published DiT instead of the float stack's; w8a8: int8, required")
     p.add_argument("--lora", help="lora, lora-bf16, witness: the kohya LoRA (the references were written with inCase.safetensors)")
     p.add_argument("--goldens", help="output folder (default: $SILICONED_GOLDENS, else ./goldens)")
     args = p.parse_args()
-    if args.variant and args.stage not in ("dit", "bf16", "w8a8", "render-bf16"):
-        p.error("--variant goes with dit, bf16, w8a8 or render-bf16")
-    if args.stage == "w8a8" and args.variant != "compact":
-        p.error("w8a8 takes --variant compact: the Compact's int8 convrot is what ComfyUI computes in W8A8")
+    if args.stack and args.stage not in ("dit", "bf16", "w8a8", "render-bf16"):
+        p.error("--stack goes with dit, bf16, w8a8 or render-bf16")
+    if args.stage == "w8a8" and args.stack != "int8":
+        p.error("w8a8 takes --stack int8: the int8 stack's convrot is what ComfyUI computes in W8A8")
     OUT = common.goldens_directory(args.goldens) / "anima"
     OUT.mkdir(parents=True, exist_ok=True)
     if args.stage == "all":
@@ -939,8 +939,8 @@ def main() -> None:
         stage_text(common.LONG_PROMPT, common.LONG_SEQUENCE_LENGTH, "goldens-anima-text-long") if args.long else stage_text()
     else:
         for size in args.size or ["1024"]:
-            if args.variant:
-                {"dit": stage_dit_variant, "bf16": stage_bf16, "w8a8": stage_w8a8, "render-bf16": stage_render_bf16}[args.stage](size, args.variant)
+            if args.stack:
+                {"dit": stage_dit_int8, "bf16": stage_bf16, "w8a8": stage_w8a8, "render-bf16": stage_render_bf16}[args.stage](size, args.stack)
             elif args.stage == "witness":
                 stage_witness(size, args.step, args.lora)
             elif args.stage in ("lora", "lora-bf16"):

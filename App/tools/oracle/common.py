@@ -1,7 +1,7 @@
 """What the oracle scripts share: where goldens go, how they are written, which reference they read.
 
 A golden is the reference implementation's answer (diffusers / transformers, float32, on the CPU)
-frozen in a safetensors file, with a `.json` manifest beside it. `siliconed check <model> <stage>`
+frozen in a safetensors file, with a `.json` manifest beside it. `silicheck <model> <stage>`
 judges the engine against it. The reference runs on the CPU in float32 on purpose: an oracle must
 not depend on a device's arithmetic, and must not be a reduced-precision oracle without saying so.
 
@@ -21,7 +21,7 @@ from safetensors.torch import save_file
 # without any code changing. Bump one only to adopt the new weights, and regenerate everything.
 REVISIONS = {
     "Tongyi-MAI/Z-Image-Turbo": "f332072aa78be7aecdf3ee76d5c247082da564a6",
-    # The Compact's text encoder, as the app installs it (`ZImageModules.sdnq`).
+    # The int8 stack's text encoder, as the app installs it (`Manifests/z-image.json`).
     "Disty0/Z-Image-Turbo-SDNQ-int8": "43d0947f91c14b93da75704be27565ee30694f21",
     "Qwen/Qwen-Image-2.1-Turbo": "d65dbc9a7e8f6b5479e33dee6030eaab2a906509",
     # Anima is published in two repositories: the diffusers layout of the base model carries the
@@ -39,6 +39,7 @@ REVISIONS = {
     # MiniMax-H3 (the video): the publisher's configurations; the VAEs as the app installs them, Comfy-Org's files.
     "MiniMaxAI/MiniMax-H3": "1cc7549f2cf0af8ff2f09b24f3c57303c8aa6317",
     "Comfy-Org/MiniMax-H3": "4b53a35191437de05370da548e59aeabe2a5a09a",
+    "kandinskylab/Kandinsky-ImageSR-2.0": "8282a763d733ca85c05ec239f0b8056b8248c0bd",
 }
 
 # The long prompt of `text --long`: 844 Qwen tokens, 954 T5 tokens, past the 512 the reference pipelines
@@ -52,14 +53,14 @@ LONG_SEQUENCE_LENGTH = 1024
 
 def goldens_directory(argument: str | None = None) -> Path:
     """`--goldens DIR`, else `SILICONED_GOLDENS`, else `./goldens`: the engine's own rule, so a
-    folder written here is the folder `siliconed check` reads without being told."""
+    folder written here is the folder `silicheck` reads without being told."""
     directory = Path(argument or os.environ.get("SILICONED_GOLDENS") or "goldens")
     directory.mkdir(parents=True, exist_ok=True)
     return directory
 
 
 def provide_inputs(goldens: Path) -> Path:
-    """The test pictures (`tools/oracle/inputs/`), copied beside the goldens, where `siliconed check`
+    """The test pictures (`tools/oracle/inputs/`), copied beside the goldens, where `silicheck`
     reads them: the oracle and the engine read the very same files. A file already there is left alone."""
     import shutil
     inputs = goldens / "inputs"
@@ -428,7 +429,7 @@ def run_stages(script: str, goldens: Path, stages: list[list[str]]) -> None:
     A process per stage is deliberate, not a convenience: the float64 witnesses patch the reference's
     classes for the rest of the process (RoPE, norms, the VAE's convolutions), memory goes back to the
     system between stages, and each golden is then written by exactly the command a reader would type
-    to rebuild it alone, the one `siliconed check list` prints."""
+    to rebuild it alone, the one `silicheck list` prints."""
     import subprocess
     for arguments in stages:
         command = [sys.executable, "-u", script, *arguments, "--goldens", str(goldens)]

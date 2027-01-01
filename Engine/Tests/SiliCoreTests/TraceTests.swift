@@ -46,6 +46,32 @@ import Testing
         #expect(copy?.calls == 1 && copy.map { abs($0.seconds - 0.007) < 1e-9 } == true)
     }
 
+    /// A wait for the ring is neither unit's, and only what of it the GPU stood idle through is told: 28 to 31 of 26 to 32,
+    /// its last millisecond past the run's end left out.
+    @Test func aWaitForTheRingIsWhatTheGPUStoodIdleThrough() {
+        let wait = { Stages.Called(kind: .ring, step: "weights", group: 0, place: 0, start: Self.ms($0), end: Self.ms($1)) }
+        let plain = Stages.occupancy(Self.calls, start: 0, end: Self.ms(40))
+        let o = Stages.occupancy(Self.calls + [wait(2, 6), wait(26, 32), wait(39.5, 41)], start: 0, end: Self.ms(40))
+        #expect(abs(o.ringWait - 0.0035) < 1e-9 && plain.ringWait == 0)
+        #expect(o.gpu == plain.gpu && o.gpuIdle == plain.gpuIdle && o.aneIdle == plain.aneIdle)
+    }
+
+    /// A GPU call is busy where its command buffers computed, by Metal's times: two that ran at once count once, the gap
+    /// between two of them is idle inside the call, neither its step's seconds nor the GPU's busy ones; a call one of
+    /// whose buffers is not heard is unread.
+    @Test func theGPUIsBusyWhereItsCommandBuffersComputed() {
+        func times(_ spans: (Double, Double)...) -> BufferTimes { BufferTimes(spans.map { .init(start: Self.ms($0.0), end: Self.ms($0.1)) }) }
+        var a = Self.call(.fixed, "a", group: 0, place: 1, 0, 0), b = a, c = a
+        a.times = times((1, 4), (3, 6), (9, 10))
+        b.times = times((12, 20))
+        c.times = BufferTimes()
+        let o = Stages.occupancy([a, b, c], start: 0, end: Self.ms(21))
+        func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
+        #expect(near(o.gpu, 0.014) && near(o.gpuIdle.inside, 0.003) && near(o.gpuIdle.between, 0.002) && near(o.gpuIdle.outside, 0.002))
+        #expect(near(o.gpu + o.gpuIdle.total, o.seconds))
+        #expect(o.unread == 1 && o.steps.count == 1 && o.steps[0].calls == 2 && near(o.steps[0].seconds, 0.014))
+    }
+
     /// A call whose end was not read is left out and counted; a unit with no call stood idle the whole run.
     @Test func anUnreadCallIsCountedApart() {
         var calls = Self.calls.filter { !$0.neural }

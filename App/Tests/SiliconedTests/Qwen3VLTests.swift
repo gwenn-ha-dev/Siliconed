@@ -1,8 +1,8 @@
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
-/// What a Qwen3-VL image path computes without a byte of weights: the processor's geometry, the pixel layout,
-/// the position taps and Pillow's Lanczos.
+/// What a Qwen3-VL image path computes without a byte of weights: the processor's geometry, the pixel layout
+/// and Pillow's Lanczos.
 final class Qwen3VLTests: XCTestCase {
 
     /// The test images' sizes, as the oracle recorded them (`condition_sizes`): 1216×832 → 608×416,
@@ -35,18 +35,6 @@ final class Qwen3VLTests: XCTestCase {
         let flat = try Qwen3VLImages.pixels(Qwen3VLImages.RGB8(bytes: [UInt8](repeating: 200, count: 300 * 300 * 3), width: 300, height: 300))
         XCTAssertEqual(flat.gridHeight, 18); XCTAssertEqual(flat.gridWidth, 18)
         XCTAssertTrue(flat.values.allSatisfy { $0 == (200 - 127.5) / 127.5 })
-    }
-
-    /// Bilinear `align_corners=True` on 48²: the grid's corners land on the table's corners.
-    func testPositionTapsHitTheCorners() {
-        let t = Qwen3VLImages.positionTaps(gridHeight: 4, gridWidth: 4, side: 48)
-        // Patch 0 is (0, 0): all its weight on index 0.
-        XCTAssertEqual(t.indices[0], 0); XCTAssertEqual(t.weights[0], 1)
-        // The last patch in block order is (3, 3) → source (47, 47).
-        let last = t.indices.count - 4
-        let total = (0..<4).reduce(Float(0)) { $0 + t.weights[last + $1] * (t.indices[last + $1] == 47 * 48 + 47 ? 1 : 0) }
-        XCTAssertEqual(total, 1)
-        for p in 0..<16 { XCTAssertEqual(t.weights[(4 * p)..<(4 * p + 4)].reduce(0, +), 1, accuracy: 1e-6) }
     }
 
     /// Pillow's fixed-point coefficients sum to one (2²² within rounding), and a constant image

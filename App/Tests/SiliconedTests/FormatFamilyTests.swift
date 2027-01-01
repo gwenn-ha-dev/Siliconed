@@ -1,16 +1,17 @@
-import CryptoKit
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **What a family adds to the general format rules** (`Format.check(width:height:family:)`), each
 /// read in its reference: Qwen-Image-2.1's multiple of 32, Anima's longest side.
 final class FormatFamilyTests: XCTestCase {
 
-    /// Every family names, for each version it declares, both maps it reads (`Family.ditMap`, `encoderMap`).
-    func testEveryFamilyDeclaresBothMapsForEachVersion() {
-        for family in Family.allCases {
-            XCTAssertFalse(family.variants.isEmpty, "\(family)")
-            for v in family.variants { XCTAssertNotNil(family.traits.encoderMaps[v], "\(family) \(v)") }
+    /// Every stack of every model names a published file of each component (`ModelCard.places`).
+    func testEveryStackNamesAFileOfEachComponent() {
+        for model in ModelCard.allCards {
+            XCTAssertFalse(model.stacks.isEmpty, model.id)
+            for v in model.stacks {
+                for c in Component.allCases { XCTAssertTrue(model.weights(c).contains { $0.place == model.places(v)[c] }, "\(model.id) \(v) \(c)") }
+            }
         }
     }
 
@@ -23,10 +24,9 @@ final class FormatFamilyTests: XCTestCase {
     }
 
     /// Anima: the reference's RoPE table is `arange(max(max_size // patch_size))` — 128 positions with
-    /// the published (128, 240, 240) / (1, 2, 2), the time axis' bound, not 240 // 2 — so 2048 px a side.
+    /// the published (128, 240, 240) / (1, 2, 2), the time axis' bound, not 240 // 2 — so 2048 px a side, its manifest's
+    /// `maximumSide`.
     func testAnimaLongestSideIsItsRopeTable() {
-        XCTAssertEqual(AnimaDiT.Config.ropePositions(maxSize: [128, 240, 240], patchSize: [1, 2, 2]), 128)
-        XCTAssertEqual(AnimaDiT.Config.publishedRopePositions, 128)
         XCTAssertEqual(Format.maximumSide(for: .anima), 2048)
         XCTAssertNoThrow(try Format.check(width: 2048, height: 768, family: .anima))
         XCTAssertNoThrow(try Format.check(width: 768, height: 2048, family: .anima))
@@ -46,7 +46,7 @@ final class FormatFamilyTests: XCTestCase {
     /// (512 positions of 16 px), the general one's; an absurd side is refused before anything is multiplied.
     func testNoAreaCeilingOnlySideBounds() {
         XCTAssertEqual(Format.maximumSide, 8192)
-        XCTAssertEqual(Format.maximumSide(for: .zImage), ZImageDiT.Config.publishedAxisPositions * 16)
+        XCTAssertEqual(Format.maximumSide(for: .zImage), 512 * 16)
         for family in [Family.zImage, .krea2] {
             for (w, h) in [(2048, 2048), (2048, 3072), (3072, 2048), (4096, 4096), (8192, 8192)] {
                 XCTAssertNoThrow(try Format.check(width: w, height: h, family: family), "\(family) \(w)×\(h)")
@@ -56,25 +56,6 @@ final class FormatFamilyTests: XCTestCase {
             }
         }
         XCTAssertNoThrow(try Format.check(width: 2048, height: 2048, family: .anima))
-    }
-
-    /// **Krea's `model_index.json` is in the code, verbatim**: the literal hashes, as git hashes a blob, to the id the Hub
-    /// lists for that file at the pinned revision — and what the engine reads of it is there (the twelve layers drawn).
-    func testKrea2PublishedFileIsKreasToTheByte() {
-        for (path, blob, text) in Krea2Published.blobs {
-            let bytes = Data(text.utf8)
-            var hasher = Insecure.SHA1()
-            hasher.update(data: Data("blob \(bytes.count)\u{0}".utf8))
-            hasher.update(data: bytes)
-            XCTAssertEqual(hasher.finalize().map { String(format: "%02x", $0) }.joined(), blob, path)
-        }
-        XCTAssertEqual(Krea2Text.sockets, Array(stride(from: 2, through: 35, by: 3)))
-    }
-
-    /// The published configuration holds the constant the preflight uses.
-    func testAnimaConfigHoldsThePublishedTable() {
-        XCTAssertEqual(AnimaDiT.Config.published.ropePositions, AnimaDiT.Config.publishedRopePositions)
-        XCTAssertEqual(AnimaDiT.Config.publishedRopePositions, 128)
     }
 
     /// **MiniMax-H3-Image's smallest area is its pipeline's `min_generation_area`**, 2048²: a rectangle of that area or
@@ -92,26 +73,6 @@ final class FormatFamilyTests: XCTestCase {
         for family in Family.allCases where family != .h3Image { XCTAssertEqual(Format.minimumArea(for: family), 0, "\(family)") }
         let sentence = EngineError.formatRefused(width: 1024, height: 1024, reason: .areaTooSmall, bound: 4_194_304).errorDescription!
         XCTAssertTrue(sentence.contains("2048²"), sentence)
-    }
-
-    /// **MiniMax H3's free size is its recipe's canvas** (`resolve_canvas_size`): from 1:4 to 4:1, ≈ 1 Mpx — every size
-    /// the recipe gives passes, its 4:1 (2048 × 512) and the largest it rounds to (576 × 1856) included; past the
-    /// proportions or the area, refused with the bound.
-    func testH3SizeIsItsRecipesCanvas() {
-        for (w, h) in [(896, 512), (1024, 512), (512, 1024), (704, 704), (1344, 768), (768, 1344), (2048, 512), (576, 1856)] {
-            XCTAssertNoThrow(try Format.check(width: w, height: h, family: .h3), "\(w)×\(h)")
-        }
-        for (w, h) in [(4096, 512), (512, 2080)] {
-            XCTAssertThrowsError(try Format.check(width: w, height: h, family: .h3)) {
-                XCTAssertEqual($0 as? EngineError, .formatRefused(width: w, height: h, reason: .ratioTooFar, bound: 4))
-            }
-        }
-        for (w, h) in [(1376, 800), (2048, 544), (1088, 1088)] {
-            XCTAssertThrowsError(try Format.check(width: w, height: h, family: .h3)) {
-                XCTAssertEqual($0 as? EngineError, .formatRefused(width: w, height: h, reason: .areaTooLarge, bound: 768 * 1344))
-            }
-        }
-        for family in Family.allCases where family != .h3 { XCTAssertNil(Format.maximumArea(for: family), "\(family)") }
     }
 
     /// Every recommended format and every edit output pass every family.

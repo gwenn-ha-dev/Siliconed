@@ -10,9 +10,9 @@ import Testing
 /// update — written once, its rows read `[1, rows, d]` (Flow's default) or `[rows, d]` (a hand-written function's), the
 /// modulation's rows `[1, 1, d]` or `[1, d]`. At 4096 rows of 2048, 16 heads of 128, a context of 512, a feed-forward of
 /// 8192: a transformer of 2 billion bf16 weights at 4096 rows, whose hand-written function runs 616 ms a step of 28
-/// blocks against 634 for Flow's (01/12/2026, the Mac mini M5 Pro). The question: does the rank cost those 18 ms? Bar set
-/// before: the rank is the gap if `[rows, d]` runs ≥ 2 % faster than `[1, rows, d]` (the gap is 2.9 %) — measured
-/// 01/12, +0.1 %: it is not. Then the weights: Flow's plain product reads each weight as an argument `[1, in, out]` and
+/// blocks against 634 for Flow's (the Mac mini M5 Pro). The question: does the rank cost those 18 ms? Bar set
+/// before: the rank is the gap if `[rows, d]` runs ≥ 2 % faster than `[1, rows, d]` (the gap is 2.9 %) — measured,
+/// +0.1 %: it is not. Then the weights: Flow's plain product reads each weight as an argument `[1, in, out]` and
 /// reshapes it to `[in, out]` inside the function, the hand-written one reads `[in, out]` as it lies (`direct`). Same
 /// bar.
 extension Runs {
@@ -20,10 +20,10 @@ extension Runs {
         var t: [String: Argument] = [:]
         for n in ["x", "y", "q"] { t[n] = .rows(width: d, element: .bf16, count: rows, whole: false, factor: nil) }
         for n in ["K", "V"] { t[n] = .rows(width: d, element: .bf16, count: rows, whole: true, factor: nil) }
-        for w in ["o", "cq", "co"] { t[w] = .weight(shape: [d, d], element: .bf16, transposed: false) }
-        t["m1"] = .weight(shape: [d, hidden], element: .bf16, transposed: false)
-        t["m2"] = .weight(shape: [hidden, d], element: .bf16, transposed: false)
-        t["g"] = .weight(shape: [hd], element: .bf16, transposed: false)
+        for w in ["o", "cq", "co"] { t[w] = .weight(shape: [d, d], element: .bf16) }
+        t["m1"] = .weight(shape: [d, hidden], element: .bf16)
+        t["m2"] = .weight(shape: [hidden, d], element: .bf16)
+        t["g"] = .weight(shape: [hd], element: .bf16)
         for g in ["gate1", "shift2", "scale2", "gate2", "shift3", "scale3", "gate3"] { t[g] = .tensor(bytes: d * 2) }
         t["mask"] = .tensor(bytes: rows * 2)
         for n in ["ctx_k", "ctx_v"] { t[n] = .tensor(bytes: c * d * 2) }

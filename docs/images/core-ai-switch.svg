@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 614" width="900" height="614" role="img" aria-labelledby="t d">
+<title id="t">Slower on day one, faster now</title>
+<desc id="d">Seconds for a 1024² picture in int8 on a Mac mini M5 Pro, with version 0.21 on our own kernels, 0.30 first on Core AI, and 0.40. Krea 2 Turbo: 32.0, 46.9, 26.4; Qwen-Image-2.1: 21.3, 32.2, 17.9; Z-Image Turbo: 18.8, 23.8, 15.7; MOSS-Image, 8 steps: 22.3, 24.7, 15.5; Anima Turbo: 8.9, 10.2, 7.1.</desc>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14183A"/><stop offset="1" stop-color="#2B1438"/></linearGradient>
+<linearGradient id="rule" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF5E7A"/><stop offset=".5" stop-color="#FFB38A"/><stop offset="1" stop-color="#6FF0E0"/></linearGradient>
+</defs>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;fill:#F3F1F8}
+.h{font-size:23px;font-weight:700} .b{font-weight:600} .m{fill:#BDB8D3} .v{font-size:13px;font-variant-numeric:tabular-nums}
+</style>
+<rect width="900" height="614" rx="18" fill="url(#bg)"/><rect x=".5" y=".5" width="899" height="613" rx="17.5" fill="none" stroke="#fff" stroke-opacity=".14"/>
+<rect x="32" y="26" width="44" height="4" rx="2" fill="url(#rule)"/><text x="32" y="58" class="h">Slower on day one, faster now</text>
+<text x="32" y="83" class="m">Seconds for a 1024² picture in int8, on the same Mac mini M5 Pro. Shorter is better.</text>
+<rect x="32" y="106" width="12" height="12" rx="3" fill="#C67E57"/><text x="52" y="117">0.21, our own kernels</text>
+<rect x="247" y="106" width="12" height="12" rx="3" fill="#997AED"/><text x="267" y="117">0.30, first on Core AI</text>
+<rect x="462" y="106" width="12" height="12" rx="3" fill="#0CA99B"/><text x="482" y="117">0.40, on Core AI</text>
+<path d="M 210.0 142V538" stroke="#fff" stroke-opacity=".28"/><text x="210.0" y="560" class="m v" text-anchor="middle">0 s</text>
+<path d="M 334.0 142V538" stroke="#fff" stroke-opacity=".08"/><text x="334.0" y="560" class="m v" text-anchor="middle">10</text>
+<path d="M 458.0 142V538" stroke="#fff" stroke-opacity=".08"/><text x="458.0" y="560" class="m v" text-anchor="middle">20</text>
+<path d="M 582.0 142V538" stroke="#fff" stroke-opacity=".08"/><text x="582.0" y="560" class="m v" text-anchor="middle">30</text>
+<path d="M 706.0 142V538" stroke="#fff" stroke-opacity=".08"/><text x="706.0" y="560" class="m v" text-anchor="middle">40</text>
+<path d="M 830.0 142V538" stroke="#fff" stroke-opacity=".08"/><text x="830.0" y="560" class="m v" text-anchor="middle">50</text>
+<text x="196" y="182.5" class="b" text-anchor="end">Krea 2 Turbo</text>
+<path d="M 210 150H602.8Q606.8 150 606.8 154V163Q606.8 167 602.8 167H210Z" fill="#C67E57"/><text x="614.8" y="163" class="v">32.0</text>
+<path d="M 210 169H787.6Q791.6 169 791.6 173V182Q791.6 186 787.6 186H210Z" fill="#997AED"/><text x="799.6" y="182" class="v">46.9</text>
+<path d="M 210 188H533.4Q537.4 188 537.4 192V201Q537.4 205 533.4 205H210Z" fill="#0CA99B"/><text x="545.4" y="201" class="v b">26.4</text>
+<text x="196" y="262.5" class="b" text-anchor="end">Qwen-Image-2.1</text>
+<path d="M 210 230H470.1Q474.1 230 474.1 234V243Q474.1 247 470.1 247H210Z" fill="#C67E57"/><text x="482.1" y="243" class="v">21.3</text>
+<path d="M 210 249H605.3Q609.3 249 609.3 253V262Q609.3 266 605.3 266H210Z" fill="#997AED"/><text x="617.3" y="262" class="v">32.2</text>
+<path d="M 210 268H428.0Q432.0 268 432.0 272V281Q432.0 285 428.0 285H210Z" fill="#0CA99B"/><text x="440.0" y="281" class="v b">17.9</text>
+<text x="196" y="342.5" class="b" text-anchor="end">Z-Image Turbo</text>
+<path d="M 210 310H439.1Q443.1 310 443.1 314V323Q443.1 327 439.1 327H210Z" fill="#C67E57"/><text x="451.1" y="323" class="v">18.8</text>
+<path d="M 210 329H501.1Q505.1 329 505.1 333V342Q505.1 346 501.1 346H210Z" fill="#997AED"/><text x="513.1" y="342" class="v">23.8</text>
+<path d="M 210 348H400.7Q404.7 348 404.7 352V361Q404.7 365 400.7 365H210Z" fill="#0CA99B"/><text x="412.7" y="361" class="v b">15.7</text>
+<text x="196" y="422.5" class="b" text-anchor="end">MOSS-Image, 8 steps</text>
+<path d="M 210 390H482.5Q486.5 390 486.5 394V403Q486.5 407 482.5 407H210Z" fill="#C67E57"/><text x="494.5" y="403" class="v">22.3</text>
+<path d="M 210 409H512.3Q516.3 409 516.3 413V422Q516.3 426 512.3 426H210Z" fill="#997AED"/><text x="524.3" y="422" class="v">24.7</text>
+<path d="M 210 428H398.2Q402.2 428 402.2 432V441Q402.2 445 398.2 445H210Z" fill="#0CA99B"/><text x="410.2" y="441" class="v b">15.5</text>
+<text x="196" y="502.5" class="b" text-anchor="end">Anima Turbo</text>
+<path d="M 210 470H316.4Q320.4 470 320.4 474V483Q320.4 487 316.4 487H210Z" fill="#C67E57"/><text x="328.4" y="483" class="v">8.9</text>
+<path d="M 210 489H332.5Q336.5 489 336.5 493V502Q336.5 506 332.5 506H210Z" fill="#997AED"/><text x="344.5" y="502" class="v">10.2</text>
+<path d="M 210 508H294.0Q298.0 508 298.0 512V521Q298.0 525 294.0 525H210Z" fill="#0CA99B"/><text x="306.0" y="521" class="v b">7.1</text>
+<text x="32" y="592" class="m v">Times published with each version: 8 steps, seed 42, the model loaded. The engine and its protocol changed too.</text></svg>

@@ -1,0 +1,801 @@
+{
+  "schema": 1,
+  "family": "ideogram-4.6",
+  "name": "Ideogram 4.6",
+  "models": [
+    {
+      "id": "ideogram-4.6",
+      "name": "Ideogram 4.6",
+      "blurb": "Lettering, posters and layouts, from plain or structured prompts.",
+      "pipeline": "ideogram-ai/Ideogram-4.6-dev",
+      "steps": 12,
+      "license": {
+        "text": "Ideogram Non-Commercial (commercial < $1M)",
+        "commercial": true,
+        "filter": false,
+        "pages": [
+          [
+            "ideogram-ai/Ideogram-4.6-dev",
+            "model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL"
+          ],
+          [
+            "ideogram-ai/Ideogram-4.6-dev",
+            "README.md"
+          ]
+        ]
+      },
+      "dit": [
+        {
+          "at": "ideogram_4.6_bf16.safetensors",
+          "brought": true,
+          "files": [
+            {
+              "repository": "ideogram-ai/Ideogram-4.6-dev-Comfy",
+              "path": "diffusion_models/ideogram_4.6_bf16.safetensors",
+              "at": "ideogram_4.6_bf16.safetensors",
+              "bytes": 18563372656,
+              "sha256": "33efa1039530cd9e1545fd8d169e11c2d68dcac6988f447b2f4be53cf7b30d29"
+            }
+          ]
+        },
+        {
+          "at": "ideogram_4.6_int8_convrot.safetensors",
+          "brought": true,
+          "files": [
+            {
+              "repository": "ideogram-ai/Ideogram-4.6-dev-Comfy",
+              "path": "diffusion_models/ideogram_4.6_int8_convrot.safetensors",
+              "at": "ideogram_4.6_int8_convrot.safetensors",
+              "bytes": 9588217306,
+              "sha256": "065b12b2ccd96cf7a79a89d8bb8bd932e7fd756b24ed249c980d1a712042d5af"
+            }
+          ]
+        }
+      ],
+      "stacks": {
+        "float": "ideogram_4.6_bf16.safetensors",
+        "int8": "ideogram_4.6_int8_convrot.safetensors"
+      }
+    }
+  ],
+  "presentation": {
+    "symbol": "textformat",
+    "details": {
+      "int8": "The publisher’s 8-bit weights: the image model and the text encoder (int8 convrot). The VAE is FLUX.2’s, the tokenizer Qwen’s.",
+      "float": "The image model and the text encoder in the publisher’s precision (bf16). The VAE is FLUX.2’s, the tokenizer Qwen’s."
+    },
+    "licenseNotes": [
+      "Commercial use is allowed only while your annual revenue, your companies’ included, is under $1 million.",
+      "The license makes you responsible for filtering prohibited content (§ 4). Siliconed applies no filter: by installing the model and accepting its license, you take on that responsibility."
+    ],
+    "sources": {
+      "float": "Siliconed ships no weights. The image model is yours to download from Ideogram, whose page asks for a Hugging Face account and for its license to be accepted; Siliconed downloads the text encoder, the VAE and the tokenizer from Comfy-Org, Black Forest Labs and Qwen. The publisher’s license applies, and each model card says whose files they are.",
+      "int8": "Siliconed ships no weights. The image model is yours to download from Ideogram, whose page asks for a Hugging Face account and for its license to be accepted; Siliconed downloads the text encoder, the VAE and the tokenizer from Comfy-Org, Black Forest Labs and Qwen. The publisher’s license applies, and each model card says whose files they are."
+    },
+    "licenseName": "Ideogram Non-Commercial (commercial under $1M)"
+  },
+  "writer": {
+    "assistant": {"for": "posters, logos, covers, menus, any image with words written in it", "example": {"user": "a restaurant menu that says CHEZ LOUISE", "language": "English", "shape": "portrait", "english": "a restaurant menu with the words \"CHEZ LOUISE\"", "say": "A menu for Chez Louise, with Ideogram 4.6."}},
+    "words": 200,
+    "rewrite": "One paragraph of cohesive prose: the medium and style first, then the subject and its action, the setting, the layout with where each element stands in the frame, colours, lighting. When the user's text holds words in quotes, they are given with their place, their size and their lettering style; otherwise the paragraph ends on the light. No quality tags, no style change the user did not ask for. A structured JSON caption stays a JSON caption.",
+    "describe": "Write in English, as cohesive prose: medium and style, subject, setting, the place of each element in the frame, colours and lighting. Any visible wording is quoted word for word between straight double quotes, with its place and its lettering style. Include only what is visible."
+  },
+  "agreement": {
+    "notice": "Ideogram 4.6 is provided under and subject to the Ideogram Non-Commercial Model Agreement available at https://github.com/ideogram-oss/ideogram4.6/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL. All rights reserved. Copyright © Ideogram, Inc.",
+    "sha256": "e964eeed3f8830082eb447afb4353a17969d3463da6c6cb8fad8737551957597"
+  },
+  "text": {
+    "name": "Qwen3-VL-8B",
+    "unreadTower": true,
+    "tokenizers": [
+      {
+        "name": "qwen",
+        "at": "composants/ideogram-4.6/tokenizer"
+      }
+    ],
+    "graphs": [
+      {
+        "graph": "qwen3vl_text.thirteen",
+        "file": "text",
+        "inputs": {
+          "input_ids": "qwen"
+        }
+      },
+      {
+        "graph": "ideogram46.conditioner",
+        "file": "denoiser",
+        "inputs": {
+          "states": "qwen3vl_text.thirteen"
+        },
+        "output": "text"
+      }
+    ]
+  },
+  "vae": {
+    "decoder": "ideogram46.vae_decode",
+    "encoder": "ideogram46.vae_encode",
+    "name": "flux2-vae",
+    "space": {
+      "name": "VAE FLUX.2, Ideogram’s normalization",
+      "channels": 128,
+      "factor": 16,
+      "noiseByCell": true,
+      "preview": {
+        "weights": [
+          0.018493,
+          0.015058,
+          0.008602,
+          0.001896,
+          0.003614,
+          0.016384,
+          -0.017082,
+          -0.015338,
+          -0.002277,
+          0.020416,
+          0.068058,
+          0.14477,
+          -0.000826,
+          -0.006178,
+          -0.000158,
+          0.00522,
+          -0.001442,
+          -0.007285,
+          -0.003245,
+          0.015332,
+          -0.013066,
+          0.004808,
+          0.002964,
+          0.002266,
+          -0.139757,
+          -0.113654,
+          -0.059581,
+          0.000678,
+          0.002216,
+          -0.000586,
+          0.00876,
+          0.007783,
+          -0.001958,
+          -0.007212,
+          -0.014093,
+          -0.020999,
+          0.004049,
+          0.004775,
+          0.002068,
+          -0.007827,
+          -0.010119,
+          -0.008827,
+          -0.012357,
+          -0.009381,
+          -0.002166,
+          -0.022203,
+          0.00453,
+          0.013722,
+          -0.004391,
+          -0.006326,
+          -0.00224,
+          0.001789,
+          -0.004743,
+          -0.003446,
+          -0.004325,
+          -0.003571,
+          -0.002781,
+          0.011095,
+          -0.023005,
+          -0.023709,
+          0.0021,
+          0.003522,
+          -0.0019,
+          0.00318,
+          0.003502,
+          0.009612,
+          0.012681,
+          0.013296,
+          0.000319,
+          0.010265,
+          0.007283,
+          0.003582,
+          -0.007513,
+          -0.003361,
+          -0.002379,
+          0.010317,
+          0.008874,
+          -0.004393,
+          -0.000237,
+          -0.010576,
+          -0.013986,
+          0.032467,
+          0.02492,
+          0.009507,
+          -0.020019,
+          -0.022216,
+          -0.014827,
+          -0.002163,
+          0.003955,
+          0.012282,
+          -0.0065,
+          -0.007675,
+          -0.002391,
+          0.008315,
+          0.00206,
+          -0.004954,
+          0.016117,
+          0.012326,
+          0.007795,
+          -0.004804,
+          -0.002161,
+          0.014267,
+          -0.018899,
+          -0.01978,
+          -0.007526,
+          0.065885,
+          0.10118,
+          0.155587,
+          0.002129,
+          -0.005495,
+          0.000509,
+          0.004725,
+          3.3e-05,
+          -0.00494,
+          -0.007903,
+          0.011546,
+          -0.013324,
+          0.007296,
+          0.007213,
+          0.004298,
+          -0.129453,
+          -0.098579,
+          -0.036061,
+          0.001619,
+          -0.001065,
+          -0.003923,
+          0.003931,
+          0.004368,
+          -0.001689,
+          0.001188,
+          -0.004357,
+          -0.014851,
+          0.002404,
+          0.00377,
+          0.005852,
+          -0.005185,
+          -0.005238,
+          -0.006035,
+          -0.005023,
+          -0.004956,
+          -0.002116,
+          -0.015827,
+          0.013253,
+          0.022934,
+          -0.006257,
+          -0.010161,
+          -0.012169,
+          0.006132,
+          -0.001937,
+          -0.005476,
+          -0.002204,
+          -0.003453,
+          -0.003418,
+          0.005674,
+          -0.027362,
+          -0.028667,
+          -0.0044,
+          -0.001531,
+          -0.004296,
+          -0.000884,
+          -0.000558,
+          0.009458,
+          0.016491,
+          0.018228,
+          0.004033,
+          0.001723,
+          -0.002035,
+          0.000312,
+          -0.006254,
+          -0.005258,
+          -0.012581,
+          0.014491,
+          0.012351,
+          -0.005148,
+          0.001868,
+          -0.006908,
+          -0.013114,
+          0.02465,
+          0.022079,
+          0.018448,
+          -0.012492,
+          -0.01204,
+          -0.007702,
+          -0.003264,
+          0.004041,
+          0.012522,
+          -0.006509,
+          -0.004128,
+          0.001525,
+          0.0017,
+          -0.003268,
+          -0.009206,
+          0.004773,
+          -7.8e-05,
+          -0.002459,
+          -0.005476,
+          -0.005391,
+          0.01265,
+          -0.009542,
+          -0.0094,
+          -0.001035,
+          0.069212,
+          0.103319,
+          0.150931,
+          0.010599,
+          0.003903,
+          0.001118,
+          -0.001245,
+          -0.006645,
+          -0.013753,
+          -0.006142,
+          0.011642,
+          -0.01443,
+          -0.001232,
+          0.00039,
+          -0.000588,
+          -0.132383,
+          -0.097661,
+          -0.028546,
+          0.001957,
+          0.00023,
+          -0.004282,
+          0.002885,
+          0.002756,
+          -0.001643,
+          -0.00654,
+          -0.009936,
+          -0.018318,
+          -0.006383,
+          -0.007745,
+          -0.010518,
+          -0.004647,
+          -0.006398,
+          -0.004764,
+          -0.008266,
+          -0.004305,
+          -0.003375,
+          -0.024671,
+          0.002294,
+          0.012474,
+          0.000996,
+          0.000716,
+          0.004762,
+          -0.000324,
+          -0.005866,
+          -0.004654,
+          -0.004703,
+          -0.003317,
+          -0.004252,
+          0.015379,
+          -0.014867,
+          -0.010689,
+          -0.00307,
+          -0.00063,
+          -0.000864,
+          0.0022,
+          -0.002364,
+          -0.003779,
+          0.004455,
+          0.008114,
+          -0.002285,
+          -0.004577,
+          -0.007947,
+          -0.004655,
+          -0.007544,
+          -0.005208,
+          -0.009573,
+          0.010374,
+          0.012595,
+          0.00337,
+          -0.003941,
+          -0.01554,
+          -0.012957,
+          0.01764,
+          0.010243,
+          0.00654,
+          -0.002769,
+          -0.007495,
+          -0.006384,
+          -0.006855,
+          0.001492,
+          0.011955,
+          -0.007368,
+          -0.010453,
+          -0.006198,
+          0.010664,
+          0.002126,
+          -0.016197,
+          0.00126,
+          -0.001439,
+          0.003213,
+          -0.004835,
+          -0.001756,
+          0.015458,
+          -0.013142,
+          -0.014758,
+          -0.006038,
+          0.088323,
+          0.115396,
+          0.152077,
+          0.003908,
+          -0.001957,
+          -0.002419,
+          0.002464,
+          -0.00144,
+          -0.007782,
+          -0.002617,
+          0.015757,
+          -0.008984,
+          0.002333,
+          0.002796,
+          -0.000511,
+          -0.106958,
+          -0.065276,
+          0.018884,
+          -0.001771,
+          -0.005301,
+          -0.006095,
+          0.004591,
+          0.00438,
+          8.4e-05,
+          0.003302,
+          -0.003585,
+          -0.014168,
+          -0.000604,
+          -0.002408,
+          -0.00356,
+          -0.004718,
+          -0.007352,
+          -0.003867,
+          -0.004838,
+          -0.004189,
+          -0.004099,
+          -0.020476,
+          0.005916,
+          0.01334,
+          0.001774,
+          0.002175,
+          0.001923,
+          -0.001522,
+          -0.002458,
+          -0.001205,
+          -0.000162,
+          -0.000308,
+          -0.002058,
+          0.012554,
+          -0.016186,
+          -0.012196,
+          0.002799,
+          0.003312,
+          -0.00051,
+          -0.003874,
+          -0.007623,
+          -0.007132,
+          0.00571,
+          0.012315,
+          0.001146,
+          -0.010182,
+          -0.013816,
+          -0.00863,
+          -0.00288,
+          -0.006893,
+          -0.017967,
+          0.00698,
+          0.008814,
+          0.000606,
+          -0.001857,
+          -0.009509,
+          -0.012981,
+          0.014718,
+          0.016188,
+          0.017829,
+          -0.009241,
+          -0.012439,
+          -0.005449,
+          -0.005829,
+          0.000238,
+          0.013222,
+          -0.01073,
+          -0.013487,
+          -0.003207,
+          0.00756,
+          -0.000756,
+          -0.012792
+        ],
+        "bias": [
+          0.038253,
+          -0.006168,
+          -0.100793
+        ]
+      }
+    }
+  },
+  "dit": {
+    "graph": "ideogram46.dit",
+    "name": "Ideogram 4.6's DiT",
+    "codes": "layers.0.attention.qkv.weight",
+    "rows": 64,
+    "paliers": {
+      "caption": {
+        "steps": [
+          128,
+          512,
+          1152
+        ],
+        "then": 64
+      }
+    },
+    "beside": [
+      "ideogram46.conditioner"
+    ]
+  },
+  "repositories": {
+    "ideogram-ai/Ideogram-4.6-dev-Comfy": "d93b2476272e07ca999f8931ed950b7d8691c2ac",
+    "ideogram-ai/Ideogram-4.6-dev": "3293483fef40536b15b2edbb9696ecb870432493",
+    "black-forest-labs/FLUX.2-klein-4B": "e7b7dc27f91deacad38e78976d1f2b499d76a294",
+    "Comfy-Org/Qwen-Image-2.1": "aacf31a6d48e707f352ecba714cee0680da3479b",
+    "Qwen/Qwen-Image-2.1-Turbo": "d65dbc9a7e8f6b5479e33dee6030eaab2a906509"
+  },
+  "components": {
+    "text": [
+      {
+        "at": "qwen3vl_8b_bf16.safetensors",
+        "files": [
+          {
+            "repository": "Comfy-Org/Qwen-Image-2.1",
+            "path": "text_encoders/qwen3vl_8b_bf16.safetensors",
+            "at": "qwen3vl_8b_bf16.safetensors",
+            "bytes": 17534334616,
+            "sha256": "68bdc82bc1b66851162ae656225e7e2068166b603db19bd5d5a3b90eb12669a9"
+          }
+        ]
+      },
+      {
+        "at": "qwen3vl_8b_int8_convrot.safetensors",
+        "files": [
+          {
+            "repository": "Comfy-Org/Qwen-Image-2.1",
+            "path": "text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+            "at": "qwen3vl_8b_int8_convrot.safetensors",
+            "bytes": 9350798360,
+            "sha256": "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f"
+          }
+        ]
+      }
+    ],
+    "vae": [
+      {
+        "at": "composants/ideogram-4.6/vae.safetensors",
+        "files": [
+          {
+            "repository": "black-forest-labs/FLUX.2-klein-4B",
+            "path": "vae/diffusion_pytorch_model.safetensors",
+            "at": "composants/ideogram-4.6/vae.safetensors",
+            "bytes": 168120878,
+            "sha256": "ca70d2202afe6415bdbcb8793ba8cd99fd159cfe6192381504d6c4d3036e0f04"
+          }
+        ]
+      }
+    ]
+  },
+  "common": [
+    {
+      "repository": "Qwen/Qwen-Image-2.1-Turbo",
+      "path": "processor/tokenizer.json",
+      "at": "composants/ideogram-4.6/tokenizer/tokenizer.json",
+      "bytes": 11422650,
+      "sha256": "be75606093db2094d7cd20f3c2f385c212750648bd6ea4fb2bf507a6a4c55506"
+    }
+  ],
+  "stacks": {
+    "float": {
+      "text": "qwen3vl_8b_bf16.safetensors",
+      "vae": "composants/ideogram-4.6/vae.safetensors"
+    },
+    "int8": {
+      "text": "qwen3vl_8b_int8_convrot.safetensors",
+      "vae": "composants/ideogram-4.6/vae.safetensors"
+    }
+  },
+  "interface": {
+    "maximumRatio": 6
+  },
+  "bases": [],
+  "checks": {
+    "text": {
+      "oracle": "tools/oracle/ideogram.py text; text-bf16; condition; condition-bf16; with --stack int8, text, text-w8a8, condition, condition-w8a8",
+      "reference": "ideogram/goldens-ideogram-text",
+      "half": {
+        "file": "ideogram/witness-bf16-ideogram-text.safetensors",
+        "oracle": "tools/oracle/ideogram.py text-bf16"
+      },
+      "stacks": {
+        "int8": {
+          "reference": "ideogram/goldens-ideogram-text-compact",
+          "half": {
+            "file": "ideogram/witness-w8a8-ideogram-text-compact.safetensors",
+            "oracle": "tools/oracle/ideogram.py text-w8a8",
+            "int8": true
+          }
+        }
+      },
+      "prompt": {
+        "file": "ideogram/goldens-ideogram-text",
+        "key": "prompt"
+      },
+      "tokens": {
+        "qwen": "ids"
+      },
+      "graphs": [
+        {
+          "inputs": {
+            "input_ids": "ids"
+          },
+          "output": "states"
+        },
+        {
+          "inputs": {
+            "states": "states"
+          },
+          "output": "text",
+          "stacks": {
+            "float": {
+              "reference": "ideogram/goldens-ideogram-conditioned",
+              "half": {
+                "file": "ideogram/witness-bf16-ideogram-conditioned.safetensors",
+                "oracle": "tools/oracle/ideogram.py condition-bf16"
+              },
+              "inputs": "ideogram/goldens-ideogram-text"
+            },
+            "int8": {
+              "reference": "ideogram/goldens-ideogram-conditioned-compact",
+              "half": {
+                "file": "ideogram/witness-w8a8-ideogram-conditioned-compact.safetensors",
+                "oracle": "tools/oracle/ideogram.py condition-w8a8",
+                "int8": true
+              },
+              "inputs": "ideogram/goldens-ideogram-text-compact"
+            }
+          }
+        }
+      ]
+    },
+    "dit": {
+      "sizes": [
+        "1024"
+      ],
+      "oracle": "tools/oracle/ideogram.py dit; dit-bf16; with --stack int8, dit and dit-w8a8",
+      "stacks": {
+        "float": {
+          "reference": "ideogram/goldens-ideogram-dit-{size}",
+          "half": {
+            "file": "ideogram/witness-bf16-ideogram-dit-{size}.safetensors",
+            "oracle": "tools/oracle/ideogram.py dit-bf16"
+          }
+        },
+        "int8": {
+          "reference": "ideogram/goldens-ideogram-dit-compact-{size}",
+          "half": {
+            "file": "ideogram/witness-w8a8-ideogram-dit-compact-{size}.safetensors",
+            "oracle": "tools/oracle/ideogram.py dit-w8a8",
+            "int8": true
+          }
+        }
+      },
+      "inputs": {
+        "latent": "latent_in",
+        "text": "text_in",
+        "time": "timestep"
+      },
+      "told": true,
+      "output": "model_out",
+      "boundaries": [
+        [
+          "block0_out",
+          "layers.0"
+        ],
+        [
+          "block1_out",
+          "layers.1"
+        ],
+        [
+          "block11_out",
+          "layers.11"
+        ],
+        [
+          "block22_out",
+          "layers.22"
+        ],
+        [
+          "block33_out",
+          "layers.33"
+        ]
+      ],
+      "textFirst": true
+    },
+    "trajectory": {
+      "sizes": [
+        "1024"
+      ],
+      "stack": "float",
+      "oracle": "tools/oracle/ideogram.py text; trajectory; dit; trajectory-bf16",
+      "reference": "ideogram/goldens-ideogram-trajectory-{size}",
+      "velocity": "velocity_{step}",
+      "negated": true,
+      "tokens": true,
+      "told": "timesteps",
+      "prompt": {
+        "file": "ideogram/goldens-ideogram-trajectory-{size}",
+        "key": "prompt"
+      },
+      "seed": {
+        "file": "ideogram/goldens-ideogram-trajectory-{size}",
+        "key": "seed"
+      },
+      "text": {
+        "file": "ideogram/goldens-ideogram-text.safetensors",
+        "tensor": "states"
+      },
+      "half": {
+        "file": "ideogram/witness-bf16-ideogram-trajectory-{size}.safetensors",
+        "oracle": "tools/oracle/ideogram.py trajectory-bf16"
+      }
+    },
+    "vae": {
+      "sizes": [
+        "1024"
+      ],
+      "oracle": "tools/oracle/ideogram.py vae; vae-witness; vae-bf16",
+      "reference": "ideogram/goldens-ideogram-vae-{size}",
+      "latent": "latent",
+      "image": "image",
+      "witness": "ideogram/witness-ideogram-vae-f64-{size}.safetensors",
+      "half": {
+        "file": "ideogram/witness-bf16-ideogram-vae-{size}.safetensors",
+        "oracle": "tools/oracle/ideogram.py vae-bf16"
+      }
+    },
+    "render": {
+      "sizes": [
+        "1024"
+      ],
+      "stacks": [
+        "float",
+        "int8"
+      ],
+      "steps": 12,
+      "oracle": "tools/oracle/ideogram.py trajectory; vae-final; render-bf16",
+      "picture": {
+        "file": "ideogram/goldens-ideogram-vae-final-{size}.safetensors",
+        "tensor": "image"
+      },
+      "bf16": {
+        "file": "ideogram/witness-bf16-ideogram-render-{size}.safetensors",
+        "tensor": "image",
+        "oracle": "tools/oracle/ideogram.py render-bf16"
+      },
+      "prompt": {
+        "file": "ideogram/goldens-ideogram-trajectory-{size}",
+        "key": "prompt"
+      },
+      "seed": {
+        "file": "ideogram/goldens-ideogram-trajectory-{size}",
+        "key": "seed"
+      }
+    }
+  },
+  "why": {
+    "models": "The publisher's repositories ask for an account and the app handles none: the DiT, which no other publisher repackages, is brought by the user from the official ComfyUI repository (`brought`) and recognized by its digest. The text encoders are the very files Qwen-Image 2.1 reads (one digest): installed once for both.",
+    "vae": "FLUX.2's `AutoencoderKLFlux2`, run in bf16 as the pipeline does. FLUX.2 klein's bf16 file (Apache 2.0) is, tensor for tensor, the publisher's own f32 one rounded to bf16, at half its size. The latent's normalization is the pipeline's own two tables, not the file's batch-norm statistics. The preview is a least-squares fit of its 128 channels on 80 pictures encoded at 512 px: 20.5 dB at the median, each held out in turn.",
+    "text": "Thirteen hidden states of Qwen3-VL-8B side by side, 53,248 values a token, brought to the DiT's width by the denoiser's own first layers (`ideogram46.conditioner`), once a render.",
+    "dit": "The caption's palier: 128, 512 or 1152, past that its multiple of 64; the rows by 64.",
+    "interface": "The publisher draws from 1:6 to 6:1. Its edits (reference pictures) are not drawn yet: their tokens stand between the text's and the picture's.",
+    "checks": "Judged against the publisher's own pipeline (tools/oracle/ideogram.py). The reference writes the text's rows before the picture's.",
+    "writer": "Prose, not the publisher's JSON caption: a caption written by hand places each element better (a market of six crates, 45 points of 45 against 27), but the one our writer writes places them worse than its prose (22), and the publisher's own system prompt does not fit in the writer's 4096 rows (26/12). A caption the user pastes goes to the model as it is."
+  }
+}

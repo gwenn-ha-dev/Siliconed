@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **The weights' storage is read from what is installed** (`WeightFormat`), from fabricated safetensors headers: the dtypes of the
 /// matrices weighted by their values.
@@ -33,6 +33,20 @@ import Testing
         let h: [String: Any] = ["__metadata__": ["format": "pt"], "conv.weight": tensor("BF16", [64, 64, 3, 3]), "conv.bias": tensor("F32", [64])]
         #expect(WeightFormat.read(safetensorsHeaders: [h]) == .bf16)
         #expect(WeightFormat.read(safetensorsHeaders: [["x": tensor("F32", [8, 8])]]) == .fp32)
+    }
+
+    /// A header is read once while the file stays the same, and again once another is put in its place.
+    @Test func aFileIsReadOnceWhileItStaysTheSame() throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("siliconed-once-\(UUID())").path
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let memo = ReadOnce<Int>()
+        var reads = 0
+        func read() -> Int { memo.value(path) { reads += 1; return reads } }
+        try Data("one".utf8).write(to: URL(fileURLWithPath: path))
+        #expect(read() == 1 && read() == 1)
+        try Data("other".utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
+        #expect(read() == 2 && read() == 2)
+        #expect(throws: CancellationError.self) { try memo.value(path + "-absent") { throw CancellationError() } }
     }
 
     @Test func noMatrixIsNoFormatAndAFormatSurvivesJSON() throws {

@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 610" width="900" height="610" role="img" aria-labelledby="t d">
+<title id="t">From the prompt to the PNG</title>
+<desc id="d">The prompt goes through the checks, the tokenizer, where a render too large for the memory limit is refused, and the text encoder; the seed gives the noise; the DiT runs its steps, the sampler on the CPU between them; the VAE decodes the latent band by band; the PNG is written with its recipe. A stage opens beside the last calls of the one before it when the memory limit holds both.</desc>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14183A"/><stop offset="1" stop-color="#2B1438"/></linearGradient>
+<linearGradient id="rule" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF5E7A"/><stop offset=".5" stop-color="#FFB38A"/><stop offset="1" stop-color="#6FF0E0"/></linearGradient>
+<marker id="a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1 9 5 0 9z" fill="#F3F1F8"/></marker>
+</defs>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;fill:#F3F1F8}
+.h{font-size:23px;font-weight:700} .b{font-weight:600} .m{fill:#BDB8D3} .k{fill:#14121F;font-weight:600}
+</style>
+<rect width="900" height="610" rx="18" fill="url(#bg)"/>
+<rect x=".5" y=".5" width="899" height="609" rx="17.5" fill="none" stroke="#fff" stroke-opacity=".14"/>
+<rect x="32" y="26" width="44" height="4" rx="2" fill="url(#rule)"/>
+<text x="32" y="58" class="h">From the prompt to the PNG</text>
+<text x="32" y="83" class="m">One stage after another, each planned before it starts, each let go once it has answered.</text>
+<rect x="32" y="108" width="250" height="138" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#FB92D5" stroke-opacity="0.8" stroke-width="1.5"/>
+<rect x="46" y="125" width="11" height="11" rx="3" fill="#FB92D5"/>
+<text x="65" y="136" class="b">Checks</text>
+<text x="46" y="162" class="m">The model is installed, its</text>
+<text x="46" y="183" class="m">licence accepted, the picture’s</text>
+<text x="46" y="204" class="m">size one it can render.</text>
+<rect x="325" y="108" width="250" height="138" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#FB92D5" stroke-opacity="0.8" stroke-width="1.5"/>
+<rect x="339" y="125" width="11" height="11" rx="3" fill="#FB92D5"/>
+<text x="358" y="136" class="b">Tokenizer</text>
+<text x="339" y="162" class="m">The prompt becomes numbers.</text>
+<text x="339" y="183" class="m">Their count sizes the DiT. If it</text>
+<text x="339" y="204" class="m">or the decoder cannot fit, the</text>
+<text x="339" y="225" class="m">render is refused here.</text>
+<rect x="618" y="108" width="250" height="138" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#A79CF9" stroke-opacity="0.8" stroke-width="1.5"/>
+<rect x="632" y="125" width="11" height="11" rx="3" fill="#A79CF9"/>
+<text x="651" y="136" class="b">Text encoder</text>
+<text x="632" y="162" class="m">The tokens become what the</text>
+<text x="632" y="183" class="m">DiT reads. A series on one</text>
+<text x="632" y="204" class="m">prompt encodes it once.</text>
+<path d="M 288 177.0H319" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<path d="M 581 177.0H612" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<rect x="32" y="292" width="200" height="138" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#FB92D5" stroke-opacity="0.8" stroke-width="1.5"/>
+<rect x="46" y="309" width="11" height="11" rx="3" fill="#FB92D5"/>
+<text x="65" y="320" class="b">Noise</text>
+<text x="46" y="346" class="m">Drawn from the seed,</text>
+<text x="46" y="367" class="m">the same numbers</text>
+<text x="46" y="388" class="m">as torch.randn.</text>
+<rect x="272" y="292" width="310" height="138" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#3BDCC7" stroke-opacity="0.8" stroke-width="1.5"/>
+<rect x="286" y="309" width="11" height="11" rx="3" fill="#3BDCC7"/>
+<text x="305" y="320" class="b">DiT, step after step</text>
+<text x="286" y="346" class="m">A stack of blocks, GPU and Neural</text>
+<text x="286" y="367" class="m">Engine side by side.</text>
+<text x="286" y="388" class="m">Between two steps, the sampler moves</text>
+<text x="286" y="409" class="m">the latent, on the CPU.</text>
+<rect x="622" y="292" width="246" height="138" rx="12" fill="#0D1028" fill-opacity=".55" stroke="#A79CF9" stroke-opacity="0.8" stroke-width="1.5"/>
+<rect x="636" y="309" width="11" height="11" rx="3" fill="#A79CF9"/>
+<text x="655" y="320" class="b">VAE decoder</text>
+<text x="636" y="346" class="m">The latent becomes pixels,</text>
+<text x="636" y="367" class="m">band after band.</text>
+<text x="636" y="388" class="m">Then the PNG, its recipe</text>
+<text x="636" y="409" class="m">written inside.</text>
+<path d="M 743 250V269H427V286" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<path d="M 236 361.0H266" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<path d="M 586 361.0H616" fill="none" stroke="#F3F1F8" stroke-width="2" marker-end="url(#a)"/>
+<text x="32" y="472" class="b">The same render over time: a stage may open during the last calls of the one before</text>
+<rect x="32" y="490" width="170" height="30" rx="6" fill="#A79CF9"/>
+<text x="117" y="510" class="k" text-anchor="middle">text encoder</text>
+<rect x="172" y="524" width="480" height="30" rx="6" fill="#3BDCC7"/>
+<text x="412" y="544" class="k" text-anchor="middle">DiT: step 1, step 2, … step N</text>
+<rect x="618" y="558" width="250" height="30" rx="6" fill="#A79CF9"/>
+<text x="743" y="578" class="k" text-anchor="middle">VAE decoder</text>
+<rect x="172" y="486" width="30" height="72" rx="4" fill="none" stroke="#F3F1F8" stroke-width="1.5" stroke-dasharray="4 4"/>
+<rect x="618" y="520" width="34" height="72" rx="4" fill="none" stroke="#F3F1F8" stroke-width="1.5" stroke-dasharray="4 4"/>
+<text x="214" y="510" class="m">both open, only where the limit holds both</text>
+</svg>

@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **The remote Mac's core, without a network**: the pairing played by both sides in memory, a man in
 /// the middle caught by the codes, frames cut anywhere, a blob never holding up a message.
@@ -261,7 +261,7 @@ final class RemoteTests: XCTestCase {
     func testStatisticsAndLicensesTravelAsJSON() throws {
         let job = RemoteJob(ordinal: 3, model: "z-image", modelName: "Z-Image Turbo", prompt: "p", width: 1024, height: 1024,
                             steps: 8, defaultSteps: 8, loras: [], seeds: [42], solver: .euler,
-                            previews: true)
+                            previews: true, guidance: 3)
         var t = Engine.Timings(); t.total = 12.5
         var st = RemoteStatistics()
         st.measures = RemoteMeasures(job: job, elapsed: 4.5, evaluations: [8, 5], tokens: 12, tokenizer: 0.01,
@@ -269,11 +269,10 @@ final class RemoteTests: XCTestCase {
                                      timings: t, footprints: Engine.Footprints())
         st.speeds = ["z-image|1024×1024": RemoteSpeed(full: 1.4, text: nil, image: 0, decoding: 0.9)]
         st.estimates = [4: 31.5]
-        st.images = 3; st.seconds = 40.25
         let digest = Data(repeating: 7, count: 32)
         let messages: [SessionMessage] = [
             .statistics(st), .statistics(RemoteStatistics()),
-            .licensing(RemoteLicense(model: "krea2", variant: "compact", digest: digest)), .licensing(nil),
+            .licensing(RemoteLicense(model: "krea2", places: ModelCard.krea2.places(.int8), digest: digest)), .licensing(nil),
             .answerLicense(RemoteLicenseAnswer(model: "krea2", accepted: true, digest: digest)),
             .answerLicense(RemoteLicenseAnswer(model: "krea2", accepted: false, digest: nil)),
         ]
@@ -285,17 +284,17 @@ final class RemoteTests: XCTestCase {
         later.measures?.elapsed = 9
         XCTAssertNotEqual(later, st)
         XCTAssertEqual(later.withoutClock, st.withoutClock)
-        later.images = 4
+        later.estimates[5] = 1
         XCTAssertNotEqual(later.withoutClock, st.withoutClock)
     }
 
     /// The digest an acceptance carries changes with any word the sheet states, and with nothing else.
     func testALicenseDigestFollowsTheTextShown() {
-        let z = ModelCard.zImage, k = ModelCard.krea2
-        XCTAssertEqual(LicenseDigest.of(z, variant: .standard), LicenseDigest.of(z, variant: .standard))
-        XCTAssertEqual(LicenseDigest.of(z, variant: .standard).count, 32)
-        XCTAssertNotEqual(LicenseDigest.of(z, variant: .standard), LicenseDigest.of(k, variant: .standard))
-        XCTAssertNotEqual(LicenseDigest.of(k, variant: .standard), LicenseDigest.of(k, variant: .compact),
-                          "a Compact's links are third parties'")
+        let z = ModelCard.of(.zImage), k = ModelCard.of(.krea2)
+        XCTAssertEqual(LicenseDigest.of(z, places: z.places(.float)), LicenseDigest.of(z, places: z.places(.float)))
+        XCTAssertEqual(LicenseDigest.of(z, places: z.places(.float)).count, 32)
+        XCTAssertNotEqual(LicenseDigest.of(z, places: z.places(.float)), LicenseDigest.of(k, places: k.places(.float)))
+        XCTAssertNotEqual(LicenseDigest.of(k, places: k.places(.float)), LicenseDigest.of(k, places: k.places(.int8)),
+                          "the int8 stack's links are third parties'")
     }
 }

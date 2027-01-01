@@ -1,5 +1,5 @@
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **An image's file name stays under the file system's 255 bytes** (issue 27): eight long LoRAs made a name of 282
 /// bytes, and the save failed.

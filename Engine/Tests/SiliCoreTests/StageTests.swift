@@ -1,6 +1,7 @@
 import Foundation
 import Metal
 @testable import SiliCore
+import SQLite3
 import Testing
 
 /// **A stage's plan, on declarations written by hand**: a file of five groups that lay out alike (one used once, four in
@@ -96,12 +97,15 @@ import Testing
         #expect(plan.p == finest)
     }
 
-    /// **What its client holds beside** (`Declaration.host`): in P, the arena unchanged.
-    @Test func whatItsClientHoldsIsInP() throws {
+    /// **An empty tensor takes a page** in the heap as apart, as the arena gives it one (`Arena.take`): rows that may be
+    /// absent (a block's references) are a buffer all the same. Counted as nothing, the heap came a page short of its
+    /// last tensor (H3-Image without references).
+    @Test func anEmptyTensorTakesAPage() throws {
         var d = Self.declaration()
-        d.host = 3 << 20
-        let held = try Self.plan(1 << 30, d), bare = try Self.plan(1 << 30)
-        #expect(held.p == bare.p + 3 << 20 && held.arena == bare.arena)
+        d.tensors += [Stage.Tensor("none", bytes: 0), Stage.Tensor("nothing", bytes: 0, .apart)]
+        let plan = try Self.plan(1 << 30, d)
+        #expect(plan.heap == Self.tensors + Self.page + Self.resident + 2 * Self.group + Self.staging)
+        #expect(plan.apart == Self.apart + Self.page)
     }
 
     /// The weights as surfaces: apart from the heap.
@@ -126,26 +130,6 @@ import Testing
         let lock = NSLock()
         var base = 0, arena: Arena?, start = 0
         var bytes: Int { lock.withLock { base + (arena.map { $0.allocated - start } ?? 0) } }
-    }
-
-    /// **What its client holds is no share of Core AI's** (`Stage.hold`): the footprint grown by what it holds, told
-    /// before, the share at its peak the same.
-    @Test func whatItsClientHoldsIsNoShare() async throws {
-        guard let device = MTLCreateSystemDefaultDevice() else { return }
-        var d = StagePlans.declaration()
-        d.functions = [:]
-        d.host = 64 << 20
-        let plan = try Stage.plan(d, files: [StagePlans.file], budget: 1 << 40, floor: StagePlans.floor, depth: 2)
-        let footprint = Footprint()
-        let stage = try await Stage(device, plan: plan, files: [StagePlans.file], measured: ThisMac()) { footprint.bytes }
-        defer { await stage.close() }
-        let share = 10 << 20
-        footprint.lock.withLock { (footprint.arena, footprint.start, footprint.base) = (stage.arena, stage.arena.allocated, StagePlans.floor + stage.arena.allocated + share) }
-        #expect(stage.observe() == share)
-        stage.hold(64 << 20)
-        footprint.lock.withLock { footprint.base += 64 << 20 }
-        try await Task.sleep(for: .milliseconds(5))
-        #expect(stage.observe() == share)
     }
 
     /// **Between two passes the footprint is its client's** (`pause`, `resume`): what grows while paused is no reading;
@@ -174,7 +158,7 @@ import Testing
 
     /// Room for `room` groups beside what kept groups leave clear, the cycle run four turns, the signal after the uses in `signals`, a climb
     /// after use `climb.use` expecting `climb.expects`: the groups kept, and the first use that was no slot's.
-    static func run(reserve: Int?, room: Int, signals: Set<Int>, climb: (use: Int, expects: Int)? = nil) async throws -> (kept: [String], firstKept: Int?)? {
+    static func run(reserve: Int?, reading: Int? = nil, room: Int, signals: Set<Int>, climb: (use: Int, expects: Int)? = nil) async throws -> (kept: [String], firstKept: Int?)? {
         guard let device = MTLCreateSystemDefaultDevice() else { return nil }
         var d = StagePlans.declaration()
         d.functions = [:]
@@ -184,6 +168,7 @@ import Testing
         #expect(plan.kept.isEmpty && plan.depth == 2)
         var measured = ThisMac()
         if let reserve { measured.keep(reserve: reserve, under: Stage.key(d)) }
+        if let reading { measured.keep(reading: reading, under: Stage.key(d)) }
         let footprint = Footprint()
         let stage = try await Stage(device, plan: plan, files: [StagePlans.file], measured: measured) { footprint.bytes }
         defer { await stage.close() }
@@ -212,6 +197,14 @@ import Testing
         #expect(kept.count == 1, "\(kept)")
     }
 
+    /// **A share this Mac read is counted until it is reached**: two groups under it at the signal, the room for them is its
+    /// own, whatever its reserve says (a transformer read at 22.4 GiB, its reserve 0, kept groups on its first turn's share
+    /// and the fuse stopped its next run).
+    @Test func aShareReadHereIsCountedBeforeItIsReached() async throws {
+        guard let (kept, _) = try await Self.run(reserve: 0, reading: 0, room: 2, signals: [2, 6, 10]) else { return }
+        #expect(kept.isEmpty, "\(kept)")
+    }
+
     /// The reserve never read: the signals of the first two turns keep nothing; the third turn's, as the reserve 0.
     @Test func aReserveNeverReadWaitsForTheThirdTurn() async throws {
         guard let (none, _) = try await Self.run(reserve: nil, room: 2, signals: [2, 6]) else { return }
@@ -235,9 +228,7 @@ import Testing
 /// **What this Mac measured, in its file** (`ThisMac`): two writers at once, the system a measure is kept under.
 @Suite(.serialized) struct ThisMacFile {
     init() {
-        ThisMac.file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("../../.build/tests/this-mac.json").standardizedFileURL
-        try? FileManager.default.removeItem(at: ThisMac.file!)
+        ThisMac.file = scratch.appendingPathComponent("this-mac-\(UUID().uuidString).sqlite")
     }
 
     /// **A stage of bands never read on this Mac is read ahead** (`BandStage.prepare`, `read`): every candidate unknown,
@@ -251,6 +242,25 @@ import Testing
         #expect(!BandStage.unread(c))
     }
 
+    /// **A stage of bands never read at its size opens at a band its kin bounds, not at the finest**: the same functions
+    /// read at another size (what an app's renders left on this Mac) bound each candidate, `open` and `admit` take the
+    /// tallest that holds; nothing of its kin read, the soberest.
+    @Test func aStageNeverReadOpensAtABandItsKinBounds() throws {
+        func stage(_ rows: Int) throws -> BandStage.Candidates {
+            try BandStage.candidates("t", prefix: "bands-kin", candidates: [1 << 12, 1 << 11], files: [], residents: [],
+                                     budget: 1 << 40) { BandPlans.plan(rows: rows, positions: $0).0 }
+        }
+        let (read, other) = (try stage(100), try stage(140))
+        let alone = try BandStage.admit(other)
+        #expect(BandStage.unread(other) && alone == 1, "nothing read: the soberest")
+        try ThisMac.update { m in
+            for s in read.socles { m.keep(reading: 100 << 20, under: Stage.key(s.declaration), extent: s.declaration.extent!) }
+        }
+        let bounded = try BandStage.admit(other)
+        #expect(!BandStage.unread(other), "its kin read: not unknown")
+        #expect(bounded == 0, "the tallest, bounded from the kin's readings")
+    }
+
     /// Two writers at once, each its own opening of the file as two processes have: every measure of both is kept
     /// (each reads, changes and writes under the file's lock).
     @Test func twoWritersAtOnceLoseNothing() throws {
@@ -258,52 +268,74 @@ import Testing
             for i in 0..<50 { try! ThisMac.update { $0.keep(reading: i, under: "writer \(w) \(i)") } }
         }
         let m = ThisMac.current
-        let lost = (0..<100).filter { m.reading("writer \($0 / 50) \($0 % 50)", note: false) != $0 % 50 }
+        let lost = (0..<100).filter { m.reading("writer \($0 / 50) \($0 % 50)") != $0 % 50 }
         #expect(lost.isEmpty, "\(lost.count) of 100 lost")
     }
 
-    /// **The file kept parsed is the one on disk**: what `update` wrote is read back as written; a file another process
-    /// wrote in its place (renamed in, as `update` writes) is read at once; a file gone reads as nothing kept.
-    @Test func theFileKeptParsedIsTheOneOnDisk() throws {
-        func kept(_ rows: Int) -> ThisMac.Flight { ThisMac.Flight(rows: rows, cut: nil) }
-        func rows() -> [String: Int] { ThisMac.current.blocks.mapValues(\.rows) }
-        try ThisMac.update { $0.keep(flight: kept(1024), under: "block") }
-        #expect(rows() == ["block": 1024])
-        // Another process's write: another share, the file replaced.
-        let url = ThisMac.file!
-        var other = try ThisMac.from(Data(contentsOf: url))
-        other.keep(flight: kept(512), under: "block")
-        try ThisMac.encoded(other).write(to: url, options: .atomic)
-        #expect(rows() == ["block": 512])
-        try ThisMac.update { $0.keep(flight: kept(0), under: "other") }
-        #expect(rows() == ["block": 512, "other": 0])
-        try FileManager.default.removeItem(at: url)
-        #expect(rows().isEmpty)
+    /// **The rows are in memory, the others' rows read at the next write**: what `update` posted is read back as posted; a
+    /// row another process posted (another opening of the file) is seen once this process writes or flushes.
+    @Test func whatAnotherProcessPostedIsReadAtTheNextFlush() throws {
+        func rows() -> [String: [Int]] { ThisMac.current.curves.mapValues { $0.map(\.rows) } }
+        try ThisMac.update { $0.keep(curve: curve(1024, cut: 2048), under: "block") }
+        #expect(rows() == ["block": [1024]] && ThisMac.current.curves["block"]?.last?.cut == 2048)
+        // Another process: its own opening of the file posts another curve.
+        let other = try Observations(at: ThisMac.url)
+        let detail = String(decoding: try JSONEncoder().encode(curve(512)), as: UTF8.self)
+        other.note("curve block", kind: "curve", observed: 512, detail: detail, context: .init(system: ThisMac.system, power: Observations.Context.powerSource(), engine: "any"))
+        try other.flush()
+        #expect(rows() == ["block": [1024]], "nothing is read from the disk between writes")
+        ThisMac.flush()
+        #expect(rows() == ["block": [1024, 512]])
+        try ThisMac.update { $0.keep(curve: curve(256), under: "other") }
+        #expect(rows() == ["block": [1024, 512], "other": [256]])
     }
 
-    /// **A read writes nothing; the next write dates it**: a key a plan read takes the day at the process's next write,
-    /// a key no plan read stays undated, and a write that changes nothing writes no file.
-    @Test func aKeyReadIsDatedAtTheNextWrite() throws {
-        try ThisMac.update { $0.keep(reading: 1 << 20, under: "stage dated"); $0.keep(reading: 1 << 20, under: "stage undated") }
-        let written = try FileManager.default.attributesOfItem(atPath: ThisMac.url.path)[.modificationDate] as? Date
+    /// **A write that changes nothing posts nothing; a read writes nothing.**
+    @Test func nothingChangedNothingPosted() throws {
+        try ThisMac.update { $0.keep(reading: 1 << 20, under: "stage a") }
+        let rows = try Observations(at: ThisMac.url).records(system: ThisMac.system).count
         try ThisMac.update { _ in }
-        #expect(try FileManager.default.attributesOfItem(atPath: ThisMac.url.path)[.modificationDate] as? Date == written, "nothing changed, nothing written")
-        #expect(ThisMac.current.reading("stage dated") == 1 << 20)
-        #expect(try ThisMac.from(Data(contentsOf: ThisMac.url)).stages["stage dated"]?.read == nil, "a read writes nothing")
+        #expect(ThisMac.current.reading("stage a") == 1 << 20)
         ThisMac.flush()
-        let file = try ThisMac.from(Data(contentsOf: ThisMac.url))
-        #expect(file.stages["stage dated"]?.read == ThisMac.day() && file.stages["stage undated"]?.read == nil)
+        #expect(try Observations(at: ThisMac.url).records(system: ThisMac.system).count == rows)
+        try ThisMac.update { $0.keep(reading: 1 << 20, under: "stage a") }
+        #expect(try Observations(at: ThisMac.url).records(system: ThisMac.system).count == rows, "a reading kept at its largest, no larger")
+    }
+
+    /// **A row carries what the engine predicted beside what was observed** (a stage's reading, a block's opening share),
+    /// read back from the file; a kind with no prediction (a ratio, a reserve) posts none.
+    @Test func aRowCarriesItsPrediction() throws {
+        let kept = curve(512, cut: 1024, opened: 768)
+        try ThisMac.update {
+            $0.keep(reading: 6 << 20, under: "stage p", predicted: 5 << 20)
+            $0.keep(curve: kept, under: "block p")
+            $0.keep(alone: 1.25, under: "block p")
+            $0.keep(ratio: 1.2, under: "form p")
+            $0.keep(reserve: 1 << 20, under: "stage p")
+        }
+        let rows = try Observations(at: ThisMac.url).records(system: ThisMac.system)
+        func predicted(_ key: String) -> Double?? { rows.first { $0.key == key }.map(\.predicted) }
+        #expect(predicted("reading stage p") == .some(Double(5 << 20)))
+        #expect(predicted("curve block p") == .some(768))
+        #expect(predicted("ratio form p") == .some(nil))
+        #expect(predicted("reserve stage p") == .some(nil))
+        ThisMac.flush()
+        #expect(ThisMac.current.curves["block p"] == [kept])
+        #expect(ThisMac.current.alones["block p"] == 1.25)
+        #expect(ThisMac.current.stages["stage p"]?.predicted == 5 << 20)
     }
 
     /// **What waits for the next write** (`ThisMac.later`: a climb's reading, a block's measures): seen in the process at
     /// once, on disk at the next write.
     @Test func whatWaitsIsSeenAndWrittenNext() throws {
         ThisMac.later { $0.keep(reading: 5 << 20, under: "stage later") }
-        #expect(ThisMac.current.reading("stage later", note: false) == 5 << 20)
-        #expect((try? ThisMac.from(Data(contentsOf: ThisMac.url)))?.stages["stage later"] == nil)
+        #expect(ThisMac.current.reading("stage later") == 5 << 20)
+        #expect(!(try Observations(at: ThisMac.url)).keys.contains("reading stage later"), "on disk only at the next write")
         try ThisMac.update { $0.keep(reading: 6 << 20, under: "stage now") }
-        let file = try ThisMac.from(Data(contentsOf: ThisMac.url))
-        #expect(file.reading("stage later", note: false) == 5 << 20 && file.reading("stage now", note: false) == 6 << 20)
+        let kept = ThisMac.current
+        #expect(kept.reading("stage later") == 5 << 20 && kept.reading("stage now") == 6 << 20)
+        let reopened = ThisMac.replayed(try Observations(at: ThisMac.url).records(system: ThisMac.system), power: Observations.Context.powerSource())
+        #expect(reopened.reading("stage later") == 5 << 20 && reopened.reading("stage now") == 6 << 20)
     }
 
     /// **A stage closed with no call keeps no reading** (a render cancelled while its functions load, a refusal past
@@ -365,6 +397,172 @@ import Testing
         await stage.close()
         #expect(ThisMac.current.reading(Stage.key(d)) == 10 << 20)
         #expect(ThisMac.current.reading("called, climbed") == nil)
+    }
+
+    /// A stage of `d` run `uses` groups of its loop, its first signal after the second, 10 MiB more of Core AI's share past
+    /// it, then closed.
+    private static func closed(_ d: Stage.Declaration, after uses: Int) async throws -> Bool {
+        guard let device = MTLCreateSystemDefaultDevice() else { return false }
+        let plan = try Stage.plan(d, files: [StagePlans.file], budget: 1 << 40, floor: StagePlans.floor, depth: 2)
+        let footprint = StageSignals.Footprint()
+        let stage = try await Stage(device, plan: plan, files: [StagePlans.file], measured: ThisMac()) { footprint.bytes }
+        let allocated = stage.arena.allocated
+        footprint.lock.withLock { (footprint.arena, footprint.start, footprint.base) = (stage.arena, allocated, StagePlans.floor + allocated + (10 << 20)) }
+        Stage.call(on: stage.stream)
+        for (m, g) in (d.once + Array(repeating: d.cycle, count: 4).flatMap { $0 }).prefix(uses).enumerated() {
+            let held = try await stage.acquire(g)
+            stage.release(held)
+            if m == 2 { stage.signal(); footprint.lock.withLock { footprint.base += 10 << 20 } }
+        }
+        await stage.close()
+        return true
+    }
+
+    /// **A loop stopped before its second turn ended keeps no first reserve**: a function called once a turn takes its
+    /// memory at its second call. Two whole turns, it is kept.
+    @Test func aStageClosedAfterOneTurnKeepsNoReserve() async throws {
+        for (name, uses, kept) in [("stopped", 1 + 5, false), ("whole", 1 + 8, true)] {
+            var d = StagePlans.declaration(name)
+            d.functions = [:]
+            d.inFlight = 5 + uses
+            guard try await Self.closed(d, after: uses) else { return }
+            #expect((ThisMac.current.reserve(Stage.key(d)) != nil) == kept, "\(name)")
+            #expect(ThisMac.current.reading(Stage.key(d)) != nil, "\(name): its reading, a bound from below, kept")
+        }
+    }
+
+    /// **A reserve is what the share's peak grew by past the first signal**, not what is left of it once the calls are done:
+    /// 30 MiB at the signal's peak, 50 past it, 10 at the close.
+    @Test func aReserveIsCountedFromPeakToPeak() async throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { return }
+        var d = StagePlans.declaration("peaks")
+        d.functions = [:]
+        d.inFlight = 31
+        let plan = try Stage.plan(d, files: [StagePlans.file], budget: 1 << 40, floor: StagePlans.floor, depth: 2)
+        let footprint = StageSignals.Footprint()
+        let stage = try await Stage(device, plan: plan, files: [StagePlans.file], measured: ThisMac()) { footprint.bytes }
+        let allocated = stage.arena.allocated
+        func share(_ mib: Int) {
+            footprint.lock.withLock { (footprint.arena, footprint.start, footprint.base) = (stage.arena, allocated, StagePlans.floor + allocated + mib << 20) }
+        }
+        share(10)
+        Stage.call(on: stage.stream)
+        for (m, g) in (d.once + Array(repeating: d.cycle, count: 2).flatMap { $0 }).enumerated() {
+            stage.release(try await stage.acquire(g))
+            guard m == 2 || m == 4 else { continue }
+            share(m == 2 ? 30 : 50)
+            _ = stage.observe()
+            share(10)
+            if m == 2 { stage.signal() }
+        }
+        await stage.close()
+        #expect(ThisMac.current.reserve(Stage.key(d)) == 20 << 20)
+    }
+
+    /// **A part of a block run to time a format keeps nothing of what it read** (`Declaration.keepsReadings`): its key is
+    /// the whole block's, whose edges and other passes it never called.
+    @Test func aFormatsMeasureKeepsNoReading() async throws {
+        var d = StagePlans.declaration("timed")
+        d.functions = [:]
+        (d.inFlight, d.keepsReadings) = (20, false)
+        guard try await Self.closed(d, after: 1 + 8) else { return }
+        #expect(ThisMac.current.reading(Stage.key(d)) == nil && ThisMac.current.reserve(Stage.key(d)) == nil)
+    }
+
+    /// **A file that is no database is put aside and a new one begun**, what is measured next kept in it.
+    @Test func aFileThatIsNoDatabaseIsPutAside() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("this-mac-damaged-\(UUID()).sqlite"), before = ThisMac.file
+        try Data(repeating: 0x5A, count: 8192).write(to: url)
+        ThisMac.file = url
+        defer {
+            ThisMac.file = before
+            for end in ["", "-wal", "-shm", ".damaged"] { try? FileManager.default.removeItem(atPath: url.path + end) }
+        }
+        try ThisMac.update { $0.keep(reading: 5, under: "s") }
+        #expect(ThisMac.current.reading("s") == 5)
+        #expect(try Data(contentsOf: URL(fileURLWithPath: url.path + ".damaged")).count == 8192)
+        #expect(try Observations(at: url).keys.isEmpty == false)
+    }
+
+    /// **A file that does not open is tried again**: at a write, whatever was read before; at a read, once `retry` has
+    /// passed, never at each.
+    @Test func aFileThatDoesNotOpenIsTriedAgain() throws {
+        let fm = FileManager.default, before = ThisMac.file
+        func shut(_ name: String) throws -> URL {
+            let folder = scratch.appendingPathComponent("\(name)-\(UUID().uuidString)")
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o500])
+            return folder
+        }
+        func open(_ folder: URL) throws { try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
+        defer { ThisMac.file = before }
+
+        let written = try shut("shut-written")
+        ThisMac.file = written.appendingPathComponent("this-mac.sqlite")
+        #expect(throws: Failure.self) { try ThisMac.update { $0.keep(reading: 5, under: "s") } }
+        #expect(ThisMac.current == ThisMac())
+        try open(written)
+        try ThisMac.update { $0.keep(reading: 6, under: "s") }
+        #expect(ThisMac.current.reading("s") == 6)
+        #expect(try Observations(at: ThisMac.url).keys == ["reading s"])
+
+        let read = try shut("shut-read")
+        ThisMac.file = read.appendingPathComponent("this-mac.sqlite")
+        #expect(throws: Failure.self) { try ThisMac.update { _ in } }
+        #expect(ThisMac.current == ThisMac())
+        try open(read)
+        let other = try Observations(at: ThisMac.url)
+        other.note("reading s", kind: "reading", observed: 7, context: .init(system: ThisMac.system, power: "any", engine: "any"))
+        try other.flush()
+        #expect(ThisMac.current == ThisMac(), "not at each read")
+        Thread.sleep(forTimeInterval: 3.1)
+        #expect(ThisMac.current.reading("s") == 7)
+    }
+
+    /// **A write the file refuses applies what waited once**: kept in the rows for the next, no longer waiting. What it
+    /// wrote itself is kept with it.
+    @Test func aRefusedWriteAppliesWhatWaitedOnce() throws {
+        try ThisMac.update { $0.keep(alone: 2, under: "b") }
+        var db: OpaquePointer?
+        #expect(sqlite3_open(ThisMac.url.path, &db) == SQLITE_OK)
+        defer { sqlite3_close(db) }
+        func run(_ sql: String) { #expect(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK) }
+        run("CREATE TRIGGER refused BEFORE INSERT ON observation BEGIN SELECT RAISE(ABORT, 'refused'); END")
+        ThisMac.later { $0.keep(alone: 1, under: "b") }
+        #expect(throws: Observations.Failure.self) { try ThisMac.update { $0.keep(reading: 5, under: "s") } }
+        let once = Block.smoothing(2, 1)
+        #expect(ThisMac.current.alones["b"] == once)
+        run("DROP TRIGGER refused")
+        ThisMac.flush()
+        #expect(ThisMac.current.alones["b"] == once && ThisMac.current.reading("s") == 5)
+        #expect(try Observations(at: ThisMac.url).records(system: ThisMac.system).filter { $0.kind == "alone" }.map(\.observed) == [2, once])
+    }
+
+    /// **The fuse stops the process whoever holds the file** (`FootprintWatch`), its sentence said first; the file free, the
+    /// mark is written. A process still running 3 s past the fuse ends with another status.
+    @Test(arguments: [false, true]) func theFuseStopsWhoeverHoldsTheFile(held: Bool) async throws {
+        guard MTLCreateSystemDefaultDevice() != nil else { return }
+        // Its own files, given by their paths: `scratch` is emptied by the process that asks for it.
+        let file = ThisMac.url.path, weights = StagePlans.file.path
+        let ended = try await #require(processExitsWith: .exitCode(3), observing: [\.standardErrorContent]) { [file = file as String, weights = weights as String, held = held as Bool] in
+            ThisMac.file = URL(fileURLWithPath: file)
+            try ThisMac.update { $0.keep(reading: 1, under: "before") }
+            var d = StagePlans.declaration("blown")
+            d.functions = [:]
+            let files = [try SafeTensors(weights)]
+            let plan = try Stage.plan(d, files: files, budget: 1 << 40, floor: StagePlans.floor, depth: 2)
+            let stage = try await Stage(try #require(MTLCreateSystemDefaultDevice()), plan: plan, files: files, measured: ThisMac())
+            var db: OpaquePointer?
+            if held {
+                #expect(sqlite3_open(file, &db) == SQLITE_OK && sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+            }
+            let fuse = FootprintWatch(stopPast: 1) { 2 }
+            try await Task.sleep(for: .seconds(3))
+            withExtendedLifetime((stage, fuse)) { _exit(9) }
+        }
+        let said = String(decoding: ended.standardErrorContent, as: UTF8.self)
+        #expect(said.contains("SiliCore: the footprint 0.0 MiB past 0.0 MiB: stopped, under blown ("), "\(said)")
+        let marks = try Observations(at: URL(fileURLWithPath: file)).keys.filter { $0.hasPrefix("fuse ") }
+        #expect(marks.count == (held ? 0 : 1))
     }
 
     /// **A stage planned on what the stages before it let go keeps no first reading** (`Stage.Opening.trailing`): read
@@ -433,6 +631,32 @@ import Testing
         #expect(planned.opening.waited >= 0.15)
     }
 
+    /// **What is spare stays where a stage holds whole beside it** (`Stage.leaves`): its functions read on this Mac, every group
+    /// that rides kept, what kept groups leave clear; a page short, fused, or another form without it: let go. Never read, or a part that keeps no reading: counted at
+    /// `Stage.unread`.
+    @Test func whatIsSpareStaysOnlyWhereTheStageLosesNothing() throws {
+        let d = StagePlans.declaration("spare"), reading = 10 << 20, spare = 280 << 20, floor = StagePlans.floor
+        let riding = 4 * Arena.allocation(bytes: StagePlans.group)
+        func plan(_ d: Stage.Declaration, on floor: Int, budget: Int) throws -> Stage.Plan {
+            try Stage.plan(d, files: [StagePlans.file], budget: budget, floor: floor)
+        }
+        let whole = try plan(d, on: floor + spare, budget: 1 << 40).p + riding + reading + Stage.keepClear
+        func leaves(_ budget: Int, clear: Stage.Declaration? = nil, _ measured: ThisMac) throws -> Bool {
+            Stage.leaves(held: try plan(d, on: floor + spare, budget: budget), clear: try plan(clear ?? d, on: floor, budget: budget), measured: measured)
+        }
+        let read = ThisMac.written([Stage.key(d): reading])
+        #expect(try leaves(whole, read))
+        #expect(try !leaves(whole - 1, read))
+        #expect(try !leaves(whole, ThisMac()))
+        let unread = whole - reading + Stage.unread + max(Stage.unread / 20 - Stage.keepClear, 0)
+        #expect(try leaves(unread, ThisMac()))
+        #expect(try !leaves(unread - 1, ThisMac()))
+        #expect(try !leaves(whole, ThisMac.written([Stage.key(d): -1])))
+        var taller = d
+        taller.functions = ["f": Stage.Function("test-taller") { throw Failure("not built") }]
+        #expect(try !leaves(whole, clear: taller, read))
+    }
+
     /// **What a stage planned on what trails waits for** (`Stage.waits`): nothing where it takes the same functions as
     /// on the rest and these were read on this Mac; else the wait — another form on the rest, never read, fused.
     @Test func aStageOnWhatTrailsWaitsOnlyWhereItChangesSomething() throws {
@@ -448,24 +672,34 @@ import Testing
         #expect(Stage.waits(now: now, rested: rested, measured: fused))
     }
 
-    /// **One system, one format**: the file says both; a file of another system or format (or written before, by
-    /// system) is no measure, and the first write replaces it.
+    /// **One system**: the rows say the system they were observed under; another system's are no measure, and a fuse's mark
+    /// is its engine's, a block's share the power source's.
     @Test func whatThisMacMeasuredIsKeptUnderOneSystem() throws {
-        try ThisMac.update { $0.capacities = ["codes": .init(ratio: 0.37)]; $0.keep(reading: 42, under: "stage f") }
+        try ThisMac.update { $0.capacities = ["codes": .init(ratio: 0.37)]; $0.keep(reading: 42, under: "stage f"); $0.fuse("stage m", budget: 9) }
         #expect(ThisMac.current.capacities["codes"] == ThisMac.Capacity(ratio: 0.37))
-        #expect(ThisMac.current.reading("stage f") == 42)
-        let all = try JSONSerialization.jsonObject(with: Data(contentsOf: ThisMac.url)) as? [String: Any]
-        #expect(all?["system"] as? String == ThisMac.system && all?["version"] as? Int == ThisMac.version)
+        #expect(ThisMac.current.reading("stage f") == 42 && ThisMac.current.reading("stage m") == -1)
+        let rows = try Observations(at: ThisMac.url)
+        rows.note("reading stage f", kind: "reading", observed: 99, context: .init(system: "another Mac", power: "any", engine: "any"))
+        rows.note("capacity ratio codes", kind: "capacity ratio", observed: 0.9,
+                  context: .init(system: ThisMac.system, power: "no such power", engine: "any"))
+        try rows.flush()
+        ThisMac.flush()
+        #expect(ThisMac.current.reading("stage f") == 42 && ThisMac.current.capacities["codes"]?.ratio == 0.37, "another system's or power's is no measure")
+        // A fuse's mark of another engine is no reading, and a reading replaces it.
+        rows.note("fuse stage x", kind: "fuse", observed: -1, context: .init(system: ThisMac.system, power: "any", engine: "another engine"))
+        try rows.flush()
+        ThisMac.flush()
+        #expect(ThisMac.current.reading("stage x") == nil)
+        try ThisMac.update { $0.keep(reading: 7, under: "stage x") }
+        #expect(ThisMac.current.reading("stage x") == 7)
+    }
 
-        let other = String(decoding: try Data(contentsOf: ThisMac.url), as: UTF8.self).replacingOccurrences(of: ThisMac.system, with: "another Mac")
-        try Data(other.utf8).write(to: ThisMac.url, options: .atomic)
-        #expect(ThisMac.current.reading("stage f") == nil && ThisMac.current.capacities.isEmpty, "another system's is no measure")
-        let before = #"{"\#(ThisMac.system)": {"readings": {"stage f": 42}}}"#
-        try Data(before.utf8).write(to: ThisMac.url, options: .atomic)
-        #expect(ThisMac.current.reading("stage f") == nil, "a file of the format before is no measure")
-        try ThisMac.update { $0.keep(reading: 7, under: "stage g") }
-        let replaced = try ThisMac.from(Data(contentsOf: ThisMac.url))
-        #expect(replaced.stages.keys.sorted() == ["stage g"] && replaced.system == ThisMac.system)
+    /// **A fresh file starts empty** (no import of the old file), and the rows say everything kept.
+    @Test func aNewFileStartsEmpty() throws {
+        #expect(try Observations(at: ThisMac.url).records(system: ThisMac.system).isEmpty)
+        try ThisMac.update { $0.keep(reading: 5, under: "s"); $0.keep(ratio: 1.2, under: "form"); $0.keep(reserve: 3, under: "s") }
+        let m = ThisMac.current
+        #expect(m.reading("s") == 5 && m.reserve("s") == 3 && m.ratio("form") == 1.2)
     }
 }
 
@@ -503,13 +737,24 @@ import Testing
         #expect(try Stage.choose(try Self.plans(socle + Stage.margin + Self.bound(300 << 20)), e) == 1)
     }
 
-    /// **A shorter form is never estimated below a taller one's reading** (22/11/2026: the rows' scaling gave a DiT's
+    /// **A reading kept beside an extent its form no longer says bounds the others all the same**: its key names the same
+    /// functions, their extent the one said today. Bounded by nothing, the taller forms were passed over for the one read
+    /// (the M5 Pro: a stage of bands opened at 2048 positions under 46 GiB).
+    @Test func aReadingUnderAFormerExtentBoundsTheOthers() throws {
+        var m = ThisMac()
+        m.keep(reading: 100 << 20, under: "low", extent: Stage.Extent(lines: ["former"], elements: ["former results": 1, "former largest": 1]))
+        let e = Stage.estimates(extents: Self.forms, measured: m)
+        #expect(e == [.scaled(Self.bound(400 << 20)), .scaled(Self.bound(200 << 20)), .read(100 << 20)])
+        #expect(try Stage.choose(try Self.plans(1 << 40), e) == 0, "the tallest that holds")
+    }
+
+    /// **A shorter form is never estimated below a taller one's reading** (the rows' scaling gave a DiT's
     /// calls of 2112 rows 987 MiB from 1943 read over a call a pass, and they held 1589): bounded by the reading itself.
     @Test func aShorterFormIsNeverBelowATallerReading() throws {
         let e = Stage.estimates(extents: Self.forms, measured: Self.measured(["tall": 400 << 20]))
         #expect(e == [.read(400 << 20), .capped(Self.bound(400 << 20)), .capped(Self.bound(400 << 20))])
         // The tallest read does not hold, nor the bound of the others: B lowered under every form read, the soberest
-        // never read goes as on a Mac with no reading, not a refusal (decided 22/11/2026).
+        // never read goes as on a Mac with no reading, not a refusal (decided).
         let socle = try Self.plans(1 << 40)[0].p, budget = socle + Stage.margin + (300 << 20)
         #expect(try Stage.choose(try Self.plans(budget), e) == 2)
     }
@@ -569,7 +814,7 @@ import Testing
         #expect(try Stage.choose(try Self.plans(1 << 40), e) == 1)
     }
 
-    /// **A mark another engine took is no reading** (decided 21/11/2026): the form tried once more, as never read. Fused again, the mark is this engine's, and holds;
+    /// **A mark another engine took is no reading** (decided): the form tried once more, as never read. Fused again, the mark is this engine's, and holds;
     /// read, the reading replaces it.
     @Test func anotherEnginesMarkIsTriedOnceMore() throws {
         var m = Self.measured(["tall": -1, "mid": -1, "low": 100 << 20])
@@ -591,7 +836,7 @@ import Testing
         #expect(m.reading("tall") == 500 << 20 && m.stages["tall"]?.engine == nil)
     }
 
-    /// **A mark holds under the B it was taken under, not a larger one** (decided 22/11/2026): the one thing kept that
+    /// **A mark holds under the B it was taken under, not a larger one** (decided): the one thing kept that
     /// depends on B. Under a larger B the form is tried once more, as never read; read there, the reading replaces the
     /// mark; under the same or a smaller B, the mark holds and a reading leaves it. A mark with no B (a file written
     /// before) holds under any.
@@ -628,6 +873,21 @@ import Testing
         #expect(one == "stage 788dd46466a4957e")  // sha256("gpu f-1"), the key of before
         d.inFlight = 2
         #expect(Stage.key(d) != one && Stage.key(d) == Stage.key([(asset: "f-1", unit: .gpu)], inFlight: 2))
+    }
+
+    /// **A reading taken while the calls waited for each other holds for nothing now** (`Stage.launch`): kept under the
+    /// count alone, it is neither the stage's own nor a bound of its kin.
+    @Test func aReadingOfCallsLaunchedOtherwiseIsNotRead() throws {
+        var d = Stage.Declaration("bands")
+        d.functions["f-1"] = Stage.Function("f-1", unit: .gpu) { Aicode.Module(arguments: []) }
+        d.inFlight = 2
+        let before = "stage " + Block.digest(Data((ThisMac.shareKey(asset: "f-1", unit: .gpu) + "\nin flight 2").utf8))
+        #expect(Stage.key(d) != before)
+        let now = Stage.Extent(["f"], inFlight: 2, elements: ["x": 1000])
+        let then = Stage.Extent(lines: ["in flight 2", "f"].map { Block.digest(Data($0.utf8)) }, elements: ["x": 1000])
+        #expect(now.ratio(over: then) == nil && now.ratio(over: now) == 1)
+        // One call at a time has no order to name: every block's reading stays.
+        #expect(Stage.launch(1) == "in flight 1")
     }
 
     /// None read and the soberest fused: the forms above it never tried hold more than it — refused, the soberest's P
@@ -674,6 +934,16 @@ import Testing
         let m = Self.measured(["1024": (100 << 20, Self.extent(1000, 2000))])
         #expect(Stage.estimates(extents: [("1024", Self.extent(1000, 2000))], measured: m) == [.read(100 << 20)])
         #expect(Stage.estimates(extents: [("2048", Self.extent(1500, 2200))], measured: m) == [.scaled(Self.bound(150 << 20))])
+    }
+
+    /// **A reading past `Stage.reach` times smaller predicts nothing**, one argument's growth enough: the form is one never
+    /// read, and the reading of a nearer form bounds it still.
+    @Test func aReadingTooFarBelowBoundsNothing() {
+        let short = (reading: 100 << 20, extent: Self.extent(19, 2000)), long = Self.extent(4089, 2000)
+        #expect(Stage.estimates(extents: [("edit", long)], measured: Self.measured(["image": short])) == [.unknown])
+        #expect(Stage.estimates(extents: [("8 times", Self.extent(152, 2000))], measured: Self.measured(["image": short])) == [.scaled(Self.bound(800 << 20))])
+        let nearer = Self.measured(["image": short, "edit of one": (110 << 20, Self.extent(4089, 1000))])
+        #expect(Stage.estimates(extents: [("edit", long)], measured: nearer) == [.scaled(Self.bound(220 << 20))])
     }
 
     /// A form whose calls hold less is bounded by the reading itself: Core AI's share beside the calls' (their functions'
@@ -773,17 +1043,51 @@ import Testing
         let p = try await Stage.$ahead.withValue(ahead) { try await Stage.planned(measured: measured) { floor in ((), try socle.on(floor: floor)) } }
         #expect(p.opening.beside != nil && p.opening.trailing)
         #expect(p.plan.floor == footprint.bytes + Self.reading - Self.share)
-        #expect(running.lock.withLock { running.frozen && running.frozenShare == Self.share })
+        #expect(running.lock.withLock { running.frozen && running.largest == Self.share })
         // Frozen, it keeps nothing in flight, and reads nothing of what the other takes.
         #expect(!running.holds(expects: 0, beside: 0))
         footprint.lock.withLock { footprint.base += 500 << 20 }
         _ = running.observe()
-        #expect(running.lock.withLock { running.largest } == Int.min)
+        #expect(running.lock.withLock { running.largest } == Self.share)
         let beside = try await Stage(device, plan: p.plan, files: [StagePlans.file], measured: measured, opening: p.opening) { footprint.bytes }
         #expect(beside.lock.withLock { beside.frozen })
         await running.close()
         #expect(!beside.lock.withLock { beside.frozen })
         await beside.close()
+    }
+
+    /// The fuse stopped with two stages open: the one that computes blamed, the one beside only while it loads or once it was
+    /// called, and once the other is closed.
+    @Test func theFuseBlamesTheStageThatComputes() async throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { return }
+        let (running, footprint, _) = try await Self.running(device, inFlight: 79)
+        let (socle, measured) = try Self.opened(inFlight: 81)
+        let ahead = Stage.Ahead()
+        ahead.resolve(.stage(Stage.WeakStage(running)))
+        let p = try await Stage.$ahead.withValue(ahead) { try await Stage.planned(measured: measured) { floor in ((), try socle.on(floor: floor)) } }
+        let beside = try await Stage(device, plan: p.plan, files: [StagePlans.file], measured: measured, opening: p.opening) { footprint.bytes }
+        // Other tests' stages may be open in the process: these two only.
+        let two = Set([ObjectIdentifier(running), ObjectIdentifier(beside)])
+        func open() -> [ObjectIdentifier: Stage.Open] { Stage.allOpen().filter { two.contains($0.key) } }
+        Stage.call(on: running.stream)
+        #expect(open().count == 2 && Stage.blamed(open())?.name == "running")
+        var loading = open()
+        loading[ObjectIdentifier(beside)]?.loading = true
+        #expect(Stage.blamed(loading)?.name == "beside")
+        Stage.call(on: beside.stream)
+        #expect(Stage.blamed(open())?.name == "beside")
+        await running.close()
+        #expect(Stage.blamed(open())?.name == "beside")
+        await beside.close()
+        #expect(Stage.blamed(open()) == nil)
+    }
+
+    /// A stage opened after another, not beside it, is blamed called or not: the one before it only holds its place.
+    @Test func theFuseBlamesTheLastStageOpenedAlone() {
+        let (idle, last) = (NSObject(), NSObject())
+        let open = [ObjectIdentifier(idle): Stage.Open(key: "a", name: "idle", order: 1, budget: 0, how: "opened", called: true),
+                    ObjectIdentifier(last): Stage.Open(key: "b", name: "last", order: 2, budget: 0, how: "opened")]
+        #expect(Stage.blamed(open)?.name == "last")
     }
 
     /// After it, as alone, where a set of functions was never read here, or where it may still keep a group in flight:

@@ -1,0 +1,411 @@
+{
+  "schema": 1,
+  "family": "h3",
+  "name": "MiniMax H3",
+  "models": [
+    {
+      "id": "h3",
+      "name": "MiniMax H3",
+      "blurb": "Videos of 5, 10 or 14 seconds with their sound, from a detailed description.",
+      "pipeline": "MiniMaxAI/MiniMax-H3",
+      "steps": 49,
+      "civitai": 3216500,
+      "formats": [[896, 512], [1024, 512], [512, 896], [512, 1024], [672, 672], [704, 704]],
+      "license": {
+        "text": "MiniMax H3 Community (commercial < $20M, outside its excluded territories)",
+        "commercial": true,
+        "filter": true,
+        "pages": [["MiniMaxAI/MiniMax-H3", "LICENSE"], ["MiniMaxAI/MiniMax-H3", "README.md"]]
+      },
+      "dit": [
+        {
+          "at": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "files": [
+            {
+              "repository": "Comfy-Org/MiniMax-H3",
+              "path": "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+              "at": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+              "bytes": 20970379616,
+              "sha256": "e889202c41dafb67b10d67b97f0d8541508036a6090af23425a5c2615d03c47a"
+            }
+          ]
+        }
+      ],
+      "stacks": {"int8": "minimax_h3_fl2va_pruned_int8_convrot.safetensors"},
+      "turbo": {
+        "file": {
+          "repository": "drbaph/MiniMax-H3-Turbo-Lora-ComfyUI",
+          "path": "minimax_h3_fl2v_turbo_4step_v1.2_768p_comfyui_resized_avg_rank_64_bf16.safetensors",
+          "at": "loras/h3/minimax_h3_fl2v_turbo_4step_v1.2_768p_comfyui_resized_avg_rank_64_bf16.safetensors",
+          "bytes": 973711560,
+          "sha256": "cb56009d143305987c3db6cc089b468efa84382fd68e9d4d0ba2d3b193a8889e"
+        },
+        "authors": "LightX2V, drbaph",
+        "pages": [["lightx2v/Minimax-h3-Turbo", "LICENSE"], ["drbaph/MiniMax-H3-Turbo-Lora-ComfyUI", "README.md"]]
+      }
+    }
+  ],
+  "presentation": {
+    "symbol": "film",
+    "details": {
+      "int8": "8-bit weights published by Comfy-Org: the video model and the text encoder (int8 convrot). The video and audio VAEs from Comfy-Org’s copy, the tokenizer from the publisher."
+    },
+    "licenseNotes": [
+      "The license is granted outside the European Union, the United Kingdom, the Republic of Korea and the United States (I.3), and asks whoever makes the model available to others for safeguards against its prohibited uses (V.5). Siliconed applies no filter: by installing the model and accepting its license, you take on that responsibility."
+    ],
+    "licenseName": "MiniMax H3 Community (commercial under $20M, territorial exclusions)"
+  },
+  "writer": {
+    "assistant": {"for": "videos of 5, 10 or 14 seconds with sound, from a text or from a picture it sets in motion; the only one that makes video"},
+    "words": 280,
+    "rewrite": "Three fields, each on its own paragraph. \"integrated_multimodal_description: [Shot 1]\" opens the first: the style and the opening composition (Live-action, cinematic, a medium-wide shot frames…), each subject the text names with its attributes, then its actions in the order they happen, the place, the light, and the camera's motion told as an action with its amplitude and speed, as in: The camera pushes in with small amplitude at slow speed toward the letter. The video opens on [Shot 1], in brackets, and one shot is enough unless the text tells several moments; each new one opens with its number and its time, before 00:05.000, as in: [Shot 2] At 00:02.500, the camera cuts to the harbor. Words the user's text gives someone to say are written after the speaker, their voice and their number, as in: The old man with a low voice (S1) says: <d>[French] Bonjour.</d>; otherwise everyone is silent. \"overall_soundscape:\" opens the second, one to four sentences: the ambient sound, the sounds of the actions, the non-verbal human sounds. \"non_diegetic_music:\" opens the third, one to three sentences: the instruments, the tempo and the dynamics of the music only the audience hears, or N/A.",
+    "fields": ["integrated_multimodal_description: [Shot 1]", "overall_soundscape:", "non_diegetic_music:"],
+    "opening": "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.",
+    "describe": "Write in English, one detailed paragraph, no bullets: the kind of footage, the framing, each subject with its attributes and its place in the frame, the setting, the light, the atmosphere. Under 300 words."
+  },
+  "agreement": {
+    "notice": "MiniMax H3 is licensed under the MiniMax H3 Community License Agreement, Copyright © 2026 MiniMax. All Rights Reserved.",
+    "sha256": "59b99642b95ea21630e311198ddbfffbfe05aadba0c2f5d884cbdf4efcc90f44"
+  },
+  "text": {
+    "name": "Qwen3-VL-32B",
+    "tokenizers": [{"name": "qwen", "at": "composants/h3/tokenizer"}],
+    "graphs": [
+      {"graph": "qwen3vl_text.layer50", "file": "text", "inputs": {"input_ids": "qwen"}, "pictured": "qwen3vl_text.layer50_pictures"},
+      {"graph": "h3.refiner", "file": "denoiser", "inputs": {"states": "qwen3vl_text.layer50"}}
+    ],
+    "vision": {"graph": "qwen3vl.vision_32b", "theta": 5000000, "citation": "picture"}
+  },
+  "vae": {
+    "decoder": "h3.vae_decode",
+    "encoder": "h3.vae_encode",
+    "name": "h3-video-vae",
+    "space": {
+      "name": "VAE MiniMax H3",
+      "channels": 96,
+      "factor": 32,
+      "preview": {
+        "weights": [
+          0.022934,
+          -0.101125,
+          -0.120839,
+          -0.043092,
+          0.039161,
+          -0.046541,
+          0.475158,
+          0.369048,
+          0.180922,
+          0.128587,
+          -0.017462,
+          -0.358673,
+          0.02857,
+          0.124131,
+          -0.165752,
+          0.067436,
+          0.052141,
+          -0.110647,
+          0.014306,
+          -0.013924,
+          -0.002366,
+          0.010395,
+          0.012906,
+          -0.033085,
+          -0.008975,
+          -0.005053,
+          0.006546,
+          0.23223,
+          0.124094,
+          0.150198,
+          -0.004635,
+          -0.000406,
+          0.067514,
+          -0.052622,
+          -0.023837,
+          0.025577,
+          0.014024,
+          0.00165,
+          0.03769,
+          -0.022073,
+          -9e-06,
+          -0.011832,
+          -0.017141,
+          -0.001296,
+          0.027447,
+          0.014992,
+          0.005419,
+          -0.030312,
+          -0.008851,
+          -0.00159,
+          -0.028689,
+          -0.004765,
+          0.004305,
+          0.022079,
+          -0.014509,
+          0.001959,
+          0.005243,
+          0.023834,
+          0.01415,
+          0.025193,
+          -0.00542,
+          0.009131,
+          0.005603,
+          -0.008526,
+          -0.014675,
+          -0.022457,
+          -0.013432,
+          0.006279,
+          0.019966,
+          -0.006718,
+          -0.003909,
+          -0.003468
+        ],
+        "bias": [0.153752, 0.123174, 0.048208],
+        "cell": 2
+      }
+    },
+    "tiles": {"overlap": 64, "decoder": 5, "encoder": 2},
+    "clips": {"step": 5, "leading": 3}
+  },
+  "sound": {
+    "decoder": "h3.audio_decode",
+    "at": "composants/h3/audio-vae.safetensors",
+    "name": "h3-audio-vae"
+  },
+  "dit": {
+    "graph": "h3.dit",
+    "name": "MiniMax H3's DiT",
+    "codes": "blocks.0.attn.qkv_proj.weight",
+    "rows": 64,
+    "paliers": {"caption": {"steps": [512], "then": 512}},
+    "beside": ["h3.refiner"],
+    "clock": {
+      "tags": "tags",
+      "frames": "frames",
+      "lines": "lines",
+      "columns": "columns",
+      "pictures": "keys",
+      "anchors": "anchors",
+      "sizes": {"frames": "frames", "sound": "audio", "keyframes": "keyframes"},
+      "patch": 2,
+      "scale": 32,
+      "rescale": 1.6666666666666667,
+      "spans": [1, 4, 4, 4, 4]
+    }
+  },
+  "repositories": {
+    "Comfy-Org/MiniMax-H3": "4b53a35191437de05370da548e59aeabe2a5a09a",
+    "MiniMaxAI/MiniMax-H3": "1cc7549f2cf0af8ff2f09b24f3c57303c8aa6317",
+    "drbaph/MiniMax-H3-Turbo-Lora-ComfyUI": "bb2bc497cbaca89dadd0bcf1856eed4f8275be20",
+    "lightx2v/Minimax-h3-Turbo": "ff0edf44b7a96e1b1b4a0c84287dfe9f6a7d133e"
+  },
+  "components": {
+    "text": [
+      {
+        "at": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+        "files": [
+          {
+            "repository": "Comfy-Org/MiniMax-H3",
+            "path": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+            "at": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+            "bytes": 27141342152,
+            "sha256": "bc2ced0fbea64757fa9acddccfc0b3f4819d1dcf1da6c124d690d368be283923"
+          }
+        ]
+      }
+    ],
+    "vae": [
+      {
+        "at": "composants/h3/video-vae.safetensors",
+        "files": [
+          {
+            "repository": "Comfy-Org/MiniMax-H3",
+            "path": "vae/minimax_h3_video_vae_fp16.safetensors",
+            "at": "composants/h3/video-vae.safetensors",
+            "bytes": 5207808496,
+            "sha256": "7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522"
+          }
+        ]
+      }
+    ]
+  },
+  "retired": ["wuli_h3_turbo_8step_v1_comfyui_int8_convrot.safetensors"],
+  "common": [
+    {
+      "repository": "MiniMaxAI/MiniMax-H3",
+      "path": "tokenizer/tokenizer.json",
+      "at": "composants/h3/tokenizer/tokenizer.json",
+      "bytes": 7032403,
+      "git": "c6cc1014128b19d1fc46b1d30a23e3b1d35db421"
+    },
+    {
+      "repository": "Comfy-Org/MiniMax-H3",
+      "path": "vae/minimax_h3_audio_vae_fp32.safetensors",
+      "at": "composants/h3/audio-vae.safetensors",
+      "bytes": 605254808,
+      "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48"
+    }
+  ],
+  "stacks": {
+    "int8": {"text": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors", "vae": "composants/h3/video-vae.safetensors"}
+  },
+  "interface": {
+    "sideMultiple": 32,
+    "maximumArea": 1032192,
+    "maximumRatio": 4,
+    "loraBases": ["minimaxh3"],
+    "loraBaseFiles": ["minimaxh3fl2va"],
+    "video": {"frames": [124, 243, 345], "rate": 24},
+    "keyframes": {"rounded": "f16"}
+  },
+  "bases": [],
+  "checks": {
+    "dit": {
+      "sizes": ["768x512"],
+      "oracle": "tools/oracle/h3-video.py dit --size {size} --frames 22; dit-w8a8 --size {size} --frames 22",
+      "stacks": {
+        "int8": {
+          "reference": "h3/goldens-h3-dit-official-{size}-22",
+          "half": {
+            "file": "h3/witness-w8a8-h3-dit-official-{size}-22.safetensors",
+            "oracle": "tools/oracle/h3-video.py dit-w8a8 --size {size} --frames 22",
+            "int8": true
+          }
+        }
+      },
+      "inputs": {"latent": "latent_in", "text": "text_in", "time": "t_video"},
+      "streams": {"audio_scheduler": {"latent": "audio_in", "output": "audio_out", "time": "t_audio"}},
+      "told": true,
+      "textFirst": true,
+      "output": "model_out",
+      "boundaries": [
+        ["block0_out", "transformer_blocks.0"],
+        ["block1_out", "transformer_blocks.1"],
+        ["block25_out", "transformer_blocks.25"],
+        ["block49_out", "transformer_blocks.49"]
+      ],
+      "keyframes": {
+        "cases": {"first": "keyframe", "last": "keyframe-last", "first,last": "keyframe-first-last"},
+        "oracle": "tools/oracle/h3-video.py dit-keyframe --size {size} --frames 22 --anchors A; dit-keyframe-w8a8 --size {size} --frames 22 --anchors A",
+        "stack": "int8",
+        "reference": "h3/goldens-h3-dit-{anchors}-official-{size}-22",
+        "half": {
+          "file": "h3/witness-w8a8-h3-dit-{anchors}-official-{size}-22.safetensors",
+          "oracle": "tools/oracle/h3-video.py dit-keyframe-w8a8 --size {size} --frames 22 --anchors A",
+          "int8": true
+        },
+        "seed": "seed",
+        "clean": "condition_clean",
+        "conditions": "condition_in",
+        "tags": "tags",
+        "apart": {"first": {"file": "h3/goldens-h3-keyframe-{size}", "tensor": "latent"}}
+      },
+      "lora": {
+        "sizes": ["768x512"],
+        "oracle": "tools/oracle/h3-video.py dit-lora --size {size} --frames 22; dit-lora-w8a8 --size {size} --frames 22",
+        "stack": "int8",
+        "reference": "h3/goldens-h3-dit-lora-turbo-official-{size}-22",
+        "half": {
+          "file": "h3/witness-w8a8-h3-dit-lora-turbo-official-{size}-22.safetensors",
+          "oracle": "tools/oracle/h3-video.py dit-lora-w8a8 --size {size} --frames 22",
+          "int8": true
+        },
+        "file": {"file": "h3/goldens-h3-dit-lora-turbo-official-{size}-22", "key": "lora"},
+        "text": "text_in",
+        "states": {"file": "h3-image/goldens-h3-image-text-compact.safetensors", "tensor": "hidden"}
+      }
+    },
+    "render": {
+      "sizes": ["896x512"],
+      "stacks": ["int8"],
+      "steps": 4,
+      "oracle": "tools/oracle/h3-video.py render --size {size}",
+      "picture": {"file": "h3/goldens-h3-render-turbo-official-{size}-124.safetensors", "tensor": "video", "unit": true},
+      "sound": "audio",
+      "prompt": {"file": "h3/goldens-h3-render-turbo-official-{size}-124", "key": "prompt"},
+      "seed": {"file": "h3/goldens-h3-render-turbo-official-{size}-124", "key": "seed"},
+      "lora": "minimax_h3_fl2v_turbo_4step_v1.2_768p_comfyui_resized_avg_rank_64_bf16.safetensors"
+    },
+    "trajectory": {
+      "sizes": ["768x512"],
+      "stack": "int8",
+      "oracle": "tools/oracle/h3-video.py trajectory --size {size} --frames 22; trajectory-w8a8 --size {size} --frames 22",
+      "reference": "h3/goldens-h3-trajectory-official-{size}-22",
+      "velocity": "velocity_{step}",
+      "seed": {"file": "h3/goldens-h3-trajectory-official-{size}-22", "key": "seed"},
+      "text": {"file": "h3-image/goldens-h3-image-text-compact.safetensors", "tensor": "hidden"},
+      "half": {
+        "file": "h3/witness-w8a8-h3-trajectory-official-{size}-22.safetensors",
+        "oracle": "tools/oracle/h3-video.py trajectory-w8a8 --size {size} --frames 22",
+        "int8": true
+      },
+      "negated": true,
+      "streams": {"audio_scheduler": {"latent": "audio", "velocity": "audio_velocity_{step}", "sigmas": "audio_sigmas"}}
+    },
+    "vae": {
+      "sizes": ["768x512"],
+      "oracle": "tools/oracle/h3-video.py vae --size {size}; vae-witness --size {size}; vae-bf16 --size {size}",
+      "reference": "h3/goldens-h3-vae-{size}-39",
+      "latent": "latent",
+      "image": "video",
+      "witness": "h3/witness-h3-vae-f64-{size}-39.safetensors",
+      "half": {"file": "h3/witness-bf16-h3-vae-{size}-39.safetensors", "oracle": "tools/oracle/h3-video.py vae-bf16 --size {size}"}
+    },
+    "audio": {
+      "oracle": "tools/oracle/h3-video.py audio; audio-witness",
+      "reference": "h3/goldens-h3-audio-124",
+      "witness": "h3/witness-h3-audio-f64-124",
+      "latent": "latent",
+      "waveforms": "audio"
+    },
+    "movie": {"oracle": "tools/oracle/h3-video.py vae --size {size}; audio"},
+    "keyframe": {
+      "sizes": ["768x512"],
+      "oracle": "tools/oracle/h3-video.py keyframe --size {size}; keyframe-witness --size {size}",
+      "reference": "h3/goldens-h3-keyframe-{size}",
+      "witness": "h3/witness-h3-keyframe-f64-{size}",
+      "source": "source",
+      "canvas": "keyframe",
+      "pixels": "pixels",
+      "moments": "moments",
+      "latent": "latent",
+      "text": {
+        "oracle": "tools/oracle/h3-video.py keyframe-text --size {size}; keyframe-text-w8a8 --size {size}",
+        "prompt": {"file": "h3/goldens-h3-keyframe-text-{size}", "key": "prompt"},
+        "tokens": {"qwen": "ids"},
+        "graphs": [{"inputs": {"input_ids": "ids"}, "output": "hidden"}],
+        "pictures": {
+          "counts": [1],
+          "oracle": "tools/oracle/h3-video.py keyframe-text --size {size}; keyframe-text-w8a8 --size {size}",
+          "reference": "h3/goldens-h3-keyframe-text-{size}",
+          "half": {
+            "file": "h3/witness-w8a8-h3-keyframe-text-{size}.safetensors",
+            "oracle": "tools/oracle/h3-video.py keyframe-text-w8a8 --size {size}",
+            "int8": true
+          },
+          "grids": "image_grid_thw",
+          "pixels": "pixel_values",
+          "layers": {"0": "layer0_out", "1": "layer1_out", "2": "layer2_out", "3": "layer3_out"},
+          "tower": {"tokens": "merged", "deepstack0": "deepstack0", "deepstack1": "deepstack1", "deepstack2": "deepstack2"},
+          "tags": "tags"
+        }
+      }
+    }
+  },
+  "why": {
+    "steps": "The publisher's 50 (its pipeline's default) count the points of the grid, the final 0 among them: 49 evaluations, one a step, without guidance (the DiT is distilled for it). What the app shows and takes is the evaluations (`PublishedPipeline.asked`).",
+    "presentation": "III.1 and V.5: a copy of the Agreement to whoever receives the model, and safeguards for whoever makes generation available to others; the app filters nothing.",
+    "writer": "The publisher's guide (`docs/VIDEO_PROMPT_WRITING_GUIDE_base_en.md`, its T2VA case): three fields, the description along the timeline by shots, the camera as motion type + amplitude + speed, a line spoken as `<d>[Language] …</d>` after its speaker, then the soundscape and the music the characters do not hear. A line is spoken only when the user gives its words, shown whole: the bare form `<d>[Language] the words</d>` was copied as « breton the words » (26/12). Corrected against it on 27/12: a cut falls within the five seconds (the example said 00:05.000), a missing music is N/A, a speaker has a number; its first line for a video that starts from an image (I2VA) is `opening`, put there by the app.",
+    "agreement": "III.1 asks whoever makes the model available for a copy of the Agreement, III.4 for its notice, word for word: shown before the first byte of its installation and before its first render (`LicenseTerms`). The text (`h3.license.md`, the Agreement of August 2, 2026 with its Acceptable Use Policy) is the publisher's `LICENSE` at the pinned revision, byte for byte: a test hashes it and finds `sha256` (`H3FamilyTests`).",
+    "formats": "5 s at 24 frames a second (124 frames): 896 × 512, the minimum decided on 27/11, after the publisher's canvas (1344 × 768) measured at 153 s a step on the mini, the attention three quarters of it; 1024 × 512, the bench that counts for H3 (27/11). The portraits are the same sizes turned, the squares the nearest area in multiples of 32: 672² is 441 tokens a latent frame for 896 × 512's 448, 704² 484 for 1024 × 512's 512. The publisher takes 1:4 to 4:1 (`MiniMaxH3ModularPipeline`), and nothing of the DiT or the VAE's tiles is oriented.",
+    "sideMultiple": "A token is 32 × 32 px: the VAE's 16 times the DiT's 2 × 2 patch (`canvas_short_edge`: multiples of 32).",
+    "maximumArea": "The recipe's canvas (`resolve_canvas_size`, diffusers 0.43): `canvas_max_pixels` 768 × 1344, from 1:4 to 4:1.",
+    "stacks": "The int8 stack alone, the official model: the publisher's tokenizer (the same blob as H3-Image's); Qwen3-VL-32B cut after layer 50 in Comfy-Org's int8 `convrot` (the same bytes as H3-Image's, the keyframe-text reference's file); its `fl2va` DiT in Comfy-Org's pruned int8 `convrot`, the references' file; Comfy-Org's files of its two VAEs (`components.vae`, `sound.at`).",
+    "video": "124 frames at the pipeline's 24 a second, 5 s, its shortest (`min_duration`), then 243 and 345: 10.1 and 14.4 s, the longest under its 15 s that the VAE decodes and the traced DiT takes (102 latent frames; 362 frames are 15.08 s and 107). Its VAE decodes 17n + 5 frames; the sound's 207 latents a channel are its `audio_latent_num_frames` for as long.",
+    "text": "Qwen3-VL-32B's `hidden_states[50]`, as H3-Image's (the same file): a keyframe (fl2va) comes first, `<Picture i>: ` and its vision block (`MiniMaxH3FL2VATextEncoderStep`, the pipeline's places), the prompt naming it `<Picture i>`; the tower's merged rows at the slots, its deepstack rows after layers 0, 1 and 2, the rotation on three axes. Then the DiT's own token refiner, in the DiT's file, as H3-Image's.",
+    "keyframes": "The modular pipeline's fl2va (`encode_vae_condition`): a keyframe's posterior sampled off its own generator, rounded to float16, then normalized; noised to `keyframe_noise_aug` and held there; that generator's seed (`keyframe_encode_seed`) and that t are the traced pipeline's (`keyframes`) (`tools/oracle/h3-video.py`).",
+    "loraBases": "Told apart from H3-Image's by the file's base, musubi-tuner's `ss_base_model_version` `minimax_h3`, the model spec's `MiniMax-H3/lora`; or by the base's own file, `base_model` in the turbo LoRAs drbaph converts (`Comfy-Org/MiniMax-H3 minimax_h3_fl2va_bf16.safetensors`): its name, since that repository holds the `ref2va` DiT too, which the app does not have.",
+    "vae": "The publisher's `AutoencoderKLMiniMaxH3` (its `vae/`), Comfy-Org's fp16 file of it (the original keys), its decoder's products in bf16 as the pipeline runs it. A keyframe's encoder is its spatial CNN alone on one frame (`_encode`), in f32 on the fp16 weights as every pipeline keeps it, tiled as H3-Image's (the same 118 tensors, rounded to f16): tiles of 256 px, 2 a call. Its latent decoded in clips (`_decode`): a clip every 5 latent frames (`tokens_chunk_size`: the encoder's 17-frame clips at 4 frames a latent frame), each reading the decoder graph's 7 (the 2 the next clip reads too, `token_overlap`), each half of 20 pixel frames dropping its 3 first (`frame_pre_padding`), the first half kept, the second's 5 cross-faded linearly into the next clip (`frame_overlap`). Each clip tiled as published: tiles of 256 px (16 latents a side, the graph's input), overlaps of at least 64 widened by 16 px to cover the frame (`_split_tiles`), blended linearly (`_stitch_tiles`); a call takes at most 5 tiles, the fewest calls shared evenly: the landscapes and portraits offered tile a clip in 15, three calls of 5. The DiT's grid is a cell of 32 px: its 96 channels are the VAE's 24 at ×16 under its 2×2 patch, the render's latent laid out as the VAE's grid. Its latent's normalization and the decoder's ImageNet scale, clamped (the frames rounded to 8 bits by the movie), the pipeline's, traced. Its preview's projection, H3-Image's (the same VAE encoder and normalization): a step's first latent frame, one frame through the causal encoder, is in that space.",
+    "sound": "The publisher's `AutoencoderKLMiniMaxH3Audio` (its `audio_vae/`), mono BigVGAN, Comfy-Org's fp32 file of it (the original keys, every weight norm folded into its `weight`), f32 as every pipeline keeps it (`_keep_in_fp32_modules`: decodes in bf16 are about 20 dB quieter). The two stereo channels are two rows of one batch, the whole clip in one call: 40 latents a second, 800 samples a latent at 32 kHz. Its latent's normalization (`z*std+mean` in f32, the audio VAE's tables), its channels and its rate, the pipeline's decode step, traced.",
+    "turbo": "LightX2V's 4-step v1.2, reduced to rank 64 by drbaph: the file the checks are run under (`checks`). Its converter's card says Apache 2.0; what it converts is a derivative of MiniMax H3 published under MiniMax's license, which is the one the app says."
+  }
+}

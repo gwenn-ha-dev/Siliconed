@@ -1,7 +1,6 @@
-"""The Compact DiTs (and one text encoder, MiniMax-H3-Image's) as the oracle reads them: the oracle's weights for
-`--variant compact`.
+"""The int8 DiTs and text encoders as the oracle reads them: the oracle's weights for `--stack int8`.
 
-A Compact is a third party's file, ComfyUI's int8 `convrot` (Comfy-Org's Z-Image, Qwen-Image-2.1, Krea 2 and
+Each is a third party's file, ComfyUI's int8 `convrot` (Comfy-Org's Z-Image, Qwen-Image-2.1, Krea 2 and
 MOSS-Image, Bedovyy's Anima), pinned below as the app pins it (the family's `…Modules.swift`: repository,
 revision, sha256). Its oracle is the reference DiT of diffusers, in float32 on the CPU, with **those published
 weights, decoded by code that is not the engine's**: `dequantize_int8_convrot_weight` of comfy_kitchen at the
@@ -9,13 +8,13 @@ frozen version `fetch_comfy` downloads and hashes (`(q * scale)` rotated back by
 
 Tensors the file does not quantize (norms, embedders, the F32/F16/BF16 ones) are read as stored. Names go from
 the publisher's to diffusers' by `to_map_names` (diffusers' own converters where it has them). Nothing is held
-whole: `Variant` has `Checkpoint`'s interface (`keys`, `tensor`, `under`), so `common.Streamed` brings one block
+whole: `Int8File` has `Checkpoint`'s interface (`keys`, `tensor`, `under`), so `common.Streamed` brings one block
 in, dequantized, and drops it, as for the published bf16 weights.
 
-The bf16 bar (`bf16 --variant compact`) is the float32 weights rounded to bf16 once, the nearest bf16 can be to
+The bf16 bar (`bf16 --stack int8`) is the float32 weights rounded to bf16 once, the nearest bf16 can be to
 the published weights: diffusers in bf16 on those weights.
 
-The W8A8 bar (`w8a8 --variant compact`) is the publisher's own forward, never a dequantization: diffusers in bf16
+The W8A8 bar (`w8a8 --stack int8`) is the publisher's own forward, never a dequantization: diffusers in bf16
 as for the bf16 bar, every linear the file quantizes computed by ComfyUI's default int8 product (`Int8Products`,
 below, where the recipe is read line by line).
 """
@@ -30,60 +29,93 @@ import torch
 
 sys.dont_write_bytecode = True
 
-# family -> variant -> where the app reads the DiT: the pins of the family's `…Modules.swift`.
+# family -> stack -> where the app reads the DiT: the pins of the family's `…Modules.swift`.
 SOURCES = {
     "z-image": {
-        "compact": dict(repo="Comfy-Org/Z-Image-Turbo", revision="6fc90a3b1b653e935a0d175e260736de25b84df5",
+        "int8": dict(repo="Comfy-Org/Z-Image-Turbo", revision="6fc90a3b1b653e935a0d175e260736de25b84df5",
                         file="split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors", format="convrot",
                         sha256="be517ebd47c912a5626a588e1aeea43e6be4a43c0cdcd2b48a2a780d9f358635"),
     },
     "qwen-image-2.1": {
-        "compact": dict(repo="Comfy-Org/Qwen-Image-2.1", revision="df94239739eef7205973a145ffa6f441f7b64e84",
+        "int8": dict(repo="Comfy-Org/Qwen-Image-2.1", revision="df94239739eef7205973a145ffa6f441f7b64e84",
                         file="diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors", format="convrot",
                         sha256="8144a0182964aa8403ad6dbc011db837304167d235161b9aabaa8532e967314c"),
     },
     "anima": {
-        "compact": dict(repo="Bedovyy/Anima-INT8", revision="d7ba6686f161e9a829373106eb4b881327247ba9",
+        "int8": dict(repo="Bedovyy/Anima-INT8", revision="d7ba6686f161e9a829373106eb4b881327247ba9",
                         file="anima-turbo-v1.1-int8convrot.safetensors", format="convrot",
                         sha256="c462bea054de87ea03000e83f2b60e6d58fbcb6b925d9f607f8a470eeaad52b4"),
     },
+    "flux2-klein-4b": {
+        "int8": dict(repo="Botoni/Flux-2-Klein-INT8-ConvRot-Collection", revision="08ca7d0bafb6c72a6e68e808932fb5d660a01827",
+                        file="transformers/flux-2-klein-4b-int8-convrot.safetensors", format="convrot",
+                        sha256="ac629fa69e0700ae689bce6b694ac0fc90ba5c24de15bd6c47195ad0c16fe90e"),
+    },
+    "flux2-klein-9b": {
+        "int8": dict(repo="Botoni/Flux-2-Klein-INT8-ConvRot-Collection", revision="08ca7d0bafb6c72a6e68e808932fb5d660a01827",
+                        file="transformers/flux-2-klein-9b_int8_convrot.safetensors", format="convrot",
+                        sha256="031aa8bd2ebe749ee49739d5708a19ffd8bc8bc91aba5a584a1f5c6bba4dffca"),
+    },
+    # Not a DiT: its text encoder, Qwen3-8B in int8 convrot, the embedding table and the LM head in bf16.
+    "flux2-klein-9b-text": {
+        "int8": dict(repo="Botoni/Flux-2-Klein-INT8-ConvRot-Collection", revision="08ca7d0bafb6c72a6e68e808932fb5d660a01827",
+                        file="text encoders/qwen_3_8b_int8_convrot.safetensors", format="convrot",
+                        sha256="d7c84f7e1b456f889f4cab9e11867b6697954d0d26ae550df04f89962a06b4cc"),
+    },
+    "kandinsky-sr": {
+        "int8": dict(repo="kandinskylab/Kandinsky-ImageSR-2.0-INT8-ConvRot", revision="5e70a96166b13154cad9f773d1fc3d66a27f3946",
+                        file="Kandinsky-ImageSR-2.0-INT8-ConvRot.safetensors", format="convrot",
+                        sha256="0235bdb16fa3c6c1169975b247f70f52127ceecae76b58399955a2172ddaf084"),
+    },
     "krea2": {
-        "compact": dict(repo="Comfy-Org/Krea-2", revision="1171f4dc7e325bf3734586942e737872506c73e1",
+        "int8": dict(repo="Comfy-Org/Krea-2", revision="1171f4dc7e325bf3734586942e737872506c73e1",
                         file="diffusion_models/krea2_turbo_int8_convrot.safetensors", format="convrot",
                         sha256="8e4eeda70dd5037ab1ba2bef6b417f9f901e26093117cf397f741fc1fdaaf3f1"),
     },
     "moss-image": {
-        "compact": dict(repo="Comfy-Org/MOSS-Image", revision="530a4c94f92c35ef6818b1b035a983fe9dcf5f54",
+        "int8": dict(repo="Comfy-Org/MOSS-Image", revision="530a4c94f92c35ef6818b1b035a983fe9dcf5f54",
                         file="diffusion_models/moss_image_sft_int8_convrot.safetensors", format="convrot",
                         sha256="b4d1475bc7eeffd7b809e82ea13a1fba1fb85c4e18365af3813722faa5c0fe4f"),
     },
-    # Not a DiT: MOSS-Image's Compact text encoder, Qwen3.5-9B in int8 convrot, the embedding table too (`MossImageModules.swift`).
+    # Not a DiT: MOSS-Image's text encoder, Qwen3.5-9B in int8 convrot, the embedding table too (its manifest, `Manifests/moss-image.json`).
     "moss-image-text": {
-        "compact": dict(repo="Comfy-Org/MOSS-Image", revision="530a4c94f92c35ef6818b1b035a983fe9dcf5f54",
+        "int8": dict(repo="Comfy-Org/MOSS-Image", revision="530a4c94f92c35ef6818b1b035a983fe9dcf5f54",
                         file="text_encoders/qwen3.5_9b_int8_convrot.safetensors", format="convrot",
                         sha256="32e3787472f708fa5f83624acbf5ef23f7fc89c439e05065ea57cfe5a97f025a"),
     },
-    # Not a DiT: the text encoder of MiniMax-H3-Image, Qwen3-VL-32B cut after its 50th layer (`H3ImageModules.swift`).
+    # Not a DiT: Krea 2's text encoder, Qwen3-VL-4B in int8 convrot, the embedding table too (`Krea2Modules.swift`).
+    "krea2-text": {
+        "int8": dict(repo="Comfy-Org/Krea-2", revision="588feaf955b08b9ac4723eeb751752ab045dba71",
+                        file="text_encoders/qwen3vl_4b_int8_convrot.safetensors", format="convrot",
+                        sha256="32de113cbf8282b02cbff0794b637b9d6676da09314a1db5a30bcea9bf4ee01c"),
+    },
+    # Not a DiT: Qwen-Image 2.1's, Qwen3-VL-8B in int8 convrot, the embedding table and the LM head too
+    # (its manifest, `Manifests/qwen-image-2.1.json`).
+    "qwen-image-2.1-text": {
+        "int8": dict(repo="Comfy-Org/Qwen-Image-2.1", revision="aacf31a6d48e707f352ecba714cee0680da3479b",
+                        file="text_encoders/qwen3vl_8b_int8_convrot.safetensors", format="convrot",
+                        sha256="8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f"),
+    },
+    # Not a DiT: the text encoder of MiniMax-H3-Image, Qwen3-VL-32B cut after its 50th layer (`Manifests/h3-image.json`).
     "h3-image-text": {
-        "compact": dict(repo="Comfy-Org/MiniMax-H3-Image", revision="a70325ac34ca5c0c83df578bb5e02237460c1d8d",
+        "int8": dict(repo="Comfy-Org/MiniMax-H3-Image", revision="a70325ac34ca5c0c83df578bb5e02237460c1d8d",
                         file="text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors", format="convrot",
                         sha256="bc2ced0fbea64757fa9acddccfc0b3f4819d1dcf1da6c124d690d368be283923"),
     },
     # Its DiT, the pruned file: the AdaLN in curve form (`adaln_t_table`), the PDD heads baked in.
     "h3-image": {
-        "compact": dict(repo="Comfy-Org/MiniMax-H3-Image", revision="a70325ac34ca5c0c83df578bb5e02237460c1d8d",
+        "int8": dict(repo="Comfy-Org/MiniMax-H3-Image", revision="a70325ac34ca5c0c83df578bb5e02237460c1d8d",
                         file="diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors", format="convrot",
                         sha256="83eb140f1ff95c068f8a6886e6d3f3d0d4ab2e07bb2fe6d2ef992a51146ee622"),
     },
-    # MiniMax-H3's (the video): Wuli's 8-step turbo in sandpies' conversion, the AdaLN in curve form of rank 25 (the
-    # official base's 8 columns and 17 « hats » carrying the turbo's tables per step), one head a stream.
+    # MiniMax-H3's (the video): the official fl2va DiT, the pruned file (the AdaLN in curve form of rank 8), one head a stream.
     "h3": {
-        "compact": dict(repo="sandpies/Wuli-MiniMax-H3-Turbo-ComfyUI", revision="bce1c1965a3d06dd14e81814e8c1fc6b2f931f8c",
-                        file="8step/wuli_h3_turbo_8step_v1_comfyui_int8_convrot.safetensors", format="convrot",
-                        sha256="6d81c5d4975b47de69e6854cb2c9664ac875beed25ce2ebe0f65b7081d0c737b"),
+        "int8": dict(repo="Comfy-Org/MiniMax-H3", revision="4b53a35191437de05370da548e59aeabe2a5a09a",
+                        file="diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors", format="convrot",
+                        sha256="e889202c41dafb67b10d67b97f0d8541508036a6090af23425a5c2615d03c47a"),
     },
 }
-VARIANTS = ("compact",)
+STACKS = ("int8",)
 
 # Tensors of a published file that belong to no diffusers DiT: Anima's text adapter (the conditioner, not the
 # DiT) and the two tensors Krea left in its checkpoint, an easter egg the model never reads (`last.down` and
@@ -93,13 +125,18 @@ OUTSIDE = ("llm_adapter.", "model.diffusion_model.llm_adapter.", "last.down.weig
            "visual.")
 
 
-def stem(base: str, variant: str | None) -> str:
-    """The golden's file stem for a variant: `goldens-dit-512` -> `goldens-dit-compact-512`. The variant goes
-    before the size, the way `siliconed check` names it; the Standard (None) keeps the name."""
-    if variant is None:
+def tag(stack: str | None) -> str:
+    """What a golden's file name carries for a stack: `-compact` for the int8 one, the name its goldens were written
+    under and keep; nothing for the float one (None)."""
+    return {None: "", "int8": "-compact"}[stack]
+
+
+def stem(base: str, stack: str | None) -> str:
+    """The golden's file stem for a stack: `goldens-dit-512` -> `goldens-dit-compact-512`, the tag before the size."""
+    if stack is None:
         return base
     head, _, size = base.rpartition("-")
-    return f"{head}-{variant}-{size}"
+    return f"{head}{tag(stack)}-{size}"
 
 
 def pinned(source: dict) -> Path:
@@ -136,6 +173,17 @@ def to_map_names(family: str, tensors: dict) -> dict:
         # transformers' `Qwen3_5Model` names; the multi-token head (`mtp.`), the LM head and the vision tower are no
         # part of a prompt's encoding.
         return {k.removeprefix("model."): v for k, v in tensors.items() if not k.startswith(("mtp.", "lm_head.", "model.visual."))}
+    if family == "krea2-text":
+        # transformers' `Qwen3VLModel` names, the vision tower's included (its tensors in float, never int8).
+        return {k.removeprefix("model."): v for k, v in tensors.items()}
+    if family == "qwen-image-2.1-text":
+        # transformers' `Qwen3VLForConditionalGeneration` names: the language model under `model.language_model.`.
+        out = {}
+        for k, v in tensors.items():
+            if k.startswith(("model.layers.", "model.embed_tokens.", "model.norm.")):
+                k = "model.language_model." + k.removeprefix("model.")
+            out[k] = v
+        return out
     if family == "h3-image-text":
         # transformers' `Qwen3VLModel` names: the language model under `language_model.`.
         return {"language_model." + k.removeprefix("model."): v for k, v in tensors.items()}
@@ -152,6 +200,13 @@ def to_map_names(family: str, tensors: dict) -> dict:
     if family == "z-image":
         from diffusers.loaders.single_file_utils import convert_z_image_transformer_checkpoint_to_diffusers
         return convert_z_image_transformer_checkpoint_to_diffusers(dict(tensors))
+    if family == "flux2-klein-9b-text":
+        # transformers' `Qwen3Model` names, the layers the oracle runs (0 to 27): the ones after and the LM head are read by no one.
+        kept = {k.removeprefix("model."): v for k, v in tensors.items() if k.startswith("model.")}
+        return {k: v for k, v in kept.items() if not k.startswith("layers.") or int(k.split(".")[1]) < 28}
+    if family in ("flux2-klein-4b", "flux2-klein-9b"):
+        from diffusers.loaders.single_file_utils import convert_flux2_transformer_checkpoint_to_diffusers
+        return convert_flux2_transformer_checkpoint_to_diffusers({k.removeprefix("model.diffusion_model."): v for k, v in tensors.items()})
     if family == "krea2":
         from diffusers.loaders.single_file_utils import convert_krea2_transformer_checkpoint_to_diffusers
         return convert_krea2_transformer_checkpoint_to_diffusers(dict(tensors))
@@ -182,7 +237,7 @@ def to_map_names(family: str, tensors: dict) -> dict:
 #   when G does not divide K: no partial group exists).
 # * comfy_kitchen `backends/eager/quantization.py`: `quantize_int8_convrot_weight` = rowwise quantization of
 #   `_rotate_weight(W)`; `dequantize_int8_convrot_weight(q, s, G)` = `_rotate_weight(q.float() * s, h)`, in fp32 —
-#   what `Variant` reads; `tensor/int8.py` `dequantize` then casts to the layer's `orig_dtype` (the compute dtype,
+#   what `Int8File` reads; `tensor/int8.py` `dequantize` then casts to the layer's `orig_dtype` (the compute dtype,
 #   bf16 usually).
 # * The default forward (`int8_linear`, ops.py `_int8_linear` and the `aten.linear` handler) never dequantizes: x
 #   rotated in its own dtype (`_rotate_activation`: x grouped @ h), then quantized to int8 per row, int8 × int8 →
@@ -266,13 +321,13 @@ def comfy_functions():
     return utils, ns["dequantize_int8_convrot_weight"]
 
 
-class Variant:
+class Int8File:
     """A published quantized DiT read like a `common.Checkpoint`: map (diffusers) names, one tensor at a time."""
 
-    def __init__(self, family: str, variant: str):
+    def __init__(self, family: str, stack: str):
         from safetensors import safe_open
-        self.family, self.variant = family, variant
-        self.source = SOURCES[family][variant]
+        self.family, self.stack = family, stack
+        self.source = SOURCES[family][stack]
         self.path = pinned(self.source)
         self.dropped: list[str] = []
         self._file = safe_open(str(self.path), framework="pt")
@@ -343,21 +398,21 @@ class Variant:
         return {k[n:]: self.tensor(k, dtype) for k in self.keys if k.startswith(prefix)}
 
     def describe(self) -> dict:
-        return {"variant": self.variant, "repository": self.source["repo"], "revision": self.source["revision"],
+        return {"stack": self.stack, "repository": self.source["repo"], "revision": self.source["revision"],
                 "file": self.source["file"], "sha256": self.source["sha256"], "format": self.source["format"],
                 "dequantized_by": "comfy_kitchen dequantize_int8_convrot_weight", "dropped": self.dropped}
 
 
 # ================================================================================== the W8A8 bar
 #
-# What ComfyUI computes for a layer of a Compact (`comfy_quant` = {"format": "int8_tensorwise", "convrot": true,
+# What ComfyUI computes for a layer of an int8 file (`comfy_quant` = {"format": "int8_tensorwise", "convrot": true,
 # "convrot_groupsize": 256}), read at the frozen revisions of `COMFY` (ComfyUI b0b74356, comfy_kitchen
 # 0.2.37), the files `fetch_comfy` downloads and hashes:
 #
 #   comfy/quant_ops.py:238    QUANT_ALGOS["int8_tensorwise"] has "quantize_input": False: the input is not turned into a
 #                             QuantizedTensor before the call (the fp8 formats do that, not this one).
 #   comfy/ops.py:1360         mixed_precision_ops(compute_dtype=torch.bfloat16); a layer without `comfy_quant` is cast to
-#                             it at load (ops.py:1200) — every plain F32 tensor of a Compact runs in bf16. The model's
+#                             it at load (ops.py:1200) — every plain F32 tensor of an int8 file runs in bf16. The model's
 #                             dtype is bf16 first (comfy/supported_models.py, ZImage: [bfloat16, float32]).
 #   comfy/ops.py:1485, 1418–1430  `weight_only_quant`: the bias cast to the input's dtype, the weight kept quantized
 #                             (`.to(input.dtype)` only relabels its `orig_dtype`, comfy_kitchen tensor/base.py `_handle_to`),
@@ -390,7 +445,7 @@ class Variant:
 # by the bf16 scale too and rounds with `rint` (half to even), but its epilogue (:1007–1012) keeps `acc · s_x · s_w +
 # bias` in fp32 and rounds once to bf16 — one bf16 rounding fewer than the eager path. This bar is the eager path.
 #
-# Everything else is diffusers in bf16, the bf16 bar's arithmetic (`--variant compact bf16`): the bar measures the
+# Everything else is diffusers in bf16, the bf16 bar's arithmetic (`bf16 --stack int8`): the bar measures the
 # int8 activations, not ComfyUI's attention or norms.
 
 def comfy_int8_linear():
@@ -444,7 +499,7 @@ class Int8Forward:
 
     def __call__(self, x: torch.Tensor) -> torch.Tensor:
         assert x.dtype == torch.bfloat16, (self.key, x.dtype)       # the recipe's precondition in this bar
-        q, s, group = self.products.variant.int8(self.key)
+        q, s, group = self.products.published.int8(self.key)
         bias = self.module.bias
         self.products.check_product(x, q, group)
         out = self.products.linear(x.contiguous(), q.contiguous(), s, None if bias is None else bias.to(x.dtype),
@@ -454,24 +509,24 @@ class Int8Forward:
 
 
 class Int8Products:
-    """Every `nn.Linear` of `model` whose weight the Variant publishes in int8 convrot computes as ComfyUI does by default
-    (`comfy_int8_linear`); the others are untouched. `model` is built in bf16 on the Variant (`Streamed` still brings in
+    """Every `nn.Linear` of `model` whose weight the file publishes in int8 convrot computes as ComfyUI does by default
+    (`comfy_int8_linear`); the others are untouched. `model` is built in bf16 on the file (`Streamed` still brings in
     the dequantized weights of these layers; they are never read)."""
 
-    def __init__(self, model: torch.nn.Module, variant: Variant):
-        self.variant = variant
+    def __init__(self, model: torch.nn.Module, published: Int8File):
+        self.published = published
         self.linear, self._comfy_product = comfy_int8_linear()
         self.calls, self.checked = 0, False
         self.layers = []
         for name, m in model.named_modules():
-            if isinstance(m, torch.nn.Linear) and variant.is_int8(f"{name}.weight"):
+            if isinstance(m, torch.nn.Linear) and published.is_int8(f"{name}.weight"):
                 m.forward = Int8Forward(self, m, f"{name}.weight")
                 self.layers.append(name)
         # A table looked up (an embedding) is no product: ComfyUI dequantizes the rows it reads.
         tables = {f"{n}.weight" for n, m in model.named_modules() if isinstance(m, torch.nn.Embedding)}
-        published = {variant._where[k] for k in variant.keys if variant.is_int8(k) and k not in tables}
-        mapped = {variant._where[f"{n}.weight"] for n in self.layers}
-        assert mapped == published, f"int8 layers without a module: {sorted(published - mapped)[:4]}"
+        coded = {published._where[k] for k in published.keys if published.is_int8(k) and k not in tables}
+        mapped = {published._where[f"{n}.weight"] for n in self.layers}
+        assert mapped == coded, f"int8 layers without a module: {sorted(coded - mapped)[:4]}"
 
     def check_product(self, x: torch.Tensor, q: torch.Tensor, group: int) -> None:
         """Once: the exact fp64 product against Comfy's own (`torch._int_mm`), on the integers of the first layer."""

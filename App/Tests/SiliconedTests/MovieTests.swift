@@ -1,12 +1,13 @@
 import AVFoundation
 import XCTest
-@testable import Siliconed
+@testable import Measurement
+@testable import SiliconedKit
 
 /// **The MP4 as a player reads it back**: synthetic frames and a stereo sound through `Movie`, then AVFoundation's
 /// reader, at the render's length (124 frames, 5 s: 29 frames never reached the writer's hold on the interleaving). The
-/// bars were set before the first run (27/11): every frame within 40 dB of what was given, each channel correlated above
+/// bars were set before the first run: every frame within 40 dB of what was given, each channel correlated above
 /// 0.99 at no lag (an encoder's priming left in would shift it by tens of milliseconds). The same bars for H.264 and ProRes,
-/// set on the 28/11 before their first run.
+/// set on before their first run.
 final class MovieTests: XCTestCase {
     static let width = 192, height = 128, frames = 124, rate = 32_000
 
@@ -26,9 +27,10 @@ final class MovieTests: XCTestCase {
         return out
     }
 
-    /// 440 Hz on the left, 660 on the right: as many samples as H3's decoder gives for this many frames.
+    /// 440 Hz on the left, 660 on the right: as many samples as H3's decoder gives for this many frames (40 latents a
+    /// second of video, 800 samples a latent).
     static func sound() -> Movie.Sound {
-        let n = H3AudioDecoder.latents(frames: frames) * H3AudioDecoder.hop
+        let n = Int((Double(frames) / 24 * 40).rounded(.toNearestOrAwayFromZero)) * 800
         var samples = [Float](repeating: 0, count: 2 * n)
         for i in 0..<n {
             let t = Float(i) / Float(rate)
@@ -42,6 +44,17 @@ final class MovieTests: XCTestCase {
     func testTheH264MovieReadsBackAsWritten() async throws { try await readsBack(.h264, codec: kCMVideoCodecType_H264, sound: kAudioFormatMPEG4AAC) }
     func testTheProResMovieReadsBackAsWritten() async throws {
         try await readsBack(.proRes, codec: kCMVideoCodecType_AppleProRes422HQ, sound: kAudioFormatLinearPCM)
+    }
+
+    /// A movie being written is where a killed process's files are swept from (`Scratch`), and gone once let go.
+    func testAMoviesPartIsInTheScratchFolder() throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4").path
+        let movie = try Movie(path: path, width: 64, height: 64, framesPerSecond: 24, sound: nil)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: movie.partial.path))
+        XCTAssertTrue(movie.partial.path.hasPrefix(Scratch.folder.path + "/"), movie.partial.path)
+        movie.cancel()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: movie.partial.deletingLastPathComponent().path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: path))
     }
 
     /// The WAV beside the movie: its header as a reader parses it, its samples the sound's, interleaved, bit for bit.
@@ -66,9 +79,66 @@ final class MovieTests: XCTestCase {
             XCTAssertEqual(samples[2 * i], sound.samples[i])
             XCTAssertEqual(samples[2 * i + 1], sound.samples[n + i])
         }
-        let file = try AVAudioFile(forReading: Self.written(wav, "sound.wav"))
+        let url = try Self.written(wav, "sound.wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let file = try AVAudioFile(forReading: url)
         XCTAssertEqual(file.length, AVAudioFramePosition(n))
         XCTAssertEqual(file.fileFormat.commonFormat, .pcmFormatFloat32)
+    }
+
+    /// **An export in another format**: every frame there, within 38 dB of what the render was given after two encoders, its sound
+    /// the render's own; in its own format, the file itself. The bar was set before the first run, 2 dB under a first generation's.
+    func testAMovieLeavesInAnotherFormat() async throws {
+        let path = Scratch.file("mp4"), sound = Self.sound()
+        defer { try? FileManager.default.removeItem(at: path) }
+        let movie = try Movie(path: path.path, width: Self.width, height: Self.height, framesPerSecond: 24, sound: sound)
+        for f in 0..<Self.frames { try await movie.append(Self.frame(f)) }
+        try await movie.finish()
+        let film = Movie.File(data: try Data(contentsOf: path), frames: Self.frames, framesPerSecond: 24, format: .hevc, sound: sound.wav)
+        let same = try await film.converted(to: .hevc)
+        XCTAssertEqual(same, film)
+        for (format, codec) in [(Movie.Format.h264, kCMVideoCodecType_H264), (.proRes, kCMVideoCodecType_AppleProRes422HQ)] {
+            let other = try await film.converted(to: format)
+            XCTAssertEqual(other.format, format)
+            XCTAssertEqual(other.sound, film.sound)
+            let file = try Self.written(other.data, "clip." + format.fileExtension)
+            defer { try? FileManager.default.removeItem(at: file) }
+            let asset = AVURLAsset(url: file)
+            let track = try await asset.loadTracks(withMediaType: .video).first!
+            let kind = try await track.load(.formatDescriptions).first!
+            XCTAssertEqual(CMFormatDescriptionGetMediaSubType(kind), codec)
+            let tracks = try await asset.loadTracks(withMediaType: .audio)
+            XCTAssertEqual(tracks.count, 1)
+            let reader = try AVAssetReader(asset: asset)
+            let pixels = reader.outputProvider(for: AVAssetReaderTrackOutput(track: track, outputSettings: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]))
+            try reader.start()
+            var worst = Double.infinity, read = 0
+            while let buffer = try await pixels.next() {
+                let given = Self.frame(read)
+                worst = min(worst, buffer.withUnsafeSampleBuffer { CMSampleBufferGetImageBuffer($0).map { Self.psnr($0, given) } ?? 0 })
+                read += 1
+            }
+            XCTAssertEqual(read, Self.frames)
+            XCTAssertGreaterThan(worst, 38, "\(format.rawValue)")
+            print("converted to \(format.rawValue): worst PSNR \(String(format: "%.1f", worst)) dB, \(other.data.count) bytes")
+        }
+    }
+
+    /// The WAV read back gives its samples; the M4A is an AAC of the same length, rate and channels.
+    func testTheSoundLeavesAsAnM4A() throws {
+        let sound = Self.sound()
+        let back = try XCTUnwrap(Movie.Sound(wav: sound.wav))
+        XCTAssertEqual(back.samples, sound.samples)
+        XCTAssertEqual([back.channels, back.rate], [2, Self.rate])
+        XCTAssertNil(Movie.Sound(wav: Data(repeating: 0, count: 100)))
+        let url = try Self.written(sound.m4a(), "sound.m4a")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let file = try AVAudioFile(forReading: url)
+        XCTAssertEqual(file.fileFormat.streamDescription.pointee.mFormatID, kAudioFormatMPEG4AAC)
+        XCTAssertEqual(file.fileFormat.sampleRate, Double(Self.rate))
+        XCTAssertEqual(file.fileFormat.channelCount, 2)
+        XCTAssertEqual(Double(file.length), Double(sound.samples.count / 2), accuracy: 2048)
     }
 
     /// The mirror's blob (`RemoteEntry.Movie`): the poster's PNG, the movie, its WAV, each back as it left; counts that do

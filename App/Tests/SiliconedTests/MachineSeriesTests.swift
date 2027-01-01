@@ -1,10 +1,10 @@
 import Foundation
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **The machine in time** (`SeriesRecorder`, `Engine.MachineSeries`): the footprint's 20 ms buckets keeping their
 /// lowest and highest reading, the calls' buckets summing their FLOP, the time counted from the render's start, the
-/// deltas that carry them to the app (nothing twice, nothing lost), and the envelope and the rates that draw them.
+/// deltas that carry them to the app (nothing twice, nothing lost), and the crests and the rates that draw them.
 final class MachineSeriesTests: XCTestCase {
     private let ms: UInt64 = 1_000_000
     private let origin: UInt64 = 5_000_000_000
@@ -105,17 +105,29 @@ final class MachineSeriesTests: XCTestCase {
         XCTAssertEqual(s.thinned(to: 2_000), s, "nothing to thin")
     }
 
-    func testTheEnvelopeShowsTheTeethAtAnyWidth() {
-        let s = Engine.MachineSeries(memory: (0..<100).map { .init(index: $0, low: $0 % 10 == 0 ? 10 : 50, high: 50) })
-        for columns in [10, 100, 1000] {
-            let e = s.envelope(columns: columns, duration: s.duration)
-            XCTAssertEqual(e.count, columns)
-            XCTAssertEqual(e.compactMap { $0 }.map(\.low).min(), 10, "\(columns) columns")
-            XCTAssertEqual(e.compactMap { $0 }.map(\.high).max(), 50)
-            XCTAssertFalse(e.contains { $0 == nil }, "a bucket wider than a column fills each it covers")
+    /// **Smoothed, a spike is not hidden**: whatever the step, the highest crest is the highest reading.
+    func testACrestIsTheHighestReadingOfItsStep() {
+        let s = Engine.MachineSeries(memory: (0..<1000).map { .init(index: $0, low: 10, high: $0 == 501 ? 9_000 : $0 % 2 == 0 ? 40 : 100) })
+        for every in [0.25, 1, 5] {
+            let c = s.crests(every: every, levels: [])
+            XCTAssertEqual(c.count, Int(s.duration / every))
+            XCTAssertEqual(c.map(\.high).max(), 9_000, "\(every) s")
+            XCTAssertEqual(Set(c.map(\.high)), [100, 9_000], "a step at its highest reading, never its mean")
         }
-        let gap = Engine.MachineSeries(memory: [.init(index: 0, low: 1, high: 2), .init(index: 99, low: 3, high: 4)])
-        XCTAssertNil(gap.envelope(columns: 10, duration: gap.duration)[5], "no reading, no column")
+    }
+
+    /// A crest says what its highest reading was made of, at that reading's instant; no stage open, all of it is the process's.
+    func testACrestIsMadeOfWhatWasHeldAtItsHighestReading() {
+        let s = Engine.MachineSeries(memory: [.init(index: 0, low: 50, high: 50), .init(index: 60, low: 900, high: 900), .init(index: 90, low: 700, high: 700),
+                                              .init(index: 110, low: 60, high: 60)],
+                                     levels: [.init(at: 0.5, floor: 100, weights: 500), .init(at: 1.7, floor: 100, weights: 550), .init(at: 2.1, floor: nil, weights: 0)])
+        XCTAssertEqual(s.crests(every: 1, levels: s.levels), [.init(at: 0.5, high: 50, base: 50, weights: 0), .init(at: 1.5, high: 900, base: 100, weights: 500),
+                                                              .init(at: 2.5, high: 60, base: 60, weights: 0)])
+    }
+
+    /// The step is round and grows with the render, so that what is drawn keeps its shape from one refresh to the next.
+    func testTheDrawnStepIsRound() {
+        XCTAssertEqual([3, 15, 16, 48, 100, 3_000].map { Engine.MachineSeries.drawnStep($0) }, [0.25, 0.25, 0.5, 1, 2, 60])
     }
 
     func testTheSeriesAndItsDeltasTravelAsJSON() throws {

@@ -1,7 +1,7 @@
 import Foundation
-import Siliconed
+import SiliconedKit
 
-// **A model brought by the user renders as its file says** — `siliconed check <model> import`.
+// **A model brought by the user renders as its file says** — `silicheck <model> import`.
 //
 // No fine-tune is pinned anywhere: the one file whose image is known is the publisher's own. The stage puts it where an
 // import would (`store/importes/<family>/`, in a library of its own made of links to the process's), under another
@@ -9,6 +9,7 @@ import Siliconed
 // `MapWeights(dit:)` — beside the published model, same request, same seed.
 //
 //     recognized   `ModelImport.recognize` says a model of the family
+//     the encoder, the VAE   recognized likewise, each published file as one the family reads (`ModelImport.recognize`)
 //     the image    above 50 dB against the published model's: the same graph over the same bytes
 //
 // What it does not prove: a file whose tensors lie under a checkpoint's prefix, or in another arithmetic than the
@@ -16,10 +17,10 @@ import Siliconed
 
 enum ImportStages {
     /// The cards whose family an import recognizes (`ModelImport.family(shape:)` skips one without DiT tensors).
-    static let all: [Stage] = ModelCard.allCards.filter { !ModelImport.tensors(of: $0.family).isEmpty }.map(stage)
+    static let all: [CheckedStage] = ModelCard.allCards.filter { !ModelImport.tensors(of: $0.family).isEmpty }.map(stage)
 
-    static func stage(_ card: ModelCard) -> Stage {
-        Stage(
+    static func stage(_ card: ModelCard) -> CheckedStage {
+        CheckedStage(
             model: card.id, name: "import",
             proves: "the installed DiT, placed in the library as an imported model under another name, is recognized as its family's and renders the published model's image",
             oracle: nil, weights: ["text encoder", "DiT", "VAE"],
@@ -40,9 +41,16 @@ enum ImportStages {
             let trial = Library(root: root)
             let folder = trial.importedFolder(family), file = folder + "/published_again.safetensors"
             try fm.createDirectory(atPath: folder, withIntermediateDirectories: true)
-            try fm.createSymbolicLink(atPath: file, withDestinationPath: library.map(library.ditMap(family)))
+            try fm.createSymbolicLink(atPath: file, withDestinationPath: library.map(library.weights(card, .dit)))
             let (kind, recognized) = try await ModelImport.recognize(file)
             report.add(Judge.holds("recognized", kind == .model && recognized == family, note: "\(kind.rawValue) of \(recognized.rawValue)"))
+            for (component, kind) in [(Component.text, ModelImport.Kind.text), (.vae, .vae)] {
+                let path = library.map(library.weights(card, component))
+                // An encoder in shards is no file an import takes.
+                guard path.hasSuffix(".safetensors") else { continue }
+                let (known, owner) = try await ModelImport.recognize(path)
+                report.add(Judge.holds("recognized \(component.rawValue)", known == kind, note: "\(known.rawValue) of \(owner.rawValue)"))
+            }
             let imported = try Model.named("\(family.rawValue)/published_again", in: trial)
             guard library.isLicenseAccepted(card) else { throw Skip("the license of \(card.id) is not accepted in this library") }
             try trial.acceptLicense(imported.card)

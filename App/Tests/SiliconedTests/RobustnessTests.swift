@@ -1,6 +1,6 @@
 import CoreGraphics
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **What an odd input does — a named refusal, never a trap.** Prompts as identifiers, images drawn in memory: no byte
 /// of weights.
@@ -23,6 +23,15 @@ final class RobustnessTests: XCTestCase {
             XCTAssertEqual($0 as? Request.Failure, .promptTooLong(tokens: 505, max: 504))
             XCTAssertEqual(EngineError($0), .promptTooLong(tokens: 505, max: 504))
         }
+    }
+
+    /// Z-Image's graph reads 512 caption rows at most, the published pipeline's cut: the template's tokens and the
+    /// prompt's are refused past it, never cut; a text of fixed rows (Anima's conditioned 512) has no bound.
+    func testZImagesCaptionIsBoundByItsGraph() throws {
+        XCTAssertEqual(try Family.zImage.ditKind.longestText, 512)
+        XCTAssertEqual(try Family.zImage.ditKind.paliers(["caption": 1]), ["caption": 512])
+        XCTAssertNil(try Family.anima.ditKind.longestText)
+        XCTAssertEqual(try Family.zImage.drawnText.longestText, 512)
     }
 
     // ── an image in memory ──────────────────────────────────────────────────────────────────

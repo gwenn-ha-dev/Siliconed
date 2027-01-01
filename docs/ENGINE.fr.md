@@ -2,122 +2,326 @@
 
 # Le moteur de Siliconed
 
-Sur quoi Siliconed calcule, comment il reste dans son budget de mémoire et comment il prouve ses résultats. Pour ce que fait l'app, voir [L'app Siliconed](APP.fr.md).
+Siliconed fait tourner sur votre Mac des modèles d'image et de vidéo publiés, du prompt au fichier, sans rien envoyer nulle part. Cette page dit comment : ce qui calcule, comment un modèle plus gros que la mémoire se rend quand même, et comment chaque résultat se vérifie. Pour ce que fait l'app, voir [L'app Siliconed](APP.fr.md) ; pour savoir pourquoi il calcule sur Core AI, ce que cela a coûté et rapporté, [Pourquoi nous parions sur Core AI](CORE-AI.fr.md).
+
+**L'idée en cinq lignes.**
+
+- Un seul runtime, le Core AI d'Apple. Le moteur écrit lui-même les fonctions, opération par opération, et leur passe les poids.
+- Les fichiers publiés sont lus tels quels. Rien n'est converti sur le disque.
+- La mémoire se compte avant d'être prise. Ce qui ne tient pas est refusé tout de suite, ou ses poids se lisent sur le disque à tour de rôle pendant que le GPU calcule.
+- Le GPU et le Neural Engine se partagent le travail d'un même bloc. Le partage se mesure sur votre Mac, pendant qu'il rend.
+- Chaque étage est comparé à la référence de l'éditeur, et vous pouvez refaire la comparaison chez vous.
+
+**Sur cette page** : [un rendu](#un-rendu-du-prompt-au-png) · [les modèles](#les-modèles) · [Core AI](#core-ai) · [les formats](#les-formats-des-poids) · [la mémoire](#la-mémoire-et-le-budget) · [le Neural Engine](#le-gpu-et-le-neural-engine) · [le décodeur](#le-décodeur-par-bandes) · [l'app et son worker](#lapp-et-son-worker) · [l'interface](#linterface) · [les chiffres](#les-chiffres) · [la vérification](#la-vérification) · [construire](#construire-depuis-les-sources)
+
+Quelques mots reviennent partout. Un modèle, c'est trois réseaux : un **encodeur de texte**, qui lit le prompt ; un **DiT**, le transformeur qui change le bruit en image, pas après pas ; un **VAE**, qui change en pixels l'image compressée du DiT, le **latent**. Un **étage** est l'un d'eux au travail : sa mémoire, ses poids, ses fonctions. Les **rangées** sont les morceaux de l'image et du texte, une par jeton, que calcule un transformeur.
+
+## Un rendu, du prompt au PNG
+
+<p align="center"><img src="images/engine-render.svg" width="900" alt="Le trajet d'un rendu : contrôles, tokenizer, encodeur de texte ; puis le bruit de la graine, les pas du DiT et le décodeur du VAE, jusqu'au PNG. En dessous, les trois étages dans le temps : chacun peut s'ouvrir pendant les derniers appels du précédent, là où la limite de mémoire tient les deux."></p>
+
+1. **Les contrôles.** Le modèle est installé, sa licence acceptée, la taille permise. Les côtés d'une image sont des multiples de 16 (32 pour Qwen-Image-2.1 et les deux MiniMax), à partir de 512 pixels ; certains modèles ont leurs propres bornes.
+2. **Les jetons.** Le prompt devient une suite d'identifiants. Leur nombre donne au DiT ses formes : le DiT et le décodeur sont donc jugés maintenant contre la limite de mémoire, et un rendu qui ne peut pas tenir est refusé avant toute minute de calcul. Aucun modèle ne coupe un prompt ; un prompt trop long est refusé.
+3. **Le texte.** L'encodeur change les jetons en ce que lit le DiT. Une série sur un même prompt ne l'encode qu'une fois.
+4. **Le bruit.** Celui de la graine est celui de `torch.randn` sur le CPU, au bit près.
+5. **Les pas.** Le DiT est appelé à chaque pas ; l'échantillonneur (Euler, Euler a, DPM++ 2M, UniPC) déplace le latent sur le CPU entre deux appels. L'aperçu est une simple projection du latent : il ne coûte aucun décodage.
+6. **Les pixels.** Le VAE décode le latent, et le PNG s'écrit en sRGB avec sa recette dedans : le prompt, la graine, les réglages, et pas de date.
+
+Un étage est lâché dès qu'il a répondu. Là où la limite de mémoire en tient deux, le suivant s'ouvre pendant les derniers appels du précédent : ses poids sont lus et ses fonctions chargées pendant que le GPU travaille encore.
+
+## Les modèles
+
+| Modèle | Pas | Encodeur de texte | VAE | En propre |
+|---|---:|---|---|---|
+| Z-Image Turbo | 8 | Qwen3-4B | celui de Flux, 16 canaux | |
+| Anima Turbo | 8 | Qwen3-0.6B, avec le tokenizer de T5 | celui de Qwen-Image | le plus léger |
+| Krea 2 Turbo | 8 | Qwen3-VL-4B | celui de Qwen-Image | |
+| MOSS-Image, MOSS-Image Base, Kromoss | 50 | Qwen3.5-9B | celui de FLUX.2 | guidés : deux évaluations par pas ; 8 pas sans guidage sous une LoRA DMD |
+| Qwen-Image-2.1 Turbo | 8 | Qwen3-VL-8B | le sien, 64 canaux | édite d'après des images de référence ; son encodeur est aussi [le rédacteur](#le-rédacteur) |
+| Ideogram 4.6 | 12 | Qwen3-VL-8B | celui de FLUX.2 | vous apportez le fichier du DiT, depuis votre compte Hugging Face |
+| FLUX.2 klein 4B | 4 | Qwen3-4B | celui de FLUX.2 | |
+| FLUX.2 klein 9B | 4 | Qwen3-8B | celui de FLUX.2 | |
+| MiniMax-H3-Image | 6 | Qwen3-VL-32B | le sien, 96 canaux | en int8 seulement ; de 2048² à 4096² ; édite d'après des images de référence |
+| MiniMax H3 | 49, ou 4 sous une LoRA turbo | Qwen3-VL-32B | les siens, vidéo et son | en int8 seulement ; vidéo et son en stéréo |
+| Kandinsky ImageSR 2.0 | 1 | aucun | celui de Z-Image | agrandit une image |
+
+Un modèle est surtout fait de données. Ses réseaux sont des graphes tirés du code même de l'éditeur, dans `App/Sources/SiliconedKit/Model/Graphs` ; son manifeste, dans `Model/Manifests`, dit comment ils s'enchaînent, quels fichiers ils lisent et comment ils se contrôlent. Le moteur tire ses fonctions de ces graphes.
+
+### Éditer d'après des références
+
+Qwen-Image-2.1 et MiniMax-H3-Image lisent deux fois les images de référence : la tour de vision de l'encodeur les voit avec le prompt, et l'encodeur du VAE en fait des latents que le DiT lit à côté de l'image qu'il compose. Dans Qwen-Image-2.1, la part des références ne dépend pas du pas : elle se calcule une fois par rendu, puis se relit.
+
+### La vidéo et le son
+
+MiniMax H3 fait 5, 10 ou 14 secondes à 24 images par seconde, avec une première et une dernière image si vous les donnez. Le DiT porte deux flux, celui de l'image et celui du son, sur une même horloge, chacun avec son calendrier.
+
+Le son est décodé d'abord, en entier, et son décodeur lâché. L'image l'est ensuite, clip par clip, chacun fondu dans le suivant, et chaque image part à l'encodeur dès qu'elle est prête : le film n'est jamais entier en mémoire. Le fichier est un MP4 en HEVC ou en H.264 avec un son AAC, ou un `.mov` en ProRes 422 HQ avec un son non compressé.
+
+### Agrandir avec Kandinsky
+
+Kandinsky ImageSR 2.0 redessine une image en ×1, ×2 ou ×4, en un seul pas, sans prompt ni graine. L'image est coupée en tuiles de 1024 pixels qui se recouvrent d'un quart et se fondent l'une dans l'autre. Toutes les tuiles sont encodées, puis toutes restaurées, puis toutes décodées : un seul réseau en mémoire à la fois, chacun jugé contre la limite avant que le premier démarre.
+
+### Le rédacteur
+
+L'encodeur de texte de Qwen-Image-2.1 est un modèle de langue, qui sait aussi écrire. Installé seul, il suffit pour réécrire un prompt, décrire une image, ou préparer ce que demande l'assistant. Il tourne en deux programmes : l'un lit la demande, l'autre écrit un jeton à la fois sur les clés et les valeurs que garde le moteur. À chaque jeton il prend le plus probable, une pénalité posée sur ceux déjà écrits, sauf dans les plans de l'assistant : rien n'est tiré au hasard. Il écrit avant un rendu, jamais pendant qu'un rendu calcule, et ce qu'il garde entre deux demandes est la première mémoire lâchée.
+
+### Les LoRA
+
+Une LoRA se lit dans le fichier de son auteur et se calcule à côté du produit qu'elle change, dans la même fonction. Elle n'est jamais fondue dans les poids ; seule une différence de biais, quand elle en porte une, s'ajoute au biais.
 
 ## Core AI
 
-**Un seul runtime : Core AI, celui d'Apple, arrivé avec macOS 27.** Le moteur, `SiliCore` (`Engine/`), écrit des fonctions Core AI de formes fixes, opération par opération, en Swift — produits, attentions, normes, convolutions — et les appelle dans une boucle qui est celle du modèle, en Swift elle aussi. Une fonction ne contient aucun poids : les poids sont ses arguments, des vues d'une arène où le moteur les lit. Core AI compile chaque fonction une fois par Mac et l'exécute sur le GPU ou sur le Neural Engine ; ce que la puce préfère se mesure sur la puce, jamais dans une table.
+**Un seul runtime : Core AI, celui d'Apple, arrivé avec macOS 27.** Le moteur est le module Swift `SiliCore`, dans `Engine/`. Il écrit des fonctions Core AI de formes fixes, une opération après l'autre (produits, attentions, normes, convolutions), et les appelle dans une boucle. Aucun noyau de calcul n'est de nous : [pourquoi](CORE-AI.fr.md).
 
-**La frontière.** Le moteur connaît des tenseurs, des poids par groupes, des fonctions, des octets et des secondes ; chaque modèle (une *famille*, dans `App/`) déclare ce qu'il lui faut dans ces mots-là et garde les siens. Le moteur ne contient aucun mot du domaine de l'image, et un test échoue s'il en apprend un.
+**Une fonction ne contient aucun poids.** Les poids sont des arguments : des vues sur une mémoire que le moteur a remplie. Une même fonction sert donc tous les blocs d'un transformeur, et les poids peuvent aller et venir sans que rien se recompile.
 
-**La recette est celle de la famille, l'arithmétique celle du moteur.** Une famille écrit ses blocs une fois, en `Flow` : des étapes de sens (une norme, un produit, une attention, une activation, la mise à jour du flux), ses bords (l'entrée et la sortie du flux, la modulation, le timestep) en étapes à eux, ses poids nommés comme le fichier les donne, et pas un mot d'un format. Le moteur émet chaque étape dans le format de son étage : celui du fichier (le bf16 de la Standard, les codes int8 × int8 de la Compacte sous des activations bf16, le f32 là où le modèle calcule en f32) ou le f16 sous la garde, les rangées tenues dans leur plage par des facteurs en puissances de deux que le moteur pose, comme il tire de l'usage de chaque poids sa recette et la cible de son produit. Ce que le CPU de la boucle écrit et lit — le texte posé sur le flux, les masques, la modulation relue — passe par le bloc (`Block.write`, `Block.values`, `Block.copy`), qui connaît l'élément et le facteur de chaque valeur. Le bruit de départ est celui de `torch.randn`, au bit près.
+**La frontière.** Le moteur connaît des tenseurs, des groupes de poids, des fonctions, des octets et des secondes. Il ne connaît aucun mot de l'image, et un test échoue s'il en apprend un. L'app déclare ses modèles dans les termes du moteur.
 
-**La compilation.** Core AI compile une fonction pour ses formes, et la garde. L'app la fait faire d'avance, au fond : ce dont un rendu aura besoin dès que le formulaire repose sur un modèle et une taille, et chaque modèle installé en 1024² après une mise à jour de l'app ou de macOS (la lumière de Core AI le dit). Un rendu qui vient avant ses compilations, à une taille neuve, dans une version (Standard ou Compacte) pas encore lancée, ou avec un LoRA d'un rang neuf, compile d'abord ce qui reste et le paie une fois. Chaque rendu suivant, à cette taille, démarre aussitôt.
+**La compilation.** Core AI compile une fonction pour ses formes, et la garde. L'app le fait faire d'avance, au fond : pour le modèle et la taille du formulaire, et pour chaque modèle installé, à la première de ses tailles, une fois installé ou importé et après une mise à jour de l'app ou de macOS. La lumière de Core AI le dit. Un rendu qui vient avant ses compilations, à une taille neuve ou avec une LoRA d'un rang neuf, fait d'abord ce qui reste, une fois.
 
-**Les bits appartiennent au système.** Le calcul est celui de Core AI : une mise à jour de macOS peut déplacer un arrondi. Une même graine donne la même image à l'œil, pas forcément le même fichier octet pour octet d'un macOS à l'autre. Ce que Siliconed garantit, c'est l'écart à la référence, étage par étage, et vous pouvez le remesurer chez vous ([VERIFY.fr.md](VERIFY.fr.md)).
+**Les bits appartiennent au système.** Une mise à jour de macOS peut déplacer un arrondi. Une même graine donne la même image à l'œil, pas toujours le même fichier octet pour octet. Ce que tient Siliconed, c'est l'écart à la référence, étage par étage ([VERIFY.fr.md](VERIFY.fr.md)).
 
-## L'interface
+## Les formats des poids
 
-Une famille se sert d'une poignée de types, tous publics, chacun avec ses tests :
+Un encodeur de texte, un DiT et un VAE sont trois fichiers, chacun dans son format. Ce format se lit dans l'en-tête du fichier, jamais dans son nom. Plusieurs formats d'un même composant tiennent côte à côte ; vous choisissez celui qui rend, et tout mélange se rend.
 
-| | |
-|---|---|
-| `Aicode` | l'écriture, opération par opération, du bytecode d'une fonction, et les formes que prennent le GPU comme le Neural Engine (`Aicode.Block` : les produits, la norme, la rotation) |
-| `SharedWeights` | ce que lisent les produits de ces formes : les codes int8 de la Compacte, ou les poids de la Standard en f16 là où elle partage ses rangées avec le Neural Engine |
-| `Functions` | l'asset d'une fonction, écrit quand ses octets changent, et chargé pour le GPU ou le Neural Engine |
-| `Arena` | un tas Metal par étage, chaque tenseur sur une page ; un tampon à part pour la sortie d'un étage ; des surfaces pour le Neural Engine |
-| `Weights`, `Recipe`, `SafeTensors` | les fichiers publiés (un seul, ou les morceaux d'un index) lus tels quels, chaque tenseur converti une fois en entrant dans l'arène ; les parties d'un produit jointes |
-| `Stage` | un étage déclaré, planifié sous le budget, puis exécuté : son arène, ses poids gardés ou lus d'avance, ses fonctions |
-| `ThisMac` | ce que ce Mac a mesuré, gardé pour un Mac et un système, sa taille bornée |
-| `Flow` | les étapes et les bords d'un bloc écrits par leur sens, sans format : le moteur les émet dans le format du fichier ou en f16 sous la garde |
-| `Block` | la boucle d'un transformeur telle que sa famille la déclare, exécutée par le moteur : ses appels mis d'avance au GPU, ses rangées partagées avec le Neural Engine, ses valeurs écrites et lues par le CPU dans leur propre élément |
-| `Bands`, `BandStage` | un réseau de couches sur des plans (un décodeur, un encodeur), chaque couche une fonction appelée bande après bande le long des rangées de son plan, deux appels en vol, les bandes dimensionnées et les plans disposés par le moteur |
-| `Layers` | une pile de couches (un encodeur de texte, le rédacteur de l'Atelier de prompts), sur tout le prompt d'un coup ou un jeton à la fois à travers chaque couche |
-| `Memory`, `FootprintWatch` | l'empreinte du processus, lue comme le système la compte ; le fusible |
-| `Stages` | ce que les étages disent en tournant : leurs plans, leurs cycles et leurs débits, ce que leurs appels ont exécuté sur leur durée (`Work`) ; sous la trace (`Stages.tracing`, éteinte sauf demande), l'ouverture et la fermeture de chaque étage morceau par morceau, et les unités de chaque passage, occupées, à l'arrêt et où (`Trace`, `Occupancy`) |
+<p align="center"><img src="images/engine-formats.svg" width="900" alt="Du fichier au calcul. Encodeur de texte et DiT : le bf16, le fp16 et le fp32 se calculent en flottants, les gros GGUF dépliés en bf16 ; l'int8 et les codes plus courts de ComfyUI en int8 ; les GGUF de 4 bits ou moins, le NVFP4 et le fp8 sont quantifiés en int8 à la lecture. VAE : bf16 ou f16 au GPU, f32 pour un fichier fp32."></p>
 
-**Un étage** se déclare par sa famille : ses tenseurs (dans le tas, à part, ou en surfaces), les poids qu'il tient tout du long, ceux qu'il peut garder ou lire à tour de rôle par groupes, l'ordre dans lequel sa boucle utilise les groupes, les fonctions qu'il charge. Un étage peut venir sous plusieurs formes, les appels ou les bandes les plus hauts d'abord (les hauteurs de `Block`, les positions de `Bands`) : chacune est planifiée, et le moteur prend la première dont P et ce que Core AI tiendra sous ses fonctions sur ce Mac (lu avant, ou borné d'après ce qui a été lu : plus bas) tiennent sous le budget (`Stage.choose`).
+| Dans le fichier | Dans un encodeur de texte ou un DiT | Dans un VAE |
+|---|---|---|
+| bf16, fp16 | tels quels | tels quels |
+| fp32 | arrondi à 16 bits | calculé en f32 |
+| int8, une échelle par rangée | tel quel : int8 × int8 sur les codes de ConvRot ; ceux d'un encodeur de texte sans ConvRot (SDNQ) se multiplient en flottants | déplié ; refusé si ConvRot l'a tourné |
+| int4 à une échelle par rangée | élargi en int8, exactement | déplié |
+| codes de 3 à 6 bits de ComfyUI, à une échelle par groupe | arrondis en codes int8 | dépliés |
+| fp8, une échelle par matrice | quantifié en int8 ; déplié en bf16 à côté de couches en flottants | déplié en bf16 |
+| NVFP4 | quantifié en int8 | déplié |
+| GGUF, de Q2 à Q8 | 4 bits ou moins pour l'essentiel : quantifié en int8 ; au-dessus : déplié en bf16 | déplié |
+
+**Quantifié en int8** veut dire : chaque matrice prend une échelle par rangée, après la rotation dont se sert ConvRot, au moment où elle est lue. Cela se passe en mémoire, le fichier reste comme il est. C'est un arrondi de nous, en plus de celui du fichier, et l'app le dit. Là où une liste de couches garde des flottants entiers à côté de son fp8 ou de son NVFP4, toute la liste est dépliée en bf16 à la place.
+
+**Ce qui est refusé** l'est par son nom, avant tout calcul : un DiT dont les codes int8 ne sont pas tournés par 256, un VAE dont les codes le sont, un fp8 à plusieurs échelles par matrice, une quantification que le moteur ne connaît pas.
+
+**Nous proposons deux piles cohérentes** : les flottants de l'éditeur, et l'int8 (l'encodeur et le DiT, avec le VAE de l'éditeur ; le petit encodeur d'Anima reste en bf16). Elles seules sont jugées contre des références.
+
+### Ce qui calcule chaque format
+
+Le GPU calcule un bloc dans le format du fichier ou en f16, selon ce qui va le plus vite **sur ce Mac et pour ce bloc**. Les deux sont chronométrés une fois, avant le premier rendu, et la réponse se garde.
+
+- **Dans le format du fichier** : les flottants bf16 ou fp16 tels quels, ou des poids int8 fois des activations int8, sommés sur 32 bits.
+- **En f16 sous une garde** : le f16 ne va que jusqu'à 65 504, et certains modèles le dépassent. Le moteur met les rangées à l'échelle par des puissances de deux pour qu'elles restent dans la plage, ce qui ne coûte aucune précision.
+
+Sur des flottants, le Neural Engine à côté, une égalité à 3 % près va au f16 : les deux unités parlent alors le même format. Le format d'un VAE se choisit de la même façon, sauf pour un fichier fp32, calculé en f32, et un fp16, calculé en f16.
+
+Le Neural Engine ne calcule qu'en f16. Sur des fichiers int8, il lit des poids int8 et des activations f16.
 
 ## La mémoire et le budget
 
-Siliconed ne s'accorde jamais plus que son budget : par défaut ¾ de la mémoire du Mac moins 2 Go, 4 Go sur un Mac de 8 Go, 10 Go sur 16 Go, 46 Go sur 64 Go, réglable dans l'app. Ce que tiennent les autres applications leur appartient.
+La mémoire d'un Mac est commune : le CPU, le GPU et le Neural Engine y lisent les mêmes octets, et vos autres apps aussi. Siliconed se donne une limite, le **budget** : par défaut ¾ de la mémoire du Mac moins 2 Go.
 
-<p align="center"><img src="images/budget.svg" width="900" alt="Un étage sous le budget : le plancher, l'arène, l'anneau nourri par les fichiers publiés, les poids gardés, la part de Core AI lue en vol, le tout sous B ; les rangées d'un bloc partagées entre le Neural Engine et le GPU, le GPU seul pour ce qui lit à travers les rangées."></p>
+| Mac | 8 Go | 16 Go | 24 Go | 64 Go |
+|---|---:|---:|---:|---:|
+| Budget par défaut | 4 Go | 10 Go | 16 Go | 46 Go |
 
-**Chaque étage est planifié avant toute allocation**, à l'octet : P = l'empreinte du processus avant lui + l'arène telle que Metal l'allouera (ses tenseurs, ses poids résidents, les emplacements d'un anneau). Ce que l'appelant tiendra à côté d'un étage sans l'avoir encore alloué, une mémoire qui grandit une fois l'étage parti (les tampons d'un encodeur vidéo, nés avec ses premières images), il le remet à l'ouverture en octets (`pending`), compté sur le même plancher. Les poids qu'une boucle répète sont lus depuis le disque dans cet anneau, sur un fil à eux, pendant que la boucle calcule sur les autres ; ce que l'étage en garde en mémoire se décide pendant les premières passes, une fois la part de Core AI lue. L'empreinte se lit une fois rendues au noyau les pages que `malloc` a libérées (`Memory.floor`) : macOS compte une page libérée jusqu'à ce que le noyau la reprenne, et un plancher qui les compterait grandirait d'un rendu au suivant. Ce qu'aucun plan ne peut faire tenir est refusé d'emblée, avec le chiffre qui manque. **Le DiT et le décodeur d'un rendu sont jugés avant que son texte calcule** (`Block.admit`, `BandStage.admit`, `Layers.admit` pour un étage d'un bloc, de bandes ou de couches), sur le plancher où le processus revient, dès que les jetons donnent au DiT ses formes : un rendu qui ne peut pas tenir est refusé avant toute minute de calcul, pas après son texte ou son DiT. Ce que `Block.admit` a jugé, ses fonctions construites et nommées, est ce que `Block.open` ouvre : rien n'est construit deux fois.
+Il se règle dans l'app, de 4 Go à la mémoire du Mac moins 4 Go, sans jamais dépasser ce que Metal laisse tenir au GPU de ce Mac, parfois un peu moins. Il borne ce que macOS compte au processus du moteur. macOS laisse hors de ce compte la mémoire de travail du Neural Engine, que le budget ne couvre donc pas ; `silicontrol trace` la donne à part (`neural_engine_bytes`).
 
-**Ce que Core AI tient pour ses fonctions ne se compte pas sur le papier** : il se lit donc pendant que l'étage tourne, l'empreinte au-delà du plancher et de l'arène, relevée chaque milliseconde (la mémoire de travail d'un appel va et vient pendant l'appel). Dès le signal de la boucle, le lecteur garde un groupe de poids dans un tas à lui tant que l'empreinte à la crête de cette part, le groupe, ce qui reste à venir de la part (ce dont elle a crû après le signal la fois d'avant) et une marge tiennent sous le budget, et tant que le système laisse le processus le câbler ; sinon le groupe passe par l'anneau (MiniMax-H3-Image en 2048² sous un budget de 16 Go, celui d'un Mac de 24 Go : 32 des 50 groupes de son DiT gardés, les 18 autres lus par l'anneau à chaque pas). Chaque poids placé est câblé (`mlock`) jusqu'à la fin de son étage, partout où le système laisse le processus le câbler (au-delà de sa limite, un poids reste non câblé) : non câblé, un poids que la boucle lit une fois par pas est une page laissée seule entre deux lectures, que macOS compresse sous pression, et chaque appel qui la lit paie alors la décompression (Z-Image Compacte en 1024² sur un M1 Pro de 16 Go, un navigateur ouvert : 83 à 86 s avec 6 Gio gardés, 79 s câblés). La plus haute part lue sous chaque ensemble de fonctions est gardée sur le Mac, sous une clé qui porte ses fonctions, leur unité et le nombre d'appels d'une même fonction en vol (`Stage.key`), et seulement si elles ont été appelées : elle choisit la fois suivante la hauteur des appels ou des bandes d'un étage, et une part du Neural Engine ne se déplace que si ses fonctions tiennent.
+<p align="center"><img src="images/budget.svg" width="900" alt="Un étage sous la limite de mémoire : le plancher, l'arène avec les deux emplacements de son anneau nourris par les fichiers publiés, les poids gardés, la part de Core AI lue en vol et une marge ; en dessous, les rangées d'un bloc partagées entre le Neural Engine et le GPU, le GPU seul pour l'attention."></p>
 
-**Une forme jamais lue se borne d'après sa parenté** — les mêmes fonctions à une autre taille, une autre hauteur ou une autre part du Neural Engine, quel que soit le build du moteur qui les a écrites, pourvu qu'il écrive les mêmes opérations (`Stage.Extent`, `Block.extent`) : la plus petite de leurs lectures fois ce que ses appels tiennent de plus, jamais sous la lecture elle-même, avec une marge pour ce qui a tourné avant dans le processus (`Stage.estimates(extents:)`). Bornée d'après une forme qui tient moins (une taille plus grande que toutes celles que ce Mac a rendues), la borne est une prévision, environ 10 % au-dessus de ce que tiennent les appels : au-delà du budget, la forme est refusée avant que rien ne tourne. Bornée seulement par une forme qui tient plus (un budget abaissé sous toutes les formes lues), la borne ne dit rien de combien moins : la forme part comme sur un Mac sans lecture. Sans rien de lu dans sa parenté, un étage prend sa forme la plus sobre, sur le papier ; un étage de bandes se lit plutôt d'avance, par la préparation, avant que le premier rendu en ait besoin (`BandStage.read`) : sa forme la plus sobre ouverte une fois au fond, chaque fonction appelée deux fois sur ce que contient son arène, la lecture gardée et rien relu, si bien que le premier rendu borne ses bandes plus hautes d'après elle et prend la première qui tient (le décodeur le plus sobre coûtait à un premier rendu de 3,7 à 4,8 s sur le M1 Pro de 16 Go ; sur le Mac mini M5 Pro sous une limite de 10 Go, lu d'avance, le premier rendu de Z-Image Compacte en 1024² passe de 24,2 à 21,0 s, celui d'Anima Compacte de 14,6 à 13,3).
+### Comptée avant d'être prise
 
-**Le fusible.** Une veille lit l'empreinte chaque milliseconde et arrête le processus à l'instant où il passe B (`FootprintWatch`). C'est une dernière garde, qu'un plan bien écrit ne déclenche jamais : B n'est jamais dépassé, et un rendu que le fusible a arrêté est une faute dont on trace la cause, pas une façon d'apprendre pour le moteur. Les fonctions ouvertes en dernier quand il a sauté sont marquées sur le Mac, et le moteur qui a pris la marque (son binaire) ne les reprend plus sous un budget qui n'est pas plus grand que celui sous lequel elles ont tourné : une version neuve, ou un budget plus grand, les essaie une fois de plus. Une forme plus haute qu'une forme marquée tient plus, et n'est jamais prise. Si le fusible arrête malgré tout un décodage, les latents que son DiT a laissés sont gardés : le rendu est confié une fois à un worker neuf, qui les décode seuls, sans relancer le DiT.
+Le plan d'un étage est une somme, à l'octet : le **plancher**, ce que le processus tient déjà, plus l'**arène**, une seule mémoire pour les tenseurs de l'étage, ses poids fixes et les emplacements de l'anneau. Ce qu'aucun plan ne fait tenir est refusé tout de suite, avec le chiffre qui manque.
 
-**Ce que le moteur a appris de Core AI dessine l'arène** : un tenseur hors d'une page est copié à chaque appel, une vue transposée aussi, et une fonction garde les tampons de son dernier appel jusqu'à ce qu'on l'appelle de nouveau ou qu'on la lâche. Chaque tenseur commence donc sur une page, les poids d'un produit sont écrits une fois dans la disposition que le produit de Core AI lit telle quelle (les codes de la Compacte en `[morceaux, out, in / morceaux]` pour le produit entier du GPU, les poids bf16 tels que le fichier les donne, ou en `[in, out]` là où un produit s'écrit x · W), la sortie d'un étage est à part de son tas, et un étage lâché lâche son arène avant les fonctions qui la lisent. Ce qu'il laisse derrière lui une ou deux secondes (de Core AI et de Metal) n'est pas attendu à la fermeture : l'étage suivant est planifié sur l'empreinte telle qu'elle est, ce qui traîne compris — son P plus haut d'autant, jamais plus bas —, et ne l'attend que là où cela change sa forme, ou là où ses fonctions n'ont jamais été lues sur ce Mac, dont la première lecture sortirait trop courte de ce qui s'en va entre-temps (`Stage.planned`) ; un étage planifié sur ce qui traîne ne garde aucune première lecture. **Un étage s'ouvre à côté de celui qui tourne là où B tient les deux** : son arène prise, ses résidents lus et ses fonctions chargées pendant les derniers appels de l'autre (ceux du texte, ceux de l'image, le dernier pas d'un transformeur), sans attendre une fermeture que des dizaines de Gio sous B rendaient inutile. Celui qui tourne est jugé à sa crête (la croissance de sa part jusqu'à sa lecture, son arène pas encore écrite, ce qui lui a été promis), celui d'à côté planifié là, et pris seulement là où il obtient le plan qu'il aurait une fois l'autre parti, là où l'autre n'a plus rien à décider en vol et là où les deux ont été lus sur ce Mac ; sinon il s'ouvre après la fermeture de l'autre. Jusqu'à cette fermeture, les deux cessent de lire et de décider en vol, l'empreinte comptant celle de l'autre ; le client dit à côté de quel étage une ouverture se fait (`Stage.Ahead`, `Stage.beside`). Un bloc attend un appel avant de rappeler sa fonction : un second appel en vol prend une seconde mémoire de travail. Un étage de bandes garde deux appels sur le flux, chacun encodé pendant que le précédent tourne (un à la fois, le GPU restait au repos pendant que le CPU encodait chacun) ; leur second jeu d'intermédiaires fait partie de la part de Core AI, et la clé sous laquelle une lecture est gardée le dit. Le flux de Core AI n'est touché que par un fil à la fois : deux attentes en même temps peuvent abaisser son compte de points de synchronisation, et l'attente suivante arrête le processus (la 0.32 au second rendu de Krea 2 et de Qwen-Image 2.1 sur un M1 Pro de 16 Go), si bien que les appels y sont posés sous un verrou et que ses attentes tournent sur une file à elles qui le tient (`SerialStream`). Chacun de ces faits est un test exécuté sur le GPU du Mac (`RunTests`).
+Un étage peut avoir plusieurs formes : des appels plus hauts, ou des bandes plus hautes, tiennent plus et vont plus vite. Le moteur prend la première qui tient.
 
-**Le Neural Engine à côté du GPU.** Un étage peut confier une part de son travail au Neural Engine, ses poids étant alors sur des surfaces que les deux unités lisent : les premières rangées d'un bloc, par groupes, pour les étapes qui calculent chaque rangée seule, pendant que le GPU prend les rangées au-delà et, sur toutes les rangées, les étapes qui lisent à travers elles (une attention) ; le moteur ordonne les appels des deux unités, chacune n'attendant que les rangées qu'elle lit. Les étapes du GPU qui mènent à une étape que le Neural Engine partage sont appelées en deux, les rangées de la première unité du Neural Engine puis le reste, chaque étape d'entre elles coupée de même (la sortie d'une étape peut être disposée à travers ses rangées, les requêtes de l'attention par têtes d'abord) : le Neural Engine lance toute sa phase sur cette unité dès que le premier appel finit, puis ses autres unités étape par étape, au lieu d'attendre l'attention sur toutes les rangées (Qwen-Image 2.1 Compacte sur le M1 Pro de 16 Go, 1024² : 5,2 % le pas). La part se suit en vol, à chaque pas : les appels de chaque pas sont chronométrés et lissés (une demi-vie de deux pas, pour suivre la chaleur et la batterie) tant que la part et la hauteur des appels restent : les secondes d'un pas par rangée dépendent de la part, et un déplacement ou une montée recommence le lissage ; au pas suivant, la part va à celle qui est prédite finir la première, phase par phase dans l'ordre des appels, parmi les parts dont on sait qu'elles tiennent sous le budget (une part jamais lue sur ce Mac bornée par la part de Core AI lue à la part actuelle, fois les rangées du GPU là-bas sur ses rangées ici, et une marge pour ce que ses fonctions neuves tiennent en propre : en reprenant les rangées du Neural Engine, le GPU tenait 7 à 10 Mo de plus quelle que soit la part lue, 3 Mo ou 62 ; les fonctions du Neural Engine sont lâchées à la part nulle, et les poids, qui remplissent le budget, ne bougent pas avec elle), là où ce qu'elle gagne sur les pas restants (la boucle de rendu les dit) paie le déplacement et dépasse le bruit entre deux pas. Le débit du Neural Engine rapporté à celui du GPU, FLOP pour FLOP, se garde par arithmétique : un bloc jamais exécuté sur le Mac part là où les deux unités finissent ensemble, un bloc déjà vu d'où le dernier rendu l'a laissé. La part nulle (le GPU seul, dans la même arithmétique) est un point de la même courbe : prédite d'après les appels à côté du Neural Engine et le débit du GPU seul rapporté à son débit à côté (κ, gardé par arithmétique), visitée depuis la part prédite la meilleure là où elle est prédite la plus rapide, pour être jugée contre un pas mesuré là, et gardée là où elle gagne. Les rangées que prend un appel du Neural Engine (son unité) sont fixées par arithmétique : 512 sur les codes de la Compacte, où une part plus fine paie (MOSS-Image sur le M1 Pro de 16 Go, 1024² : 8,55 s le pas à 2560 rangées contre 9,15 à la meilleure part par 1024), 1024 en f16, où un appel de plus coûte (Anima Standard sur le même Mac : 3,60 s le pas par 1024, 3,78 par 512).
+### Lue pendant qu'il tourne
 
-**Le format du GPU par Mac, le Neural Engine à côté en f16.** Le GPU d'un bloc calcule dans le format du fichier (le bf16 de la Standard, l'int8 × int8 de la Compacte sous des activations bf16) ou en f16 sous la garde, selon ce que ce Mac exécute le plus vite pour la forme de son bloc : le rapport se mesure une fois, à la préparation du bloc ou, là où aucune n'est venue avant, avant l'ouverture de son premier rendu, et se garde par forme (`Block.Format.measured`) : un rendu ne s'ouvre jamais dans un format que le suivant quitterait. Le réglage donne au Neural Engine sa part dans l'un comme dans l'autre ; lui ne calcule qu'en f16. À côté d'un GPU en f16, les deux unités exécutent les mêmes fonctions. À côté d'un GPU dans le format du fichier (`Block.Declaration.beside`), les rangées du Neural Engine de chaque tenseur que ses étapes lisent ou écrivent sont en f16 sous la garde, celles du GPU dans le format du fichier, un seul tampon pour les deux : les étapes du GPU qui lisent à travers les rangées convertissent les rangées du Neural Engine dans leurs propres fonctions, une fonction par part ; le flux résiduel est converti par le GPU, dans l'ordre du flux, seulement là où la part bouge ou là où un bord le lit ; les rangées d'une modulation sont refaites en f16 depuis leurs octets bf16 dans la fonction du Neural Engine, exactement ; un produit en flottants est copié en f16 par le CPU pour le Neural Engine, un tronçon à la fois, comme le sont les codes de la Compacte. Le débit du Neural Engine à côté d'un tel GPU se garde sous une arithmétique à lui (`f16/bf16`, `codes/bf16`), ses conversions comptées dedans. La part du Neural Engine va de rien à tout sauf une unité, et rien est une part comme une autre. Le GPU peut calculer une rangée plus vite seul qu'à côté du Neural Engine, ce que les appels à côté de lui ne disent pas : ce rapport, κ, se garde par arithmétique sur un Mac (1,24 sur le Mac mini M5 Pro, 1,00 sur le M1 Pro de 16 Go). Le pas d'un bloc à rien se prédit, T(0) = Σ S·γ / κ + g, et n'est visité que là où il est prédit le plus rapide ; là où κ n'est pas encore connu, à sa borne, 2 (le GPU à la moitié de son débit à côté du Neural Engine), et deux pas au GPU seul, ses étapes regroupées comme à rien, le mesurent alors. κ ne prédit que rien : à toute autre part, le GPU à côté du Neural Engine va à ses secondes par rangée mesurées, quelles que soient les rangées du Neural Engine (Anima Compacte au Mac mini M5 Pro, 1024² : les mêmes à 512 et à 1024 rangées du Neural Engine). À la part où les deux unités finissent ensemble, un pas prend environ S·γ / (1 + ρ) + g, ρ le débit du Neural Engine rapporté à celui du GPU à côté de lui : rien ne peut gagner que là où κ > 1 + ρ. Là où le Neural Engine va bien devant le GPU à côté de lui (Z-Image Compacte sur le M1 Pro de 16 Go, ρ 1,7), elle n'est pas visitée, là où ces deux pas coûtaient au premier rendu en 1024² 16 s, le GPU seul faisant un pas 90 % plus lent ; près de ρ = 1 (Anima Compacte sur le même Mac, 1,04), elle est visitée une fois, et κ écrit. La part nulle se garde là où elle gagne (`Block.zero`, `ThisMac.blocks`), avec la hauteur des appels à laquelle elle a été jugée : un bloc qui s'ouvre à une autre hauteur la mesure à nouveau. Si B la refuse, le pas le dit (`Stages.Cycle.refused`) et un rendu suivant mesure κ. Au Mac mini M5 Pro en 1024², dont le GPU calcule le bf16 aussi vite que le f16, le GPU de la Standard reste en bf16 et le Neural Engine à côté de lui apporte peu : Anima Standard 7,89 s avec lui, 7,90 sans ; Krea 2 Standard 46,5 et 46,4 (0.35).
+Deux choses ne se comptent pas sur le papier. **La part de Core AI**, la mémoire de travail de ses fonctions, se lit chaque milliseconde pendant que l'étage tourne, et sa plus haute valeur se garde sur le Mac pour la fois suivante. **Les poids gardés** se décident d'après elle : un groupe ne reste en mémoire que si l'empreinte à sa crête, le groupe et une marge (512 Mo, ou 5 % de la part de Core AI si c'est plus) tiennent ensemble sous le budget.
 
-**La Compacte sur un seul chemin.** Ses codes sont rangés comme le fichier range leurs rangées, coupés le long de leurs entrées en morceaux égaux de 4096 au plus, multiples de 64 (`Weights.pieces`). Le GPU les multiplie en int8 × int8 (W8A8, `w8a8`) : chaque morceau de l'entrée ramené en int8 sous l'échelle de sa rangée, les sommes en int32 par le noyau entier de Core AI, les échelles appliquées après, dans un ordre qui garde chaque somme dans la f16 — la recette de la référence int8 de la Compactee, activations quantifiées par rangée. Le Neural Engine ne lit ses codes qu'en `[1, in, out]`, ses propres poids int8 déquantifiés dans sa fonction (W8A16, `q64`) : le CPU écrit chaque code dans une copie à ce rangement, à l'étape du GPU qui précède les étapes du Neural Engine qui la lisent, chaque appel du Neural Engine d'avant terminé, si bien que la copie ne tourne jamais à côté du Neural Engine ni ne change ses surfaces ; cette copie est une surface dans P, là seulement où le Neural Engine prend des rangées.
+Une forme jamais lue sur ce Mac s'estime d'après ses parentes, les mêmes fonctions à une autre taille ou une autre hauteur. Sans parente, l'étage prend sa forme la plus sobre. Un décodeur, lui, est lu d'avance, au fond, avant que le premier rendu en ait besoin : au Mac mini M5 Pro sous une limite de 10 Go, le premier rendu de Z-Image en int8 à 1024² est passé de 24,2 à 21,0 s, celui d'Anima de 14,6 à 13,3.
 
-**Gardé pour un Mac et un système, borné.** Ce qu'un Mac a mesuré — les parts de Core AI lues et ce que leurs appels tenaient, les marques du fusible avec le moteur et le budget sous lesquels elles ont été prises, la part du Neural Engine de chaque bloc, le rapport du GPU de chaque forme de bloc, par arithmétique le débit du Neural Engine rapporté à celui du GPU et le débit du GPU seul rapporté au sien à côté — est gardé sous le modèle du Mac et le build du système, un enregistrement par clé, et remesuré après une mise à jour de macOS, qui remplace le fichier. Le fichier est borné, 512 Kio : au-delà sort d'abord ce qu'aucun plan n'a lu depuis le plus longtemps (chaque clé lue par un plan prend la date du jour à l'écriture suivante du processus), jamais les marques du fusible du moteur qui tourne ; ce qui sort ne rend un plan que plus prudent, ou se remesure. Un étage l'écrit une fois, à sa fermeture, avec ce que le processus a gardé pour lui (les hauteurs dont il est monté, les mesures de son bloc). L'app le garde dans son propre espace sur le Mac (`engine/this-mac.json`, que macOS ne purge jamais et qui reste sur le Mac quand la bibliothèque déménage) ; les assets des fonctions, qui peuvent toujours s'écrire de nouveau, vivent dans les caches de l'utilisateur.
+### L'anneau
+
+<p align="center"><img src="images/engine-ring.svg" width="900" alt="Huit groupes de poids, quatre gardés en mémoire et quatre lus à tour de rôle dans deux emplacements. Pendant que le GPU calcule un groupe, le lecteur remplit l'autre emplacement avec le suivant."></p>
+
+Les poids qui ne peuvent pas rester passent par un **anneau** de deux emplacements. Le GPU calcule sur l'un pendant qu'un lecteur remplit l'autre depuis le fichier publié. Remplir un emplacement, c'est surtout convertir, sur tous les cœurs du CPU ; le disque est rarement ce qui prend le temps.
+
+MiniMax-H3-Image en 2048² sous le budget d'un Mac de 24 Go en est l'exemple : 32 des 50 groupes de son DiT étaient gardés, les 18 autres relus à chaque pas (0.34).
+
+Les poids gardés sont verrouillés en mémoire autant que macOS le permet. Sans cela, macOS les compresse entre deux pas et chaque appel paie pour les déplier : Z-Image en int8 à 1024² sur un M1 Pro de 16 Go, un navigateur ouvert, prenait 83 à 86 s sans verrou, 79 s avec.
+
+### Le fusible
+
+Une veille lit l'empreinte chaque milliseconde et arrête le processus du moteur s'il passe le budget. Un plan bien écrit ne la déclenche jamais : un rendu qu'elle arrête est une faute, dont nous cherchons la cause. La forme qui l'a fait sauter est marquée, et cette version du moteur ne la reprend plus sous le même budget.
+
+### Ce que Core AI nous a appris
+
+- Un tenseur qui ne commence pas sur une page de mémoire est copié à chaque appel. Chaque tenseur commence donc sur une page.
+- Une fonction retient les tampons de son dernier appel jusqu'à ce qu'on la rappelle ou qu'on la lâche. Ce qu'écrit le dernier appel d'un étage est donc posé à part de son arène. Et un second appel en vol coûte un second jeu de mémoire de travail : un transformeur n'a qu'un appel en vol par fonction.
+- Ce que laisse un étage fermé met une seconde ou deux à partir. Le suivant se planifie avec ce reste, et ne l'attend que si cela change sa forme.
+- La file de Core AI ne supporte pas deux attentes en même temps. Ses appels passent donc par un fil à la fois.
+
+Chacun de ces faits est un test qui tourne sur le GPU du Mac (`RunTests`).
+
+## Le GPU et le Neural Engine
+
+Le Neural Engine est une unité à part, douée pour les produits, sur la même mémoire. Dans un bloc de transformeur, certaines étapes calculent chaque rangée seule (normes, produits, activations) : elles se partagent par rangées. L'attention lit à travers toutes les rangées : elle reste au GPU.
+
+<p align="center"><img src="images/engine-block.svg" width="900" alt="Un bloc dans le temps. Le GPU calcule l'attention pour les premières rangées, puis pour les autres ; le Neural Engine commence ses produits dès que les premières rangées sont prêtes, unité par unité ; les deux finissent ensemble, puis le bloc suivant commence. Le CPU récrit les poids du Neural Engine pendant qu'il se repose."></p>
+
+**Le Neural Engine prend les premières rangées, le GPU le reste.** Pour le lancer tôt, le GPU calcule d'abord ce qu'il faut à la première unité du Neural Engine, puis tout le reste. Pour Qwen-Image-2.1 en int8 sur le M1 Pro de 16 Go à 1024², cela vaut 5,2 % d'un pas.
+
+**Une unité** est ce que prend un appel du Neural Engine : 512 rangées sur des codes int8 ou là où un bloc en a moins de 2048 à partager, 1024 en f16. Mesuré sur le M1 Pro de 16 Go à 1024² : MOSS-Image en int8 prend 8,55 s le pas par 512, contre 9,15 par 1024 ; Anima en bf16, 3,60 s par 1024 contre 3,78 par 512.
+
+**Ses poids sont une copie**, de quoi faire un bloc, dans la disposition qu'il lit. Le CPU la récrit pour le bloc suivant pendant que le Neural Engine se repose. Cette copie est comptée dans le plan.
+
+**Deux formats peuvent se côtoyer.** Quand le GPU reste dans le format du fichier, chaque unité garde ses rangées dans le sien, au sein du même tenseur ; le GPU convertit celles du Neural Engine là où il lit à travers toutes.
+
+### La part, pas après pas
+
+<p align="center"><img src="images/engine-share.svg" width="900" alt="À gauche, un dessin : plus le Neural Engine prend de rangées, moins le GPU met de temps et plus le Neural Engine en met ; le meilleur partage est là où les deux finissent ensemble. À droite, un rendu dont le partage bouge aux pas 3 et 5, puis reste."></p>
+
+Chaque pas est chronométré. Le moteur prédit le temps de chaque part possible, parmi celles qui tiennent sous le budget, et ne bouge que si le gain dépasse le bruit entre deux pas et paie le déplacement sur les pas qui restent.
+
+**Se passer du Neural Engine est une part comme une autre.** Seul, le GPU peut calculer une rangée plus vite qu'à côté du Neural Engine : ce gain se garde aussi, et dit si la part nulle vaut un essai. À égalité, elle l'emporte. Une fois tenue, la meilleure autre part se réessaie 8 pas plus tard, puis après un délai doublé à chaque défaite : un Neural Engine ralenti par la chaleur ou par une autre app est repris dès qu'il va mieux.
+
+Un bloc jamais vu part de là où les deux unités devraient finir ensemble, aux débits connus de ce Mac. Un bloc déjà vu part de ses derniers rendus. `silicontrol set neural-engine off` laisse tout au GPU, pour un diagnostic.
+
+**Un Neural Engine peut refuser une fonction.** Son bloc se calcule alors au GPU seul, et le moteur le dit. Cas connu : celui du M1 Pro refuse le feed-forward de MiniMax-H3-Image, un modèle que ses 16 Go ne rendent de toute façon pas.
+
+### Deux flux, un bloc
+
+Certains transformeurs calculent les rangées de l'image et celles du texte par les mêmes opérations avec d'autres poids, et ne les réunissent que dans l'attention. Le moteur les récrit en un seul flux avec une frontière : les mêmes fonctions, liées à d'autres poids au-delà. Le Neural Engine prend sa part dans la première partie.
+
+### Ce que retient un Mac
+
+Tout ce qui est mesuré se garde pour ce modèle de Mac et ce build de macOS : les parts de Core AI, le partage de chaque bloc, le format le plus rapide au GPU, le débit de chaque unité. Tout, sauf les lectures de mémoire, se garde à part sur secteur et sur batterie. Une mise à jour de macOS repart de zéro. Le fichier, `engine/this-mac.sqlite` dans l'espace de l'app, est borné : 32 lignes par mesure, 64 Mo en tout. Le perdre coûte de la prudence ou une nouvelle mesure, jamais un résultat faux.
+
+## Le décodeur, par bandes
+
+<p align="center"><img src="images/engine-bands.svg" width="900" alt="Le latent traverse une chaîne de couches jusqu'à l'image. Chaque couche se calcule bande après bande le long de ses rangées, chaque bande lisant quelques rangées au-delà de ses bords. En dessous, le CPU écrit l'appel suivant pendant que le GPU calcule la bande en cours."></p>
+
+À la fin du décodeur, les tenseurs d'une image sont les plus gros de tout le rendu. Chaque couche est donc une fonction appelée le long de l'image, bande après bande. Une bande lit les quelques rangées qu'il lui faut au-delà de ses bords, et les statistiques prises sur toute l'image passent d'une bande à l'autre : il n'y a pas de couture, et rien à fondre.
+
+Quatre hauteurs de bande sont planifiées, et la plus haute qui tient est prise. Une image plus haute, ce sont plus d'appels des mêmes fonctions. Les couches qui lisent toutes les rangées, une attention, se calculent entières.
+
+Deux appels sont en vol : le CPU écrit le suivant pendant que le GPU calcule celui en cours, et le GPU n'attend pas.
+
+Les deux VAE de MiniMax font exception : ils décodent en tuiles qui se recouvrent, fondues comme le fait leur éditeur.
+
+## L'app et son worker
+
+<p align="center"><img src="images/engine-worker.svg" width="900" alt="Deux processus. L'app tient la fenêtre, la file, la bibliothèque et silicontrol ; le worker tient le moteur, les poids, Core AI et la limite de mémoire. Les demandes vont au worker, l'avancement et les images reviennent. En dessous, ce qui se passe quand le worker s'arrête."></p>
+
+Le moteur ne tourne pas dans l'app mais dans `silicore-worker`, un processus à côté d'elle. Le budget borne ce seul processus, et s'il s'arrête, votre fenêtre, votre file et votre bibliothèque sont toujours là.
+
+- **Un travail à la fois** : un rendu, une réécriture, un agrandissement, dans leur ordre.
+- **Entre deux demandes, il prépare** : il chronomètre le format d'un bloc jamais vu et compile ce qu'il faudra au formulaire. Un rendu demandé entre-temps attend au plus le morceau en cours.
+- **S'il s'arrête**, le rendu échoue et dit pourquoi ; la demande suivante lance un autre worker. Deux cas se reprennent tout seuls, une fois. Si le fusible arrête un décodage, le latent a été gardé, et un worker neuf le décode sans relancer le DiT. Si Core AI refuse de charger une fonction qu'il avait compilée, un worker neuf efface les compilations et reprend le rendu.
+- **S'il ne dit rien pendant dix minutes** avec un travail en main, il est arrêté.
+- **Un nouveau budget** lance un nouveau worker, une fois fini le travail en main.
+
+## L'interface
+
+Pour qui lit le code, les principaux types du moteur, tous publics :
+
+| | |
+|---|---|
+| `Aicode`, `Flow` | écrire une fonction, opération par opération ; ou par son sens, sans format, que le moteur donne ensuite |
+| `NeutralGraph`, `GraphBlock`, `GraphBands`, `GraphTraced` | un réseau publié en graphe neutre, et les blocs, les bandes et les fonctions simples qui en sont tirés |
+| `GraphState` | les clés et les valeurs d'un modèle de langue, tenues d'un jeton au suivant |
+| `Functions` | l'asset d'une fonction, écrit quand ses octets changent, chargé pour le GPU ou le Neural Engine |
+| `SharedWeights`, `LowRank` | ce que lit un produit : des codes int8 ou des flottants ; le produit d'une LoRA à côté |
+| `SafeTensors`, `GGUF`, `NVFP4`, `Weights`, `Recipe` | les fichiers publiés lus tels quels, chaque tenseur converti une fois en entrant en mémoire |
+| `Arena` | un tas Metal par étage, chaque tenseur sur une page ; des surfaces pour le Neural Engine |
+| `Stage` | un étage déclaré, planifié sous le budget, puis exécuté |
+| `Block` | la boucle d'un transformeur : ses appels, ses rangées partagées, sa part suivie |
+| `Bands`, `BandStage` | un réseau de couches sur des plans, calculé bande après bande |
+| `Memory`, `FootprintWatch` | l'empreinte du processus, comme macOS la compte ; le fusible |
+| `ThisMac` | ce que ce Mac a mesuré |
+| `Preparation` | ce qu'il faudra à un rendu, compilé ou mesuré d'avance |
+| `Stages`, `Ceiling` | ce que disent les étages en tournant ; chaque opération chronométrée seule, le moins qu'elle peut prendre sur ce Mac |
+
+`silicontrol trace` montre ce qu'ont dit les étages du dernier rendu, `silicontrol ceilings` ce que prend seule chacune de ses opérations.
 
 ## Les chiffres
 
-Les cinq modèles d'avant MiniMax H3, à 1024², 8 pas, graine 42, réglages par défaut de l'app, sous le budget par défaut. Le temps est celui du rendu, le modèle chargé ; entre parenthèses là où il a été pris, le premier rendu d'un Mac qui n'a encore rien appris (sa carte vide, les compilations de Core AI faites au fond avant lui).
+Les cinq modèles d'avant MiniMax H3, à 1024², 8 pas, graine 42, réglages par défaut de l'app, sous le budget par défaut. Tous en 0.40. Le temps est celui du rendu, le modèle chargé, le plus lent de deux rendus de suite ; entre parenthèses, le premier rendu, son chargement compris.
 
-| | Mac mini M5 Pro, 64 Go · Standard | Mac mini M5 Pro, 64 Go · Compacte | M1 Pro, 16 Go · Compacte · 0.33 |
+| | Mac mini M5 Pro, 64 Go · bf16 | Mac mini M5 Pro, 64 Go · int8 | M1 Pro, 16 Go · int8 |
 |---|---:|---:|---:|
-| Z-Image Turbo | 22,8 s | 16,9 s | 72,0 s (83,3) |
-| Anima Turbo | 7,9 s | 7,4 s | 35,0 s |
-| Krea 2 Turbo | 46,5 s | 26,5 s | 118,1 s (143,8) |
-| MOSS-Image | 23,4 s | 19,4 s | 74,0 s (90,6) |
-| Qwen-Image-2.1 Turbo | 29,3 s | 19,4 s | 87,8 s (104,3) |
+| Z-Image Turbo | 22,0 s | 15,7 s | 73,4 s (79,3) |
+| Anima Turbo | 7,4 s | 7,1 s | 36,1 s (41,6) |
+| Krea 2 Turbo | 42,6 s | 26,4 s | 115,9 s (131,3) |
+| MOSS-Image, sous la LoRA DMD 8 pas | 21,6 s | 15,5 s | 71,4 s (78,1) |
+| Qwen-Image-2.1 Turbo | 29,0 s | 17,9 s | 83,5 s (89,9) |
 
-Les deux Mac ne calculent pas de la même façon : au Mac mini le GPU reste dans le format du fichier (le bf16 de la Standard, les codes int8 de la Compacte), le Neural Engine à côté en f16 ; au M1 Pro, dont le GPU calcule le f16 presque deux fois plus vite que le bf16, le GPU calcule en f16 sous la garde ([le format du GPU par Mac](#la-mémoire-et-le-budget)). Les temps du M1 Pro sont ceux de la 0.33, ceux du Mac mini de la 0.35.
+Les deux Mac ne calculent pas de la même façon : chacun mesure le format que son GPU calcule le plus vite, bloc par bloc, le Neural Engine à côté en f16. Le GPU du M1 Pro calcule le f16 presque deux fois plus vite que le bf16, et travaille donc en f16 sous la garde ([ce qui calcule chaque format](#ce-qui-calcule-chaque-format)).
 
-**MiniMax-H3-Image et MiniMax H3** n'existent qu'en Compacte, à leurs propres tailles et pas. Au Mac mini M5 Pro, 64 Go, graine 42, réglages par défaut de l'app (Neural Engine allumé), sous le budget par défaut (46 Go) :
+Les temps de MOSS-Image sont ceux de ses 8 pas sans guidage sous la LoRA DMD de lodestones, que l'app propose de télécharger. Les 50 pas guidés de son éditeur, le défaut, sont ci-dessous, avec les modèles arrivés en 0.40, chacun en ses pas :
 
-| Mac mini M5 Pro, 64 Go · Compacte | le modèle chargé | avec le chargement |
+| 1024², Mac mini M5 Pro, 64 Go | bf16 | int8 |
 |---|---:|---:|
-| MiniMax-H3-Image, 2048², 6 pas | 35,8 s | 37,6 s |
-| MiniMax-H3-Image, 4096², 6 pas, le premier rendu à cette taille | 231,9 s | |
+| MOSS-Image, 50 pas guidés | 206,8 s | 148,5 s |
+| Kromoss, 50 pas guidés | | 148,2 s |
+| FLUX.2 klein 4B, 4 pas | 9,2 s | 6,5 s |
+| FLUX.2 klein 9B, 4 pas | 19,9 s | 10,9 s |
+| Ideogram 4.6, 12 pas | 50,1 s | 31,1 s |
+| Qwen-Image-2.1 Turbo, une édition depuis une référence, 8 pas | | 23,2 s |
+
+**MiniMax-H3-Image et MiniMax H3** ne sont proposés qu'en int8, à leurs propres tailles et pas. Au Mac mini M5 Pro, 64 Go, graine 42, réglages par défaut de l'app (Neural Engine allumé), sous le budget par défaut (46 Go) :
+
+| Mac mini M5 Pro, 64 Go · int8 | le modèle chargé | avec le chargement |
+|---|---:|---:|
+| MiniMax-H3-Image, 2048², 6 pas | 35,9 s | 36,4 s |
+| MiniMax-H3-Image, 4096², 6 pas | 224,3 s | 226,8 s |
+| MiniMax H3, 5 secondes en 768 × 1344 avec leur son, 4 pas sous la LoRA turbo | 745,7 s | 747,8 s |
 | MiniMax-H3-Image, une édition en 2048², une référence (0.34) | 75,7 s | |
 | MiniMax-H3-Image, une édition en 2048², trois références, la première du genre (0.34) | 138,6 s | |
-| MiniMax H3, 1024 × 512, 124 images et leur son, 8 pas (0.34) | | 459,3 s |
 
-En 0.34, le rendu de MiniMax H3, c'étaient ses huit pas d'environ 49,7 s chacun, puis 54,3 s pour décoder la vidéo et écrire le film (en ProRes 422 HQ). **Sous le budget d'un Mac de 24 Go**, 16 Go, MiniMax-H3-Image en 2048² garde les groupes de son DiT que le budget tient et lit les autres par l'anneau à chaque pas (32 des 50 gardés en 0.34), sous le budget et sans rien d'échangé (`siliconed check h3-image memory`) : 36,5 s le modèle chargé, 40,2 s avec le chargement. Au Mac mini, cet anneau lit dans le cache des fichiers, que ses 64 Go tiennent : 36,5 s chargé sous 16 Go, 35,8 s sous 46. Un vrai Mac de 24 Go lit ces groupes sur son SSD : pas encore chronométré.
+MiniMax H3 dans les 49 pas de son éditeur n'est pas encore chronométré ; le chiffre de la 0.34 était celui d'un autre DiT.
 
-**La Compacte lit moitié moins d'octets que la Standard**, sur le disque comme en mémoire, et là où le GPU multiplie l'int8 en int32, elle calcule aussi plus vite : au Mac mini, un pas de son DiT à 1024² va de 10 à 40 % plus vite qu'en 0.30, son int8 × int8 contre le W8A16 de la 0.30. Là où le budget ne tient pas les poids de la Standard, c'est la version qui lit le moins.
+**Sous le budget d'un Mac de 24 Go**, 16 Go, MiniMax-H3-Image en 2048² garde les groupes de son DiT que le budget tient et lit les autres par l'anneau à chaque pas (32 des 50 gardés en 0.34), sous le budget et sans rien d'échangé (`silicheck h3-image memory`) : en 0.35, 36,5 s le modèle chargé, 40,2 s avec le chargement. Au Mac mini, cet anneau lit dans le cache des fichiers, que ses 64 Go tiennent : 36,5 s chargé sous 16 Go, 35,8 s sous 46. Un vrai Mac de 24 Go lit ces groupes sur son SSD : pas encore chronométré.
+
+**La pile int8 lit environ moitié moins d'octets que la pile flottante**, sur le disque comme en mémoire, et là où le GPU multiplie l'int8 en int32, elle calcule aussi plus vite : au Mac mini, les cinq rendus ci-dessus prennent de 4 à 38 % de temps en moins en int8 qu'en bf16. Là où le budget ne tient pas les poids flottants, c'est la pile qui lit le moins.
+
+Kandinsky ImageSR 2.0 agrandit une image de 1024² ×4 en 1 min 12 environ sur le même Mac mini. MOSS-Image Base n'a pas encore de temps publié.
 
 Les autres Mac, ceux de 8 Go d'abord, attendent les rapports des machines elles-mêmes ; `silicontrol measure` prend les vôtres ([REMOTE-CONTROL.fr.md](REMOTE-CONTROL.fr.md#ce-qui-se-mesure)), et [ce formulaire](https://github.com/gwenn-ha-dev/Siliconed/issues/new?template=times.yml) les apporte ici.
 
 ## Face aux autres outils
 
-- **[ComfyUI](https://github.com/comfyanonymous/ComfyUI) ou [diffusers](https://github.com/huggingface/diffusers) en Python** : les mêmes modèles, les mêmes fichiers, sans environnement Python ni graphe de nœuds à câbler. Siliconed les implémente en natif et se vérifie contre diffusers et [transformers](https://github.com/huggingface/transformers) ; `silicontrol` couvre les scripts et l'automatisation.
+- **[ComfyUI](https://github.com/Comfy-Org/ComfyUI) ou [diffusers](https://github.com/huggingface/diffusers) en Python** : les mêmes modèles, les mêmes fichiers, sans environnement Python ni graphe de nœuds à câbler. Siliconed les implémente en natif et se vérifie contre diffusers et [transformers](https://github.com/huggingface/transformers) ; `silicontrol` couvre les scripts et l'automatisation.
 
 ## La vérification
 
 Chaque étage (tokenizer, encodeur de texte, débruiteur, VAE) est comparé à l'implémentation de référence, diffusers et transformers, sur la même entrée. L'écart se mesure canal par canal, chaque canal rapporté à sa propre norme, pour qu'une faute confinée à un canal ne se cache pas dans un chiffre global.
 
-- **La Standard se juge contre la référence exécutée en bf16**, l'arithmétique de ses poids. Là où un calcul fp64 du même étage existe, il sert de témoin : le moteur ne doit pas s'en écarter de plus que la référence bf16, plus 25 %.
-- **La Compacte se juge au débruiteur, contre les produits int8 de ComfyUI** sur les mêmes poids. Son rendu est contrôlé comme une image finie, son écart à l'image fp32 affiché sans être jugé : huit pas libres en 8 bits bifurquent, et juger la bifurcation ne dirait rien du calcul.
-- **MiniMax-H3-Image et MiniMax H3 n'existent qu'en Compacte** : chaque étage qui lit leurs poids int8, l'encodeur de texte comme le DiT, se juge contre diffusers en float32 sur les mêmes entiers déquantifiés, avec pour barre les produits int8 de ComfyUI sur eux, plus 25 %. Le rendu de MiniMax H3 se juge aussi : ses 124 images au-dessus de 25 dB contre ce rendu float32.
+**Deux piles sont jugées, celles que nous proposons** : un encodeur de texte, un DiT et un VAE installés ensemble, leurs formats lus dans leurs en-têtes. Un mélange à vous, ou un fichier dans un format d'aucune des deux, se rend sans être jugé.
+
+- **La pile flottante se juge contre la référence exécutée en bf16**, l'arithmétique de ses poids. Là où un calcul fp64 du même étage existe, il sert de témoin : le moteur ne doit pas s'en écarter de plus que la référence bf16, plus 25 %.
+- **La pile int8 se juge à l'encodeur de texte et au débruiteur, contre la recette int8 de son éditeur** (les produits int8 de ComfyUI pour les codes de ConvRot) sur les mêmes poids. Son rendu est contrôlé comme une image finie, son écart à l'image fp32 affiché sans être jugé : des pas libres en 8 bits bifurquent, et juger la bifurcation ne dirait rien du calcul.
+- **MiniMax-H3-Image et MiniMax H3 ne sont proposés qu'en int8** : chaque étage qui lit leurs poids int8, l'encodeur de texte comme le DiT, se juge contre diffusers en float32 sur les mêmes entiers déquantifiés, avec pour barre les produits int8 de ComfyUI sur eux, plus 25 %. Le rendu de MiniMax H3, fait en 4 pas sous une LoRA turbo, est dit et pas jugé, comme celui de toute pile int8 : un film fini, son son dans son fichier, son PSNR contre ce rendu float32.
 - **Ce qui est exact le reste** : le tokenizer, le bruit de la graine, le calendrier des σ, au bit près.
 
 **Ces modèles vivent à la limite du bf16, et les contrôles le montrent.** Deux calculs bf16 fidèles s'écartent l'un de l'autre autant que chacun de la référence fp32, et le pire canal d'un pas varie de 0,7 à 2 fois d'un tirage à l'autre. Quelques mesures dépassent donc leur barre de quelques pour cent, et nous ne déplaçons pas la barre pour les faire passer : elles sont listées, avec leurs chiffres, dans [VERIFY.fr.md](VERIFY.fr.md). Ce qui arrêterait une version : une erreur globale nettement au-dessus de celle de la référence bf16, un étage exact qui ne l'est plus, une image fausse.
 
-La comparaison est livrée : les scripts d'oracle de `App/tools/oracle/` et la commande `siliconed check` la refont sur votre Mac, étape par étape, avec les empreintes de nos références pour y comparer les vôtres ; [VERIFY.fr.md](VERIFY.fr.md) dit comment, et ce que ça coûte. La mémoire est tenue à la même discipline : chaque contrôle dit aussi si la session a tenu dans ce que son plan annonçait. Le rédacteur de l'Atelier de prompts est contrôlé de même : ses logits contre ceux de transformers sur les mêmes jetons, puis son décodage (`siliconed check qwen-image-2.1 writer`).
+La comparaison est livrée : les scripts d'oracle de `App/tools/oracle/` et la commande `silicheck` la refont sur votre Mac, étape par étape, avec les empreintes de nos références pour y comparer les vôtres ; [VERIFY.fr.md](VERIFY.fr.md) dit comment, et ce que ça coûte. La mémoire est tenue à la même discipline : chaque contrôle dit aussi si la session a tenu dans ce que son plan annonçait. Le rédacteur (l'encodeur de texte de Qwen-Image-2.1 fait pour écrire, par ses graphes) est contrôlé de même : ses logits contre ceux de transformers sur les mêmes jetons, puis son décodage (`silicheck qwen-image-2.1 writer`).
 
 ## Construire depuis les sources
 
 macOS 27 ou plus, Apple silicon, Xcode 27 ou plus. Les seuls Command Line Tools ne suffisent pas : leur SDK n'a pas les macros de SwiftUI, et les phrases de l'app sont compilées par `xcstringstool`, que seul Xcode fournit (`tools/app.sh` le dit et s'arrête).
 
-Le dépôt tient deux paquets : `Engine/`, le moteur, et `App/`, l'app, qui en dépend.
+Le dépôt tient deux paquets : `Engine/`, le moteur (module `SiliCore`), et `App/`, l'app, qui en dépend. Dans `App/Sources` : `SiliconedKit` tient les modèles, le rendu et la bibliothèque, `SiliconedApp` la fenêtre, `Silicontrol` et `SilicontrolHelp` la ligne de commande, `Verification` et `Silicheck` les contrôles contre la référence. Un modèle, c'est son manifeste, sous `SiliconedKit/Model/Manifests/`.
+
+```
+git clone https://github.com/gwenn-ha-dev/Siliconed && cd Siliconed
+```
+
+Chaque ligne ci-dessous part de la racine du dépôt.
 
 ```
 cd Engine && swift build && swift test     le moteur et ses tests purs
-cd App && swift build -c release           l'app, silicontrol et siliconed
+cd App && swift build -c release           l'app, silicontrol et silicheck
 cd App && swift test                       les tests purs de l'app, sans aucun poids
 cd App && tools/app.sh                     construit .build/Siliconed.app et l'ouvre
 cd App && tools/app.sh --no-open           construit seulement

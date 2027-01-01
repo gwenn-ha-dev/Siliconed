@@ -12,7 +12,7 @@ import Testing
     let regex = try NSRegularExpression(pattern: forbidden, options: [.caseInsensitive])
     let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("../../Sources/SiliCore").standardizedFileURL
-    let files = try FileManager.default.contentsOfDirectory(at: sources, includingPropertiesForKeys: nil)
+    let files = (FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? [])
         .filter { $0.pathExtension == "swift" }
     #expect(!files.isEmpty)
     var hits: [String] = []
@@ -78,10 +78,18 @@ private let device = MTLCreateSystemDefaultDevice()
 
 // MARK: - Weights
 
-/// A safetensors file of the given tensors, under `.build/tests/`.
-func safetensors(_ name: String, _ tensors: [(String, String, [Int], [UInt8])]) throws -> String {
+/// Where the tests write their files, `.build/tests/`: emptied when a run first asks for it, so that a run leaves its own
+/// files only, whatever their names, a run that crashed included. Not each test's to remove: a file is read again by its
+/// path as long as what was opened on it lives (`SafeTensors.reopened`), and `ThisMac.file` outlives its suite.
+let scratch: URL = {
     let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../.build/tests").standardizedFileURL
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try? FileManager.default.removeItem(at: folder)
+    try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    return folder
+}()
+
+/// A safetensors file of the given tensors, under `scratch`.
+func safetensors(_ name: String, _ tensors: [(String, String, [Int], [UInt8])]) throws -> String {
     var header: [String: Any] = [:], data: [UInt8] = [], at = 0
     for (key, dtype, shape, bytes) in tensors {
         header[key] = ["dtype": dtype, "shape": shape, "data_offsets": [at, at + bytes.count]]
@@ -90,7 +98,7 @@ func safetensors(_ name: String, _ tensors: [(String, String, [Int], [UInt8])]) 
     let json = try JSONSerialization.data(withJSONObject: header, options: [.sortedKeys])
     var file = withUnsafeBytes(of: UInt64(json.count).littleEndian, Array.init) + [UInt8](json)
     file += data
-    let url = folder.appendingPathComponent(name)
+    let url = scratch.appendingPathComponent(name)
     try Data(file).write(to: url)
     return url.path
 }
@@ -111,21 +119,18 @@ extension Weights {
 }
 
 /// **The codes by pieces of k**: k cut in equal pieces of at most 4096, a multiple of 64 each (one piece where k is no
-/// wider), every row's piece i after every row's piece i − 1, the parts of a joined product side by side in each; the
+/// wider), every row's piece i after every row's piece i − 1; the
 /// ANE's copy of them, `[k, out]`, the transpose of the file's rows (`Weights.transposedPieces`).
 @Test func theCodesLieByPiecesOfK() async throws {
     #expect(try Weights.pieces(64) == (1, 64) && Weights.pieces(3) == (1, 3) && Weights.pieces(4096) == (1, 4096))
     #expect(try Weights.pieces(10240) == (4, 2560) && Weights.pieces(16384) == (4, 4096) && Weights.pieces(6912) == (2, 3456))
-    let (a, b, inn) = (16, 32, 8192)
+    let (out, inn) = (48, 8192)
     func code(_ o: Int, _ i: Int) -> Int8 { Int8(truncatingIfNeeded: o &* 31 &+ i &* 7) }
     let path = try safetensors("pieces.safetensors", [
-        ("a.weight", "I8", [a, inn], (0..<a * inn).map { UInt8(bitPattern: code($0 / inn, $0 % inn)) }),
-        ("a.weight_scale", "F32", [a, 1], bytes([Float](repeating: 0.01, count: a))),
-        ("b.weight", "I8", [b, inn], (0..<b * inn).map { UInt8(bitPattern: code(a + $0 / inn, $0 % inn)) }),
-        ("b.weight_scale", "F32", [b, 1], bytes([Float](repeating: 0.02, count: b))),
+        ("a.weight", "I8", [out, inn], (0..<out * inn).map { UInt8(bitPattern: code($0 / inn, $0 % inn)) }),
+        ("a.weight_scale", "F32", [out, 1], bytes([Float](repeating: 0.01, count: out))),
     ])
-    let file = try SafeTensors(path), entries: [Weights.Entry] = [("w", "a", .product(joined: ["b"]))]
-    let out = a + b
+    let file = try SafeTensors(path), entries: [Weights.Entry] = [("w", "a", .codes)]
     #expect(try Weights.layout(entries, in: file).map(\.shape) == [[2, out, 4096], [out]])
     guard let device = MTLCreateSystemDefaultDevice() else { return }
     let arena = try Arena(device, bytes: try Weights.size(entries, in: file))
@@ -152,7 +157,19 @@ extension Weights {
     let file = try SafeTensors(path)
     #expect(throws: Failure.self) { try Weights.layout([("w", "a", .codes)], in: file) }
     #expect(throws: Failure.self) { try Weights.staging([("w", "a", .codes)], in: file) }
-    #expect(try Weights.layout([("w", "b", .product(joined: []))], in: file).map(\.shape) == [[out, inn]])
+    #expect(try Weights.layout([("w", "b.weight", .bfloat16)], in: file).map(\.shape) == [[out, inn]])
+}
+
+/// **A product's weight that is no matrix is refused**, by its name: a file that keeps it flat, its values all there.
+@Test func aProductsWeightThatIsNoMatrixIsRefused() throws {
+    let path = try safetensors("flat.safetensors", [
+        ("flat", "F32", [6], bytes([Float](repeating: 1, count: 6))), ("bias", "F32", [2], bytes([Float](repeating: 1, count: 2))),
+    ])
+    let file = try SafeTensors(path)
+    for recipe in [Recipe.halfTransposed, .floatTransposed, .bfloatTransposed, .bfloatBiased("bias")] {
+        #expect(throws: Failure.self, "\(recipe)") { try Weights.layout([("flat", "flat", recipe)], in: file) }
+    }
+    #expect(try Weights.layout([("flat", "flat", .float)], in: file).map(\.shape) == [[6]])
 }
 
 /// What a file's weights become in the arena by their recipes, from its header alone: codes transposed with their
@@ -221,7 +238,8 @@ extension Weights {
     for o in 0..<out { #expect(s[o] == Float16(scales[o])) }
     for i in 0..<inn { #expect(g[i] == Float16(Float(i) / 8)) }
     let e0 = arena.pointer(placed["e0"]!.offset).assumingMemoryBound(to: Float16.self).pointee
-    #expect(Double(e0) == Weights.target16(scales: UnsafePointer(s), count: out, k: inn))
+    let told = await Weights.target16(codes: UnsafePointer(q), [1, out, inn], scales: UnsafePointer(s))
+    #expect(Double(e0) == told)
 }
 
 /// The transposed bf16 recipe: a bf16 file's weight `[out, in]` as `[in, out]` bit for bit (by tiles of 8 and by the
@@ -247,13 +265,21 @@ extension Weights {
     }
 }
 
-/// `target16` on the CPU: ⌊log₂(65 504 / 128 k)⌋ − m − 1 for max |s| in (2^m, 2^(m+1)], capped at ⌊log₂(65 504 / 2 k)⌋.
-@Test func target16IsTheRuleOfTheGuard() {
-    func t(_ top: Float16, k: Int) -> Double { var s: [Float16] = [0.001, -top, 0.0005]; return s.withUnsafeMutableBufferPointer { Weights.target16(scales: UnsafePointer($0.baseAddress!), count: 3, k: k) } }
-    // k = 3840: ⌊log₂(65504 / 491 520)⌋ = −3; the cap ⌊log₂(65504 / 7680)⌋ = 3.
-    #expect(t(0x1p-4, k: 3840) == -3 - (-5) - 1)        // 2⁻⁴ in (2⁻⁵, 2⁻⁴]: m = −5
-    #expect(t(0x1.01p-4, k: 3840) == -3 - (-4) - 1)     // just past 2⁻⁴: m = −4
-    #expect(t(0x1p-7, k: 3840) == 3)                    // m = −8 would give 4: the cap
+/// The target of codes: the largest e₀ with 2^e₀ · Σ|q| / 64 ≤ 32 752 for every output (the Neural Engine's sums are ∞
+/// from 32 768 on) and 2^e₀ · Σ|q| · s ≤ 65 504, and at most 9.
+@Test func theTargetOfCodesBoundsTheirSums() async {
+    func t(_ code: Int8, _ scale: Float16, k: Int, pieces: Int = 1) async -> Double {
+        // Output 1 holds the largest sum, over every piece; the others are small.
+        let q = copied((0..<k * 3).map { ($0 / (k / pieces)) % 3 == 1 ? code : 1 }), s = copied([Float16(0.0001), scale, 0.0001])
+        defer { q.deallocate(); s.deallocate() }
+        return await Weights.target16(codes: q.baseAddress!, [pieces, 3, k / pieces], scales: s.baseAddress!)
+    }
+    #expect(await t(-128, 0.001, k: 4096) == 1)             // sums 8192: 2² would be 32 768
+    #expect(await t(-128, 0.001, k: 4096, pieces: 2) == 1)
+    #expect(await t(32, 0.001, k: 4096) == 3)               // sums 2048: the codes' own, not their worst
+    #expect(await t(32, 0.5, k: 4096) == -1)                // the result: 65 536 at 2⁰
+    #expect(await t(1, 0.001, k: 256) == 9)
+    #expect(await t(0, 0, k: 256) == 9)
 }
 
 /// The codes transposed by NEON tiles are the byte loop's.
@@ -310,11 +336,17 @@ private func copied<T>(_ values: [T]) -> UnsafeMutableBufferPointer<T> {
     return p
 }
 
-/// The target of f16 weights: the largest e₀ with k · max|w| · 2^e₀ ≤ 65 504.
-@Test func theTargetOfHalves() async {
-    let w = copied([Float16(0.25), -3, 1.5, 0])
-    defer { w.deallocate() }
-    let e0 = await Weights.target16(weights: w.baseAddress!, count: 4, k: 3840)
-    #expect(e0 == (log2(65504.0 / (3840 * 3))).rounded(.down))
-    #expect(Double(3840 * 3) * pow(2, e0) <= 65504 && Double(3840 * 3) * pow(2, e0 + 1) > 65504)
+/// The target of f16 weights `[in, out]`: the largest e₀ with 2^e₀ · Σ|w| ≤ 32 752 for every output, and at most 13; bf16's
+/// the same, a kernel's over what each of its outputs reads.
+@Test func theTargetOfHalvesBoundsTheirSums() async {
+    let (inn, out) = (300, 7)
+    let values = (0..<inn * out).map { i -> Float16 in i % out == 4 ? (i % 2 == 0 ? 2 : -2) : 0.125 }
+    let w = copied(values), b = copied(values.map { BFloat16Bits.rounded(Float($0)) }), none = copied([Float16](repeating: 0, count: inn * out))
+    let kernel = copied((0..<out).flatMap { o in (0..<inn).map { values[$0 * out + o] } })
+    defer { w.deallocate(); b.deallocate(); none.deallocate(); kernel.deallocate() }
+    // Output 4's sum is 600: 600 · 2⁵ = 19 200, 600 · 2⁶ = 38 400.
+    #expect(await Weights.target16(weights: w.baseAddress!, inputs: inn, outputs: out) == 5)
+    #expect(await Weights.target16(bfloat: b.baseAddress!, inputs: inn, outputs: out) == 5)
+    #expect(await Weights.target16(kernel: kernel.baseAddress!, outputs: out, inputs: inn) == 5)
+    #expect(await Weights.target16(weights: none.baseAddress!, inputs: inn, outputs: out) == 13)
 }

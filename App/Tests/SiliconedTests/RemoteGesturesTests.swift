@@ -1,5 +1,5 @@
 import XCTest
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **The decisions behind the gestures `silicontrol` takes from the window**, without an app: the arguments, the name of a cell, a crop's frame,
 /// the `--yes` guard, and which paired Mac a word names.
@@ -14,10 +14,22 @@ final class RemoteGesturesTests: XCTestCase {
     /// `lab`: what it holds, images in, a role by its word, an image out — numbered from 1.
     func testTheLabReadsItsGesturesAndItsRoles() {
         XCTAssertEqual(parse("lab", []), .lab(.status))
-        // The column folds once, for the text and the chain together: `rack fold|unfold`, not `lab`.
+        // The settings unfold by `line`, not `lab`.
         XCTAssertNil(parse("lab", ["open"]))
         XCTAssertEqual(parse("lab", ["text", "a red fox"]), .lab(.text("a red fox")))
-        XCTAssertEqual(parse("lab", ["generate"]), .lab(.generate))
+        XCTAssertEqual(parse("lab", ["generate"]), .lab(.generate(.last)))
+        XCTAssertEqual(parse("lab", ["generate", "next"]), .lab(.generate(.next)))
+        XCTAssertEqual(parse("lab", ["generate", "now"]), .lab(.generate(.now)))
+        XCTAssertEqual(GestureOrder.parse("lab", ["generate", "later"]), .failure(.badValue("launch", "later")))
+        // A word refused is answered with those that are taken.
+        for what in ["pane", "knob", "place", "information", "launch", "step", "role"] { XCTAssertFalse(GestureOrder.accepted(what).isEmpty, what) }
+        XCTAssertEqual(parse("lab", ["rewrite"]), .lab(.rewrite(.write)))
+        XCTAssertEqual(parse("lab", ["rewrite", "stop"]), .lab(.rewrite(.stop)))
+        XCTAssertEqual(parse("lab", ["rewrite", "back"]), .lab(.rewrite(.back)))
+        XCTAssertEqual(GestureOrder.parse("lab", ["rewrite", "write"]), .failure(.badValue("rewrite", "write")))
+        XCTAssertEqual(parse("lab", ["describe", "2"]), .lab(.describe("2")))
+        XCTAssertEqual(parse("lab", ["describe", "i7"]), .lab(.describe("i7")))
+        XCTAssertEqual(GestureOrder.parse("lab", ["describe", "a.jpg"]), .failure(.badValue("image", "a.jpg")))
         XCTAssertEqual(parse("lab", ["add", "a.jpg", "i7"]), .lab(.add(["a.jpg", "i7"])))
         XCTAssertEqual(parse("lab", ["role", "2", "reference"]), .lab(.role(image: 2, .reference)))
         XCTAssertEqual(parse("lab", ["role", "1", "none"]), .lab(.role(image: 1, .neutral)))
@@ -36,78 +48,84 @@ final class RemoteGesturesTests: XCTestCase {
         XCTAssertEqual(GestureOrder.parse("lab", ["--yes"]), .failure(.unknownFlag("--yes")))
     }
 
-    /// `lab rewrite` and `lab describe N`: the bar's two buttons, answered at once or, with `--wait`, once written — `--wait` belongs
-    /// to them alone.
-    func testTheLabWritesInItsText() {
-        XCTAssertEqual(parse("lab", ["rewrite"]), .lab(.rewrite(wait: false)))
-        XCTAssertEqual(parse("lab", ["rewrite", "--wait"]), .lab(.rewrite(wait: true)))
-        XCTAssertEqual(parse("lab", ["--wait", "rewrite"]), .lab(.rewrite(wait: true)))
-        XCTAssertEqual(parse("lab", ["describe", "2"]), .lab(.describe(image: 2, wait: false)))
-        XCTAssertEqual(parse("lab", ["describe", "1", "--wait"]), .lab(.describe(image: 1, wait: true)))
-        XCTAssertEqual(GestureOrder.parse("lab", ["describe", "0"]), .failure(.badValue("image", "0")))
-        XCTAssertEqual(GestureOrder.parse("lab", ["describe", "i7"]), .failure(.badValue("image", "i7")))
-        for arguments in [["rewrite", "a cat"], ["describe"], ["describe", "1", "2"], ["open", "--wait"], ["--wait"], ["add", "a.jpg", "--wait"]] {
-            XCTAssertEqual(GestureOrder.parse("lab", arguments), .failure(.usage(GestureOrder.usage("lab"))), "\(arguments)")
-        }
-        XCTAssertEqual(GestureOrder.parse("lab", ["rewrite", "--for", "krea2"]), .failure(.unknownFlag("--for")))
-    }
-
     // ── The Settings window ────────────────────────────────────────────────────────────────
 
-    /// `settings [PANE]`, and `settings lab [rewrite|describe] [--for ID]`: Prompt Lab on one instruction, a menu not named left alone.
-    func testSettingsOpensOnAPaneOrAnInstruction() {
+    /// `settings [PANE]`: Settings on a pane, the one last shown without it.
+    func testSettingsOpensOnAPane() {
         XCTAssertEqual(parse("settings", []), .settings(.show(nil)))
         for pane in SettingsPane.allCases { XCTAssertEqual(parse("settings", [pane.rawValue]), .settings(.show(pane))) }
         XCTAssertEqual(parse("settings", ["Macs"]), .settings(.show(.macs)))
-        XCTAssertEqual(parse("settings", ["lab", "rewrite", "--for", "krea2"]), .settings(.instruction(.rewrite, target: "krea2")))
-        XCTAssertEqual(parse("settings", ["lab", "describe"]), .settings(.instruction(.describe, target: nil)))
-        XCTAssertEqual(parse("settings", ["lab", "--for", "anima"]), .settings(.instruction(nil, target: "anima")))
-        XCTAssertEqual(SettingsPane.allCases.map(\.rawValue), ["general", "macs", "lab", "advanced"])
+        XCTAssertEqual(SettingsPane.allCases.map(\.rawValue), ["general", "macs", "writer", "advanced"])
         XCTAssertEqual(GestureOrder.parse("settings", ["prompt-lab"]), .failure(.badValue("pane", "prompt-lab")))
-        XCTAssertEqual(GestureOrder.parse("settings", ["lab", "vary"]), .failure(.badValue("gesture", "vary")))
+        XCTAssertEqual(GestureOrder.parse("settings", ["lab"]), .failure(.badValue("pane", "lab")))
         let line = GestureOrder.usage("settings")
-        for arguments in [["general", "rewrite"], ["macs", "--for", "krea2"], ["--for", "krea2"], ["lab", "rewrite", "now"]] {
+        for arguments in [["general", "rewrite"], ["macs", "advanced"]] {
             XCTAssertEqual(GestureOrder.parse("settings", arguments), .failure(.usage(line)), "\(arguments)")
         }
-        XCTAssertEqual(GestureOrder.parse("settings", ["lab", "--for"]), .failure(.flagWithoutValue("--for")))
+        XCTAssertEqual(GestureOrder.parse("settings", ["--for", "krea2"]), .failure(.unknownFlag("--for")))
         XCTAssertEqual(GestureOrder.parse("settings", ["--wait"]), .failure(.unknownFlag("--wait")))
         XCTAssertTrue(GestureOrder.verbs.contains("settings"))
     }
 
     // ── A knob's bubble, the rack's scroll ─────────────────────────────────────────────────
 
-    /// `bracket KNOB` opens a knob's bubble by its word, `bracket lora NAME` one LoRA's, `bracket close` closes it; `rack top|dit`.
+    /// `bracket KNOB` opens a knob's bubble by its word, `bracket lora NAME` one LoRA's, `bracket close` closes it; `line` its settings.
     func testBracketNamesAKnobAndRackAPlace() {
-        for (word, knob) in [("seed", GestureOrder.BracketKnob.seeds), ("Solver", .solver), ("start", .start),
+        for (word, knob) in [("Solver", GestureOrder.BracketKnob.solver), ("guidance", .guidance), ("dit", .weights), ("start", .start),
                              ("loras", .compareLoRAs)] {
             XCTAssertEqual(parse("bracket", [word]), .bracket(.open(knob)), word)
         }
         XCTAssertEqual(parse("bracket", ["lora", "incase"]), .bracket(.open(.lora("incase"))))
         XCTAssertEqual(parse("bracket", ["close"]), .bracket(.close))
+        XCTAssertEqual(parse("bracket", ["guidance", "2,3,4"]), .bracket(.values(.guidance, ["2", "3", "4"])))
+        XCTAssertEqual(parse("bracket", ["lora", "ink", "0.4,0.8"]), .bracket(.values(.lora("ink"), ["0.4", "0.8"])))
+        XCTAssertEqual(parse("bracket", ["solver", "off"]), .bracket(.values(.solver, nil)))
         XCTAssertEqual(GestureOrder.parse("bracket", ["steps"]), .failure(.badValue("knob", "steps")))
+        XCTAssertEqual(parse("bracket", ["seed", "7,8,42"]), .bracket(.values(.seed, ["7", "8", "42"])))
         XCTAssertEqual(GestureOrder.parse("bracket", ["detail"]), .failure(.badValue("knob", "detail")), "Detail is retired")
         let line = GestureOrder.usage("bracket")
-        for arguments in [[], ["lora"], ["seed", "solver"], ["close", "now"], ["lora", "a", "b"]] {
+        for arguments in [[], ["lora"], ["guidance", "2", "3"], ["solver", "euler,"], ["close", "now"], ["lora", "a", "0.4", "0.8"]] {
             XCTAssertEqual(GestureOrder.parse("bracket", arguments), .failure(.usage(line)), "\(arguments)")
         }
-        XCTAssertEqual(parse("rack", ["top"]), .rack(.top))
-        XCTAssertEqual(parse("rack", ["DiT"]), .rack(.dit))
-        XCTAssertEqual(parse("rack", ["fold"]), .rack(.fold))
-        XCTAssertEqual(parse("rack", ["unfold"]), .rack(.unfold))
-        // The toolbar's « Detach the Chain » and « Dock the Chain ».
-        XCTAssertEqual(parse("rack", ["detach"]), .rack(.detach))
-        XCTAssertEqual(parse("rack", ["Dock"]), .rack(.dock))
-        XCTAssertEqual(GestureOrder.parse("rack", ["vae"]), .failure(.badValue("place", "vae")))
-        XCTAssertEqual(GestureOrder.parse("rack", []), .failure(.usage(GestureOrder.usage("rack"))))
+        XCTAssertEqual(parse("line", ["fold"]), .line(.fold))
+        XCTAssertEqual(parse("line", ["Unfold"]), .line(.unfold))
+        for word in GestureOrder.LineWord.allCases { XCTAssertEqual(parse("line", [word.rawValue]), .line(.word(word))) }
+        XCTAssertEqual(GestureOrder.parse("line", ["vae"]), .failure(.badValue("place", "vae")))
+        XCTAssertEqual(GestureOrder.parse("line", []), .failure(.usage(GestureOrder.usage("line"))))
         // View › Zoom In, Zoom Out, Zoom to Fit.
+        XCTAssertEqual(parse("gesture", ["click", "10", "20", "--double", "--command"]),
+                       .hand(.click(.init(10, 20), count: 2, right: false), .init(command: true), window: nil))
+        XCTAssertEqual(parse("gesture", ["scroll", "10", "20", "0", "-300", "--window", "2"]), .hand(.scroll(.init(10, 20), dx: 0, dy: -300), .init(), window: "2"))
+        XCTAssertEqual(parse("gesture", ["pinch", "10", "20", "0.5"]), .hand(.pinch(.init(10, 20), scale: 0.5, held: false), .init(), window: nil))
+        XCTAssertEqual(parse("gesture", ["key", "Escape"]), .hand(.key("escape"), .init(), window: nil))
+        for bad in [[], ["click", "10"], ["pinch", "1", "2", "0"], ["key", "nokey"], ["drag", "1", "2", "3", "x"], ["watch", "61"], ["scroll", "1", "2", "3", "4", "--double"],
+                    ["scroll", "1", "2", "0", "3e9"], ["scroll", "1", "2", "-1e300", "0"], ["click", "1e300", "2"]] {
+            XCTAssertEqual(GestureOrder.parse("gesture", bad), .failure(.usage(GestureOrder.usage("gesture"))), "\(bad)")
+        }
         XCTAssertEqual(parse("zoom", ["in"]), .zoom(.zoomIn))
+        XCTAssertEqual(parse("information", ["on"]), .information(true))
+        XCTAssertEqual(parse("compare", ["i7", "i8"]), .compare(["i7", "i8"]))
+        XCTAssertEqual(parse("compare", ["Off"]), .compare(nil))
+        for bad in [[], ["i7"], ["i1", "i2", "i3", "i4", "i5"]] {
+            XCTAssertEqual(GestureOrder.parse("compare", bad), .failure(.usage(GestureOrder.usage("compare"))), "\(bad)")
+        }
+        XCTAssertEqual(parse("preset", []), .preset(.list))
+        XCTAssertEqual(parse("preset", ["save", "Night sky"]), .preset(.save("Night sky")))
+        XCTAssertEqual(parse("preset", ["rename", "Night", "Day"]), .preset(.rename("Night", to: "Day")))
+        XCTAssertEqual(parse("preset", ["export", "Night", "n.siliconedpreset"]), .preset(.export("Night", to: "n.siliconedpreset")))
+        XCTAssertEqual(parse("preset", ["import", "n.siliconedpreset"]), .preset(.take("n.siliconedpreset")))
+        XCTAssertNil(parse("preset", ["save"]))
+        XCTAssertNil(parse("preset", ["Night"]))
+        XCTAssertEqual(parse("information", ["Off"]), .information(false))
+        XCTAssertEqual(GestureOrder.parse("information", ["over"]), .failure(.badValue("information", "over")))
         XCTAssertEqual(parse("zoom", ["Out"]), .zoom(.zoomOut))
         XCTAssertEqual(parse("zoom", ["fit"]), .zoom(.fit))
+        XCTAssertEqual(parse("zoom", ["gallery"]), .zoom(.gallery))
         XCTAssertEqual(GestureOrder.parse("zoom", ["100"]), .failure(.badValue("step", "100")))
         for arguments in [[], ["in", "in"]] {
             XCTAssertEqual(GestureOrder.parse("zoom", arguments), .failure(.usage(GestureOrder.usage("zoom"))), "\(arguments)")
         }
-        XCTAssertTrue(GestureOrder.verbs.isSuperset(of: ["bracket", "rack"]))
+        XCTAssertTrue(GestureOrder.verbs.isSuperset(of: ["bracket", "line"]))
     }
 
     /// `snapshot FILE.png` draws the main window; `--window` names another, `--appearance` the appearance it is drawn in.
@@ -150,7 +168,7 @@ final class RemoteGesturesTests: XCTestCase {
 
     /// A value of a list refused by the words it may be: every word the parser reads for it, named in its refusal.
     func testABadWordIsRefusedWithTheWordsAccepted() {
-        for (what, word) in [("pane", "general"), ("gesture", "rewrite"), ("place", "fold"), ("step", "in"), ("role", "edited"),
+        for (what, word) in [("pane", "general"), ("place", "fold"), ("step", "in"), ("role", "edited"),
                              ("--appearance", "dark")] {
             XCTAssertTrue(GestureOrder.accepted(what).contains(word), what)
         }
@@ -195,6 +213,11 @@ final class RemoteGesturesTests: XCTestCase {
     func testHistoryOrders() {
         XCTAssertEqual(parse("remove", ["i7", "i8"]), .remove(["i7", "i8"]))
         XCTAssertEqual(GestureOrder.parse("remove", []), .failure(.usage("remove <i7> [i8 …] · remove <g2>")))
+        XCTAssertEqual(parse("star", ["i7", "i8"]), .star(["i7", "i8"], on: true))
+        XCTAssertEqual(parse("star", ["i7", "--off"]), .star(["i7"], on: false))
+        XCTAssertEqual(parse("star", ["only"]), .filterStars(true))
+        XCTAssertEqual(parse("star", ["all"]), .filterStars(false))
+        for wrong in [[], ["only", "--off"]] { XCTAssertEqual(GestureOrder.parse("star", wrong), .failure(.usage("star <i7> [i8 …] [--off] · star only|all"))) }
         XCTAssertEqual(parse("undo", []), .undo(redo: false))
         XCTAssertEqual(parse("undo", ["--redo"]), .undo(redo: true))
         XCTAssertEqual(GestureOrder.parse("undo", ["i7"]), .failure(.usage("undo [--redo]")))
@@ -208,7 +231,7 @@ final class RemoteGesturesTests: XCTestCase {
         XCTAssertEqual(parse("reuse", ["--", "--my file.png"]), .reuse("--my file.png"))
     }
 
-    /// A series' tile from the terminal: `remove g2` is « Remove Series from History », `reuse g2` « Reuse This Grid ». A series is
+    /// A series' tile from the terminal: `remove g2` is « Remove Series from History », `reuse g2` begins a new series with its recipe. A series is
     /// removed alone, never beside images; a cell (`g2c3`) is not a series, and an image's name or a file stays what it was.
     func testASeriesIsRemovedOrReusedByItsName() {
         XCTAssertEqual(parse("remove", ["g2"]), .removeSeries(grid: 2))
@@ -227,20 +250,20 @@ final class RemoteGesturesTests: XCTestCase {
     // ── What destroys: --yes ───────────────────────────────────────────────────────────────
 
     func testOnlyYesMakesAnUninstallAct() {
-        XCTAssertEqual(parse("uninstall", ["z-image"]), .uninstall(.model("z-image", version: nil), confirmed: false))
-        XCTAssertEqual(parse("uninstall", ["z-image", "--yes"]), .uninstall(.model("z-image", version: nil), confirmed: true))
+        XCTAssertEqual(parse("uninstall", ["z-image"]), .uninstall(.model("z-image", stack: nil), confirmed: false))
+        XCTAssertEqual(parse("uninstall", ["z-image", "--yes"]), .uninstall(.model("z-image", stack: nil), confirmed: true))
         // One version of the family: named as typed, judged by the app against what is installed.
-        XCTAssertEqual(parse("uninstall", ["z-image", "--variant", "compact"]), .uninstall(.model("z-image", version: "compact"), confirmed: false))
-        XCTAssertEqual(parse("uninstall", ["--yes", "--variant", "standard", "anima"]), .uninstall(.model("anima", version: "standard"), confirmed: true))
+        XCTAssertEqual(parse("uninstall", ["z-image", "--stack", "int8"]), .uninstall(.model("z-image", stack: "int8"), confirmed: false))
+        XCTAssertEqual(parse("uninstall", ["--yes", "--stack", "float", "anima"]), .uninstall(.model("anima", stack: "float"), confirmed: true))
         XCTAssertEqual(parse("uninstall", ["downloads"]), .uninstall(.downloads, confirmed: false))
         XCTAssertEqual(parse("uninstall", ["downloads", "--yes"]), .uninstall(.downloads, confirmed: true))
         // « Free… »: the files of version 0.21, guarded the same way.
         XCTAssertEqual(parse("uninstall", ["legacy"]), .uninstall(.legacy, confirmed: false))
         XCTAssertEqual(parse("uninstall", ["--yes", "legacy"]), .uninstall(.legacy, confirmed: true))
-        for arguments in [[], ["a", "b"], ["downloads", "--variant", "compact"], ["legacy", "--variant", "standard"], ["legacy", "downloads"]] {
+        for arguments in [[], ["a", "b"], ["downloads", "--stack", "int8"], ["legacy", "--stack", "float"], ["legacy", "downloads"]] {
             guard case .failure(.usage) = GestureOrder.parse("uninstall", arguments) else { return XCTFail("\(arguments)") }
         }
-        XCTAssertEqual(GestureOrder.parse("uninstall", ["z-image", "--variant"]), .failure(.flagWithoutValue("--variant")))
+        XCTAssertEqual(GestureOrder.parse("uninstall", ["z-image", "--stack"]), .failure(.flagWithoutValue("--stack")))
     }
 
     func testTheLibraryMovesOnlyWithYes() {
@@ -279,6 +302,8 @@ final class RemoteGesturesTests: XCTestCase {
         XCTAssertEqual(MacName.match("mac studio de lea", among: macs)?.id, "B2")
         XCTAssertEqual(MacName.match("C3", among: macs)?.id, "C3")
         XCTAssertNil(MacName.match("mini", among: macs))
+        // The name macOS gives, typed with the keyboard's space.
+        XCTAssertEqual(MacName.match("Mac mini de Lea", among: [(id: "F6", name: "Mac\u{a0}mini de Léa")])?.id, "F6")
         // Two Macs of one name: the command cannot guess; the id names one.
         XCTAssertNil(MacName.match("dup", among: macs))
         XCTAssertEqual(MacName.match("E5", among: macs)?.id, "E5")

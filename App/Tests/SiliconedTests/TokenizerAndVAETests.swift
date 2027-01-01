@@ -1,6 +1,7 @@
+import Testing
 import XCTest
 import MetalPerformanceShadersGraph
-@testable import Siliconed
+@testable import SiliconedKit
 
 /// **The two pieces that escaped the second pass**.
 ///
@@ -9,9 +10,7 @@ import MetalPerformanceShadersGraph
 /// though, because what is risky about them is **not** the reading — it is the rule that comes
 /// after.
 ///
-///   - For the tokenizer: truncation and padding. The trap had long been documented
-///     ("at 512, a long prompt loses the assistant's header entirely") and had never been run
-///     against an assertion. It is extracted into `Tokenizer.pad`.
+///   - For the tokenizer: its bytes' alphabet, its tables and its merges.
 ///   - For the decoder: the tile geometry. `positions` and `ramp` decide where we cut and how we
 ///     glue back together — hence whether a seam shows. They are pure, and the close-out only
 ///     judges them through a PSNR of 53 dB that says "roughly" and nothing more.
@@ -22,35 +21,6 @@ import MetalPerformanceShadersGraph
 final class TokenizerAndVAETests: XCTestCase {
 
     // ── the tokenizer: the half that does not depend on the vocabulary ─────────────────────────
-
-    func testPaddingFillsUpToTheFixedLength() {
-        // The pipeline pads to a fixed length and does not cut short sequences: the mask carries
-        // the information, not the length.
-        let (ids, mask) = Tokenizer.pad([1, 2, 3], maxLength: 8)
-        XCTAssertEqual(ids, [1, 2, 3, Tokenizer.padToken, Tokenizer.padToken,
-                             Tokenizer.padToken, Tokenizer.padToken, Tokenizer.padToken])
-        XCTAssertEqual(mask, [1, 1, 1, 0, 0, 0, 0, 0])
-        XCTAssertEqual(mask.reduce(0, +), 3, "the mask counts the real tokens")
-    }
-
-    func testPaddingTouchesNothingWhenLengthIsExact() {
-        let (ids, mask) = Tokenizer.pad([7, 8], maxLength: 2)
-        XCTAssertEqual(ids, [7, 8])
-        XCTAssertEqual(mask, [1, 1])
-    }
-
-    func testTruncationIsSILENTAndCutsTheEnd() {
-        // **The trap, executed.** The reference truncates without a word, and what goes is the END —
-        // so `<|im_end|>\n<|im_start|>assistant\n` in full on a long prompt. The useful budget is
-        // 504 tokens out of 512, and this test is here so that this behavior stays a reproduced
-        // choice and not an accident that someone would one day "fix" without noticing.
-        let long = Array(0..<600)
-        let (ids, mask) = Tokenizer.pad(long, maxLength: 512)
-        XCTAssertEqual(ids.count, 512)
-        XCTAssertEqual(ids.first, 0)
-        XCTAssertEqual(ids.last, 511, "it is the tail that is cut, not the head")
-        XCTAssertTrue(mask.allSatisfy { $0 == 1 }, "truncated ⟹ no padding, hence full mask")
-    }
 
     func testByteAlphabetIsABijectionOver256Bytes() {
         // The byte → symbol table of the `ByteLevel` stage. A wrong entry does not crash: it
@@ -101,4 +71,76 @@ final class TokenizerAndVAETests: XCTestCase {
     }
 
     // ── the decoder: a missing weight ────────────────────────────────────────────────────────
+}
+
+struct TokenizerMergesTests {
+    /// **A tokenizer's kind is its `model.type`**, wherever it stands in the file, whatever its vocabulary spells.
+    @Test func aTokenizersKindIsItsModelsType() throws {
+        func opened(_ json: String) throws -> any TextTokenizer {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tokenizer-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            try Data(json.utf8).write(to: folder.appendingPathComponent("tokenizer.json"))
+            return try GraphText.opened(folder.path)
+        }
+        // Each refused by the one it names: neither file is whole.
+        #expect(throws: UnigramTokenizer.Failure.self) {
+            try opened(#"{"added_tokens": [{"type": "BPE"}], "model": {"vocab": [["\"type\": \"BPE\"", 0]], "type" : "Unigram"}}"#)
+        }
+        #expect(throws: Tokenizer.Failure.self) {
+            try opened(#"{"type": "Unigram", "model": {"vocab": {"\"type\": \"Unigram\"": 0}, "type": "BPE"}}"#)
+        }
+        #expect(throws: Tokenizer.Failure.self) { try opened("no JSON") }
+        #expect(throws: Tokenizer.Failure.self) { try opened("{") }
+    }
+
+    /// **A long piece without a space**, merged as the reference's rule says it — the lowest rank, the leftmost first,
+    /// looked for again after each merge — and in a time that follows its length.
+    @Test func aLongPieceIsMergedInTime() throws {
+        // Merges that overlap, compete and build on one another, over the letters a to d.
+        var vocab: [String: Int] = [:], merges: [[String]] = []
+        for symbol in Tokenizer.byteSymbols { vocab[symbol] = vocab.count }
+        var random = SystemRandomNumberGenerator(), known = ["a", "b", "c", "d"]
+        while merges.count < 120 {
+            let (left, right) = (known.randomElement(using: &random)!, known.randomElement(using: &random)!)
+            guard vocab[left + right] == nil, (left + right).count <= 12 else { continue }
+            vocab[left + right] = vocab.count
+            merges.append([left, right])
+            known.append(left + right)
+        }
+        let level: [String: Any] = ["type": "ByteLevel", "add_prefix_space": false, "use_regex": false]
+        let object: [String: Any] = [
+            "added_tokens": [[String: Any]](), "normalizer": NSNull(), "post_processor": level, "decoder": level,
+            "pre_tokenizer": ["type": "Sequence", "pretokenizers": [
+                ["type": "Split", "pattern": ["Regex": "\\S+|\\s+"], "behavior": "Isolated", "invert": false], level]],
+            "model": ["type": "BPE", "dropout": NSNull(), "unk_token": NSNull(), "continuing_subword_prefix": "",
+                      "end_of_word_suffix": "", "fuse_unk": false, "byte_fallback": false, "vocab": vocab, "merges": merges],
+        ]
+        let path = NSTemporaryDirectory() + "siliconed-long-piece-\(getpid()).json"
+        try JSONSerialization.data(withJSONObject: object).write(to: URL(fileURLWithPath: path))
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let t = try Tokenizer(file: path)
+
+        func scanned(_ piece: String) -> [Int] {
+            var parts = piece.utf8.map { Tokenizer.byteSymbols[Int($0)] }
+            while let best = (0..<max(0, parts.count - 1)).compactMap({ i in t.rank(of: parts[i], parts[i + 1]).map { (rank: $0, at: i) } })
+                .min(by: { ($0.rank, $0.at) < ($1.rank, $1.at) }) {
+                parts[best.at] += parts.remove(at: best.at + 1)
+            }
+            return parts.map { t.id(of: $0)! }
+        }
+        for length in 1...200 {
+            let piece = String((0..<length).map { _ in "aaabbcdé".randomElement(using: &random)! })
+            #expect(t.encode(piece) == scanned(piece))
+        }
+        for piece in ["a", String(repeating: "a", count: 101), String(repeating: "ab", count: 50)] {
+            #expect(t.encode(piece) == scanned(piece))
+        }
+
+        let long = String((0..<200_000).map { _ in "abcd".randomElement(using: &random)! })
+        let start = ContinuousClock.now
+        #expect(t.decode(t.encode(long)) == long)
+        // Seconds where the scan would take hours.
+        #expect(ContinuousClock.now - start < .seconds(30))
+    }
 }

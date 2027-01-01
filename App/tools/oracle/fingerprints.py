@@ -14,7 +14,7 @@ Integers (token identifiers, masks, positions) must match exactly: they are comp
 their bytes. Floats are compared by their statistics, with a tolerance, never bit for bit: PyTorch
 on the CPU does not promise the same float32 bits from one machine to another (a different BLAS, a
 different vector width, even a different memory layout changes the order of a sum), so two honest
-oracle runs differ by rounding. That rounding is far below what `siliconed check` judges — its
+oracle runs differ by rounding. That rounding is far below what `silicheck` judges — its
 thresholds are relative errors of 5e-4 per channel — and the tolerance here is set between the two.
 A golden that is missing is said, not failed: one may rebuild only the stages one checks.
 """

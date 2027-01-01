@@ -1,0 +1,434 @@
+{
+  "schema": 1,
+  "family": "h3-image",
+  "name": "MiniMax-H3-Image",
+  "models": [
+    {
+      "id": "h3-image",
+      "name": "MiniMax-H3-Image",
+      "blurb": "Large, detailed images from a long description, best at 4096 pixels.",
+      "pipeline": "MiniMaxAI/MiniMax-H3-Image",
+      "steps": 6,
+      "civitai": 3463368,
+      "formats": [
+        [2048, 2048],
+        [4096, 4096],
+        [1792, 2368],
+        [3552, 4736],
+        [1696, 2528],
+        [3360, 5024],
+        [1536, 2752],
+        [3072, 5472],
+        [2368, 1792],
+        [4736, 3552],
+        [2528, 1696],
+        [5024, 3360],
+        [2752, 1536],
+        [5472, 3072],
+        [3136, 1344],
+        [6272, 2688]
+      ],
+      "license": {
+        "text": "MiniMax-H3-Image Community (commercial < $1M, outside its excluded territories)",
+        "commercial": true,
+        "filter": true,
+        "pages": [["MiniMaxAI/MiniMax-H3-Image", "LICENSE"], ["MiniMaxAI/MiniMax-H3-Image", "README.md"]]
+      },
+      "dit": [
+        {
+          "at": "minimax_h3_image_pruned_int8_convrot.safetensors",
+          "files": [
+            {
+              "repository": "Comfy-Org/MiniMax-H3-Image",
+              "path": "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+              "at": "minimax_h3_image_pruned_int8_convrot.safetensors",
+              "bytes": 20979314802,
+              "sha256": "83eb140f1ff95c068f8a6886e6d3f3d0d4ab2e07bb2fe6d2ef992a51146ee622"
+            }
+          ]
+        }
+      ],
+      "stacks": {"int8": "minimax_h3_image_pruned_int8_convrot.safetensors"}
+    }
+  ],
+  "presentation": {
+    "symbol": "photo.artframe",
+    "details": {"int8": "8-bit weights published by Comfy-Org: the image model and the text encoder (int8 convrot). Tokenizer and VAE are the publisher’s."},
+    "licenseNotes": [
+      "The license is granted outside the European Union, the United Kingdom, the Republic of Korea and the United States (I.3), and asks whoever makes the model available to others for safeguards against its prohibited uses (V.5). Siliconed applies no filter: by installing the model and accepting its license, you take on that responsibility."
+    ],
+    "licenseName": "MiniMax-H3-Image Community (commercial under $1M, territorial exclusions)"
+  },
+  "writer": {
+    "assistant": {"for": "very large images, 4K, for big prints"},
+    "words": 320,
+    "rewrite": "One paragraph of 8 to 14 plain sentences, no bullets, 200 words at least. First the kind of image (photograph, painting, illustration) and the point of view; then each subject the text names, with its attributes and its place in the frame (in the center, to the left, at the upper right), the way its body is turned to the camera (facing it, in left profile, from behind) and what each hand that matters touches or holds; then the ground, the walls or the land, the water and the sky around them, from near to far; then the light and where it comes from; last the atmosphere, in one sentence. For a poster, a cover, a page or a diagram, the layout is told instead in reading order, area by area: its place, its words in quotes with their lettering, what it shows. Each sentence says something new and visible: never repeat an idea. When room is left, say more of the subjects themselves: their matter, their colours, their wear, the way the light falls on them. A very short text, even a single word, still becomes the full paragraph.",
+    "describe": "Write in English, one detailed paragraph, no bullets: the kind of image and the point of view, each subject with its attributes and its place in the frame, the background, the light and its direction, the atmosphere. Under 350 words.",
+    "edit": "Write in English, one paragraph, no bullets, under 500 words, in this order. First name every element of the pictures that the edit keeps or changes, one sentence each, in the form `The <what it is, its look and its place in the frame, any lettering quoted exactly as it reads> in <Picture 1> is <Subject 1>.`: always the picture it is seen in (`<Picture 1>`, `<Picture 2>`…), and a name per element, `<Subject 1>`, `<Subject 2>`…; the whole setting is one more element, `is <Subject n>` like the others. Every name keeps its angle brackets, here and in every later sentence. Then one sentence that says the finished image, the elements by their names. Then one sentence per element: fully preserved, or partially preserved with what stays and what changes. Last, describe in detail what changes and how the light, the shadows and the contacts fit it, the elements by their names. Quoted text keeps straight double quotes (\"), not curly ones."
+  },
+  "workaround": {
+    "symbol": "wand.and.stars",
+    "label": "On Black",
+    "note": "Workaround: an edit of a black image, cleaner at 2048², nearly twice as slow.",
+    "help": "MiniMax-H3-Image renders a grainy skin at 2048²: an edit of a black image comes out cleaner. Not the publisher’s recipe.",
+    "black": 32
+  },
+  "agreement": {
+    "notice": "MiniMax-H3-Image is licensed under the MiniMax-H3-Image Community License Agreement, Copyright © 2026 MiniMax. All Rights Reserved.",
+    "sha256": "0ec3bb5e6d9e885fa2aaf15e84689e50fd51f42b53fa24d3a64ed9d8c76d423b"
+  },
+  "text": {
+    "name": "Qwen3-VL-32B",
+    "tokenizers": [{"name": "qwen", "at": "composants/h3-image/tokenizer"}],
+    "graphs": [
+      {"graph": "qwen3vl_text.layer50", "file": "text", "inputs": {"input_ids": "qwen"}, "pictured": "qwen3vl_text.layer50_pictures"},
+      {"graph": "h3_image.refiner", "file": "denoiser", "inputs": {"states": "qwen3vl_text.layer50"}}
+    ],
+    "vision": {"graph": "qwen3vl.vision_32b", "theta": 5000000, "citation": "picture"}
+  },
+  "vae": {
+    "decoder": "h3_image.vae_decode",
+    "encoder": "h3_image.vae_encode",
+    "name": "h3-image-vae",
+    "space": {
+      "name": "VAE MiniMax-H3-Image",
+      "channels": 96,
+      "factor": 32,
+      "preview": {
+        "weights": [
+          0.022934,
+          -0.101125,
+          -0.120839,
+          -0.043092,
+          0.039161,
+          -0.046541,
+          0.475158,
+          0.369048,
+          0.180922,
+          0.128587,
+          -0.017462,
+          -0.358673,
+          0.02857,
+          0.124131,
+          -0.165752,
+          0.067436,
+          0.052141,
+          -0.110647,
+          0.014306,
+          -0.013924,
+          -0.002366,
+          0.010395,
+          0.012906,
+          -0.033085,
+          -0.008975,
+          -0.005053,
+          0.006546,
+          0.23223,
+          0.124094,
+          0.150198,
+          -0.004635,
+          -0.000406,
+          0.067514,
+          -0.052622,
+          -0.023837,
+          0.025577,
+          0.014024,
+          0.00165,
+          0.03769,
+          -0.022073,
+          -9e-06,
+          -0.011832,
+          -0.017141,
+          -0.001296,
+          0.027447,
+          0.014992,
+          0.005419,
+          -0.030312,
+          -0.008851,
+          -0.00159,
+          -0.028689,
+          -0.004765,
+          0.004305,
+          0.022079,
+          -0.014509,
+          0.001959,
+          0.005243,
+          0.023834,
+          0.01415,
+          0.025193,
+          -0.00542,
+          0.009131,
+          0.005603,
+          -0.008526,
+          -0.014675,
+          -0.022457,
+          -0.013432,
+          0.006279,
+          0.019966,
+          -0.006718,
+          -0.003909,
+          -0.003468
+        ],
+        "bias": [0.153752, 0.123174, 0.048208],
+        "cell": 2
+      }
+    },
+    "tiles": {"overlap": 64, "decoder": 16, "encoder": 2}
+  },
+  "dit": {
+    "graph": "h3_image.dit",
+    "name": "MiniMax-H3-Image's DiT",
+    "codes": "blocks.0.attn.qkv_proj.weight",
+    "rows": 64,
+    "paliers": {"caption": {"steps": [512], "then": 512}},
+    "beside": ["h3_image.refiner"],
+    "frames": {
+      "tags": "tags",
+      "pictures": "pictures",
+      "places": "places",
+      "frame": "frame",
+      "lines": "lines",
+      "columns": "columns",
+      "rows": "references",
+      "patch": 2,
+      "scale": 32
+    },
+    "imported": false
+  },
+  "repositories": {
+    "Comfy-Org/MiniMax-H3-Image": "a70325ac34ca5c0c83df578bb5e02237460c1d8d",
+    "MiniMaxAI/MiniMax-H3-Image": "8ced60068623def5b74b4d10558117cb61d6482d"
+  },
+  "components": {
+    "text": [
+      {
+        "at": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+        "files": [
+          {
+            "repository": "Comfy-Org/MiniMax-H3-Image",
+            "path": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+            "at": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+            "bytes": 27141342152,
+            "sha256": "bc2ced0fbea64757fa9acddccfc0b3f4819d1dcf1da6c124d690d368be283923"
+          }
+        ]
+      }
+    ],
+    "vae": [
+      {
+        "at": "composants/h3-image/vae.safetensors",
+        "files": [
+          {
+            "repository": "MiniMaxAI/MiniMax-H3-Image",
+            "path": "vae/diffusion_pytorch_model.safetensors",
+            "at": "composants/h3-image/vae.safetensors",
+            "bytes": 2336964672,
+            "sha256": "a7c8bb1e181865e7cf87c29d3d6bc728d944ce4862b92d0e1cbdcc36b3b180b2"
+          }
+        ]
+      }
+    ]
+  },
+  "common": [
+    {
+      "repository": "MiniMaxAI/MiniMax-H3-Image",
+      "path": "tokenizer/tokenizer.json",
+      "at": "composants/h3-image/tokenizer/tokenizer.json",
+      "bytes": 7032403,
+      "git": "c6cc1014128b19d1fc46b1d30a23e3b1d35db421"
+    }
+  ],
+  "stacks": {
+    "int8": {"text": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors", "vae": "composants/h3-image/vae.safetensors"}
+  },
+  "interface": {
+    "sideMultiple": 32,
+    "minimumArea": 4194304,
+    "loraBases": ["minimaxh3image"],
+    "references": {"shortEdge": {"vae": [1024, 2048], "vision": [1024, 1024], "multiple": 32}, "posterior": {"rounded": "f16"}, "surface": 4718592},
+    "startImage": false,
+    "shortPrompt": {"below": 200, "floor": 150}
+  },
+  "bases": [],
+  "checks": {
+    "text": {
+      "oracle": "tools/oracle/h3-image.py tokenizer; text --stack int8; text-w8a8 --stack int8; refiner; refiner-bf16",
+      "stacks": {
+        "int8": {
+          "reference": "h3-image/goldens-h3-image-text-compact",
+          "half": {
+            "file": "h3-image/witness-w8a8-h3-image-text-compact.safetensors",
+            "oracle": "tools/oracle/h3-image.py text-w8a8 --stack int8",
+            "int8": true
+          }
+        }
+      },
+      "prompt": {"file": "h3-image/goldens-h3-image-text-compact", "key": "prompt"},
+      "tokens": {"qwen": "ids"},
+      "corpus": {"qwen": {"file": "h3-image/goldens-h3-image-tokenizer", "cases": "cases"}},
+      "graphs": [
+        {"inputs": {"input_ids": "ids"}, "output": "hidden"},
+        {
+          "inputs": {"states": "hidden"},
+          "output": "refined",
+          "stacks": {
+            "int8": {
+              "reference": "h3-image/goldens-h3-image-refiner",
+              "half": {"file": "h3-image/witness-bf16-h3-image-refiner.safetensors", "oracle": "tools/oracle/h3-image.py refiner-bf16"},
+              "inputs": "h3-image/goldens-h3-image-text-compact"
+            }
+          },
+          "lengths": {
+            "long": {
+              "int8": {
+                "reference": "h3-image/goldens-h3-image-refiner-long",
+                "half": {"file": "h3-image/witness-bf16-h3-image-refiner-long.safetensors", "oracle": "tools/oracle/h3-image.py refiner-bf16 --long"},
+                "inputs": "h3-image/goldens-h3-image-text-long-compact"
+              }
+            }
+          }
+        }
+      ],
+      "lengths": {
+        "long": {
+          "stacks": {
+            "int8": {
+              "reference": "h3-image/goldens-h3-image-text-long-compact",
+              "half": {
+                "file": "h3-image/witness-w8a8-h3-image-text-long-compact.safetensors",
+                "oracle": "tools/oracle/h3-image.py text-w8a8 --stack int8 --long",
+                "int8": true
+              }
+            }
+          }
+        }
+      },
+      "pictures": {
+        "counts": [2],
+        "oracle": "tools/oracle/h3-image.py edit-text; edit-text-w8a8",
+        "reference": "h3-image/goldens-h3-image-edit-text",
+        "half": {"file": "h3-image/witness-w8a8-h3-image-edit-text.safetensors", "oracle": "tools/oracle/h3-image.py edit-text-w8a8", "int8": true},
+        "grids": "image_grid_thw",
+        "pixels": "pixel_values",
+        "layers": {"0": "layer0_out", "1": "layer1_out", "2": "layer2_out", "3": "layer3_out"},
+        "tower": {"tokens": "merged", "deepstack0": "deepstack0", "deepstack1": "deepstack1", "deepstack2": "deepstack2"},
+        "tags": "tags"
+      }
+    },
+    "copies": {
+      "oracle": "tools/oracle/h3-image.py edit-vae; edit-vae-witness; edit-vision",
+      "reference": "h3-image/goldens-h3-image-edit-vae",
+      "witness": "h3-image/witness-h3-image-edit-vae-f64",
+      "seed": "seed",
+      "kept": {"source": "source", "vae": "reference"},
+      "small": {"source": "small", "vae": "small_vae", "vision": "small_vision"},
+      "pixels": "pixels",
+      "moments": "moments",
+      "latent": "latent",
+      "vision": {"reference": "h3-image/goldens-h3-image-edit-vision", "count": 3, "cuts": "cut{i}", "grids": "grid{i}", "pixels": "pixel_values{i}"}
+    },
+    "dit": {
+      "sizes": ["2048", "1792x2368"],
+      "oracle": "tools/oracle/h3-image.py dit --size {size}; dit-w8a8 --size {size}",
+      "stacks": {
+        "int8": {
+          "reference": "h3-image/goldens-h3-image-dit-compact-{size}",
+          "half": {
+            "file": "h3-image/witness-w8a8-h3-image-dit-compact-{size}.safetensors",
+            "oracle": "tools/oracle/h3-image.py dit-w8a8 --size {size}",
+            "int8": true
+          }
+        }
+      },
+      "inputs": {"latent": "latent_in", "text": "text_in", "time": "timestep"},
+      "told": true,
+      "step": "pdd_step_index",
+      "textFirst": true,
+      "output": "model_out",
+      "boundaries": [
+        ["img_in_out", "transformer_blocks.in1"],
+        ["block0_out", "transformer_blocks.0"],
+        ["block1_out", "transformer_blocks.1"],
+        ["block25_out", "transformer_blocks.25"],
+        ["block49_out", "transformer_blocks.49"],
+        ["block49_modulation", "edge:transformer_blocks.49"]
+      ],
+      "edit": {
+        "counts": [2],
+        "oracle": "tools/oracle/h3-image.py dit-edit --size {size}; dit-edit-w8a8 --size {size}",
+        "reference": "h3-image/goldens-h3-image-dit-edit-compact-{size}",
+        "half": {
+          "file": "h3-image/witness-w8a8-h3-image-dit-edit-compact-{size}.safetensors",
+          "oracle": "tools/oracle/h3-image.py dit-edit-w8a8 --size {size}",
+          "int8": true
+        },
+        "stack": "int8",
+        "frames": {"seed": "seed", "moments": "moments{k}", "conditions": "condition_in{k}", "positions": "positions", "tags": "tags", "sigma": "sigma"}
+      },
+      "lora": {
+        "sizes": ["2048"],
+        "oracle": "tools/oracle/h3-image.py dit-lora --lora FILE --size {size}; dit-lora-w8a8 --lora FILE --size {size}",
+        "reference": "h3-image/goldens-h3-image-dit-lora-user-{size}",
+        "half": {
+          "file": "h3-image/witness-w8a8-h3-image-dit-lora-user-{size}.safetensors",
+          "oracle": "tools/oracle/h3-image.py dit-lora-w8a8 --lora FILE --size {size}",
+          "int8": true
+        },
+        "file": {"file": "h3-image/goldens-h3-image-dit-lora-user-{size}", "key": "user_lora"},
+        "stack": "int8",
+        "text": "text_in"
+      }
+    },
+    "vae": {
+      "sizes": ["2048", "1792x2368"],
+      "oracle": "tools/oracle/h3-image.py vae --size {size}; vae-witness --size {size}; vae-bf16 --size {size}",
+      "reference": "h3-image/goldens-h3-image-vae-{size}",
+      "latent": "latent",
+      "image": "image",
+      "witness": "h3-image/witness-h3-image-vae-f64-{size}.safetensors",
+      "half": {"file": "h3-image/witness-bf16-h3-image-vae-{size}.safetensors", "oracle": "tools/oracle/h3-image.py vae-bf16 --size {size}"}
+    },
+    "render": {
+      "sizes": ["2048"],
+      "stacks": ["int8"],
+      "steps": 6,
+      "oracle": "tools/oracle/h3-image.py render --size {size}",
+      "picture": {"file": "h3-image/goldens-h3-image-render-{size}.safetensors", "tensor": "image", "unit": true},
+      "prompt": {"file": "h3-image/goldens-h3-image-render-{size}", "key": "prompt"},
+      "seed": {"file": "h3-image/goldens-h3-image-render-{size}", "key": "seed"}
+    },
+    "trajectory": {
+      "sizes": ["2048"],
+      "stack": "int8",
+      "oracle": "tools/oracle/h3-image.py trajectory --size {size}; trajectory-w8a8 --size {size}",
+      "reference": "h3-image/goldens-h3-image-trajectory-compact-{size}",
+      "velocity": "velocity_{step}",
+      "prompt": {"file": "h3-image/goldens-h3-image-trajectory-compact-{size}", "key": "prompt"},
+      "seed": {"file": "h3-image/goldens-h3-image-trajectory-compact-{size}", "key": "seed"},
+      "text": {"file": "h3-image/goldens-h3-image-text-compact.safetensors", "tensor": "hidden"},
+      "half": {
+        "file": "h3-image/witness-w8a8-h3-image-trajectory-compact-{size}.safetensors",
+        "oracle": "tools/oracle/h3-image.py trajectory-w8a8 --size {size}",
+        "int8": true
+      },
+      "negated": true
+    }
+  },
+  "why": {
+    "text": "Qwen3-VL-32B's `hidden_states[50]`, layer 49's output before any norm (Comfy-Org's file keeps those 50 layers), over the prompt alone: no template, no special token. An edit's references come first, `Picture i: ` and each one's vision block, the prompt naming them `<Picture i>`: the tower's merged rows at the slots, its deepstack rows after layers 0, 1 and 2, the rotation on three axes (`text_encoder/config.json`; the file names the tower `visual.`).",
+    "vae": "The publisher's `AutoencoderKLMiniMaxH3Image` (its `vae/`, in f32 as the module pins it), tiled as published: tiles of 256 px (the graphs' inputs: 16 latents a side to the decoder, 256 px to the encoder), overlaps of at least 64 widened by 16 px to cover the picture (`tile_sample_min_height`, `tile_sample_min_overlap_height`: `_split_tiles`), blended linearly (`_stitch_tiles`); a call of the decoder takes at most 16 tiles, the fewest calls shared evenly, one of the encoder 2. The DiT's grid is a cell of 32 px: its 96 channels are the VAE's 24 at ×16 under a 2×2 patch, the render's latent laid out as the VAE's grid. Its latent's normalization and the decoder's ImageNet scale, clamped and truncated to 8 bits, the pipeline's, traced. Its preview's projection, the 24 channels over the VAE's own grid (`cell` 2): H3's too (its manifest's, the same VAE encoder and normalization), fitted on seventeen natural images through the publisher's encoder in f32 against each 16×16 block's mean, 23.1 to 30.5 dB held out each in turn, 28.9 dB on the oracle's 2048 trajectory.",
+    "presentation": "Its home is 4 to 20 Mpx; 2048² is the smallest canvas it renders, and the published model's skin is grainy there (`workaround`). III.1 and V.5: a copy of the Agreement to whoever receives the model, and safeguards for whoever makes generation available to others; the app filters nothing.",
+    "workaround": "An edit of a black picture of `black` px a side, the smallest the pipeline takes (`canvas_multiple`), read as any reference: the community's answer to the grainy skin the published model renders at 2048² (issue 20): proposed, never run unasked — it leaves the publisher's recipe. Its symbol is Photos' « Enhance »: what the gesture buys, not how — a black square read as « stop ».",
+    "writer": "An edit's form is the publisher's own service's (`examples/` of the repository: each element named in the picture where it is seen, what is kept, what changes, the whole image it ends on). The README asks for « a detailed English description of the whole image » (its « Full Workflow »), and its own expander's output for the published example (`examples/revised_prompt.t2i.txt`) is one paragraph that places every object (center, left, upper right…), then the light and its direction, then the atmosphere: 256 words, 326 tokens. The length asked is that one, over the 200 tokens of the short-prompt threshold (`FamilyTraits.shortPrompt`); it is not always reached (30/11: 145 words, 183 tokens). Asked in sentences, each a new thing seen: one comma-chained sentence ran its last 350 words round a cycle (26/11, before the presence penalty). Only the subjects the text names have a place in the frame: with « each subject », a mountain lake gained a cloaked figure, then a boat with two people (26/12). From the publisher's own expander prompt (27/12, `prompt/t2i/task_prompt.txt` of https://huggingface.co/MiniMaxAI/MiniMax-H3-Image-PE): the body's orientation told against the camera, the hands' contacts, a designed page told slot by slot; the prompt itself, 2 260 words for a reasoning 27B, is not given to our writer.",
+    "agreement": "III.1 asks whoever makes the model available for a copy of the Agreement, III.4 for its notice, word for word: shown before the first byte of its installation and before its first render (`LicenseTerms`). The text (`h3-image.license.md`, the Agreement of November 10, 2026 with its Acceptable Use Policy) is the repository's `LICENSE` at the pinned revision, byte for byte: a test hashes it and finds `sha256` (`H3ImageFamilyTests`).",
+    "dit": "The text by 512: no prompt up to it asks for a new shape; the rows by 64. The token refiner's weights lie in the DiT's file: a LoRA is recognized by both graphs. No model brought is imported as H3-Image's: the app has never offered it.",
+    "formats": "Two sizes for each of the publisher's proportions. About 4 Mpx: `min_generation_area` is 2048², a smaller canvas is rendered enlarged then reduced, so each is the smallest area past it within 1 % of its proportion. About 16 Mpx, its best: the publisher's table as it is (its README, \"Sizes\"), 21:9 in landscape alone.",
+    "sideMultiple": "A token is 32 × 32 px: the VAE's 16 times the DiT's 2 × 2 patch.",
+    "minimumArea": "The pipeline's `min_generation_area` (4 194 304 px, 2048²): a smaller size is generated on an enlarged canvas of its proportion and resized back with LANCZOS (its README, \"Sizes\"); the model is drawn at 4 to 20 Mpx.",
+    "references": "The modular pipeline's edit (`before_encoder.py`, `encoders.py`): each picture copied twice, never to the render's size — a short edge within `bound_short_edge` keeps the picture as it is, outside it the nearer bound, both sides then to multiples of `multiple` by Python's `round`, PIL's Lanczos; the VAE's copy within [1024, 2048], cut at the top left to whole cells of the VAE (16 px) and its latent to whole patches, the vision tower's within [1024, 1024]. A short edge under `multiple` is refused (`MiniMaxH3ImageEditResizeStep`). The VAE's moments are sampled off the request's generator, each reference in turn before the image's noise (`MiniMaxH3ImageEditVaeEncoderStep`: the posterior's sample rounded to float16, then normalized), then each reference noised to `reference_noise_aug` by the draws after the image's (`MiniMaxH3ImageEditPrepareReferenceLatentsStep`) and held at it every step: that t is the traced pipeline's (`references`). An edit without a size: the first reference's proportion at `minimumArea`, each side to the multiple of 32 above (the pipeline's default is 2048² whatever the references, a picture of another proportion squeezed into a square); the app edits up to `surface` (2304 × 2048: 2048² + 32 · (W + H) + 1024 below it up to a ratio of 8:1), a larger edit is the command line's. No img2img: the encoder serves the references.",
+    "loraBases": "H3's video and reference DiTs have the same modules: ai-toolkit's `ss_base_model_version` `minimax_h3_image`, the model spec's `minimaxh3image/lora`.",
+    "stacks": "The int8 stack alone: the bf16 DiT and encoder would only be kept whole past 128 GB. Comfy-Org's int8 `convrot` files: the DiT in its \"pruned\" form (the AdaLN as a rank-8 curve of the time) and Qwen3-VL-32B cut after layer 50, the same bytes as in Comfy-Org's MiniMax-H3 repository.",
+    "files": "The VAE is the publisher's own, float32 (the encoder beside the decoder: the edits read it), original keys.",
+    "shortPrompt": "The publisher's own expander writes every prompt out, and the API does it unasked (H3-Image-Context-IR): the model reads a detailed description of the whole image. At 2048², seed 42 (26/11), the same subject at 11, 47 and 92 tokens came with faulty hands and a melted brooch, at 168 and 236 clean; 200 leaves a margin over the clean. The writer, asked for more (`writer`), can stop under it. Under 150 a prompt is refused; an edit's instruction is written out by the same writer, the references in view (`writer.edit`), and one that cannot be goes as typed, its pictures saying the rest: no floor on it."
+  }
+}
